@@ -7,10 +7,11 @@ import type { EarlyAhead, GcLine, SeasonType } from '@/lib/gcStats'
 export type EarlyAheadRow = EarlyAhead & { season_year: number; season_type: SeasonType }
 
 /** Loads every GameChanger stat line (all seasons) plus coach-entered Early/Ahead counts. */
-export function useGcData() {
+export function useGcData(skip = false) {
   const [lines, setLines] = useState<GcLine[] | null>(null)
   const [ea, setEa] = useState<EarlyAheadRow[]>([])
   useEffect(() => {
+    if (skip) return
     let cancelled = false
     const supabase = createClient()
     const load = async () => {
@@ -35,7 +36,7 @@ export function useGcData() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [skip])
   return { lines, ea }
 }
 

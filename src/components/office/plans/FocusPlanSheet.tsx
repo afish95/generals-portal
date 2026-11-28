@@ -15,7 +15,6 @@ import {
   focusKind,
   KIND_LABEL,
   snapshot,
-  suggest,
   type DrillOption,
   type EaRow,
   type FocusDrill,
@@ -27,6 +26,8 @@ import type { GcLine } from '@/lib/gcStats'
 import PlayerPhoto from '@/components/PlayerPhoto'
 import KindBadge from '@/components/plan/KindBadge'
 import { notifyPlayers } from '@/lib/notify'
+import ProfileCard from '@/components/profile/ProfileCard'
+import { IMPROVE, improveSuggestion, suggestWithProfile } from '@/lib/profile'
 
 type Draft = Omit<PlayerFocus, 'id' | 'updated_at' | 'published_at'> & { id: number | null; key: string; published_at?: string | null }
 
@@ -59,7 +60,7 @@ export default function FocusPlanSheet({
   const [dirty, setDirty] = useState(false)
 
   const snap = useMemo(() => snapshot(player.id, player.position_group, lines, ea, training), [player, lines, ea, training])
-  const suggestions = useMemo(() => suggest(player.position_group, snap, drills).filter((s) => !items.some((i) => i.title === s.title)), [player, snap, drills, items])
+  const suggestions = useMemo(() => suggestWithProfile(player, snap, lines, ea, training, drills).filter((s) => !items.some((i) => i.title === s.title)), [player, snap, lines, ea, training, drills, items])
 
   const change = (key: string, patch: Partial<Draft>) => {
     setItems((list) => list.map((i) => (i.key === key ? { ...i, ...patch } : i)))
@@ -164,6 +165,16 @@ export default function FocusPlanSheet({
 
   return (
     <SheetFrame title={`${player.full_name}’s plan`} subtitle={[player.grad_year ? `Class of ${player.grad_year}` : null, POS[player.position_group || '']].filter(Boolean).join(' · ')} onClose={close}>
+      <ProfileCard
+        athleteId={player.id}
+        position={player.position_group}
+        coach
+        data={{ lines, ea }}
+        onAdd={(item, zone) => {
+          if (items.some((x) => x.title === IMPROVE[item].label)) return
+          add(improveSuggestion(item, zone, player.id, lines, ea, training, drills))
+        }}
+      />
       <section className="bg-white rounded-3xl border border-slate-200 p-5">
         <div className="flex items-center gap-3 mb-3">
           <PlayerPhoto id={player.id} name={player.full_name} size={56} />

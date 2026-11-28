@@ -1,0 +1,304 @@
+'use client'
+
+import { useEffect, useMemo, useState } from 'react'
+import { Plus, SlidersHorizontal } from 'lucide-react'
+import { createClient } from '@/lib/supabase'
+import { applyEarlyAhead, type GcLine, type SeasonType } from '@/lib/gcStats'
+import { useGcData, TYPE_LABEL, type EarlyAheadRow } from '@/components/stats/useGcData'
+import { AXES, BANDS_KEY, IMPROVE, fmtX, fmtY, level, parseBands, point, zoneFor, type Bands, type ImproveKey, type ProfileKind } from '@/lib/profile'
+import ActionSheet from '@/components/library/ActionSheet'
+
+const TONE = {
+  green: { cell: '#ecfdf5', on: '#bbf7d0', pill: 'bg-emerald-100 text-emerald-800' },
+  blue: { cell: '#eff6ff', on: '#bfdbfe', pill: 'bg-blue-100 text-blue-800' },
+  amber: { cell: '#fffbeb', on: '#fde68a', pill: 'bg-amber-100 text-amber-800' },
+  red: { cell: '#fef2f2', on: '#fecaca', pill: 'bg-red-100 text-red-800' },
+} as const
+type Dot = { id: string; name: string; playerId: string | null; x: number; y: number }
+
+let bandsCache: Bands | null = null
+
+/**
+ * Hitter / Pitcher Profile: one chart answering "where do I rank and what do I need to improve?"
+ * Player mode (athleteId): your dot is labeled, teammates are unnamed until tapped.
+ * Coach team mode (no athleteId): every dot named; tap one to open that player.
+ */
+export default function ProfileCard({
+  athleteId,
+  position,
+  coach = false,
+  onAdd,
+  onPickPlayer,
+  data,
+}: {
+  athleteId?: string | null
+  position?: string | null
+  coach?: boolean
+  /** Plan editor: add an Improve item as a focus */
+  onAdd?: (item: ImproveKey, zoneLabel: string, kind: ProfileKind) => void
+  onPickPlayer?: (playerId: string) => void
+  /** Optional preloaded stats (plan editor already has them) */
+  data?: { lines: GcLine[]; ea: EarlyAheadRow[] }
+}) {
+  const own = useGcData(!!data)
+  const lines0 = data?.lines ?? own.lines
+  const ea = data?.ea ?? own.ea
+  const merged = useMemo(() => (lines0 ? applyEarlyAhead(lines0, ea) : null), [lines0, ea])
+  const [bands, setBands] = useState<Bands>(bandsCache || parseBands(null))
+  const [editBands, setEditBands] = useState(false)
+  useEffect(() => {
+    if (bandsCache) return
+    createClient()
+      .from('app_text')
+      .select('value')
+      .eq('key', BANDS_KEY)
+      .maybeSingle()
+      .then(({ data: r }) => {
+        bandsCache = parseBands((r as { value: string } | null)?.value)
+        setBands(bandsCache)
+      })
+  }, [])
+
+  const has = (k: ProfileKind) => !!merged?.some((l) => l.player_id === athleteId && l.stat_type === (k === 'hitter' ? 'batting' : 'pitching') && point(k, l.stats))
+  const defaultKind: ProfileKind = athleteId ? (position === 'pitcher' || (!has('hitter') && has('pitcher')) ? 'pitcher' : 'hitter') : 'hitter'
+  const [kindPick, setKind] = useState<ProfileKind | null>(null)
+  const kind = kindPick ?? defaultKind
+  const type = kind === 'hitter' ? 'batting' : 'pitching'
+  const showToggle = !athleteId || position === 'two_way' || (has('hitter') && has('pitcher'))
+
+  // Seasons: the player's own seasons with a dot (newest first), or every season with 3+ dots for the team view
+  const seasons = useMemo(() => {
+    if (!merged) return []
+    const RANK: Record<string, number> = { Spring: 0, Summer: 1, JV: 2 }
+    const keyOf = (l: GcLine) => `${l.season_year}|${l.season_type}`
+    const counts = new Map<string, number>()
+    merged.filter((l) => l.stat_type === type && point(kind, l.stats)).forEach((l) => counts.set(keyOf(l), (counts.get(keyOf(l)) || 0) + 1))
+    const mine = athleteId ? new Set(merged.filter((l) => l.player_id === athleteId && l.stat_type === type && point(kind, l.stats)).map(keyOf)) : null
+    return [...counts.entries()]
+      .filter(([k, n]) => (mine ? mine.has(k) : n >= 3))
+      .map(([k]) => ({ key: k, year: Number(k.split('|')[0]), type: k.split('|')[1] as SeasonType }))
+      .sort((a, b) => b.year - a.year || RANK[a.type] - RANK[b.type])
+  }, [merged, type, kind, athleteId])
+  const [seasonPick, setSeason] = useState<string | null>(null)
+  const season = seasons.find((s) => s.key === seasonPick) ?? seasons[0]
+  const [picked, setPicked] = useState<string | null>(null)
+
+  const eaFor = (l: GcLine) => ea.find((e) => e.player_name === l.player_name && e.season_year === l.season_year && e.season_type === l.season_type)
+  const dots: Dot[] = useMemo(() => {
+    if (!merged || !season) return []
+    return merged
+      .filter((l) => l.stat_type === type && l.season_year === season.year && l.season_type === season.type)
+      .map((l) => ({ l, p: point(kind, l.stats, eaFor(l)) }))
+      .filter((d) => d.p)
+      .map(({ l, p }) => ({ id: String(l.id), name: l.player_name, playerId: l.player_id, x: p!.x, y: p!.y }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [merged, season, type, kind, ea])
+  const me = athleteId ? dots.find((d) => d.playerId === athleteId) : undefined
+  // Last season (same team) for the progress arrow
+  const prev = useMemo(() => {
+    if (!merged || !season || !athleteId) return null
+    const l = merged.find((x) => x.player_id === athleteId && x.stat_type === type && x.season_type === season.type && x.season_year === season.year - 1)
+    const p = l ? point(kind, l.stats, eaFor(l)) : null
+    return p
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [merged, season, athleteId, type, kind, ea])
+
+  if (!merged) return <div className="h-72 rounded-3xl bg-white/60 animate-pulse" />
+
+  const b = bands[kind]
+  const ax = AXES[kind]
+  const xMin = kind === 'hitter' ? Math.min(40, Math.floor((Math.min(...dots.map((d) => d.x), 100) - 5) / 10) * 10) : 0
+  const xMax = 100
+  const yMax = kind === 'hitter' ? Math.max(0.35, ...dots.map((d) => d.y * 1.1)) : Math.max(35, ...dots.map((d) => d.y * 1.1))
+  const W = 340, H = 250, L = 34, R = 8, T = 8, B = 28
+  const sx = (v: number) => L + ((Math.max(xMin, Math.min(xMax, v)) - xMin) / (xMax - xMin)) * (W - L - R)
+  const sy = (v: number) => T + (1 - Math.min(yMax, Math.max(0, v)) / yMax) * (H - T - B)
+  const xCuts = [xMin, b.xLo, b.xHi, xMax]
+  const yCuts = [0, b.yLo, b.yHi, yMax]
+  const LV = ['low', 'avg', 'high'] as const
+  const myZone = me ? zoneFor(kind, level(me.x, b.xLo, b.xHi), level(me.y, b.yLo, b.yHi)) : null
+  const prevZone = prev ? zoneFor(kind, level(prev.x, b.xLo, b.xHi), level(prev.y, b.yLo, b.yHi)) : null
+  const sel = dots.find((d) => d.id === picked && d !== me)
+  const selZone = sel ? zoneFor(kind, level(sel.x, b.xLo, b.xHi), level(sel.y, b.yLo, b.yHi)) : null
+  const showNames = coach && !athleteId
+  const trend = (now: number, before: number | undefined) =>
+    before == null ? null : now > before ? <span className="text-emerald-600">▲</span> : now < before ? <span className="text-red-500">▼</span> : null
+
+  return (
+    <section className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs space-y-3">
+      <div className="flex items-center gap-2 flex-wrap">
+        <h2 className="text-sm font-extrabold text-slate-900 mr-auto">{kind === 'hitter' ? 'Hitter Profile' : 'Pitcher Profile'}</h2>
+        {showToggle && (
+          <div className="flex p-0.5 rounded-lg bg-slate-100">
+            {(['hitter', 'pitcher'] as const).map((k) => (
+              <button key={k} type="button" onClick={() => (setKind(k), setSeason(null), setPicked(null))} className={`px-2.5 py-1 rounded-md text-[11px] font-extrabold cursor-pointer ${kind === k ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-500'}`}>
+                {k === 'hitter' ? 'Hitting' : 'Pitching'}
+              </button>
+            ))}
+          </div>
+        )}
+        {seasons.length > 0 && (
+          <select value={season?.key} onChange={(e) => (setSeason(e.target.value), setPicked(null))} aria-label="Season" className="text-[11px] font-extrabold text-slate-600 bg-slate-100 rounded-lg px-2 py-1 pr-6 outline-none cursor-pointer">
+            {seasons.map((s) => (
+              <option key={s.key} value={s.key}>{TYPE_LABEL[s.type]} {s.year}</option>
+            ))}
+          </select>
+        )}
+        {coach && (
+          <button type="button" onClick={() => setEditBands(true)} aria-label="Edit Zones" title="Edit zone cutoffs" className="w-7 h-7 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer">
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
+
+      {!season ? (
+        <p className="text-xs text-slate-500 py-6 text-center">
+          {athleteId ? `Your dot shows up once you have ${ax.min}+ ${ax.minLabel} in a season${kind === 'pitcher' ? ' with Early/Ahead counts' : ''}.` : 'No seasons with enough data yet.'}
+        </p>
+      ) : (
+        <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto select-none" role="img" aria-label={`${ax.x} vs ${ax.y}`}>
+          {/* Zones */}
+          {LV.map((xl, i) =>
+            LV.map((yl, j) => {
+              const z = zoneFor(kind, xl, yl)
+              const on = myZone && myZone.label === z.label
+              const x0 = sx(xCuts[i]), x1 = sx(xCuts[i + 1]), y0 = sy(yCuts[j + 1]), y1 = sy(yCuts[j])
+              if (x1 <= x0 || y1 <= y0) return null
+              return <rect key={`${xl}${yl}`} x={x0} y={y0} width={x1 - x0} height={y1 - y0} fill={on ? TONE[z.tone].on : TONE[z.tone].cell} />
+            })
+          )}
+          {/* Cutoff lines */}
+          {[b.xLo, b.xHi].map((v) => v > xMin && <line key={`x${v}`} x1={sx(v)} x2={sx(v)} y1={T} y2={H - B} stroke="#94a3b8" strokeDasharray="4 3" strokeWidth={1} />)}
+          {[b.yLo, b.yHi].map((v) => v < yMax && <line key={`y${v}`} x1={L} x2={W - R} y1={sy(v)} y2={sy(v)} stroke="#94a3b8" strokeDasharray="4 3" strokeWidth={1} />)}
+          {/* Axes */}
+          <line x1={L} x2={W - R} y1={H - B} y2={H - B} stroke="#cbd5e1" />
+          <line x1={L} x2={L} y1={T} y2={H - B} stroke="#cbd5e1" />
+          {[xMin, b.xLo, b.xHi, xMax].map((v) => (
+            <text key={`tx${v}`} x={sx(v)} y={H - B + 11} textAnchor="middle" fontSize="8" fill="#64748b">{fmtX(kind, v)}</text>
+          ))}
+          {[0, b.yLo, b.yHi].map((v) => (
+            <text key={`ty${v}`} x={L - 3} y={sy(v) + 3} textAnchor="end" fontSize="8" fill="#64748b">{fmtY(kind, v)}</text>
+          ))}
+          <text x={(L + W - R) / 2} y={H - 3} textAnchor="middle" fontSize="9" fontWeight="800" fill="#334155">{ax.x} ({ax.xKey}) →</text>
+          <text x={9} y={(T + H - B) / 2} textAnchor="middle" fontSize="9" fontWeight="800" fill="#334155" transform={`rotate(-90 9 ${(T + H - B) / 2})`}>{ax.y} ({ax.yKey}) →</text>
+          {/* Last season → this season */}
+          {me && prev && (
+            <>
+              <line x1={sx(prev.x)} y1={sy(prev.y)} x2={sx(me.x)} y2={sy(me.y)} stroke="#1746b8" strokeWidth={1.5} strokeDasharray="3 2" opacity={0.6} />
+              <circle cx={sx(prev.x)} cy={sy(prev.y)} r={4} fill="white" stroke="#1746b8" strokeWidth={1.5} opacity={0.7} />
+            </>
+          )}
+          {/* Teammates */}
+          {dots.filter((d) => d !== me).map((d) => {
+            const on = picked === d.id
+            return (
+              <g key={d.id} onClick={() => (onPickPlayer && showNames && d.playerId ? onPickPlayer(d.playerId) : setPicked(on ? null : d.id))} className="cursor-pointer">
+                <circle cx={sx(d.x)} cy={sy(d.y)} r={12} fill="transparent" />
+                <circle cx={sx(d.x)} cy={sy(d.y)} r={on ? 5.5 : 4} fill={on ? '#475569' : '#94a3b8'} stroke="white" strokeWidth={1.5} opacity={on ? 1 : 0.8} />
+                {(on || showNames) && (
+                  <text x={sx(d.x)} y={sy(d.y) - 7} textAnchor="middle" fontSize={showNames ? 7 : 8.5} fontWeight="700" fill="#334155" stroke="white" strokeWidth={2.5} paintOrder="stroke">
+                    {showNames ? d.name : d.name}
+                  </text>
+                )}
+              </g>
+            )
+          })}
+          {me && (
+            <g>
+              <circle cx={sx(me.x)} cy={sy(me.y)} r={7} fill="#1746b8" stroke="white" strokeWidth={2} />
+              <text x={sx(me.x)} y={sy(me.y) - 10} textAnchor="middle" fontSize="9.5" fontWeight="900" fill="#1746b8" stroke="white" strokeWidth={3} paintOrder="stroke">
+                {me.name}
+              </text>
+            </g>
+          )}
+        </svg>
+      )}
+
+      {sel && selZone && (
+        <div className="flex items-center gap-2 text-[11px] font-bold text-slate-600 bg-slate-50 rounded-xl px-3 py-2">
+          <span className="font-extrabold text-slate-900">{sel.name}</span>
+          <span>{fmtX(kind, sel.x)} · {fmtY(kind, sel.y)}</span>
+          <span className={`ml-auto px-2 py-0.5 rounded-full text-[10px] font-extrabold ${TONE[selZone.tone].pill}`}>{selZone.label}</span>
+        </div>
+      )}
+
+      {me && myZone && (
+        <div className="space-y-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold ${TONE[myZone.tone].pill}`}>{myZone.label}</span>
+            <span className="text-[11px] font-bold text-slate-500">
+              {ax.xKey} {fmtX(kind, me.x)} {trend(me.x, prev?.x)} · {ax.yKey} {fmtY(kind, me.y)} {trend(me.y, prev?.y)}
+            </span>
+            {prevZone && prevZone.label !== myZone.label && <span className="text-[10px] font-semibold text-slate-400">was {prevZone.label}</span>}
+          </div>
+          {myZone.improve.length === 0 ? (
+            <p className="text-xs font-semibold text-emerald-700">Top zone. Keep doing what you’re doing.</p>
+          ) : (
+            <div className="space-y-1.5">
+              <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Improve</div>
+              {myZone.improve.map((k, i) => (
+                <div key={k} className="flex items-start gap-2.5">
+                  <span className="w-5 h-5 rounded-full bg-[#1746b8] text-white text-[10px] font-extrabold flex items-center justify-center shrink-0 mt-0.5">{i + 1}</span>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm font-extrabold text-slate-900">{IMPROVE[k].label}</div>
+                    <div className="text-[11px] text-slate-500">{IMPROVE[k].short}</div>
+                  </div>
+                  {onAdd && (
+                    <button type="button" onClick={() => onAdd(k, myZone.label, kind)} className="shrink-0 px-2 py-1 rounded-lg bg-blue-50 text-[#1746b8] text-[11px] font-extrabold flex items-center gap-0.5 cursor-pointer">
+                      <Plus className="w-3 h-3" /> Plan
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {athleteId && season && !me && <p className="text-xs text-slate-500">No dot for this season yet (needs {ax.min}+ {ax.minLabel}).</p>}
+      {!showNames && dots.length > 1 && <p className="text-[10px] font-semibold text-slate-400">Tap a dot to see a teammate.</p>}
+
+      {editBands && <BandsSheet bands={bands} onClose={() => setEditBands(false)} onSaved={(nb) => ((bandsCache = nb), setBands(nb), setEditBands(false))} />}
+    </section>
+  )
+}
+
+function BandsSheet({ bands, onClose, onSaved }: { bands: Bands; onClose: () => void; onSaved: (b: Bands) => void }) {
+  const [b, setB] = useState<Bands>(bands)
+  const [err, setErr] = useState<string | null>(null)
+  const field = (kind: ProfileKind, key: keyof Bands['hitter'], label: string, step: number) => (
+    <label className="flex items-center justify-between gap-2 text-xs font-bold text-slate-700">
+      {label}
+      <input type="number" step={step} value={b[kind][key]} onChange={(e) => setB({ ...b, [kind]: { ...b[kind], [key]: Number(e.target.value) } })} className="w-24 px-2 py-1.5 rounded-lg border border-slate-200 text-right" />
+    </label>
+  )
+  const save = async () => {
+    const { error } = await createClient().from('app_text').upsert({ key: BANDS_KEY, value: JSON.stringify(b), updated_at: new Date().toISOString() })
+    if (error) return setErr(error.message)
+    onSaved(b)
+  }
+  return (
+    <ActionSheet title="Zone Cutoffs" onClose={onClose}>
+      <div className="space-y-3">
+        <div className="space-y-2 bg-slate-50 rounded-2xl p-3">
+          <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Hitters</div>
+          {field('hitter', 'xLo', 'Low contact below (C%)', 1)}
+          {field('hitter', 'xHi', 'High contact at (C%)', 1)}
+          {field('hitter', 'yLo', 'Low damage below (ISO)', 0.005)}
+          {field('hitter', 'yHi', 'High damage at (ISO)', 0.005)}
+        </div>
+        <div className="space-y-2 bg-slate-50 rounded-2xl p-3">
+          <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Pitchers</div>
+          {field('pitcher', 'xLo', 'Low attack below (E+A%)', 1)}
+          {field('pitcher', 'xHi', 'High attack at (E+A%)', 1)}
+          {field('pitcher', 'yLo', 'Low stuff below (K%)', 1)}
+          {field('pitcher', 'yHi', 'Great stuff at (K%)', 1)}
+        </div>
+        {err && <p className="text-xs font-bold text-red-600">{err}</p>}
+        <div className="flex gap-2">
+          <button type="button" onClick={() => setB(parseBands(null))} className="flex-1 py-2.5 rounded-xl bg-slate-100 text-sm font-extrabold text-slate-600 cursor-pointer">Defaults</button>
+          <button type="button" onClick={save} className="flex-1 py-2.5 rounded-xl bg-[#1746b8] text-white text-sm font-extrabold cursor-pointer">Save</button>
+        </div>
+      </div>
+    </ActionSheet>
+  )
+}

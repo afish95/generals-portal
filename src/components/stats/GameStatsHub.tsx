@@ -4,6 +4,7 @@ import PlayerPhoto from '@/components/PlayerPhoto'
 import { useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { ordinal } from '@/lib/rank'
+import ProfileCard from '@/components/profile/ProfileCard'
 import { COLS, LABELS, LOWER_BETTER, applyEarlyAhead, fmt, ipOuts, leaders, linesFor, num, rankIn, type GcLine, type GcType, type SeasonType } from '@/lib/gcStats'
 import { useGcData } from './useGcData'
 import SeasonFilter, { type Period } from './SeasonFilter'
@@ -51,6 +52,7 @@ export default function GameStatsHub({ myId, isCoach }: { myId: string; isCoach:
         {!isCoach && (myName ? <MySeason lines={lines} mine={mine} name={myName} prev={prev} prevYear={prevYear} /> : <NotLinked />)}
         <TeamLeaders lines={lines} />
       </div>
+      {all && <ProfileCard athleteId={isCoach ? null : myId} coach={isCoach} data={{ lines: all, ea }} />}
       <TeamTable lines={lines} myName={myName} career={p === 'all'} />
     </div>
   )
