@@ -14,7 +14,7 @@ import { normalizePlan } from '@/lib/practicePlan'
 import { INTENT_LABEL, INTENT_STYLE, sectionOf } from '@/lib/programs'
 import type { FocusDrill } from '@/lib/focus'
 import { normalizePoints, type DayPoints } from '@/lib/points'
-import { KIND_STYLE, kindOf, minutesOf, timeRange, visibleTo } from '@/lib/schedule'
+import { KIND_STYLE, kindOf, mapLink, minutesOf, timeRange, visibleTo } from '@/lib/schedule'
 import ReadinessCheckIn from '@/components/wellness/ReadinessCheckIn'
 import { useDrillsOfWeek } from '@/components/training/useDrillsOfWeek'
 import DrillOfWeekCard from '@/components/training/DrillOfWeekCard'
@@ -26,7 +26,7 @@ import OpponentBadge from '@/components/OpponentBadge'
 
 const DRIVELINE_APP_URL = 'https://apps.apple.com/us/app/driveline-training/id6445937141'
 
-type Event = { id: number; title: string; event_type: string; opponent_id: number | null; series_id: string | null; start_time: string | null; end_time: string | null; location: string | null; practice_plan: string | null; notes: string | null; group_ids: number[] | null; is_cancelled: boolean | null; plan: unknown }
+type Event = { id: number; title: string; event_type: string; opponent_id: number | null; series_id: string | null; start_time: string | null; end_time: string | null; location: string | null; location_url?: string | null; practice_plan: string | null; notes: string | null; group_ids: number[] | null; is_cancelled: boolean | null; plan: unknown }
 type Tool = { id: number; workout_id: number; script_id: number; notes: string | null }
 type Script = { id: number; title: string; pitch_count: number }
 
@@ -69,6 +69,8 @@ export default function DayPlan({
 
   const [events, setEvents] = useState<Event[]>([])
   const [workouts, setWorkouts] = useState<Workout[]>([])
+  // Today's Offseason Lifting Program workout(s): shown in the Lift row, not as baseball training
+  const [liftWorkouts, setLiftWorkouts] = useState<Workout[]>([])
   const [items, setItems] = useState<WorkoutItem[]>([])
   const [exercises, setExercises] = useState<Map<number, Exercise>>(new Map())
   const [groups, setGroups] = useState<Map<number, string>>(new Map())
@@ -98,7 +100,7 @@ export default function DayPlan({
     let cancelled = false
     const load = async () => {
       const [{ data: ev }, { data: w }, { data: gr }, { data: off }] = await Promise.all([
-        supabase.from('team_schedule').select('id, title, event_type, start_time, end_time, location, practice_plan, notes, group_ids, is_cancelled, plan, opponent_id, series_id').eq('event_date', day),
+        supabase.from('team_schedule').select('id, title, event_type, start_time, end_time, location, location_url, practice_plan, notes, group_ids, is_cancelled, plan, opponent_id, series_id').eq('event_date', day),
         supabase.from('workouts').select('*').eq('workout_date', day).order('sort_order'),
         supabase.from('team_groups').select('id, name'),
         supabase.from('school_days_off').select('label').eq('day', day).maybeSingle(),
@@ -154,7 +156,9 @@ export default function DayPlan({
       setClassOverride((ca as { status: string } | null)?.status ?? null)
       setSchoolOff((off as { label: string | null } | null) ? (off as { label: string | null }).label || 'No school' : null)
       setEvents(evList)
-      setWorkouts(wList)
+      const isLiftW = (x: Workout) => (x as Workout & { program_kind?: string | null }).program_kind === 'lifting'
+      setWorkouts(wList.filter((x) => !isLiftW(x)))
+      setLiftWorkouts(wList.filter(isLiftW))
       setItems(itemList)
       setExercises(new Map(((ex as Exercise[]) || []).map((e) => [e.id, e])))
       setGroups(new Map(((gr as Pick<Group, 'id' | 'name'>[]) || []).map((g) => [g.id, g.name])))
@@ -293,6 +297,9 @@ export default function DayPlan({
   const idleLabel = interactive ? 'Mark Complete' : day > today ? 'Upcoming' : 'Not Done'
 
   const teamLift = events.find((e) => kindOf(e.event_type) === 'lift') || null
+  // Lift days come from the lifting program (Mon–Sat); before a player has one, every day but Sunday
+  const isSunday = new Date(`${day}T12:00:00`).getDay() === 0
+  const liftDay = !!teamLift || liftWorkouts.length > 0 || liftStatus != null || (pts ? pts.lift_avail : !isSunday)
   const earned = pts?.earned ?? 0
   const available = pts?.available ?? 0
   const perfect = available > 0 && earned >= available
@@ -450,13 +457,14 @@ export default function DayPlan({
           </>
         )}
 
-        {/* 3. Lift / workout (Driveline Baseball app) */}
+        {/* 3. Lift (Offseason Lifting Program in the Driveline Baseball app; Team Lift on Tue/Thu) */}
+        {liftDay && (
         <li className={`border-l-4 ${TRAINING.stripe}`}>
           <Row
             icon={<Dumbbell className="w-4 h-4" />}
             tone={TRAINING.tone}
-            title="Lift / Workout"
-            subtitle={liftStatus === 'rest' ? 'Rest Day' : teamLift ? `${teamLift.title} · ${timeRange(teamLift)}${teamLift.location ? ` · ${teamLift.location}` : ''}` : <Txt k="dayplan.lift.sub" />}
+            title={teamLift ? 'Team Lift' : 'Lift'}
+            subtitle={liftStatus === 'rest' ? 'Rest Day' : teamLift ? `${timeRange(teamLift)}${teamLift.location ? ` · ${teamLift.location}` : ''}` : <Txt k="dayplan.lift.sub" />}
             open={open === 'driveline'}
             onClick={() => toggle('driveline')}
             showCheck={showCheck && liftStatus !== 'rest'}
@@ -473,12 +481,19 @@ export default function DayPlan({
                 <div className="rounded-xl bg-purple-50 border border-purple-200 px-3 py-2 text-xs">
                   <div className="font-extrabold text-purple-800">{teamLift.title} · {timeRange(teamLift)}</div>
                   <div className="font-semibold text-purple-700">{teamLift.notes || <>{teamLift.location || 'Weight Room'} · <Txt k="dayplan.teamlift.note" /></>}</div>
+                  {mapLink(teamLift) && (
+                    <a href={mapLink(teamLift)!} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 mt-1 font-extrabold text-[#1746b8]">
+                      <MapPin className="w-3 h-3" /> Directions to {teamLift.location || 'the weight room'}
+                    </a>
+                  )}
                   <CoachEdit href={`/office?tab=schedule&event=${teamLift.id}`} label="Edit Event · Repeat" className="mt-1" />
                 </div>
               )}
+              {liftWorkouts[0] && <div className="text-[11px] font-extrabold uppercase tracking-wider text-purple-700">{liftWorkouts[0].title}</div>}
               <p className="text-xs text-slate-600">
                 {isCoach ? 'Players’ lifts and mobility are programmed in the Driveline Baseball app.' : <Txt k="dayplan.lift.help" />}
               </p>
+              {liftWorkouts[0] && <CoachEdit href="/office?tab=programs" label="Edit Lifting Program" />}
               {interactive && (
                 <button type="button" onClick={() => setLift('rest')} disabled={busy === 'lift'} className={`w-full py-2 rounded-xl text-xs font-extrabold cursor-pointer ${liftStatus === 'rest' ? 'bg-slate-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
                   {liftStatus === 'rest' ? 'Rest day · tap to undo' : 'Mark Rest Day'}
@@ -490,6 +505,7 @@ export default function DayPlan({
             </div>
           )}
         </li>
+        )}
 
         {/* 4. Baseball training: assigned throwing / hitting work, or your own on the honor system */}
         {workouts.map((w) => {

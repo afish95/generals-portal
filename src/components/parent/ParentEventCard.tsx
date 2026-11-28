@@ -13,7 +13,7 @@ export default function ParentEventCard({ e, showDate = false }: { e: ScheduleEv
   const opp = e.opponent_id ? opps.get(e.opponent_id) : null
   const date = new Date(e.event_date + 'T12:00:00')
   // "Home" / "Away" / "TBA" aren't addresses, so no Directions button for those
-  const mappable = !!e.location && !/^(home|away|tba|tbd)$/i.test(e.location.trim())
+  const mappable = !!e.location_url || (!!e.location && !/^(home|away|tba|tbd)$/i.test(e.location.trim()))
   return (
     <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden flex">
       <div className={`w-1.5 shrink-0 ${k.bar}`} />
@@ -43,7 +43,7 @@ export default function ParentEventCard({ e, showDate = false }: { e: ScheduleEv
             <CalendarPlus className="w-3.5 h-3.5" /> Add to Calendar
           </button>
           {mappable && (
-            <a href={directionsUrl(e.location!)} target="_blank" rel="noreferrer" className="flex-1 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-extrabold flex items-center justify-center gap-1">
+            <a href={directionsUrl(e.location!, e.location_url)} target="_blank" rel="noreferrer" className="flex-1 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-extrabold flex items-center justify-center gap-1">
               <Navigation className="w-3.5 h-3.5" /> Directions
             </a>
           )}

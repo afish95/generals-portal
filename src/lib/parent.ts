@@ -1,6 +1,6 @@
 import { minutesOf, type ScheduleEvent } from '@/lib/schedule'
 
-export const directionsUrl = (location: string) => `https://maps.google.com/?q=${encodeURIComponent(location)}`
+export const directionsUrl = (location: string, url?: string | null) => url || `https://maps.google.com/?q=${encodeURIComponent(location)}`
 
 const stamp = (date: string, mins: number) => {
   const h = String(Math.floor(mins / 60)).padStart(2, '0')

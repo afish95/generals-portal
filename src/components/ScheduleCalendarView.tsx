@@ -74,7 +74,7 @@ export default function ScheduleCalendarView({
       ? { data: [] }
       : await supabase
       .from('workouts')
-      .select('id, title, workout_date, group_id, sort_order, intent')
+      .select('id, title, workout_date, group_id, sort_order, intent, program_kind')
       .gte('workout_date', start)
       .lte('workout_date', end)
       .order('sort_order', { ascending: true })
@@ -260,6 +260,7 @@ export default function ScheduleCalendarView({
             const isSelected = key === selectedDate
             const isToday = key === today
             const kinds = Array.from(new Set(shownEvents.filter((e) => e.event_date === key).map((e) => kindOf(e.event_type))))
+            if (!kinds.includes('lift') && weekWorkouts.some((w) => w.workout_date === key && w.program_kind === 'lifting')) kinds.push('lift')
             const hasWorkout = monthDrills.some((d) => d.scheduled_date === key)
 
             return (
