@@ -1,6 +1,6 @@
 'use client'
 
-import { CalendarPlus, MapPin, Navigation } from 'lucide-react'
+import { CalendarPlus, Dumbbell, MapPin, Navigation } from 'lucide-react'
 import OpponentBadge from '@/components/OpponentBadge'
 import { useOpponents } from '@/lib/opponents'
 import { KIND_STYLE, kindOf, mapLink, timeRange, type ScheduleEvent } from '@/lib/schedule'
@@ -26,7 +26,10 @@ export default function ParentEventCard({ e, showDate = false }: { e: ScheduleEv
             </div>
           )}
           <div className="flex-1 min-w-0">
-            <div className={`text-[10px] font-extrabold uppercase tracking-wider ${k.text}`}>{k.label}</div>
+            <div className={`text-[10px] font-extrabold uppercase tracking-wider flex items-center gap-1 ${k.text}`}>
+              {kindOf(e.event_type) === 'lift' && <Dumbbell className="w-3 h-3" />}
+              {k.label}
+            </div>
             <div className="text-sm font-extrabold text-slate-900 leading-snug">{e.title}</div>
             <div className="text-xs font-semibold text-slate-500">{e.start_time ? timeRange(e) : 'Time TBA'}</div>
             {e.location && (

@@ -103,6 +103,7 @@ function EventBlock({ e, open, onToggle, who, isCoach }: { e: ScheduleEvent; ope
       <button type="button" onClick={onToggle} className="w-full flex gap-2 px-2.5 py-2 text-left cursor-pointer">
         <span className={`w-1.5 rounded-full shrink-0 ${st.bar}`} />
         {opp && <OpponentBadge opp={opp} size={30} className="self-center" />}
+        {k === 'lift' && <Dumbbell className={`w-3.5 h-3.5 shrink-0 self-center ${st.text}`} />}
         <div className="flex-1 min-w-0">
           <div className="flex items-baseline gap-2">
             <span className="text-xs font-extrabold text-slate-900 truncate flex-1">{opp ? `${isAway(e.title, e.location) ? '@' : 'vs'} ${opp.name}` : e.title}</span>
