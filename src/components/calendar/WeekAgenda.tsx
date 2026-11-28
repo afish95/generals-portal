@@ -124,7 +124,7 @@ function EventBlock({ e, open, onToggle, who, isCoach }: { e: ScheduleEvent; ope
             <Users className="w-3 h-3" /> {who}
             {e.series_id && <span className="text-slate-400">· Repeats</span>}
           </div>
-          {e.location && (
+          {e.location && mapLink(e) && (
             <a href={mapLink(e)!} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 font-semibold text-[#1746b8]">
               <MapPin className="w-3 h-3" /> {e.location} · Directions
             </a>

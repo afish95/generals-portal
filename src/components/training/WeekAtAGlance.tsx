@@ -35,8 +35,11 @@ export default function WeekAtAGlance({ athleteId, date, onPick, refreshKey = 0,
       ])
       const mine = new Set(((gm as { group_id: number }[]) || []).map((g) => g.group_id))
       // Throwing Week is about throwing: hitting and catching program days don't color it
-      const list = ((w as W[]) || [])
-        .filter((x) => x.group_id == null || mine.has(x.group_id))
+      const visible = ((w as W[]) || []).filter((x) => x.group_id == null || mine.has(x.group_id))
+      // Lifting-program days are lifts (dumbbell row), not training days
+      const liftProgramDays = new Set(visible.filter((x) => x.program_kind === 'lifting').map((x) => x.workout_date))
+      const list = visible
+        .filter((x) => x.program_kind !== 'lifting')
         .map((x) => (x.program_kind && x.program_kind !== 'throwing' ? { ...x, intent: null, program_assignment_id: null } : x))
       const aid = list.find((x) => x.program_assignment_id)?.program_assignment_id
       let p: Prog | null = null
@@ -48,13 +51,12 @@ export default function WeekAtAGlance({ athleteId, date, onPick, refreshKey = 0,
       setWorkouts(list)
       setDone(new Set(((pts as { d: string; throw_ok: boolean }[]) || []).filter((r) => r.throw_ok).map((r) => String(r.d))))
       setProg(p)
-      setLifts(
-        new Map(
-          ((ev as { event_date: string; start_time: string | null; group_ids: number[] | null; is_cancelled: boolean | null }[]) || [])
-            .filter((e) => !e.is_cancelled && (!e.group_ids?.length || e.group_ids.some((g) => mine.has(g))))
-            .map((e) => [e.event_date, e.start_time || ''])
-        )
-      )
+      // One entry per lift day: a Team Lift event wins over the program's Driveline lift that day
+      const liftMap = new Map<string, string>([...liftProgramDays].map((d) => [d, 'Lift · Driveline Baseball']))
+      ;((ev as { event_date: string; start_time: string | null; group_ids: number[] | null; is_cancelled: boolean | null }[]) || [])
+        .filter((e) => !e.is_cancelled && (!e.group_ids?.length || e.group_ids.some((g) => mine.has(g))))
+        .forEach((e) => liftMap.set(e.event_date, `Team Lift ${e.start_time || ''}`.trim()))
+      setLifts(liftMap)
     })()
     return () => {
       cancelled = true
@@ -106,7 +108,7 @@ export default function WeekAtAGlance({ athleteId, date, onPick, refreshKey = 0,
                 )}
               </span>
               <span className="text-[8px] font-extrabold uppercase text-slate-400 h-2">{it ? (it === 'low' ? 'Rec' : it) : ''}</span>
-              <span className="h-3.5 flex items-center" title={lifts.has(d) ? `Team Lift ${lifts.get(d)}` : undefined}>
+              <span className="h-3.5 flex items-center" title={lifts.get(d)}>
                 {lifts.has(d) && <Dumbbell className="w-3.5 h-3.5 text-purple-600" />}
               </span>
             </button>
@@ -122,7 +124,7 @@ export default function WeekAtAGlance({ athleteId, date, onPick, refreshKey = 0,
         ))}
         {lifts.size > 0 && (
           <span className="flex items-center gap-1">
-            <Dumbbell className="w-3 h-3 text-purple-600" /> Team Lift
+            <Dumbbell className="w-3 h-3 text-purple-600" /> Lift
           </span>
         )}
       </div>
@@ -140,7 +142,10 @@ export default function WeekAtAGlance({ athleteId, date, onPick, refreshKey = 0,
           <ul className="mt-2 space-y-1">
             {throwDays.length > 0 && <Goal text={`${throwDays.length} throwing day${throwDays.length === 1 ? '' : 's'}`} have={throwDone} need={throwDays.length} />}
             {highDays > 0 && <Goal text={`${highDays} High-intent day${highDays === 1 ? '' : 's'}`} />}
-            {lifts.size > 0 && <Goal text={`${lifts.size} Team Lift${lifts.size === 1 ? '' : 's'} (Driveline Baseball)`} />}
+            {lifts.size > 0 && (() => {
+              const team = [...lifts.values()].filter((v) => v.startsWith('Team Lift')).length
+              return <Goal text={`${lifts.size} Lift${lifts.size === 1 ? '' : 's'}${team ? ` (${team} Team Lift${team === 1 ? '' : 's'})` : ''} · Driveline Baseball`} />
+            })()}
             {!throwDays.length && trainDays.length > 0 && <Goal text={`Train ${trainDays.length}x`} have={trainDone} need={trainDays.length} />}
             {(prog?.weekly_goals || []).map((g) => <Goal key={g} text={g} />)}
             {!trainDays.length && !lifts.size && !(prog?.weekly_goals || []).length && <li className="text-xs font-semibold text-slate-400">Nothing assigned this week yet.</li>}

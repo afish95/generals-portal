@@ -3,8 +3,8 @@
 import { CalendarPlus, MapPin, Navigation } from 'lucide-react'
 import OpponentBadge from '@/components/OpponentBadge'
 import { useOpponents } from '@/lib/opponents'
-import { KIND_STYLE, kindOf, timeRange, type ScheduleEvent } from '@/lib/schedule'
-import { addToCalendar, directionsUrl } from '@/lib/parent'
+import { KIND_STYLE, kindOf, mapLink, timeRange, type ScheduleEvent } from '@/lib/schedule'
+import { addToCalendar } from '@/lib/parent'
 
 /** One schedule item for parents: what, when, where, with Directions and Add to Calendar. */
 export default function ParentEventCard({ e, showDate = false }: { e: ScheduleEvent; showDate?: boolean }) {
@@ -13,7 +13,7 @@ export default function ParentEventCard({ e, showDate = false }: { e: ScheduleEv
   const opp = e.opponent_id ? opps.get(e.opponent_id) : null
   const date = new Date(e.event_date + 'T12:00:00')
   // "Home" / "Away" / "TBA" aren't addresses, so no Directions button for those
-  const mappable = !!e.location_url || (!!e.location && !/^(home|away|tba|tbd)$/i.test(e.location.trim()))
+  const directions = mapLink(e)
   return (
     <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden flex">
       <div className={`w-1.5 shrink-0 ${k.bar}`} />
@@ -42,8 +42,8 @@ export default function ParentEventCard({ e, showDate = false }: { e: ScheduleEv
           <button type="button" onClick={() => addToCalendar(e)} className="flex-1 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-extrabold flex items-center justify-center gap-1 cursor-pointer">
             <CalendarPlus className="w-3.5 h-3.5" /> Add to Calendar
           </button>
-          {mappable && (
-            <a href={directionsUrl(e.location!, e.location_url)} target="_blank" rel="noreferrer" className="flex-1 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-extrabold flex items-center justify-center gap-1">
+          {directions && (
+            <a href={directions} target="_blank" rel="noreferrer" className="flex-1 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-extrabold flex items-center justify-center gap-1">
               <Navigation className="w-3.5 h-3.5" /> Directions
             </a>
           )}

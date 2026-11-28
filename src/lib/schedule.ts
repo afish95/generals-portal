@@ -82,6 +82,12 @@ export const timeRange = (e: Pick<ScheduleEvent, 'start_time' | 'end_time'>) =>
 export const visibleTo = (e: Pick<ScheduleEvent, 'group_ids'>, myGroups: Set<number> | null) =>
   !myGroups || !e.group_ids || e.group_ids.length === 0 || e.group_ids.some((g) => myGroups.has(g))
 
-/** Directions link for an event: the saved map link, else a Maps search for the location text. */
-export const mapLink = (e: { location?: string | null; location_url?: string | null }) =>
-  e.location_url || (e.location ? `https://maps.google.com/?q=${encodeURIComponent(e.location)}` : null)
+/** Grant High School (home field, weight room) */
+export const SCHOOL_ADDRESS = '2245 NE 36th Ave, Portland, OR 97212'
+/** Directions link for an event: the saved map link, else a Maps search ("Home" = the school; "Away"/"TBA" = none). */
+export const mapLink = (e: { location?: string | null; location_url?: string | null }) => {
+  if (e.location_url) return e.location_url
+  const loc = (e.location || '').trim()
+  if (!loc || /^(away|tba|tbd)$/i.test(loc)) return null
+  return `https://maps.google.com/?q=${encodeURIComponent(/^home$/i.test(loc) ? `Grant High School, ${SCHOOL_ADDRESS}` : loc)}`
+}
