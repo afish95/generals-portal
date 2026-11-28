@@ -5,11 +5,13 @@ import { Search, Send, Sparkles } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { inputClass } from '@/components/ui'
 import { PROFILE_FIELDS, type Group, type Profile } from '@/lib/training'
-import { focusKind, snapshot, suggest, type PlayerFocus } from '@/lib/focus'
+import { focusKind, snapshot, type PlayerFocus } from '@/lib/focus'
 import KindBadge from '@/components/plan/KindBadge'
 import { useFocusData } from '@/components/plan/useFocusData'
 import { Avatar, NoLoginBadge, TagChip } from '@/components/office/roster/shared'
 import FocusPlanSheet from './FocusPlanSheet'
+import ProfileCard from '@/components/profile/ProfileCard'
+import { suggestWithProfile } from '@/lib/profile'
 import { notifyPlayers } from '@/lib/notify'
 
 type Status = 'all' | 'none' | 'draft' | 'live'
@@ -75,7 +77,7 @@ export default function PlayerPlansTab({ initialPlayer = null }: { initialPlayer
     if (!window.confirm(`Create suggested draft plans for ${noPlan.length} players? Nothing is shown to players until you publish.`)) return
     setBusy('Suggesting…')
     const rows = noPlan.flatMap((p) =>
-      suggest(p.position_group, snapshot(p.id, p.position_group, lines, ea, training), drills).map((s, i) => ({
+      suggestWithProfile(p, snapshot(p.id, p.position_group, lines, ea, training), lines, ea, training, drills).map((s, i) => ({
         athlete_id: p.id,
         sort_order: i,
         title: s.title,
@@ -116,6 +118,7 @@ export default function PlayerPlansTab({ initialPlayer = null }: { initialPlayer
 
   return (
     <div className="space-y-3">
+      {ready && <ProfileCard coach data={{ lines, ea }} onPickPlayer={(id) => setOpenId(id)} />}
       <div className="rounded-2xl bg-blue-50 border border-blue-100 px-4 py-2.5 text-[11px] font-semibold text-[#113694]">
         Each player gets 2–3 focus areas with a goal and drills. The app suggests them from game stats and training numbers; you edit and publish. Players see them at the top of Training.
       </div>
