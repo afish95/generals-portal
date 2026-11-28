@@ -157,7 +157,7 @@ export default function CoachHome() {
     if (!teamLift && (liftW || !sunday))
       put('all', 'Everyone', {
         key: 'lift',
-        title: 'Lift',
+        title: 'Lift/Mobility',
         sub: liftW ? `${liftW.title} · Driveline Baseball` : 'Driveline Baseball',
         time: 23 * 60,
         icon: <Dumbbell className="w-4 h-4 text-purple-600" />,

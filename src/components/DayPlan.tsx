@@ -463,7 +463,7 @@ export default function DayPlan({
           <Row
             icon={<Dumbbell className="w-4 h-4" />}
             tone={TRAINING.tone}
-            title={teamLift ? 'Team Lift' : 'Lift'}
+            title={teamLift ? 'Team Lift' : 'Lift/Mobility'}
             subtitle={liftStatus === 'rest' ? 'Rest Day' : teamLift ? `${timeRange(teamLift)}${teamLift.location ? ` · ${teamLift.location}` : ''}` : <Txt k="dayplan.lift.sub" />}
             open={open === 'driveline'}
             onClick={() => toggle('driveline')}

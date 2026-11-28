@@ -59,7 +59,7 @@ export default function WeekAgenda({
                 <a href="https://apps.apple.com/us/app/driveline-training/id6445937141" target="_blank" rel="noreferrer" className={`rounded-lg border px-2.5 py-1.5 flex items-center gap-2 ${KIND_STYLE.lift.block}`}>
                   <span className={`w-1.5 self-stretch rounded-full ${KIND_STYLE.lift.bar}`} />
                   <Dumbbell className={`w-3.5 h-3.5 ${KIND_STYLE.lift.text}`} />
-                  <span className="text-xs font-extrabold text-slate-900 truncate flex-1">Lift</span>
+                  <span className="text-xs font-extrabold text-slate-900 truncate flex-1">Lift/Mobility</span>
                   <span className={`text-[10px] font-bold shrink-0 ${KIND_STYLE.lift.text}`}>Driveline Baseball</span>
                 </a>
               )}

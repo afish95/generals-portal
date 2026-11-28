@@ -539,7 +539,7 @@ function DailyTable({ athleteId }: { athleteId: string }) {
             <th className={th}>Sleep</th>
             <th className={th}>Class</th>
             <th className={th}>Coach Class Mark</th>
-            <th className={th}>Lift</th>
+            <th className={th}>Lift/Mobility</th>
             <th className={th}>Training</th>
             <th className={th}>Readiness</th>
           </tr>
