@@ -9,7 +9,7 @@ import { SheetFrame } from '@/components/office/roster/shared'
 import { INTENT_LABEL, INTENT_STYLE, INTENTS, type Intent } from '@/lib/programs'
 
 export type TemplateKind = 'throwing' | 'hitting' | 'catching' | 'lifting' | 'general'
-export type WorkoutTemplate = { id: number; name: string; kind: TemplateKind; intent: Intent | null; notes: string | null; script_id: number | null; is_active: boolean }
+export type WorkoutTemplate = { id: number; name: string; kind: TemplateKind; intent: Intent | null; notes: string | null; script_id: number | null; is_active: boolean; start_time?: string | null; end_time?: string | null; location?: string | null; location_url?: string | null }
 export type TemplateItem = { id?: number; template_id?: number; position: number; label: string | null; progression_id: number }
 type Opt = { id: number; name: string }
 
@@ -127,6 +127,11 @@ export function TemplateSheet({
   const [intent, setIntent] = useState<Intent | null>(template?.intent ?? null)
   const [notes, setNotes] = useState(template?.notes || '')
   const [scriptId, setScriptId] = useState<number | null>(template?.script_id ?? null)
+  // Lifting workouts can carry a time & place (Team Lift); without them the day is Lift/Mobility on your own
+  const [startT, setStartT] = useState(template?.start_time || '')
+  const [endT, setEndT] = useState(template?.end_time || '')
+  const [place, setPlace] = useState(template?.location || '')
+  const [placeUrl, setPlaceUrl] = useState(template?.location_url || '')
   const [rows, setRows] = useState<TemplateItem[]>([...initialItems].sort((a, b) => a.position - b.position))
   const [scripts, setScripts] = useState<Opt[]>([])
   const [drillsOf, setDrillsOf] = useState<Record<number, { block: string | null; name: string; rx: string }[]>>({})
@@ -194,7 +199,18 @@ export function TemplateSheet({
     setBusy(true)
     setError(null)
     const sb = createClient()
-    const row = { name: name.trim(), kind, intent, notes: notes.trim() || null, script_id: kind === 'throwing' ? scriptId : null }
+    const lifting = kind === 'lifting'
+    const row = {
+      name: name.trim(),
+      kind,
+      intent,
+      notes: notes.trim() || null,
+      script_id: kind === 'throwing' ? scriptId : null,
+      start_time: lifting ? startT.trim() || null : null,
+      end_time: lifting ? endT.trim() || null : null,
+      location: lifting ? place.trim() || null : null,
+      location_url: lifting && /^https?:\/\//.test(placeUrl.trim()) ? placeUrl.trim() : null,
+    }
     let id = template?.id
     if (id) {
       const { error: e } = await sb.from('workout_templates').update(row).eq('id', id)
@@ -248,6 +264,17 @@ export function TemplateSheet({
           ))}
         </div>
         {kind === 'throwing' && <p className="text-[10px] leading-snug text-slate-400">Intent fills Activation + the matching post-throw. Put W2 in the name for week 2 versions.</p>}
+        {kind === 'lifting' && (
+          <div className="space-y-1.5 pt-1">
+            <div className="text-[11px] font-bold text-slate-500">Team Lift time & place <span className="font-semibold text-slate-400">(leave blank for Lift/Mobility on your own)</span></div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <input value={startT} onChange={(e) => setStartT(e.target.value)} placeholder="Start (3:45 PM)" className={inputSm} />
+              <input value={endT} onChange={(e) => setEndT(e.target.value)} placeholder="End (5:00 PM)" className={inputSm} />
+            </div>
+            <input value={place} onChange={(e) => setPlace(e.target.value)} placeholder="Place (Grant HS Weight Room)" className={inputSm} />
+            <input value={placeUrl} onChange={(e) => setPlaceUrl(e.target.value)} inputMode="url" autoCapitalize="none" placeholder="Map link (optional)" className={inputSm} />
+          </div>
+        )}
       </section>
 
       <section className="bg-white rounded-2xl border border-slate-200 p-3 space-y-1.5">

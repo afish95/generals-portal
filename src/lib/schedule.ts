@@ -91,3 +91,26 @@ export const mapLink = (e: { location?: string | null; location_url?: string | n
   if (!loc || /^(away|tba|tbd)$/i.test(loc)) return null
   return `https://maps.google.com/?q=${encodeURIComponent(/^home$/i.test(loc) ? `Grant High School, ${SCHOOL_ADDRESS}` : loc)}`
 }
+
+/** Lifting-program workout fields needed to show a Team Lift */
+export type LiftWorkout = { id: number; workout_date: string; group_id: number | null; program_kind?: string | null; start_time?: string | null; end_time?: string | null; location?: string | null; location_url?: string | null; notes?: string | null }
+/** A lifting-program day with a time or place (the "Team Lift" workout) */
+export const isTeamLiftWorkout = (w: LiftWorkout) => w.program_kind === 'lifting' && !!(w.start_time || w.location)
+/** Show a Team Lift program day as a calendar event (negative id = from the program, edited in Programs) */
+export const teamLiftEvent = (w: LiftWorkout): ScheduleEvent => ({
+  id: -w.id,
+  title: 'Team Lift',
+  event_type: 'Team lift',
+  event_date: w.workout_date,
+  start_time: w.start_time || null,
+  end_time: w.end_time || null,
+  location: w.location || null,
+  location_url: w.location_url || null,
+  notes: w.notes || null,
+  group_ids: w.group_id ? [w.group_id] : null,
+})
+/** Program Team Lifts as events, skipping days that already have a scheduled lift event (no duplicates) */
+export const mergeTeamLifts = <E extends ScheduleEvent>(events: E[], workouts: LiftWorkout[]): ScheduleEvent[] => {
+  const liftDays = new Set(events.filter((e) => kindOf(e.event_type) === 'lift' && !e.is_cancelled).map((e) => e.event_date))
+  return [...events, ...workouts.filter((w) => isTeamLiftWorkout(w) && !liftDays.has(w.workout_date)).map(teamLiftEvent)]
+}

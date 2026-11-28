@@ -136,7 +136,7 @@ function EventBlock({ e, open, onToggle, who, isCoach }: { e: ScheduleEvent; ope
                 <FileDown className="w-3 h-3" /> Practice Plan
               </a>
             )}
-            <CoachEdit href={`/office?tab=schedule&event=${e.id}`} label={e.series_id ? 'Edit Event · Repeat' : 'Edit Event'} />
+            <CoachEdit href={e.id < 0 ? '/office?tab=programs' : `/office?tab=schedule&event=${e.id}`} label={e.id < 0 ? 'Edit Lifting Program' : e.series_id ? 'Edit Event · Repeat' : 'Edit Event'} />
           </div>
         </div>
       )}

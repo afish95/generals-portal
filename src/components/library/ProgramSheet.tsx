@@ -148,8 +148,11 @@ export default function ProgramSheet({ program, progressions, onClose, onChanged
     }
     await sb.from('program_addons').delete().eq('program_id', id)
     if (addons.length) await sb.from('program_addons').insert(addons.map(({ id: _i, ...a }) => ({ ...a, program_id: id })))
+    // Push the change to everyone's upcoming days (logged days are kept)
+    const { data: active } = await sb.from('program_assignments').select('id').eq('program_id', id).eq('status', 'active')
+    for (const a of (active as { id: number }[]) || []) await sb.rpc('refresh_program_assignment', { p_assignment: a.id })
     setBusy(false)
-    setMsg('Saved. Use "Refresh" on an assignment to push changes to upcoming days.')
+    setMsg((active || []).length ? 'Saved and updated on players’ upcoming days.' : 'Saved.')
     onChanged()
   }
 

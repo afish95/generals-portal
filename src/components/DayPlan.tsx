@@ -14,7 +14,7 @@ import { normalizePlan } from '@/lib/practicePlan'
 import { INTENT_LABEL, INTENT_STYLE, sectionOf } from '@/lib/programs'
 import type { FocusDrill } from '@/lib/focus'
 import { normalizePoints, type DayPoints } from '@/lib/points'
-import { KIND_STYLE, kindOf, mapLink, minutesOf, timeRange, visibleTo } from '@/lib/schedule'
+import { KIND_STYLE, isTeamLiftWorkout, kindOf, mapLink, minutesOf, teamLiftEvent, timeRange, visibleTo, type LiftWorkout } from '@/lib/schedule'
 import ReadinessCheckIn from '@/components/wellness/ReadinessCheckIn'
 import { useDrillsOfWeek } from '@/components/training/useDrillsOfWeek'
 import DrillOfWeekCard from '@/components/training/DrillOfWeekCard'
@@ -296,7 +296,10 @@ export default function DayPlan({
   const showCheck = !isCoach
   const idleLabel = interactive ? 'Mark Complete' : day > today ? 'Upcoming' : 'Not Done'
 
-  const teamLift = events.find((e) => kindOf(e.event_type) === 'lift') || null
+  const programTeamLift = liftWorkouts.find((w) => isTeamLiftWorkout(w as unknown as LiftWorkout))
+  const teamLift: Event | null =
+    events.find((e) => kindOf(e.event_type) === 'lift') ||
+    (programTeamLift ? ({ ...teamLiftEvent(programTeamLift as unknown as LiftWorkout), opponent_id: null, series_id: null, practice_plan: null, is_cancelled: null, plan: null } as unknown as Event) : null)
   // Lift days come from the lifting program (Mon–Sat); before a player has one, every day but Sunday
   const isSunday = new Date(`${day}T12:00:00`).getDay() === 0
   const liftDay = !!teamLift || liftWorkouts.length > 0 || liftStatus != null || (pts ? pts.lift_avail : !isSunday)
@@ -486,7 +489,7 @@ export default function DayPlan({
                       <MapPin className="w-3 h-3" /> Directions to {teamLift.location || 'the weight room'}
                     </a>
                   )}
-                  <CoachEdit href={`/office?tab=schedule&event=${teamLift.id}`} label="Edit Event · Repeat" className="mt-1" />
+                  <CoachEdit href={teamLift.id < 0 ? '/office?tab=programs' : `/office?tab=schedule&event=${teamLift.id}`} label={teamLift.id < 0 ? 'Edit Lifting Program' : 'Edit Event · Repeat'} className="mt-1" />
                 </div>
               )}
               {liftWorkouts[0] && <div className="text-[11px] font-extrabold uppercase tracking-wider text-purple-700">{liftWorkouts[0].title}</div>}
