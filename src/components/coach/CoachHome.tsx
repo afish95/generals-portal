@@ -6,7 +6,7 @@ import { BellRing, CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, Clipboa
 import { createClient } from '@/lib/supabase'
 import { addDays, localDate, prettyDate, type Group, type Profile, type Workout } from '@/lib/training'
 import { needsAttention, type Checkin } from '@/lib/wellness'
-import { kindOf, KIND_STYLE, minutesOf, timeRange, type ScheduleEvent } from '@/lib/schedule'
+import { kindOf, KIND_STYLE, minutesOf, timeRange, type ScheduleEvent, mergeTeamLifts, type LiftWorkout } from '@/lib/schedule'
 import { INTENT_LABEL, INTENT_STYLE } from '@/lib/programs'
 import { useOpponents } from '@/lib/opponents'
 import { notifyPlayers } from '@/lib/notify'
@@ -76,7 +76,7 @@ export default function CoachHome() {
         sb.from('plan_checks').select('athlete_id, item_id').eq('check_date', day).eq('item_type', 'workout'),
         sb.rpc('daily_points', { p_from: day, p_to: day }),
         sb.from('team_schedule').select('*').gte('event_date', ws).lte('event_date', we),
-        sb.from('workouts').select('id, title, workout_date, group_id, intent, program_kind').gte('workout_date', ws).lte('workout_date', we).order('sort_order'),
+        sb.from('workouts').select('id, title, workout_date, group_id, intent, program_kind, start_time, end_time, location, location_url, notes').gte('workout_date', ws).lte('workout_date', we).order('sort_order'),
       ])
       const wl = (w.data as Workout[]) || []
       const ids = wl.map((x) => x.id)
@@ -101,12 +101,12 @@ export default function CoachHome() {
       setMembers((m.data as { group_id: number; athlete_id: string }[]) || [])
       setCheckins(new Map(((c.data as Checkin[]) || []).filter((x) => x.readiness != null).map((x) => [x.athlete_id, x])))
       setFlags(new Map(((f.data as { athlete_id: string; reason: string | null }[]) || []).map((x) => [x.athlete_id, x.reason])))
-      setEvents(((ev.data as Ev[]) || []).filter((e) => !e.is_cancelled))
+      setEvents(mergeTeamLifts(((ev.data as Ev[]) || []).filter((e) => !e.is_cancelled), (w.data as LiftWorkout[]) || []) as Ev[])
       setWorkouts(wl)
       setWorkoutDone(doneMap)
       setLift({ done: new Set(hls.filter((x) => x.status === 'done').map((x) => x.athlete_id)), rest: new Set(hls.filter((x) => x.status === 'rest').map((x) => x.athlete_id)) })
       setPerfect(((dp.data as { earned: number | null; available: number }[]) || []).filter((r) => r.available > 0 && Number(r.earned ?? 0) === Number(r.available)).length)
-      setWeek({ events: ((wev.data as Ev[]) || []).filter((e) => !e.is_cancelled), workouts: (ww.data as WeekW[]) || [] })
+      setWeek({ events: mergeTeamLifts(((wev.data as Ev[]) || []).filter((e) => !e.is_cancelled), (ww.data as LiftWorkout[]) || []) as Ev[], workouts: (ww.data as WeekW[]) || [] })
       setLoaded(true)
     })()
     return () => {
@@ -145,7 +145,7 @@ export default function CoachHome() {
         stripe: KIND_STYLE[k].bar,
         expected: inGroups(e.group_ids).filter((p) => !(isLift && lift.rest.has(p.id))),
         done: isLift ? lift.done : null,
-        edit: `/office?tab=schedule&event=${e.id}`,
+        edit: e.id < 0 ? '/office?tab=programs' : `/office?tab=schedule&event=${e.id}`,
         opp: e.opponent_id,
       }
       if (!e.group_ids?.length) put('all', 'Everyone', item)

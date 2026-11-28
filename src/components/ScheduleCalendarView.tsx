@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { createClient } from '@/lib/supabase'
 import { ChevronLeft, ChevronRight, ChevronDown, ChevronUp, MapPin, Clock, CheckCircle2 } from 'lucide-react'
 import WeekAgenda, { type AgendaWorkout } from '@/components/calendar/WeekAgenda'
-import { KIND_STYLE, kindOf, visibleTo, type ScheduleEvent } from '@/lib/schedule'
+import { KIND_STYLE, kindOf, mergeTeamLifts, visibleTo, type LiftWorkout, type ScheduleEvent } from '@/lib/schedule'
 
 type CalendarDrill = {
   id: number
@@ -70,14 +70,15 @@ export default function ScheduleCalendarView({
 
     // Throwing & hitting workouts the signed-in user can see (players: their groups; coaches: all)
     const { data: { user } } = await supabase.auth.getUser()
-    const { data: workoutRows } = eventsOnly
-      ? { data: [] }
-      : await supabase
+    // Parents (eventsOnly) only get the lifting program, for Team Lift days
+    let wq = supabase
       .from('workouts')
-      .select('id, title, workout_date, group_id, sort_order, intent, program_kind')
+      .select('id, title, workout_date, group_id, sort_order, intent, program_kind, start_time, end_time, location, location_url, notes')
       .gte('workout_date', start)
       .lte('workout_date', end)
       .order('sort_order', { ascending: true })
+    if (eventsOnly) wq = wq.eq('program_kind', 'lifting')
+    const { data: workoutRows } = await wq
     let wList = (workoutRows as AgendaWorkout[]) || []
     let mine: Set<number> | null = null
     if (athleteId) {
@@ -134,7 +135,7 @@ export default function ScheduleCalendarView({
       .gte('event_date', start)
       .lte('event_date', end)
       .order('event_date', { ascending: true })
-    if (eventRows) setEvents((eventRows as CalendarEvent[]).filter((e) => !e.is_cancelled))
+    if (eventRows) setEvents(mergeTeamLifts((eventRows as CalendarEvent[]).filter((e) => !e.is_cancelled), wList as unknown as LiftWorkout[]) as CalendarEvent[])
   }, [currentMonth, supabase, athleteId, eventsOnly])
 
   useEffect(() => {

@@ -28,7 +28,7 @@ export default function WeekAtAGlance({ athleteId, date, onPick, refreshKey = 0,
     const end = addDays(start, 6)
     ;(async () => {
       const [{ data: w }, { data: gm }, { data: pts }, { data: ev }] = await Promise.all([
-        sb.from('workouts').select('id, title, workout_date, group_id, intent, program_assignment_id, program_kind').gte('workout_date', start).lte('workout_date', end),
+        sb.from('workouts').select('id, title, workout_date, group_id, intent, program_assignment_id, program_kind, start_time, location').gte('workout_date', start).lte('workout_date', end),
         sb.from('group_members').select('group_id').eq('athlete_id', athleteId),
         sb.rpc('athlete_points', { p_athlete: athleteId, p_from: start, p_to: end }),
         sb.from('team_schedule').select('event_date, event_type, start_time, group_ids, is_cancelled').gte('event_date', start).lte('event_date', end).or('event_type.ilike.%lift%,event_type.ilike.training'),
@@ -53,6 +53,9 @@ export default function WeekAtAGlance({ athleteId, date, onPick, refreshKey = 0,
       setProg(p)
       // One entry per lift day: a Team Lift event wins over the program's Driveline lift that day
       const liftMap = new Map<string, string>([...liftProgramDays].map((d) => [d, 'Lift/Mobility']))
+      visible
+        .filter((x) => x.program_kind === 'lifting' && ((x as W & { start_time?: string | null; location?: string | null }).start_time || (x as W & { location?: string | null }).location))
+        .forEach((x) => liftMap.set(x.workout_date, `Team Lift ${(x as W & { start_time?: string | null }).start_time || ''}`.trim()))
       ;((ev as { event_date: string; start_time: string | null; group_ids: number[] | null; is_cancelled: boolean | null }[]) || [])
         .filter((e) => !e.is_cancelled && (!e.group_ids?.length || e.group_ids.some((g) => mine.has(g))))
         .forEach((e) => liftMap.set(e.event_date, `Team Lift ${e.start_time || ''}`.trim()))
