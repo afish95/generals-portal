@@ -164,6 +164,7 @@ function EventSheet({ row, groups, onClose, onSaved }: { row: Row | null; groups
   const [startTime, setStartTime] = useState(to24h(first?.start_time))
   const [endTime, setEndTime] = useState(to24h(first?.end_time))
   const [location, setLocation] = useState(first?.location || '')
+  const [locationUrl, setLocationUrl] = useState(first?.location_url || '')
   const [groupIds, setGroupIds] = useState<number[]>(first?.group_ids || [])
   const [notes, setNotes] = useState(first?.notes || '')
   const [busy, setBusy] = useState(false)
@@ -227,6 +228,7 @@ function EventSheet({ row, groups, onClose, onSaved }: { row: Row | null; groups
     start_time: startTime ? to12h(startTime) : null,
     end_time: endTime ? to12h(endTime) : null,
     location: location.trim() || null,
+    location_url: /^https?:\/\//.test(locationUrl.trim()) ? locationUrl.trim() : null,
     group_ids: groupIds.length ? groupIds : null,
     notes: notes.trim() || null,
     opponent_id: kind === 'game' ? opponentId : null,
@@ -443,6 +445,7 @@ function EventSheet({ row, groups, onClose, onSaved }: { row: Row | null; groups
           <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Location (e.g. Beaumont Hardware & Whole Foods)" className={`${inputClass} pl-9`} />
         </div>
+        <input value={locationUrl} onChange={(e) => setLocationUrl(e.target.value)} inputMode="url" autoCapitalize="none" placeholder="Map link (optional, paste from Apple or Google Maps)" className={inputClass} />
         <div className="flex flex-wrap gap-1.5">
           <button type="button" onClick={() => setGroupIds([])} className={`px-3 py-1.5 rounded-full text-[11px] font-extrabold flex items-center gap-1 cursor-pointer ${groupIds.length === 0 ? 'bg-[#1746b8] text-white' : 'bg-slate-100 text-slate-600'}`}>
             <Users className="w-3 h-3" /> Whole Program

@@ -6,6 +6,8 @@ export type ScheduleEvent = {
   start_time?: string | null
   end_time?: string | null
   location?: string | null
+  /** Exact map link (Apple / Google Maps) for the location */
+  location_url?: string | null
   practice_plan?: string | null
   notes?: string | null
   group_ids?: number[] | null
@@ -79,3 +81,13 @@ export const timeRange = (e: Pick<ScheduleEvent, 'start_time' | 'end_time'>) =>
 /** Whole-program events (no groups) show for everyone; group events only for members. Coaches see everything. */
 export const visibleTo = (e: Pick<ScheduleEvent, 'group_ids'>, myGroups: Set<number> | null) =>
   !myGroups || !e.group_ids || e.group_ids.length === 0 || e.group_ids.some((g) => myGroups.has(g))
+
+/** Grant High School (home field, weight room) */
+export const SCHOOL_ADDRESS = '2245 NE 36th Ave, Portland, OR 97212'
+/** Directions link for an event: the saved map link, else a Maps search ("Home" = the school; "Away"/"TBA" = none). */
+export const mapLink = (e: { location?: string | null; location_url?: string | null }) => {
+  if (e.location_url) return e.location_url
+  const loc = (e.location || '').trim()
+  if (!loc || /^(away|tba|tbd)$/i.test(loc)) return null
+  return `https://maps.google.com/?q=${encodeURIComponent(/^home$/i.test(loc) ? `Grant High School, ${SCHOOL_ADDRESS}` : loc)}`
+}

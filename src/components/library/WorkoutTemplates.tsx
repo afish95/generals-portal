@@ -8,7 +8,7 @@ import { prescription } from '@/lib/library'
 import { SheetFrame } from '@/components/office/roster/shared'
 import { INTENT_LABEL, INTENT_STYLE, INTENTS, type Intent } from '@/lib/programs'
 
-export type TemplateKind = 'throwing' | 'hitting' | 'catching' | 'general'
+export type TemplateKind = 'throwing' | 'hitting' | 'catching' | 'lifting' | 'general'
 export type WorkoutTemplate = { id: number; name: string; kind: TemplateKind; intent: Intent | null; notes: string | null; script_id: number | null; is_active: boolean }
 export type TemplateItem = { id?: number; template_id?: number; position: number; label: string | null; progression_id: number }
 type Opt = { id: number; name: string }
@@ -17,6 +17,7 @@ export const TEMPLATE_KINDS: { key: TemplateKind; label: string }[] = [
   { key: 'throwing', label: 'Throwing' },
   { key: 'hitting', label: 'Hitting' },
   { key: 'catching', label: 'Catching' },
+  { key: 'lifting', label: 'Lifting' },
   { key: 'general', label: 'General' },
 ]
 

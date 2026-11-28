@@ -128,7 +128,7 @@ function ClassToday({ rows }: { rows: Day[] | null }) {
             <div className="flex gap-1">
               <Dot on={p.sleep_ok} icon={Moon} label="Sleep" />
               <Dot on={p.attend_ok} avail={p.attend_avail} icon={BookOpen} label="Class" />
-              <Dot on={p.lift_ok} avail={p.lift_avail} icon={Dumbbell} label="Lift" />
+              <Dot on={p.lift_ok} avail={p.lift_avail} icon={Dumbbell} label="Lift/Mobility" />
               <Dot on={p.throw_ok} avail={p.throw_avail} icon={BaseballIcon} label="Workouts" />
               <Dot on={p.readiness_ok} icon={HeartPulse} label="Readiness" />
             </div>

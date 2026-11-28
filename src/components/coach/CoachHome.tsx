@@ -16,7 +16,7 @@ import AthleteSheet from './AthleteSheet'
 import StreakAlerts from './StreakAlerts'
 
 type Ev = ScheduleEvent & { is_cancelled?: boolean | null }
-type WeekW = { id: number; title: string; workout_date: string; group_id: number | null; intent: Workout['intent'] }
+type WeekW = { id: number; title: string; workout_date: string; group_id: number | null; intent: Workout['intent']; program_kind?: string | null }
 type PlanItem = {
   key: string
   title: string
@@ -76,7 +76,7 @@ export default function CoachHome() {
         sb.from('plan_checks').select('athlete_id, item_id').eq('check_date', day).eq('item_type', 'workout'),
         sb.rpc('daily_points', { p_from: day, p_to: day }),
         sb.from('team_schedule').select('*').gte('event_date', ws).lte('event_date', we),
-        sb.from('workouts').select('id, title, workout_date, group_id, intent').gte('workout_date', ws).lte('workout_date', we).order('sort_order'),
+        sb.from('workouts').select('id, title, workout_date, group_id, intent, program_kind').gte('workout_date', ws).lte('workout_date', we).order('sort_order'),
       ])
       const wl = (w.data as Workout[]) || []
       const ids = wl.map((x) => x.id)
@@ -151,12 +151,14 @@ export default function CoachHome() {
       if (!e.group_ids?.length) put('all', 'Everyone', item)
       else e.group_ids.forEach((gid) => put(`g${gid}`, gName(gid), { ...item, key: `${item.key}-${gid}`, expected: inGroups([gid]) }))
     }
-    // Everyone has the Driveline Baseball lift every day (unless they mark rest); a Team Lift event already covers it.
-    if (!teamLift)
+    // Lift (Offseason Lifting Program, Driveline Baseball): Mon–Sat; a Team Lift event already covers Tue/Thu.
+    const liftW = workouts.find((w) => (w as typeof w & { program_kind?: string | null }).program_kind === 'lifting')
+    const sunday = new Date(`${day}T12:00:00`).getDay() === 0
+    if (!teamLift && (liftW || !sunday))
       put('all', 'Everyone', {
         key: 'lift',
-        title: 'Lift',
-        sub: 'Driveline Baseball',
+        title: 'Lift/Mobility',
+        sub: '',
         time: 23 * 60,
         icon: <Dumbbell className="w-4 h-4 text-purple-600" />,
         stripe: 'bg-purple-600',
@@ -165,6 +167,7 @@ export default function CoachHome() {
         edit: '/office?tab=data&sub=daily',
       })
     for (const w of workouts) {
+      if ((w as typeof w & { program_kind?: string | null }).program_kind === 'lifting') continue
       const item: PlanItem = {
         key: `w${w.id}`,
         title: w.title,
@@ -236,7 +239,8 @@ export default function CoachHome() {
         <div className="grid grid-cols-7 gap-1">
           {weekDays.map((d, i) => {
             const kinds = new Set(week.events.filter((e) => e.event_date === d).map((e) => kindOf(e.event_type)))
-            const hasW = week.workouts.some((w) => w.workout_date === d)
+            const hasW = week.workouts.some((w) => w.workout_date === d && w.program_kind !== 'lifting')
+            if (week.workouts.some((w) => w.workout_date === d && w.program_kind === 'lifting')) kinds.add('lift')
             const sel = d === day
             return (
               <button key={d} type="button" onClick={() => setDay(d)} className={`rounded-xl py-1.5 flex flex-col items-center cursor-pointer ${sel ? 'bg-[#1746b8] text-white' : d === today ? 'bg-blue-50' : ''}`}>

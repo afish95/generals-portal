@@ -2,13 +2,13 @@
 
 import CoachEdit from '@/components/CoachEdit'
 import { useState } from 'react'
-import { FileDown, MapPin, Users } from 'lucide-react'
-import { KIND_STYLE, kindOf, minutesOf, timeRange, type ScheduleEvent } from '@/lib/schedule'
+import { Dumbbell, FileDown, MapPin, Users } from 'lucide-react'
+import { KIND_STYLE, kindOf, mapLink, minutesOf, timeRange, type ScheduleEvent } from '@/lib/schedule'
 import { INTENT_LABEL, INTENT_STYLE, type Intent } from '@/lib/programs'
 import { useOpponents, isAway } from '@/lib/opponents'
 import OpponentBadge from '@/components/OpponentBadge'
 
-export type AgendaWorkout = { id: number; title: string; workout_date: string; group_id: number | null; intent?: Intent | null }
+export type AgendaWorkout = { id: number; title: string; workout_date: string; group_id: number | null; intent?: Intent | null; program_kind?: string | null }
 
 /** Google Calendar–style week overview: each day lists untimed items (training, deadlines) first, then timed events in order. */
 export default function WeekAgenda({
@@ -40,8 +40,11 @@ export default function WeekAgenda({
           .sort((a, b) => (minutesOf(a.start_time) ?? -1) - (minutesOf(b.start_time) ?? -1) || a.title.localeCompare(b.title))
         const untimed = dayEvents.filter((e) => minutesOf(e.start_time) == null)
         const timed = dayEvents.filter((e) => minutesOf(e.start_time) != null)
-        const dayWorkouts = workouts.filter((w) => w.workout_date === d)
-        const empty = !dayEvents.length && !dayWorkouts.length
+        // Lifting-program days show as one Lift line; a Team Lift event that day replaces it
+        const hasLiftEvent = dayEvents.some((e) => kindOf(e.event_type) === 'lift')
+        const dayLift = !hasLiftEvent && workouts.some((w) => w.workout_date === d && w.program_kind === 'lifting')
+        const dayWorkouts = workouts.filter((w) => w.workout_date === d && w.program_kind !== 'lifting')
+        const empty = !dayEvents.length && !dayWorkouts.length && !dayLift
         const isToday = d === today
         return (
           <section key={d} className="flex gap-3 px-3 py-3">
@@ -52,6 +55,13 @@ export default function WeekAgenda({
             <div className="flex-1 min-w-0 space-y-1.5">
               {empty && <p className="text-xs font-semibold text-slate-300 pt-2.5">Nothing scheduled</p>}
 
+              {dayLift && (
+                <a href="https://apps.apple.com/us/app/driveline-training/id6445937141" target="_blank" rel="noreferrer" className={`rounded-lg border px-2.5 py-1.5 flex items-center gap-2 ${KIND_STYLE.lift.block}`}>
+                  <span className={`w-1.5 self-stretch rounded-full ${KIND_STYLE.lift.bar}`} />
+                  <Dumbbell className={`w-3.5 h-3.5 ${KIND_STYLE.lift.text}`} />
+                  <span className="text-xs font-extrabold text-slate-900 truncate flex-1">Lift/Mobility</span>
+                </a>
+              )}
               {/* Untimed: training and all-day items */}
               {dayWorkouts.map((w) => {
                 const st = w.intent ? INTENT_STYLE[w.intent] : null
@@ -93,6 +103,7 @@ function EventBlock({ e, open, onToggle, who, isCoach }: { e: ScheduleEvent; ope
       <button type="button" onClick={onToggle} className="w-full flex gap-2 px-2.5 py-2 text-left cursor-pointer">
         <span className={`w-1.5 rounded-full shrink-0 ${st.bar}`} />
         {opp && <OpponentBadge opp={opp} size={30} className="self-center" />}
+        {k === 'lift' && <Dumbbell className={`w-3.5 h-3.5 shrink-0 self-center ${st.text}`} />}
         <div className="flex-1 min-w-0">
           <div className="flex items-baseline gap-2">
             <span className="text-xs font-extrabold text-slate-900 truncate flex-1">{opp ? `${isAway(e.title, e.location) ? '@' : 'vs'} ${opp.name}` : e.title}</span>
@@ -113,9 +124,9 @@ function EventBlock({ e, open, onToggle, who, isCoach }: { e: ScheduleEvent; ope
             <Users className="w-3 h-3" /> {who}
             {e.series_id && <span className="text-slate-400">· Repeats</span>}
           </div>
-          {e.location && (
-            <a href={`https://maps.google.com/?q=${encodeURIComponent(e.location)}`} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 font-semibold text-[#1746b8]">
-              <MapPin className="w-3 h-3" /> {e.location}
+          {e.location && mapLink(e) && (
+            <a href={mapLink(e)!} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 font-semibold text-[#1746b8]">
+              <MapPin className="w-3 h-3" /> {e.location} · Directions
             </a>
           )}
           {(e.notes || e.practice_plan) && <p className="whitespace-pre-line">{e.notes || e.practice_plan}</p>}
