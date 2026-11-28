@@ -118,7 +118,7 @@ export default function PlayerPlansTab({ initialPlayer = null }: { initialPlayer
 
   return (
     <div className="space-y-3">
-      {ready && <ProfileCard coach data={{ lines, ea }} onPickPlayer={(id) => setOpenId(id)} />}
+      {ready && lines && <ProfileCard coach data={{ lines, ea }} onPickPlayer={(id) => setOpenId(id)} />}
       <div className="rounded-2xl bg-blue-50 border border-blue-100 px-4 py-2.5 text-[11px] font-semibold text-[#113694]">
         Each player gets 2–3 focus areas with a goal and drills. The app suggests them from game stats and training numbers; you edit and publish. Players see them at the top of Training.
       </div>
