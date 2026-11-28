@@ -52,7 +52,7 @@ export default function WeekAtAGlance({ athleteId, date, onPick, refreshKey = 0,
       setDone(new Set(((pts as { d: string; throw_ok: boolean }[]) || []).filter((r) => r.throw_ok).map((r) => String(r.d))))
       setProg(p)
       // One entry per lift day: a Team Lift event wins over the program's Driveline lift that day
-      const liftMap = new Map<string, string>([...liftProgramDays].map((d) => [d, 'Lift/Mobility · Driveline Baseball']))
+      const liftMap = new Map<string, string>([...liftProgramDays].map((d) => [d, 'Lift/Mobility']))
       ;((ev as { event_date: string; start_time: string | null; group_ids: number[] | null; is_cancelled: boolean | null }[]) || [])
         .filter((e) => !e.is_cancelled && (!e.group_ids?.length || e.group_ids.some((g) => mine.has(g))))
         .forEach((e) => liftMap.set(e.event_date, `Team Lift ${e.start_time || ''}`.trim()))
@@ -144,7 +144,7 @@ export default function WeekAtAGlance({ athleteId, date, onPick, refreshKey = 0,
             {highDays > 0 && <Goal text={`${highDays} High-intent day${highDays === 1 ? '' : 's'}`} />}
             {lifts.size > 0 && (() => {
               const team = [...lifts.values()].filter((v) => v.startsWith('Team Lift')).length
-              return <Goal text={`${lifts.size} Lift/Mobility Day${lifts.size === 1 ? '' : 's'}${team ? ` (${team} Team Lift${team === 1 ? '' : 's'})` : ''} · Driveline Baseball`} />
+              return <Goal text={`${lifts.size} Lift/Mobility Day${lifts.size === 1 ? '' : 's'}${team ? ` (${team} Team Lift${team === 1 ? '' : 's'})` : ''}`} />
             })()}
             {!throwDays.length && trainDays.length > 0 && <Goal text={`Train ${trainDays.length}x`} have={trainDone} need={trainDays.length} />}
             {(prog?.weekly_goals || []).map((g) => <Goal key={g} text={g} />)}

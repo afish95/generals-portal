@@ -158,7 +158,7 @@ export default function CoachHome() {
       put('all', 'Everyone', {
         key: 'lift',
         title: 'Lift/Mobility',
-        sub: liftW ? `${liftW.title} · Driveline Baseball` : 'Driveline Baseball',
+        sub: '',
         time: 23 * 60,
         icon: <Dumbbell className="w-4 h-4 text-purple-600" />,
         stripe: 'bg-purple-600',
