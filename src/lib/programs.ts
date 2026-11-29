@@ -1,3 +1,4 @@
+import { itemLabel } from './training'
 export type Intent = 'low' | 'med' | 'high'
 export type ProgramKind = 'throwing' | 'hitting' | 'catching' | 'lifting'
 export const PROGRAM_KINDS: ProgramKind[] = ['throwing', 'hitting', 'catching', 'lifting']
@@ -56,4 +57,23 @@ const SECTION_LABELS = ['Pre-Throw', 'Throwing', 'Post-Throw', 'Focus', 'Warm-Up
 export const sectionOf = (notes: string | null | undefined) => {
   const s = (notes || '').split(' · ')[0].trim().toLowerCase()
   return SECTION_LABELS.find((l) => l.toLowerCase() === s) || null
+}
+
+/** Item labels for a sorted workout: letters restart at A for each section (Pre-Throw A–D, Throwing A–G, Post-Throw A1…). */
+export function itemLabels(sorted: { id: number; block_index: number; item_index: number; notes?: string | null }[]) {
+  const counts = new Map<number, number>()
+  sorted.forEach((i) => counts.set(i.block_index, (counts.get(i.block_index) || 0) + 1))
+  const letterIdx = new Map<number, number>()
+  let n = -1
+  let prevBlock: number | null = null
+  let prevSection: string | null = null
+  for (const i of sorted) {
+    if (i.block_index === prevBlock) continue
+    const sec = sectionOf(i.notes)
+    n = prevBlock !== null && sec !== prevSection ? 0 : n + 1
+    letterIdx.set(i.block_index, n)
+    prevBlock = i.block_index
+    prevSection = sec
+  }
+  return new Map(sorted.map((i) => [i.id, itemLabel(letterIdx.get(i.block_index) ?? i.block_index, i.item_index, counts.get(i.block_index) || 1)]))
 }

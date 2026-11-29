@@ -6,12 +6,12 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Check, ChevronDown, Crosshair, FileDown, Pencil, Dumbbell, ExternalLink, GraduationCap, HeartPulse, MapPin, Moon, Play, Target, Trophy, Users } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
-import { canLogDay, itemLabel, localDate, phaseLabel, prettyDate, type Exercise, type Group, type Workout, type WorkoutItem } from '@/lib/training'
+import { canLogDay, localDate, phaseLabel, prettyDate, type Exercise, type Group, type Workout, type WorkoutItem } from '@/lib/training'
 import { withPointsDelta } from '@/lib/pointsDelta'
 import { PopCircle, buzz } from '@/components/points/PointBurst'
 import PracticePlanView from '@/components/practice/PracticePlanView'
 import { normalizePlan } from '@/lib/practicePlan'
-import { INTENT_LABEL, INTENT_STYLE, sectionOf } from '@/lib/programs'
+import { INTENT_LABEL, INTENT_STYLE, itemLabels, sectionOf } from '@/lib/programs'
 import type { FocusDrill } from '@/lib/focus'
 import { normalizePoints, type DayPoints } from '@/lib/points'
 import { KIND_STYLE, isTeamLiftWorkout, kindOf, mapLink, minutesOf, teamLiftEvent, timeRange, visibleTo, type LiftWorkout } from '@/lib/schedule'
@@ -516,6 +516,7 @@ export default function DayPlan({
           const its = items.filter((i) => i.workout_id === w.id).sort((a, b) => a.block_index - b.block_index || a.item_index - b.item_index)
           const counts = new Map<number, number>()
           its.forEach((i) => counts.set(i.block_index, (counts.get(i.block_index) || 0) + 1))
+          const labels = itemLabels(its)
           const total = its.reduce((n, i) => n + i.sets, 0)
           const done = its.reduce((n, i) => n + Math.min(i.sets, logged.get(i.id) || 0), 0)
           const group = w.group_id ? groups.get(w.group_id) : 'Whole Team'
@@ -612,7 +613,7 @@ export default function DayPlan({
                             )}
                             <div className="flex items-center gap-2">
                             <span className="w-7 h-6 rounded-md bg-amber-50 text-amber-700 text-[10px] font-extrabold flex items-center justify-center shrink-0">
-                              {itemLabel(i.block_index, i.item_index, counts.get(i.block_index) || 1)}
+                              {labels.get(i.id)}
                             </span>
                             <span className="flex-1">{exercises.get(i.exercise_id)?.name ?? 'Drill'}</span>
                             <span className="text-slate-400">{i.sets}× {i.reps || ''}</span>
