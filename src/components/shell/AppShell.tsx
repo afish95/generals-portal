@@ -42,6 +42,7 @@ export function useProfile(): ShellContext {
 
 const PLAYER_TABS = [
   { href: '/', label: 'Home', icon: House },
+  { href: '/calendar', label: 'Calendar', icon: Calendar },
   { href: '/training', label: 'Training', icon: Target },
   { href: '/stats', label: 'Stats', icon: TrendingUp },
   { href: '/other', label: 'Other', icon: LayoutGrid },
@@ -54,7 +55,8 @@ const PARENT_TABS = [
 ]
 const COACH_TABS = [
   { href: '/', label: 'Home', icon: House },
-  { href: '/office', label: 'Coach Office', icon: ClipboardList },
+  { href: '/calendar', label: 'Calendar', icon: Calendar },
+  { href: '/office', label: 'Office', icon: ClipboardList },
   { href: '/stats', label: 'Stats', icon: TrendingUp },
   { href: '/other', label: 'Other', icon: LayoutGrid },
 ]
@@ -294,7 +296,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     )
   }
 
-  const calendarActive = pathname.startsWith('/calendar')
   const messagesActive = pathname.startsWith('/messages')
   const iconBtn = (active: boolean) =>
     `pointer-events-auto relative w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0 gen-head-icon ${
@@ -370,10 +371,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               )}
             </div>
             <div className="shrink-0 flex items-center justify-end gap-2.5">
-            <Link href="/calendar" aria-label="Calendar" className={iconBtn(calendarActive)}>
-              {!calendarActive && <span aria-hidden className="absolute -inset-px rounded-2xl bg-[#1746b8] shadow-lg gen-head-fill" />}
-              <Calendar className="relative w-5 h-5" />
-            </Link>
             <Link href="/messages" aria-label={unread ? `Messages, ${unread} unread` : 'Messages'} className={`relative ${iconBtn(messagesActive)}`}>
               {!messagesActive && <span aria-hidden className="absolute -inset-px rounded-2xl bg-[#1746b8] shadow-lg gen-head-fill" />}
               <MessageCircle className="relative w-5 h-5" />
@@ -429,7 +426,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 10px)' }}
         >
           <div className="max-w-xl mx-auto px-4 pt-2.5">
-            <div className="pointer-events-auto grid grid-cols-4 gap-1.5 p-1.5 rounded-2xl bg-[#113694] border border-white/15 shadow-[0_10px_28px_rgba(17,54,148,0.45)]">
+            <div className={`pointer-events-auto grid ${tabs.length === 5 ? 'grid-cols-5 gap-1' : 'grid-cols-4 gap-1.5'} p-1.5 rounded-2xl bg-[#113694] border border-white/15 shadow-[0_10px_28px_rgba(17,54,148,0.45)]`}>
               {tabs.map((t) => {
                 const active = t.href === '/' ? pathname === '/' : pathname.startsWith(t.href)
                 const Icon = t.icon
