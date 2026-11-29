@@ -25,15 +25,24 @@ type Kind = 'hitter' | 'pitcher'
 /** Baseball Savant-style percentile bars plus a spider chart, ranked against teammates. */
 export default function PercentileRankings({ myId, isCoach }: { myId: string; isCoach: boolean }) {
   const { lines: all, ea } = useGcData()
-  const [seasonType, setSeasonType] = useState<SeasonType>('Spring')
+  const [typePick, setSeasonType] = useState<SeasonType | null>(null)
   const [period, setPeriod] = useState<Period | null>(null)
   const [kindPick, setKind] = useState<Kind | null>(null)
   const [who, setWho] = useState<string | null>(null)
   const [compare, setCompare] = useState<string | null>(null)
 
   const merged = useMemo(() => (all ? applyEarlyAhead(all, ea) : null), [all, ea])
+  // Open on the player's most recent season (newest year; Summer comes after Spring); coaches on the newest Spring Varsity season
+  const recent = useMemo(() => {
+    if (!merged) return null
+    const ORDER: Record<string, number> = { Summer: 0, Spring: 1, JV: 2 }
+    const pool = isCoach ? merged.filter((l) => l.season_type === 'Spring') : merged.filter((l) => l.player_id === myId)
+    const top = [...pool].sort((a, b) => b.season_year - a.season_year || ORDER[a.season_type] - ORDER[b.season_type])[0]
+    return top ? { type: top.season_type as SeasonType, year: top.season_year } : null
+  }, [merged, isCoach, myId])
+  const seasonType: SeasonType = typePick ?? recent?.type ?? 'Spring'
   const latest = useMemo(() => (merged ? Math.max(0, ...merged.filter((l) => l.season_type === seasonType).map((l) => l.season_year)) : 0), [merged, seasonType])
-  const p: Period = period ?? 'all'
+  const p: Period = period ?? (!typePick && recent ? recent.year : 'all')
   const scoped = useMemo(() => (merged ? linesFor(merged, seasonType, p) : null), [merged, seasonType, p])
   const lines = scoped
   // Players open on their own pitching card if they only pitch
