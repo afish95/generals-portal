@@ -267,10 +267,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   }, [status])
   useEffect(() => {
     const el = headerRef.current
-    if (!el || window.scrollY > 0) return
-    const measure = () => {
-      if (window.scrollY === 0) setHeadH(el.offsetHeight)
-    }
+    if (!el) return
+    // Always track the header's real height (the scroll collapse only uses transforms, so this never jumps);
+    // skipping updates while scrolled left the spacer stuck too tall, e.g. after the Player View banner closed
+    const measure = () => setHeadH(el.offsetHeight)
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)
@@ -414,7 +414,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
         <main
           key={viewing && viewed ? `view-${viewMode}-${viewed.id}` : 'self'}
-          className={isCoach ? 'max-w-xl mx-auto px-4 pt-5 pb-[calc(env(safe-area-inset-bottom)+104px)] lg:max-w-none lg:mx-0 lg:ml-[220px] lg:px-0 lg:pt-0 lg:pb-12' : 'max-w-xl mx-auto px-4 pt-5 pb-[calc(env(safe-area-inset-bottom)+104px)]'}
+          className={isCoach ? 'max-w-xl mx-auto px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+104px)] lg:max-w-none lg:mx-0 lg:ml-[220px] lg:px-0 lg:pt-0 lg:pb-12' : 'max-w-xl mx-auto px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+104px)]'}
         >
           {isCoach && <DesktopTopBar pathname={pathname} subnav={subnav} />}
           <div className={isCoach ? 'lg:px-8 lg:pt-6' : ''}>{children}</div>
