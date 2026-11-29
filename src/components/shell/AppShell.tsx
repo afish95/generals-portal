@@ -331,7 +331,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <div aria-hidden className={isCoach ? 'lg:hidden' : ''} style={{ height: headH }} />
         <header
           ref={headerRef}
-          className={`fixed top-0 inset-x-0 z-40 text-white ${compact ? 'pointer-events-none' : ''} ${isCoach ? 'lg:hidden' : ''}`}
+          className={`fixed top-0 inset-x-0 z-40 text-white gen-pinned ${compact ? 'pointer-events-none' : ''} ${isCoach ? 'lg:hidden' : ''}`}
           style={{ paddingTop: 'env(safe-area-inset-top)' }}
         >
           <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-[#1746b8] to-[#1e54d4] shadow-md gen-head-bar" />
@@ -425,7 +425,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
         {/* Royal blue footer with the segmented navigation */}
         <nav
-          className={`fixed bottom-0 inset-x-0 z-40 pointer-events-none ${isCoach ? 'lg:hidden' : ''}`}
+          className={`fixed bottom-0 inset-x-0 z-40 pointer-events-none gen-pinned ${isCoach ? 'lg:hidden' : ''}`}
           style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 10px)' }}
         >
           <div className="max-w-xl mx-auto px-4 pt-2.5">

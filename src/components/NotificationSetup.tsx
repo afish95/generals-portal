@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
-import { Bell, BellOff, BellRing, Share, PlusSquare } from 'lucide-react'
+import { Bell, BellOff, Share, PlusSquare } from 'lucide-react'
 
 type Status = 'checking' | 'install' | 'unsupported' | 'ready' | 'working' | 'on' | 'blocked' | 'error'
 
@@ -26,7 +26,7 @@ function isStandalone() {
   )
 }
 
-export default function NotificationSetup({ hideWhenOn = false }: { hideWhenOn?: boolean }) {
+export default function NotificationSetup(_props: { hideWhenOn?: boolean }) {
   const supabase = createClient()
   const [status, setStatus] = useState<Status>('checking')
 
@@ -113,15 +113,8 @@ export default function NotificationSetup({ hideWhenOn = false }: { hideWhenOn?:
 
   if (status === 'checking') return null
 
-  if (status === 'on') {
-    if (hideWhenOn) return null
-    return (
-      <div className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
-        <BellRing className="w-4 h-4" />
-        Notifications are on for this device
-      </div>
-    )
-  }
+  // Once notifications are on there is nothing to do, so show nothing (no green confirmation bar)
+  if (status === 'on') return null
 
   if (status === 'install') {
     return (
