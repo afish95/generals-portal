@@ -13,12 +13,21 @@ import Trend from '@/components/Trend'
 /** Game stats from GameChanger: my season (players), team leaders, and the full team table. */
 export default function GameStatsHub({ myId, isCoach }: { myId: string; isCoach: boolean }) {
   const { lines: all, ea } = useGcData()
-  const [type, setType] = useState<SeasonType>('Spring')
+  const [typePick, setType] = useState<SeasonType | null>(null)
   const [period, setPeriod] = useState<Period | null>(null)
 
   const merged = useMemo(() => (all ? applyEarlyAhead(all, ea) : null), [all, ea])
+  // Game stats open on the most recent season: the player's newest (Summer after Spring), coaches the newest Spring Varsity
+  const recent = useMemo(() => {
+    if (!merged) return null
+    const ORDER: Record<string, number> = { Summer: 0, Spring: 1, JV: 2 }
+    const pool = isCoach ? merged.filter((l) => l.season_type === 'Spring') : merged.filter((l) => l.player_id === myId)
+    const top = [...(pool.length ? pool : merged)].sort((a, b) => b.season_year - a.season_year || ORDER[a.season_type] - ORDER[b.season_type])[0]
+    return top ? { type: top.season_type as SeasonType, year: top.season_year } : null
+  }, [merged, isCoach, myId])
+  const type: SeasonType = typePick ?? recent?.type ?? 'Spring'
   const latest = useMemo(() => (merged ? Math.max(0, ...merged.filter((l) => l.season_type === type).map((l) => l.season_year)) : 0), [merged, type])
-  const p: Period = period ?? 'all'
+  const p: Period = period ?? (!typePick && recent ? recent.year : latest || 'all')
   const lines = useMemo(() => (merged ? linesFor(merged, type, p) : null), [merged, type, p])
 
   if (!merged || !lines) return <div className="h-40 rounded-3xl bg-white/60 animate-pulse" />
