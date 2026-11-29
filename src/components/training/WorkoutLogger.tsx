@@ -1,14 +1,13 @@
 'use client'
 
 import { DrillHowTo } from '@/components/library/VideoEmbed'
-import { INTENT_LABEL, INTENT_STYLE, sectionOf } from '@/lib/programs'
+import { INTENT_LABEL, INTENT_STYLE, itemLabels, sectionOf } from '@/lib/programs'
 import { useState } from 'react'
 import { Check } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { withPointsDelta } from '@/lib/pointsDelta'
 import { PointBubble, buzz } from '@/components/points/PointBurst'
 import {
-  itemLabel,
   phaseLabel,
   round1,
   type Exercise,
@@ -70,6 +69,7 @@ export default function WorkoutLogger({
   const sorted = [...items].sort((a, b) => a.block_index - b.block_index || a.item_index - b.item_index)
   const blockCounts = new Map<number, number>()
   sorted.forEach((i) => blockCounts.set(i.block_index, (blockCounts.get(i.block_index) || 0) + 1))
+  const labels = itemLabels(sorted)
   const totalSets = sorted.reduce((n, i) => n + i.sets, 0)
   const doneSets = logs.filter((l) => l.completed && sorted.some((i) => i.id === l.workout_item_id)).length
 
@@ -194,7 +194,7 @@ export default function WorkoutLogger({
         {sorted.map((item, n) => {
           const ex = exercises.get(item.exercise_id)
           if (!ex) return null
-          const label = itemLabel(item.block_index, item.item_index, blockCounts.get(item.block_index) || 1)
+          const label = labels.get(item.id)
           const section = sectionOf(item.notes)
           const newSection = section && section !== sectionOf(sorted[n - 1]?.notes)
           return (

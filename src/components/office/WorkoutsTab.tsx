@@ -1,5 +1,6 @@
 'use client'
 
+import { itemLabels } from '@/lib/programs'
 import { useCallback, useEffect, useState } from 'react'
 import { CalendarRange, Pencil, Plus, Trash2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
@@ -8,7 +9,6 @@ import WorkoutEditor from './WorkoutEditor'
 import BulkScheduleSheet from './BulkScheduleSheet'
 import {
   addDays,
-  itemLabel,
   localDate,
   prettyDate,
   phaseLabel,
@@ -188,6 +188,7 @@ export default function WorkoutsTab({ groups, exercises, openWorkoutId, openDate
               .sort((a, b) => a.block_index - b.block_index || a.item_index - b.item_index)
             const counts = new Map<number, number>()
             its.forEach((i) => counts.set(i.block_index, (counts.get(i.block_index) || 0) + 1))
+            const labels = itemLabels(its)
             return (
               <section key={w.id} className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs">
                 <div className="flex items-start justify-between gap-2">
@@ -207,7 +208,7 @@ export default function WorkoutsTab({ groups, exercises, openWorkoutId, openDate
                   {its.map((i) => (
                     <li key={i.id} className="flex items-center gap-2 text-xs font-semibold text-slate-700">
                       <span className="w-7 h-6 rounded-md bg-blue-50 text-[#1746b8] text-[10px] font-extrabold flex items-center justify-center">
-                        {itemLabel(i.block_index, i.item_index, counts.get(i.block_index) || 1)}
+                        {labels.get(i.id)}
                       </span>
                       <span className="flex-1">{exName(i.exercise_id)}</span>
                       <span className="text-slate-400">{i.sets}× {i.reps || ''}</span>
