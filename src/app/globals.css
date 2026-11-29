@@ -19,6 +19,19 @@
   }
 }
 
+/* iPhone: no rubber-band bounce past the top/bottom of the page (it dragged the fixed footer and header around) */
+html,
+body {
+  overscroll-behavior-y: none;
+}
+
+/* Keep fixed bars pinned to the screen on iOS while scrolling */
+.gen-pinned {
+  transform: translate3d(0, 0, 0);
+  -webkit-transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+}
+
 body {
   background: var(--background);
   color: var(--foreground);
