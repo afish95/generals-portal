@@ -51,7 +51,9 @@ export const INTENT_STYLE: Record<Intent, { chip: string; solid: string; dot: st
 export const DOW_SHORT = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 /** Workout item notes start with the section ("Pre-throw · PlyoCare"); returns just the section name. */
+// Section labels stamped on program workout items ("Post-Throw · …"); matched case-insensitively
+const SECTION_LABELS = ['Pre-Throw', 'Throwing', 'Post-Throw', 'Focus', 'Warm-Up', 'Hitting', 'Finish', 'Catching', 'Receiving Warm-Up', 'Receiving', 'Arm Care', 'Lift']
 export const sectionOf = (notes: string | null | undefined) => {
-  const s = (notes || '').split(' · ')[0]
-  return ['Pre-throw', 'Throwing', 'Post-throw', 'Focus'].includes(s) ? s : null
+  const s = (notes || '').split(' · ')[0].trim().toLowerCase()
+  return SECTION_LABELS.find((l) => l.toLowerCase() === s) || null
 }
