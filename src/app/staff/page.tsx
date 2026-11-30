@@ -19,7 +19,7 @@ const COACH = {
 
 const SESSIONS = [
   { day: 'Tuesday', time: '3:45 – 5:00 PM', what: 'Team Lift', where: 'Grant HS Weight Room' },
-  { day: 'Wednesday', time: '3:30 – 5:00 PM', what: 'Pitchers Workout (Pitchers Only)', where: 'Grant High School' },
+  { day: 'Wednesday', time: '3:30 – 5:00 PM', what: 'Pitchers Workout (Pitchers Only)', where: 'Grant HS Weight Room' },
   { day: 'Thursday', time: '3:45 – 5:00 PM', what: 'Team Lift', where: 'Grant HS Weight Room' },
   { day: 'Saturday', time: '10:00 – 11:00 AM', what: 'Team Lift', where: 'Grant HS Weight Room' },
 ]
