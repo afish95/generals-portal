@@ -1,28 +1,15 @@
 import type { Metadata } from 'next'
+import CalendarActions from './CalendarActions'
+import { COACH, LAST_UPDATED, SCHOOL_ADDRESS, SESSIONS, WEIGHT_ROOM } from './data'
 
 // Public page (no sign-in). Shows the strength coach's real weekly schedule.
-// Keep this in step with the Offseason Lifting Program and the Team Lift days.
 export const metadata: Metadata = {
-  title: 'Strength & Conditioning Schedule · Generals Baseball',
+  title: 'Training Schedule · Generals Baseball',
   description: 'Weekly strength and conditioning schedule for Grant Generals Baseball.',
   robots: { index: false, follow: false },
 }
 
-const SCHOOL_ADDRESS = '2245 NE 36th Ave, Portland, OR 97212'
 const MAP_URL = 'https://maps.apple.com/?q=' + encodeURIComponent('Grant High School, ' + SCHOOL_ADDRESS)
-
-const COACH = {
-  name: 'Alex Fisher',
-  title: 'Strength & Conditioning Coach',
-  program: 'Grant Generals Baseball',
-}
-
-const SESSIONS = [
-  { day: 'Tuesday', time: '3:45 – 5:00 PM', what: 'Team Lift', where: 'Grant HS Weight Room' },
-  { day: 'Wednesday', time: '3:30 – 5:00 PM', what: 'Pitchers Workout (Pitchers Only)', where: 'Grant HS Weight Room' },
-  { day: 'Thursday', time: '3:45 – 5:00 PM', what: 'Team Lift', where: 'Grant HS Weight Room' },
-  { day: 'Saturday', time: '10:00 – 11:00 AM', what: 'Team Lift', where: 'Grant HS Weight Room' },
-]
 
 const CERTIFICATION = {
   title: 'Foundations of Strength',
@@ -32,15 +19,15 @@ const CERTIFICATION = {
   url: 'https://edu.drivelinebaseball.com/student_certificates/dlcvkbaq18',
 }
 
-export default function StaffSchedulePage() {
+export default function TrainingSchedulePage() {
   return (
     <main className="min-h-screen bg-slate-50 pb-12">
-      <header className="bg-gradient-to-b from-[#1746b8] to-[#113694] px-5 pb-10 pt-8 text-white">
+      <header className="bg-gradient-to-b from-[#1746b8] to-[#113694] px-5 pb-10 pt-8 text-white print:bg-white print:text-slate-900">
         <div className="mx-auto flex max-w-2xl items-center gap-4">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/icons/logo-512.png" alt="Generals Baseball" width={64} height={64} className="h-16 w-16 rounded-2xl" />
           <div>
-            <p className="text-xs font-bold uppercase tracking-wide text-blue-100">{COACH.program}</p>
+            <p className="text-xs font-bold uppercase tracking-wide text-blue-100 print:text-slate-500">{COACH.program}</p>
             <h1 className="text-2xl font-extrabold leading-tight">Weekly Training Schedule</h1>
           </div>
         </div>
@@ -65,18 +52,21 @@ export default function StaffSchedulePage() {
                 </div>
                 <div className="text-right">
                   <p className="font-bold text-slate-900">{s.time}</p>
-                  <p className="text-sm text-slate-500">{s.where}</p>
+                  <p className="text-sm text-slate-500">{WEIGHT_ROOM}</p>
                 </div>
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-sm font-bold text-slate-700">4 Sessions a Week</p>
+          <p className="mt-3 text-sm font-bold text-slate-700">{SESSIONS.length} Sessions a Week</p>
           <p className="text-sm text-slate-500">
-            Season: December 2026 – June 2027. Tuesday and Thursday lifts run on school days.
+            Season: December 2026 – June 2027. Tuesday, Wednesday and Thursday sessions run on school days.
           </p>
           <a href={MAP_URL} className="mt-3 inline-block text-sm font-bold text-[#1746b8] underline">
-            {SCHOOL_ADDRESS}
+            Grant High School · {SCHOOL_ADDRESS}
           </a>
+          <div className="mt-4">
+            <CalendarActions />
+          </div>
         </section>
 
         <section className="rounded-3xl bg-white p-5 shadow-sm">
@@ -91,7 +81,7 @@ export default function StaffSchedulePage() {
         </section>
 
         <p className="px-2 text-center text-xs text-slate-400">
-          Generals Baseball · Grant High School · Portland, Oregon
+          Generals Baseball · Grant High School · Portland, Oregon · Last Updated {LAST_UPDATED}
         </p>
       </div>
     </main>
