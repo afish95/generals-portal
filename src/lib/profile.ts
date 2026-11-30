@@ -37,7 +37,7 @@ export const IMPROVE: Record<ImproveKey, ImproveDef> = {
   attack: { label: 'Attack', short: 'Get ahead early. Strike one changes the whole at-bat.', source: 'game', key: 'pitcher:E+A%', delta: 8, drills: ['Ahead in the Count (2 of 3)', '4-Quadrant Fastball Command Script'], theme: 'count' },
   race2k: { label: 'Race to 2K', short: 'Get to two strikes fast so you’re pitching with the advantage.', source: 'game', key: 'pitcher:FPS%', delta: 8, drills: ['Ahead in the Count (2 of 3)', 'Count-Leverage & 2-Strike Putaway Script'], theme: 'count' },
   twoK: { label: '2K Execution', short: 'Finish hitters once you have two strikes.', source: 'game', key: 'pitcher:K%', delta: 5, drills: ['Count-Leverage & 2-Strike Putaway Script', 'East-West Tunneling & Pitch Mix Script'], theme: 'stuff' },
-  waste: { label: 'Less “Waste” Pitches', short: 'Your stuff plays. Stop giving away balls and walks.', source: 'game', key: 'pitcher:BB%', delta: -3, drills: ['4-Quadrant Fastball Command Script', 'Free-Form Intended Zones Tracker'], theme: 'strikes' },
+  waste: { label: 'Less “Waste” Pitches', short: 'Your stuff plays. Stop giving away balls and walks.', source: 'game', key: 'pitcher:BB%', delta: -3, drills: ['4-Quadrant Fastball Command Script', 'Intended Zones Bullpen'], theme: 'strikes' },
   stuff: { label: 'Stuff', short: 'More velo and movement means more missed bats.', source: 'training', key: 'mound_velo', delta: 3, drills: ['Pulldown Throws', 'Long Toss', 'Mound Velo'], theme: 'velo' },
 }
 

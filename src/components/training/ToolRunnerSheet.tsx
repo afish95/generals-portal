@@ -37,10 +37,12 @@ export default function ToolRunnerSheet({
           playerId={playerId}
           startScriptId={scriptId}
           workoutId={workoutId}
-          onSaved={(id) => {
+          onSaved={(id, stay) => {
             onSaved?.(id)
-            setTimeout(onClose, 900)
+            // The Intended Zones Bullpen stays open to show its report
+            if (!stay) setTimeout(onClose, 900)
           }}
+          onDone={onClose}
         />
       </div>
     </div>
