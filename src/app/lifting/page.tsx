@@ -37,7 +37,7 @@ export default function TrainingSchedulePage() {
         <section className="flex items-center gap-4 rounded-3xl bg-white p-5 shadow-sm">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/training-schedule/alex-fisher.jpg"
+            src="/lifting/alex-fisher.jpg"
             alt={`${COACH.name}, ${COACH.title}`}
             width={96}
             height={120}
