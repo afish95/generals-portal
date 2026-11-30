@@ -19,8 +19,9 @@ const COACH = {
 
 const SESSIONS = [
   { day: 'Tuesday', time: '3:45 – 5:00 PM', what: 'Team Lift', where: 'Grant HS Weight Room' },
+  { day: 'Wednesday', time: '3:30 – 5:00 PM', what: 'Pitchers Workout (Pitchers Only)', where: 'Grant High School' },
   { day: 'Thursday', time: '3:45 – 5:00 PM', what: 'Team Lift', where: 'Grant HS Weight Room' },
-  { day: 'Saturday', time: '10:00 AM', what: 'Strength & Conditioning', where: 'Grant High School' },
+  { day: 'Saturday', time: '10:00 – 11:00 AM', what: 'Team Lift', where: 'Grant HS Weight Room' },
 ]
 
 const CERTIFICATION = {
@@ -69,7 +70,7 @@ export default function StaffSchedulePage() {
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-sm font-bold text-slate-700">3 Sessions a Week</p>
+          <p className="mt-3 text-sm font-bold text-slate-700">4 Sessions a Week</p>
           <p className="text-sm text-slate-500">
             Season: December 2026 – June 2027. Tuesday and Thursday lifts run on school days.
           </p>
