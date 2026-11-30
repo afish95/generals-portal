@@ -34,11 +34,21 @@ export default function TrainingSchedulePage() {
       </header>
 
       <div className="mx-auto -mt-6 max-w-2xl space-y-4 px-4">
-        <section className="rounded-3xl bg-white p-5 shadow-sm">
-          <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Led By</p>
-          <h2 className="text-2xl font-extrabold text-slate-900">{COACH.name}</h2>
-          <p className="text-sm font-semibold text-slate-600">{COACH.title}</p>
-          <p className="text-sm text-slate-500">{COACH.program} · Grant High School, Portland, OR</p>
+        <section className="flex items-center gap-4 rounded-3xl bg-white p-5 shadow-sm">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/training-schedule/alex-fisher.jpg"
+            alt={`${COACH.name}, ${COACH.title}`}
+            width={96}
+            height={120}
+            className="h-28 w-24 shrink-0 rounded-2xl object-cover object-top"
+          />
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Led By</p>
+            <h2 className="text-2xl font-extrabold text-slate-900">{COACH.name}</h2>
+            <p className="text-sm font-semibold text-slate-600">{COACH.title}</p>
+            <p className="text-sm text-slate-500">{COACH.program} · Grant High School, Portland, OR</p>
+          </div>
         </section>
 
         <section className="rounded-3xl bg-white p-5 shadow-sm">
