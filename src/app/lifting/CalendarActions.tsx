@@ -1,30 +1,38 @@
 'use client'
 
-import { COACH, SCHOOL_ADDRESS, SEASON_END, SESSIONS, WEIGHT_ROOM } from './data'
+import { COACH, DAYS_OFF, SCHOOL_ADDRESS, SEASON_END, SEASON_END_ISO, SEASON_START_ISO, SESSIONS, WEIGHT_ROOM, dowOf } from './data'
 
 const esc = (s: string) => s.replace(/[\;,]/g, (c) => `\\${c}`).replace(/\n/g, '\\n')
 const DIRECTIONS = 'https://maps.google.com/?q=' + encodeURIComponent('Grant High School, ' + SCHOOL_ADDRESS)
 
-/** One weekly repeating calendar event per session (local time, through the last day of school). */
+/** One weekly repeating calendar event per session (local time, through the last day of school, skipping days off). */
 function downloadCalendar() {
   const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z'
-  const events = SESSIONS.flatMap((s) => [
-    'BEGIN:VEVENT',
-    `UID:training-${s.byday}-${s.first}@generalsbaseball.org`,
-    `DTSTAMP:${stamp}`,
-    `DTSTART:${s.first}T${s.start}00`,
-    `DTEND:${s.first}T${s.end}00`,
-    `RRULE:FREQ=WEEKLY;BYDAY=${s.byday};UNTIL=${SEASON_END}T235959`,
-    `SUMMARY:${esc(`${s.what} · ${COACH.program}`)}`,
-    `LOCATION:${esc(`${WEIGHT_ROOM}, ${SCHOOL_ADDRESS}`)}`,
-    `DESCRIPTION:${esc(`Led by ${COACH.name}, ${COACH.title}.${s.note ? ` ${s.note} only.` : ''}`)}`,
-    'END:VEVENT',
-  ])
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Generals Baseball//Training Schedule//EN', ...events, 'END:VCALENDAR']
+  const events = SESSIONS.flatMap((s) => {
+    const skipped = s.schoolDays
+      ? Object.keys(DAYS_OFF)
+          .filter((d) => d >= SEASON_START_ISO && d <= SEASON_END_ISO && dowOf(d) === s.dow)
+          .map((d) => `${d.replace(/-/g, '')}T${s.start}00`)
+      : []
+    return [
+      'BEGIN:VEVENT',
+      `UID:lifting-${s.byday}-${s.first}@generalsbaseball.org`,
+      `DTSTAMP:${stamp}`,
+      `DTSTART:${s.first}T${s.start}00`,
+      `DTEND:${s.first}T${s.end}00`,
+      `RRULE:FREQ=WEEKLY;BYDAY=${s.byday};UNTIL=${SEASON_END}T235959`,
+      ...(skipped.length ? [`EXDATE:${skipped.join(',')}`] : []),
+      `SUMMARY:${esc(`${s.what} · ${COACH.program}`)}`,
+      `LOCATION:${esc(`${WEIGHT_ROOM}, ${SCHOOL_ADDRESS}`)}`,
+      `DESCRIPTION:${esc(`Led by ${COACH.name}, ${COACH.title}.${s.schoolDays ? ' School days only.' : ''}`)}`,
+      'END:VEVENT',
+    ]
+  })
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Generals Baseball//Lifting Schedule//EN', ...events, 'END:VCALENDAR']
   const url = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/calendar' }))
   const a = document.createElement('a')
   a.href = url
-  a.download = 'Generals Training Schedule.ics'
+  a.download = 'Generals Lifting Schedule.ics'
   document.body.appendChild(a)
   a.click()
   a.remove()
