@@ -10,10 +10,15 @@ import NotificationSetup from '@/components/NotificationSetup'
 import ThoughtOfWeek from '@/components/ThoughtOfWeek'
 import SocialLinks from '@/components/SocialLinks'
 import InviteParentCard from '@/components/parent/InviteParentCard'
+import TrainingTools from '@/components/training/TrainingTools'
+import ToolRunnerSheet from '@/components/training/ToolRunnerSheet'
+import { useState } from 'react'
 
 export default function OtherPage() {
   const { profile, isCoach, isParent, family, viewAs } = useProfile()
   const router = useRouter()
+  const [running, setRunning] = useState<{ scriptId: number; title: string } | null>(null)
+  const [toolsKey, setToolsKey] = useState(0)
 
   const signOut = async () => {
     await createClient().auth.signOut()
@@ -49,6 +54,19 @@ export default function OtherPage() {
           ))}
         </div>
       </section>
+      )}
+      {/* Coaches can run the bullpen tools too (sessions save to the coach's own account) */}
+      {isCoach && !viewAs.active && (
+        <TrainingTools athleteId={profile.id} refreshKey={toolsKey} onStart={(scriptId, title) => setRunning({ scriptId, title })} />
+      )}
+      {running && (
+        <ToolRunnerSheet
+          playerId={profile.id}
+          scriptId={running.scriptId}
+          title={running.title}
+          onClose={() => setRunning(null)}
+          onSaved={() => setToolsKey((k) => k + 1)}
+        />
       )}
       <ThoughtOfWeek />
       <SocialLinks />
