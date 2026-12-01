@@ -14,6 +14,20 @@ export default function VideoEmbed({ url, title }: { url: string | null | undefi
         Open video on {v.host} <ExternalLink className="w-3.5 h-3.5" />
       </a>
     )
+  // Google Drive's player puts its controls over the top of a short box on phones (and most of these clips are vertical),
+  // so Drive videos get a taller frame plus a link to open the clip on its own
+  const drive = v.kind === 'iframe' && v.host === 'Google Drive'
+  if (drive)
+    return (
+      <div className="space-y-1">
+        <div className="w-full max-w-[360px] mx-auto aspect-[3/4] max-h-[65vh] rounded-2xl overflow-hidden bg-black">
+          <iframe src={v.src} title={title || 'Drill Video'} className="w-full h-full" allow="autoplay; fullscreen; encrypted-media" allowFullScreen loading="lazy" />
+        </div>
+        <a href={(url || '').trim()} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-1 text-[11px] font-extrabold text-[#1746b8]">
+          Open Video Full Screen <ExternalLink className="w-3 h-3" />
+        </a>
+      </div>
+    )
   return (
     <div className="w-full aspect-video rounded-2xl overflow-hidden bg-black">
       {v.kind === 'file' ? (
