@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight, Crosshair, Flag, Play, RotateCcw, Save, Undo2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Flag, Play, RotateCcw, Save, Undo2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { localDate, prettyDate } from '@/lib/training'
 import {
@@ -17,7 +17,6 @@ import {
   pitchName,
   scoreColor,
   summarize,
-  zoneCenter,
   type ZPitch,
 } from '@/lib/bullpen'
 import ZoneCanvas from './ZoneCanvas'
@@ -62,14 +61,13 @@ export default function IntendedZonesBullpen({
   const [pitches, setPitches] = useState<ZPitch[]>([])
   const [target, setTarget] = useState<{ x: number; y: number } | null>(null)
   const [landed, setLanded] = useState<{ x: number; y: number } | null>(null)
-  const [moveTarget, setMoveTarget] = useState(false)
   const [type, setType] = useState('FB')
   const [velo, setVelo] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   // report
-  const [report, setReport] = useState<{ ps: ZPitch[]; title: string; date: string } | null>(null)
+  const [report, setReport] = useState<{ ps: ZPitch[]; title: string; date: string; unsaved?: boolean } | null>(null)
 
   useEffect(() => {
     supabase
@@ -105,17 +103,15 @@ export default function IntendedZonesBullpen({
     const p = prompts[i]
     if (!p) return
     setType(p.pitch)
-    setTarget(zoneCenter(p.zone))
   }
 
   const start = () => {
     setPitches([])
     setLanded(null)
-    setMoveTarget(false)
     setVelo('')
     setError(null)
     if (mode === 'scripted') {
-      setTarget(zoneCenter(prompts[0].zone))
+      setTarget(null)
       setType(prompts[0].pitch)
     } else {
       setTarget(null)
@@ -125,11 +121,14 @@ export default function IntendedZonesBullpen({
   }
 
   const tap = (p: { x: number; y: number }) => {
-    if (!target || moveTarget) {
-      setTarget(p)
-      setMoveTarget(false)
-      setLanded(null)
-    } else setLanded(p)
+    if (!target) setTarget(p)
+    else setLanded(p)
+  }
+
+  /** Clear the target and the ball so the next tap places a new target. */
+  const resetGrid = () => {
+    setTarget(null)
+    setLanded(null)
   }
 
   const savePitch = () => {
@@ -137,7 +136,7 @@ export default function IntendedZonesBullpen({
     const v = parseFloat(velo)
     const next = [...pitches, makePitch(pitches.length + 1, type, target, landed, v > 0 && v < 120 ? Math.round(v * 10) / 10 : null)]
     setPitches(next)
-    setLanded(null)
+    resetGrid()
     setVelo('')
     if (mode === 'scripted') applyPrompt(next.length)
   }
@@ -146,7 +145,7 @@ export default function IntendedZonesBullpen({
     if (!pitches.length) return
     const next = pitches.slice(0, -1)
     setPitches(next)
-    setLanded(null)
+    resetGrid()
     if (mode === 'scripted') applyPrompt(next.length)
   }
 
@@ -183,7 +182,9 @@ export default function IntendedZonesBullpen({
       .single()
     if (e1 || !row) {
       setSaving(false)
-      setError('Could not save the session. Check your connection and try again.')
+      // Player View is read-only (or the save failed): still show the report, marked as not saved
+      setReport({ ps: pitches, title, date: prettyDate(localDate(), { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }), unsaved: true })
+      setPhase('report')
       return
     }
     const { error: e2 } = await supabase.from('bullpen_pitches').insert(
@@ -231,6 +232,7 @@ export default function IntendedZonesBullpen({
   if (phase === 'report' && report) {
     return (
       <div className="space-y-4">
+        {report.unsaved && <div className="rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold px-3 py-2.5">Not saved. Player View is read-only, or the connection dropped. Sign in as the player to save sessions.</div>}
         <BullpenReport ps={report.ps} title={report.title} date={report.date} />
         <div className="grid grid-cols-2 gap-2">
           <button type="button" onClick={() => setPhase('setup')} className="py-3 rounded-2xl bg-white border border-slate-200 text-sm font-extrabold text-slate-700 cursor-pointer">
@@ -355,10 +357,10 @@ export default function IntendedZonesBullpen({
   const remaining = limit == null ? null : Math.max(0, limit - pitches.length)
   const done = limit != null && pitches.length >= limit
   const preview = target && landed ? makePitch(0, type, target, landed, null) : null
-  const step = !target || moveTarget ? 'Tap to place your target' : !landed ? 'Now tap where the pitch landed' : null
+  const hint = !target ? (prompt ? `Tap your target · ${prompt.target}` : 'Tap to place your target') : !landed ? 'Now tap where the pitch landed' : null
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <div className="flex items-center gap-2">
         <button type="button" onClick={() => (pitches.length && !confirm('Leave this session? Pitches not saved will be lost.') ? null : setPhase('setup'))} className="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center cursor-pointer" aria-label="Back to setup">
           <ChevronLeft className="w-4 h-4 text-slate-600" />
@@ -367,7 +369,7 @@ export default function IntendedZonesBullpen({
           <div className="text-[10px] font-extrabold uppercase tracking-wider text-red-600">Live · {mode === 'scripted' ? 'Scripted' : 'Free'}</div>
           <div className="text-sm font-black text-slate-900 truncate">{mode === 'scripted' && script ? script.title : TITLE}</div>
         </div>
-        <button type="button" onClick={finish} disabled={saving} className={`px-3 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1 cursor-pointer disabled:opacity-50 ${done ? 'bg-[#1746b8] text-white' : 'bg-white border border-slate-200 text-slate-700'}`}>
+        <button type="button" onClick={finish} disabled={saving} className={`h-9 px-3 rounded-xl text-xs font-extrabold flex items-center gap-1 cursor-pointer disabled:opacity-50 ${done ? 'bg-[#1746b8] text-white' : 'bg-white border border-slate-200 text-slate-700'}`}>
           <Flag className="w-3.5 h-3.5" /> {saving ? 'Saving…' : 'End Session'}
         </button>
       </div>
@@ -379,37 +381,35 @@ export default function IntendedZonesBullpen({
           ['Strike %', fmtPct(s.strikePct)],
           ['Avg Miss', fmt1(s.avgMiss, '″')],
         ].map(([l, v]) => (
-          <div key={l} className="rounded-xl bg-white border border-slate-200 py-2">
-            <div className="text-base font-black text-slate-900 tabular-nums leading-tight">{v}</div>
+          <div key={l} className="rounded-xl bg-white border border-slate-200 py-1.5">
+            <div className="text-[15px] font-black text-slate-900 tabular-nums leading-tight">{v}</div>
             <div className="text-[9px] font-bold text-slate-500">{l}</div>
           </div>
         ))}
-        <div className="rounded-xl bg-slate-900 py-2">
-          <div className={`text-base font-black tabular-nums leading-tight ${s.score == null ? 'text-slate-400' : s.score < 0 ? 'text-emerald-400' : s.score > 0 ? 'text-red-400' : 'text-white'}`}>{fmtScore(s.score)}</div>
+        <div className="rounded-xl bg-slate-900 py-1.5">
+          <div className={`text-[15px] font-black tabular-nums leading-tight ${s.score == null ? 'text-slate-400' : s.score < 0 ? 'text-emerald-400' : s.score > 0 ? 'text-red-400' : 'text-white'}`}>{fmtScore(s.score)}</div>
           <div className="text-[9px] font-bold text-slate-400">Score</div>
         </div>
       </div>
 
-      {done && <div className="rounded-2xl bg-emerald-600 text-white text-xs font-extrabold text-center py-2.5">Pitch count reached. End the session to see your report.</div>}
-
-      {prompt && (
-        <div className="rounded-2xl bg-slate-900 text-white px-4 py-2.5 flex items-center gap-3">
-          <div className="flex-1 min-w-0">
-            <div className="text-[10px] font-extrabold uppercase tracking-wider text-blue-300">
-              Pitch {pitches.length + 1} of {prompts.length}
-            </div>
-            <div className="text-sm font-extrabold truncate">{prompt.target}</div>
-          </div>
-          <span className="px-2.5 py-1 rounded-lg text-xs font-black" style={{ background: pitchColor(prompt.pitch) }}>
-            {pitchName(prompt.pitch)}
-          </span>
+      <div className="flex items-center gap-2">
+        <div className="flex-1 min-w-0 flex gap-1.5 overflow-x-auto no-scrollbar">
+          {[...new Set([...sessionTypes, type])].map((c) => (
+            <button key={c} type="button" onClick={() => setType(c)} className={`shrink-0 h-9 px-3 rounded-xl text-xs font-extrabold border cursor-pointer ${type === c ? 'text-white border-transparent' : 'bg-white text-slate-700 border-slate-200'}`} style={type === c ? { background: pitchColor(c) } : undefined}>
+              {pitchName(c)}
+            </button>
+          ))}
         </div>
-      )}
+        <input inputMode="decimal" value={velo} onChange={(e) => setVelo(e.target.value.replace(/[^\d.]/g, '').slice(0, 5))} placeholder="Velo" aria-label="Velo (mph)" className="w-[72px] h-9 px-2 rounded-xl border border-slate-300 text-sm font-bold text-center shrink-0" />
+      </div>
 
-      <section className="bg-slate-900 rounded-3xl p-3 space-y-2">
-        <div className="text-center text-[11px] font-extrabold uppercase tracking-wider text-slate-300 h-4">
-          {step ? (
-            step
+      {error && <p className="text-xs font-bold text-red-600 text-center">{error}</p>}
+      {done && <div className="rounded-xl bg-emerald-600 text-white text-xs font-extrabold text-center py-1.5">Pitch count reached · tap End Session for your report</div>}
+
+      <section className="bg-slate-900 rounded-3xl px-2 pt-2 pb-1.5">
+        <div className="text-center text-[11px] font-extrabold uppercase tracking-wider text-slate-300 h-4 mb-1 truncate px-2">
+          {hint ? (
+            hint
           ) : preview ? (
             <span>
               <span className="text-white">{preview.miss_in.toFixed(1)}″ miss</span> · {missDir(preview.miss_x, preview.miss_y)} ·{' '}
@@ -417,42 +417,18 @@ export default function IntendedZonesBullpen({
             </span>
           ) : null}
         </div>
-        <ZoneCanvas target={target} landed={landed} onTap={tap} history={pitches} />
-        <div className="flex items-center justify-between text-[10px] font-bold text-slate-400 px-1">
-          <span>Catcher&apos;s view · ring = 12″ target</span>
-          {target && (
-            <button type="button" onClick={() => setMoveTarget((m) => !m)} className={`px-2.5 py-1 rounded-lg flex items-center gap-1 cursor-pointer ${moveTarget ? 'bg-emerald-500 text-white' : 'bg-white/10 text-slate-200'}`}>
-              <Crosshair className="w-3 h-3" /> {moveTarget ? 'Tap New Target' : 'Move Target'}
-            </button>
-          )}
-        </div>
+        <ZoneCanvas target={target} landed={landed} onTap={tap} history={pitches} hintZone={prompt && !target ? prompt.zone : null} />
+        <div className="text-center text-[9px] font-bold text-slate-500 mt-0.5">Catcher&apos;s view · ring = 8″ target</div>
       </section>
 
-      <section className={`${card} space-y-3`}>
-        <div>
-          <div className={`${h} mb-1.5`}>Pitch Type</div>
-          <div className="flex flex-wrap gap-1.5">
-            {[...new Set([...sessionTypes, type])].map((c) => (
-              <button key={c} type="button" onClick={() => setType(c)} className={`px-3 py-2 rounded-xl text-xs font-extrabold border cursor-pointer ${type === c ? 'text-white border-transparent' : 'bg-white text-slate-700 border-slate-200'}`} style={type === c ? { background: pitchColor(c) } : undefined}>
-                {pitchName(c)}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="flex items-end gap-2">
-          <label className="flex-1">
-            <span className={`${h} block mb-1.5`}>Velo (mph)</span>
-            <input inputMode="decimal" value={velo} onChange={(e) => setVelo(e.target.value.replace(/[^\d.]/g, '').slice(0, 5))} placeholder="Optional" className="w-full h-11 px-3 rounded-xl border border-slate-300 text-sm font-bold" />
-          </label>
-          <button type="button" onClick={() => (landed ? setLanded(null) : setTarget(null))} className="h-11 px-3 rounded-xl bg-white border border-slate-200 text-xs font-extrabold text-slate-700 flex items-center gap-1 cursor-pointer">
-            <RotateCcw className="w-3.5 h-3.5" /> Reset
-          </button>
-          <button type="button" disabled={!landed || !target} onClick={savePitch} className="h-11 px-4 rounded-xl bg-[#1746b8] text-white text-sm font-extrabold flex items-center gap-1.5 disabled:opacity-40 cursor-pointer">
-            <Save className="w-4 h-4" /> Save Pitch
-          </button>
-        </div>
-        {error && <p className="text-xs font-bold text-red-600">{error}</p>}
-      </section>
+      <div className="grid grid-cols-[1fr_2fr] gap-2">
+        <button type="button" onClick={resetGrid} className="h-12 rounded-2xl bg-white border border-slate-200 text-sm font-extrabold text-slate-700 flex items-center justify-center gap-1.5 cursor-pointer">
+          <RotateCcw className="w-4 h-4" /> Reset
+        </button>
+        <button type="button" disabled={!landed || !target} onClick={savePitch} className="h-12 rounded-2xl bg-[#1746b8] text-white text-base font-extrabold flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer">
+          <Save className="w-4 h-4" /> Save Pitch
+        </button>
+      </div>
 
       {pitches.length > 0 && (
         <section className={card}>

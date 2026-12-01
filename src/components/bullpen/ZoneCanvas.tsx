@@ -5,14 +5,42 @@ import { BALL_R, ZONE_HALF_H, ZONE_HALF_W, pitchColor, type ZPitch } from '@/lib
 
 type Pt = { x: number; y: number }
 
-/** Faint catcher's mitt behind the target (generic drawing). */
-export function Mitt({ x, y, scale = 1, opacity = 0.22 }: { x: number; y: number; scale?: number; opacity?: number }) {
+/**
+ * Catcher's mitt, face-on, drawn to scale in inches (about 12.5" across, 13" tall) and centered on the target.
+ */
+export function Mitt({ x, y, scale = 1, opacity = 0.42 }: { x: number; y: number; scale?: number; opacity?: number }) {
+  const lace = [
+    [-5.9, 1.8], [-6.1, -0.6], [-5.6, -3], [-4.4, -5], [-2.6, -6.2], [-0.4, -6.6], [1.8, -6.3], [3.8, -5.4], [5.3, -3.8], [6.1, -1.6],
+    [6.2, 0.9], [5.6, 3.3], [4.3, 5.2], [2.5, 6.3], [0.3, 6.6], [-1.9, 6.3], [-3.8, 5.2],
+  ]
   return (
     <g transform={`translate(${x} ${-y}) scale(${scale})`} opacity={opacity} pointerEvents="none">
-      <path d="M -6.2 1.5 C -7.4 -4.5 -3.5 -7.6 0.5 -7.4 C 5 -7.2 7.3 -3.6 6.6 1 C 6.1 4.6 3.6 7.4 0 7.4 C -3.6 7.4 -5.6 5 -6.2 1.5 Z" fill="#b8742f" />
-      <path d="M -6.2 1.5 C -8.6 0.5 -9.4 -2.8 -7.6 -4.2 C -6.6 -5 -5.4 -4.4 -5 -3.2" fill="#a8652a" />
-      <ellipse cx="0.3" cy="0" rx="3.6" ry="3.8" fill="#7c4a1e" opacity="0.55" />
-      <path d="M -4.6 -5.6 C -1.6 -6.6 2.4 -6.6 5 -5.2 M -5.4 4.2 C -2 6 2.4 6 5.2 4" stroke="#5a3412" strokeWidth="0.35" fill="none" strokeDasharray="0.6 0.5" />
+      <defs>
+        <radialGradient id="mitt-leather" cx="45%" cy="40%" r="65%">
+          <stop offset="0%" stopColor="#c98a4b" />
+          <stop offset="70%" stopColor="#9a5b28" />
+          <stop offset="100%" stopColor="#6e3d17" />
+        </radialGradient>
+        <radialGradient id="mitt-pocket" cx="50%" cy="45%" r="55%">
+          <stop offset="0%" stopColor="#5a3214" />
+          <stop offset="100%" stopColor="#8a4f22" />
+        </radialGradient>
+      </defs>
+      {/* thumb lobe (left) and body */}
+      <path d="M -5.2 3.8 C -7.6 3.2 -8.4 0.2 -7.6 -2.4 C -7 -4.2 -5.6 -4.6 -4.8 -3.6 Z" fill="url(#mitt-leather)" stroke="#4a2a10" strokeWidth="0.2" />
+      <path d="M -6.3 1 C -6.5 -3.6 -3.6 -6.9 0.3 -6.9 C 4.4 -6.9 6.6 -3.7 6.6 0.4 C 6.6 4.4 3.8 7 0.2 7 C -3.4 7 -6.1 4.6 -6.3 1 Z" fill="url(#mitt-leather)" stroke="#4a2a10" strokeWidth="0.25" />
+      {/* padded rim */}
+      <path d="M -5.2 1 C -5.4 -2.9 -3 -5.7 0.3 -5.7 C 3.7 -5.7 5.5 -3.1 5.5 0.4 C 5.5 3.7 3.2 5.9 0.2 5.9 C -2.8 5.9 -5 3.9 -5.2 1 Z" fill="none" stroke="#5a3214" strokeWidth="0.3" opacity="0.6" />
+      {/* pocket */}
+      <ellipse cx="0.2" cy="0.6" rx="3.7" ry="3.9" fill="url(#mitt-pocket)" />
+      {/* laced web between thumb and fingers */}
+      <path d="M -4.6 -3.4 L -2.4 -5.1 M -4.1 -2.4 L -1.6 -4.4 M -3.5 -1.5 L -0.9 -3.6" stroke="#3b200b" strokeWidth="0.32" strokeLinecap="round" />
+      {/* rim lacing */}
+      {lace.map(([lx, ly], i) => (
+        <circle key={i} cx={lx} cy={ly} r="0.22" fill="#2f1a08" />
+      ))}
+      {/* break line and stamp */}
+      <path d="M -2.8 3.6 C -1 4.6 1.6 4.6 3.2 3.4" stroke="#3b200b" strokeWidth="0.15" fill="none" opacity="0.7" />
     </g>
   )
 }
@@ -37,12 +65,15 @@ export default function ZoneCanvas({
   onTap,
   history = [],
   showHistory = true,
+  hintZone = null,
 }: {
   target: Pt | null
   landed: Pt | null
   onTap?: (p: Pt) => void
   history?: ZPitch[]
   showHistory?: boolean
+  /** Scripted sessions: highlight the zone the script calls for */
+  hintZone?: number | null
 }) {
   const ref = useRef<SVGSVGElement>(null)
   const toInches = (e: React.PointerEvent<SVGSVGElement>) => {
@@ -53,13 +84,14 @@ export default function ZoneCanvas({
     pt.x = e.clientX
     pt.y = e.clientY
     const p = pt.matrixTransform(ctm.inverse())
-    return { x: Math.max(-21, Math.min(21, p.x)), y: Math.max(-23, Math.min(23, -p.y)) }
+    return { x: Math.max(-20.5, Math.min(20.5, p.x)), y: Math.max(-21.5, Math.min(21.5, -p.y)) }
   }
   const third = { w: (2 * ZONE_HALF_W) / 3, h: (2 * ZONE_HALF_H) / 3 }
   return (
     <svg
       ref={ref}
-      viewBox="-22 -24 44 54"
+      viewBox="-21 -22 42 51"
+      style={{ maxHeight: 'calc(100dvh - 440px)', minHeight: 230 }}
       className={`w-full max-w-[420px] mx-auto block select-none touch-manipulation ${onTap ? 'cursor-crosshair' : ''}`}
       role="img"
       aria-label="Strike zone, catcher's view"
@@ -69,7 +101,11 @@ export default function ZoneCanvas({
         if (p) onTap(p)
       }}
     >
-      <rect x="-22" y="-24" width="44" height="54" rx="2" fill="#0f172a" />
+      <rect x="-21" y="-22" width="42" height="51" rx="2" fill="#0f172a" />
+      {hintZone != null && (() => {
+        const c = { x: [1, 4, 7].includes(hintZone) ? -5.7 : [3, 6, 9].includes(hintZone) ? 5.7 : hintZone === 12 ? -11.3 : hintZone === 13 ? 11.3 : 0, y: [1, 2, 3].includes(hintZone) ? 8 : [7, 8, 9].includes(hintZone) ? -8 : hintZone === 10 ? 16 : hintZone === 11 ? -16 : 0 }
+        return <rect x={c.x - 2.85} y={-c.y - 4} width={5.7} height={8} rx="0.8" fill="#3b82f6" opacity="0.35" pointerEvents="none" />
+      })()}
       {/* chase area */}
       <rect x={-ZONE_HALF_W - 6} y={-ZONE_HALF_H - 6} width={2 * ZONE_HALF_W + 12} height={2 * ZONE_HALF_H + 12} fill="none" stroke="#334155" strokeWidth="0.25" />
       {/* zone */}
@@ -92,7 +128,7 @@ export default function ZoneCanvas({
       {target && (
         <>
           <Mitt x={target.x} y={target.y} />
-          <circle cx={target.x} cy={-target.y} r={6} fill="none" stroke="#4ade80" strokeWidth="0.35" strokeDasharray="1 0.6" pointerEvents="none" />
+          <circle cx={target.x} cy={-target.y} r={4} fill="none" stroke="#4ade80" strokeWidth="0.3" strokeDasharray="1 0.6" pointerEvents="none" />
           <circle cx={target.x} cy={-target.y} r={0.7} fill="#4ade80" pointerEvents="none" />
         </>
       )}

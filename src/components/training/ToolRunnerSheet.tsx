@@ -32,7 +32,7 @@ export default function ToolRunnerSheet({
           </div>
         </div>
       </div>
-      <div className="max-w-xl mx-auto px-4 py-5" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 24px)' }}>
+      <div className="max-w-xl mx-auto px-4 pt-3" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 24px)' }}>
         <BullpenScriptRunner
           playerId={playerId}
           startScriptId={scriptId}
