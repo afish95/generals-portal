@@ -44,7 +44,7 @@ function DriveVideo({ id, url, title }: { id: string; url: string; title?: strin
           <iframe src={`https://drive.google.com/file/d/${id}/preview`} title={title || 'Drill Video'} className="w-full h-full" allow="autoplay; fullscreen; encrypted-media" allowFullScreen loading="lazy" />
         ) : (
           <video
-            src={`https://drive.usercontent.google.com/download?id=${id}&export=download`}
+            src={`/api/drive-video?id=${id}`}
             poster={`https://drive.google.com/thumbnail?id=${id}&sz=w800`}
             controls
             playsInline
