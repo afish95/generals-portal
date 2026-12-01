@@ -116,7 +116,7 @@ export default function ProfileCard({
   const sx = (v: number) => L + ((Math.max(xMin, Math.min(xMax, v)) - xMin) / (xMax - xMin)) * (W - L - R)
   const sy = (v: number) => T + (1 - Math.min(yMax, Math.max(0, v)) / yMax) * (H - T - B)
   // Least-squares trend line through all dots, clipped to the chart
-  const trend = (() => {
+  const fit = (() => {
     if (dots.length < 3) return null
     const n = dots.length
     const mx = dots.reduce((a, d) => a + d.x, 0) / n
@@ -212,10 +212,10 @@ export default function ProfileCard({
             </>
           )}
           {/* Team trend: least-squares line through every dot */}
-          {trend && (
+          {fit && (
             <g>
-              <line x1={sx(trend.x0)} y1={sy(trend.y0)} x2={sx(trend.x1)} y2={sy(trend.y1)} stroke="#0f172a" strokeWidth={1.25} strokeDasharray="6 3" opacity={0.55} />
-              <text x={sx(trend.x1) - 2} y={sy(trend.y1) + (trend.y1 > trend.y0 ? 10 : -4)} textAnchor="end" fontSize="7.5" fontWeight="800" fill="#334155">Team Trend</text>
+              <line x1={sx(fit.x0)} y1={sy(fit.y0)} x2={sx(fit.x1)} y2={sy(fit.y1)} stroke="#0f172a" strokeWidth={1.25} strokeDasharray="6 3" opacity={0.55} />
+              <text x={sx(fit.x1) - 2} y={sy(fit.y1) + (fit.y1 > fit.y0 ? 10 : -4)} textAnchor="end" fontSize="7.5" fontWeight="800" fill="#334155">Team Trend</text>
             </g>
           )}
           {/* Teammates */}
