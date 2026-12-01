@@ -68,8 +68,8 @@ type Template = { title: string; why: string; delta: number; drills: string[]; t
 const T: Record<string, Template> = {
   'pitcher:E+A%': { title: 'Get Ahead in the Count', why: 'Win the first three pitches. Hitters hit much worse once you’re ahead.', delta: 8, drills: ['Ahead in the Count (2 of 3)', 'Count-Leverage & 2-Strike Putaway Script'], theme: 'count' },
   'pitcher:FPS%': { title: 'Win the First Pitch', why: 'Strike one changes the whole at-bat. Attack the zone early.', delta: 8, drills: ['4-Quadrant Fastball Command Script', 'Ahead in the Count (2 of 3)'], theme: 'count' },
-  'pitcher:TS%': { title: 'Throw More Strikes', why: 'More strikes means shorter innings and fewer free bases.', delta: 5, drills: ['Free-Form Intended Zones Tracker', 'Bullpen Strikes'], theme: 'strikes' },
-  'pitcher:BB%': { title: 'Cut the Walks', why: 'Free bases turn into runs. Trust your stuff in the zone.', delta: -3, drills: ['4-Quadrant Fastball Command Script', 'Free-Form Intended Zones Tracker'], theme: 'strikes' },
+  'pitcher:TS%': { title: 'Throw More Strikes', why: 'More strikes means shorter innings and fewer free bases.', delta: 5, drills: ['Intended Zones Bullpen', 'Bullpen Strikes'], theme: 'strikes' },
+  'pitcher:BB%': { title: 'Cut the Walks', why: 'Free bases turn into runs. Trust your stuff in the zone.', delta: -3, drills: ['4-Quadrant Fastball Command Script', 'Intended Zones Bullpen'], theme: 'strikes' },
   'pitcher:K-BB%': { title: 'Miss More Bats', why: 'Strikeouts without walks is the best sign of a dominant pitcher.', delta: 5, drills: ['East-West Tunneling & Pitch Mix Script', 'Count-Leverage & 2-Strike Putaway Script'], theme: 'stuff' },
   'hitter:K%': { title: 'Cut the Strikeouts', why: 'Put the ball in play with two strikes. Shorten up and battle.', delta: -5, drills: ['Tee Work Swings', 'Exit Velo (Front Toss)'], theme: 'contact' },
   'hitter:BB%': { title: 'Earn More Walks', why: 'Know the zone and make pitchers work. A walk is a win.', delta: 3, drills: [], theme: 'approach' },
@@ -79,9 +79,9 @@ const T: Record<string, Template> = {
   mound_velo: { title: 'Add Velo', why: 'More velocity gives you more margin for error in the zone.', delta: 3, drills: ['Pulldown Throws', 'Long Toss', 'Mound Velo'], theme: 'velo' },
   pulldown_velo: { title: 'Add Velo', why: 'Pulldowns build the arm speed that shows up on the mound.', delta: 3, drills: ['Pulldown Throws', 'Long Toss'], theme: 'velo' },
   long_toss: { title: 'Build Arm Strength', why: 'A stronger arm stays healthier and throws harder.', delta: 20, drills: ['Long Toss'], theme: 'arm' },
-  strike_pct: { title: 'Throw More Strikes', why: 'Own the zone in bullpens so it carries into games.', delta: 5, drills: ['Free-Form Intended Zones Tracker', 'Bullpen Strikes'], theme: 'strikes' },
+  strike_pct: { title: 'Throw More Strikes', why: 'Own the zone in bullpens so it carries into games.', delta: 5, drills: ['Intended Zones Bullpen', 'Bullpen Strikes'], theme: 'strikes' },
   ahead_pct: { title: 'Get Ahead in the Count', why: 'Win 2 of the first 3 pitches in your bullpens.', delta: 10, drills: ['Ahead in the Count (2 of 3)'], theme: 'count' },
-  miss_in: { title: 'Tighten Your Command', why: 'Hit your spots. Smaller misses mean fewer mistakes over the plate.', delta: -2, drills: ['4-Quadrant Fastball Command Script', 'Free-Form Intended Zones Tracker'], theme: 'command' },
+  miss_in: { title: 'Tighten Your Command', why: 'Hit your spots. Smaller misses mean fewer mistakes over the plate.', delta: -2, drills: ['4-Quadrant Fastball Command Script', 'Intended Zones Bullpen'], theme: 'command' },
   bat_speed: { title: 'Add Bat Speed', why: 'Bat speed is the engine behind exit velo.', delta: 3, drills: ['Bat Speed', 'Tee Work Swings'], theme: 'power' },
   exit_velo: { title: 'Hit It Harder', why: 'Harder-hit balls turn into hits more often.', delta: 4, drills: ['Exit Velo (Tee)', 'Exit Velo (Front Toss)', 'Bat Speed'], theme: 'power' },
   time_to_first: { title: 'Get Faster Down the Line', why: 'Speed puts pressure on the defense and beats out infield hits.', delta: -0.15, drills: ['Home to 1st'], theme: 'speed' },
@@ -190,7 +190,7 @@ export function suggest(position: string | null | undefined, snap: Snapshot[], d
   if (out.length < 2) {
     const baseline = (title: string, why: string, names: string[]): Suggestion => ({ title, why, metric_source: 'none', metric_key: null, metric_label: null, lower_is_better: false, baseline: null, goal: null, target_date: null, drills: pick(names), pctl: null })
     if (isPitcher)
-      out.push(baseline('Set Your Pitching Baseline', 'Log your mound velo and throw a tracked bullpen so we can set real goals together.', ['Mound Velo', 'Free-Form Intended Zones Tracker', 'Long Toss']))
+      out.push(baseline('Set Your Pitching Baseline', 'Log your mound velo and throw a tracked bullpen so we can set real goals together.', ['Mound Velo', 'Intended Zones Bullpen', 'Long Toss']))
     if (isHitter && out.length < 2)
       out.push(baseline('Set Your Hitting Baseline', 'Log bat speed, exit velo and home to 1st so we can set real goals together.', ['Bat Speed', 'Exit Velo (Tee)', 'Home to 1st']))
   }

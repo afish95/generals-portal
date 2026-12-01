@@ -10,10 +10,29 @@ import NotificationSetup from '@/components/NotificationSetup'
 import ThoughtOfWeek from '@/components/ThoughtOfWeek'
 import SocialLinks from '@/components/SocialLinks'
 import InviteParentCard from '@/components/parent/InviteParentCard'
+import TrainingTools from '@/components/training/TrainingTools'
+import ToolRunnerSheet from '@/components/training/ToolRunnerSheet'
+import { useEffect, useState } from 'react'
 
 export default function OtherPage() {
   const { profile, isCoach, isParent, family, viewAs } = useProfile()
   const router = useRouter()
+  const [running, setRunning] = useState<{ scriptId: number; title: string } | null>(null)
+  const [toolsKey, setToolsKey] = useState(0)
+  // Coaches run a pen for a player; everything saves to that player's profile
+  const [players, setPlayers] = useState<{ id: string; full_name: string }[]>([])
+  const [toolPlayer, setToolPlayer] = useState('')
+  useEffect(() => {
+    if (!isCoach) return
+    createClient()
+      .from('profiles')
+      .select('id, full_name')
+      .eq('role', 'player')
+      .eq('is_active', true)
+      .order('full_name')
+      .then(({ data }) => setPlayers(data || []))
+  }, [isCoach])
+  const toolPlayerName = players.find((p) => p.id === toolPlayer)?.full_name
 
   const signOut = async () => {
     await createClient().auth.signOut()
@@ -49,6 +68,35 @@ export default function OtherPage() {
           ))}
         </div>
       </section>
+      )}
+      {/* Coaches run the bullpen tools for a chosen player */}
+      {isCoach && !viewAs.active && (
+        <section className="space-y-2">
+          <div className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs">
+            <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400" htmlFor="tool-player">
+              Training Tools · Player
+            </label>
+            <select id="tool-player" value={toolPlayer} onChange={(e) => setToolPlayer(e.target.value)} className="mt-1.5 w-full h-11 px-3 rounded-xl border border-slate-300 text-sm font-bold bg-white">
+              <option value="">Choose a player…</option>
+              {players.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.full_name}
+                </option>
+              ))}
+            </select>
+            {!toolPlayer && <p className="text-xs text-slate-500 mt-1.5">Pick who is throwing. The session saves to their profile.</p>}
+          </div>
+          {toolPlayer && <TrainingTools key={toolPlayer} athleteId={toolPlayer} refreshKey={toolsKey} onStart={(scriptId, title) => setRunning({ scriptId, title: `${title} · ${toolPlayerName}` })} />}
+        </section>
+      )}
+      {running && (
+        <ToolRunnerSheet
+          playerId={isCoach ? toolPlayer : profile.id}
+          scriptId={running.scriptId}
+          title={running.title}
+          onClose={() => setRunning(null)}
+          onSaved={() => setToolsKey((k) => k + 1)}
+        />
       )}
       <ThoughtOfWeek />
       <SocialLinks />

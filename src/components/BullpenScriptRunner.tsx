@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { createClient } from '@/lib/supabase'
+import IntendedZonesBullpen, { INTENDED_ZONES_SCRIPT_ID } from '@/components/bullpen/IntendedZonesBullpen'
 import { Target, CheckCircle2, RotateCcw, Save, Play, ChevronRight, Award } from 'lucide-react'
 
 type ScriptStep = {
@@ -91,7 +92,20 @@ const CHASE_ZONES = [
 
 const PITCH_TYPES = ['FB', 'SNK', 'SL', 'CB', 'CH', 'SPL']
 
-export default function BullpenScriptRunner({
+/** The Intended Zones Bullpen has its own runner; every other script uses the zone-tap runner below. */
+export default function BullpenScriptRunner(props: {
+  playerId: string
+  startScriptId?: number
+  workoutId?: number
+  onSaved?: (sessionId: number, stay?: boolean) => void
+  onDone?: () => void
+}) {
+  if (props.startScriptId === INTENDED_ZONES_SCRIPT_ID)
+    return <IntendedZonesBullpen playerId={props.playerId} workoutId={props.workoutId} onSaved={(id) => props.onSaved?.(id, true)} onDone={props.onDone} />
+  return <ScriptRunner {...props} />
+}
+
+function ScriptRunner({
   playerId,
   startScriptId,
   workoutId,
@@ -102,7 +116,8 @@ export default function BullpenScriptRunner({
   startScriptId?: number
   /** The prescribed workout this session completes */
   workoutId?: number
-  onSaved?: (sessionId: number) => void
+  onSaved?: (sessionId: number, stay?: boolean) => void
+  onDone?: () => void
 }) {
   const supabase = createClient()
   const [scripts, setScripts] = useState<BullpenScript[]>([])

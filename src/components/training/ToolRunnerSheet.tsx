@@ -32,15 +32,17 @@ export default function ToolRunnerSheet({
           </div>
         </div>
       </div>
-      <div className="max-w-xl mx-auto px-4 py-5" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 24px)' }}>
+      <div className="max-w-xl mx-auto px-4 pt-3" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 24px)' }}>
         <BullpenScriptRunner
           playerId={playerId}
           startScriptId={scriptId}
           workoutId={workoutId}
-          onSaved={(id) => {
+          onSaved={(id, stay) => {
             onSaved?.(id)
-            setTimeout(onClose, 900)
+            // The Intended Zones Bullpen stays open to show its report
+            if (!stay) setTimeout(onClose, 900)
           }}
+          onDone={onClose}
         />
       </div>
     </div>
