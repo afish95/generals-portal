@@ -38,7 +38,7 @@ export default function BullpenPrintPage() {
 
   return (
     <div className="min-h-screen bg-slate-200 print:bg-white py-6 print:py-0">
-      <style>{`@page { size: letter; margin: 0.4in; } @media print { html, body { background: #fff; } * { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }`}</style>
+      <style>{`@page { size: letter; margin: 0.35in; } @media print { html, body { background: #fff; } * { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }`}</style>
       <div className="max-w-[8.5in] mx-auto mb-4 px-4 flex gap-2 print:hidden">
         <button type="button" onClick={() => window.print()} className="flex-1 py-3 rounded-2xl bg-[#1746b8] text-white text-sm font-extrabold cursor-pointer">
           Print / Save as PDF
@@ -48,16 +48,16 @@ export default function BullpenPrintPage() {
         </button>
       </div>
       <article className="bg-[#f3f5f9] print:bg-white mx-auto w-full max-w-[8.5in] shadow-xl print:shadow-none p-6 print:p-0 text-slate-900">
-        <header className="flex items-center gap-3 border-b-4 border-[#1746b8] pb-3 mb-4">
+        <header className="flex items-center gap-3 border-b-4 border-[#1746b8] pb-2 mb-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/icons/logo-512.png?v=2" alt="" className="w-12 h-12 rounded-lg" />
+          <img src="/icons/logo-512.png?v=2" alt="" className="w-10 h-10 rounded-lg" />
           <div className="flex-1">
             <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#1746b8]">Generals Baseball · Intended Zones Bullpen</div>
             <div className="text-xl font-black leading-tight">{data.player}</div>
-            <div className="text-sm font-bold text-slate-600">{data.date}</div>
+            <div className="text-sm font-bold text-slate-600">{data.date} · {data.ps.length} pitches · {data.title}</div>
           </div>
         </header>
-        <BullpenReport ps={data.ps} title={data.title} date={data.date} player={data.player} />
+        <BullpenReport ps={data.ps} title={data.title} date={data.date} player={data.player} print />
       </article>
     </div>
   )

@@ -230,10 +230,10 @@ export function TypeTable({ rows, total }: { rows: Summary[]; total: Summary }) 
   )
 }
 
-export function PitchLog({ ps }: { ps: ZPitch[] }) {
+export function PitchLog({ ps, compact = false }: { ps: ZPitch[]; compact?: boolean }) {
   return (
     <div className="overflow-x-auto -mx-4 px-4">
-      <table className="w-full text-xs tabular-nums whitespace-nowrap">
+      <table className={`w-full tabular-nums whitespace-nowrap ${compact ? 'text-[9.5px] [&_td]:!py-0.5' : 'text-xs'}`}>
         <thead>
           <tr className="text-[10px] uppercase tracking-wider text-slate-400 text-right">
             <th className="text-left font-extrabold py-1.5">#</th>
@@ -248,7 +248,7 @@ export function PitchLog({ ps }: { ps: ZPitch[] }) {
           </tr>
         </thead>
         <tbody>
-          {[...ps].reverse().map((p) => (
+          {(compact ? ps : [...ps].reverse()).map((p) => (
             <tr key={p.pitch_number} className="text-right border-t border-slate-100 font-semibold text-slate-700">
               <td className="text-left py-2 font-extrabold text-slate-900">{p.pitch_number}</td>
               <td className="text-left px-2">
@@ -283,7 +283,7 @@ function BiasStrip({ value, vertical = false }: { value: number | null; vertical
     return (
       <div className="flex flex-col items-center gap-1 text-[9px] font-extrabold uppercase text-slate-400">
         <span>High</span>
-        <div className="relative w-6 flex-1 min-h-[150px] rounded-md" style={{ background: grad.replace('to right', 'to top') }}>
+        <div className="relative w-6 flex-1 min-h-[120px] rounded-md" style={{ background: grad.replace('to right', 'to top') }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/icons/catcher-mitt.png" alt="" className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-7 opacity-90" />
           <span className="absolute left-1/2 -translate-x-1/2 translate-y-1/2 w-3.5 h-3.5 rounded-full bg-white border-2 border-slate-900" style={{ bottom: `${pos}%` }} />
@@ -307,7 +307,7 @@ function BiasStrip({ value, vertical = false }: { value: number | null; vertical
 }
 
 /** Miss Bias by direction (horizontal) and height (vertical), plus Hit Target Rate. */
-function MissBias({ rows, total }: { rows: Summary[]; total: Summary }) {
+function MissBias({ rows, total, print = false }: { rows: Summary[]; total: Summary; print?: boolean }) {
   const lim = Math.max(5, ...rows.map((r) => Math.abs(r.avgX ?? 0)), ...rows.map((r) => Math.abs(r.avgY ?? 0)))
   const pctX = (v: number) => (Math.abs(v) / lim) * 50
   const hit = total.accuracyPct ?? 0
@@ -316,7 +316,7 @@ function MissBias({ rows, total }: { rows: Summary[]; total: Summary }) {
     return `M 10 50 A 40 40 0 0 1 ${50 + 40 * Math.cos(a)} ${50 - 40 * Math.sin(a)}`
   }
   return (
-    <div className="space-y-5">
+    <div className={print ? 'grid grid-cols-3 gap-4 items-start' : 'space-y-5'}>
       <div>
         <div className="text-xs font-extrabold text-slate-700 mb-2 text-center">Horizontal Miss Bias</div>
         <div className="space-y-1.5">
@@ -345,7 +345,7 @@ function MissBias({ rows, total }: { rows: Summary[]; total: Summary }) {
         <div className="text-xs font-extrabold text-slate-700 mb-2 text-center">Vertical Miss Bias</div>
         <div className="flex gap-3">
           <div className="flex-1">
-            <div className="relative h-[170px]">
+            <div className={`relative ${print ? 'h-[130px]' : 'h-[170px]'}`}>
               <div className="absolute inset-x-0 top-1/2 h-px bg-slate-400" />
               <div className="absolute inset-0 flex gap-1.5">
                 {rows.map((r) => {
@@ -374,12 +374,12 @@ function MissBias({ rows, total }: { rows: Summary[]; total: Summary }) {
 
       <div>
         <div className="text-xs font-extrabold text-slate-700 mb-1 text-center">Hit Target Rate</div>
-        <svg viewBox="0 0 100 58" className="w-40 mx-auto block" role="img" aria-label={`Hit target rate ${Math.round(hit)}%`}>
+        <svg viewBox="0 0 100 58" className={`${print ? 'w-28' : 'w-40'} mx-auto block`} role="img" aria-label={`Hit target rate ${Math.round(hit)}%`}>
           <path d={arc(100)} stroke="#e2e8f0" strokeWidth="10" fill="none" strokeLinecap="round" />
           {hit > 0 && <path d={arc(Math.min(99.9, hit))} stroke={BLUE} strokeWidth="10" fill="none" strokeLinecap="round" />}
           <text x="50" y="50" textAnchor="middle" fontSize="18" fontWeight="900" fill="#0f172a">{Math.round(hit)}%</text>
         </svg>
-        <div className="flex items-end gap-1.5 h-28 mt-2 border-b border-slate-300">
+        <div className={`flex items-end gap-1.5 ${print ? 'h-20' : 'h-28'} mt-2 border-b border-slate-300`}>
           {rows.map((r) => (
             <div key={r.code} className="flex-1 flex flex-col items-center justify-end h-full">
               <span className="text-[10px] font-black tabular-nums text-slate-900">{fmtPct(r.accuracyPct)}</span>
@@ -404,7 +404,9 @@ const GROUPS = [
   { title: 'Offspeed', codes: ['CH', 'SPL'] },
 ]
 
-export default function BullpenReport({ ps, title, date, player, onPrint }: { ps: ZPitch[]; title: string; date: string; player?: string; onPrint?: () => void }) {
+/** `print`: two letter pages (page 1: score, table, summary, bias · page 2: miss plots, trends, every pitch). */
+export default function BullpenReport({ ps, title, date, player, onPrint, print = false }: { ps: ZPitch[]; title: string; date: string; player?: string; onPrint?: () => void; print?: boolean }) {
+  const cardP = print ? 'bg-white rounded-xl border border-slate-200 p-2.5 print-avoid' : card
   const total = summarize(ps, 'Total')
   const rows = byType(ps)
   const codes = rows.map((r) => r.code!)
@@ -421,9 +423,10 @@ export default function BullpenReport({ ps, title, date, player, onPrint }: { ps
   const ud = total.avgY == null ? '' : total.avgY <= -0.5 ? 'Low' : total.avgY >= 0.5 ? 'High' : 'Level'
   const anyVelo = ps.some((p) => p.velocity_mph)
 
+  const half2 = Math.ceil(ps.length / 2)
   return (
-    <div className="space-y-4">
-      <div className="px-1 flex items-start gap-3">
+    <div className={print ? 'space-y-2' : 'space-y-4'}>
+      <div className={`px-1 flex items-start gap-3 ${print ? 'hidden' : ''}`}>
         <div className="flex-1 min-w-0">
           <div className={h}>Session Report{player ? ` · ${player}` : ''}</div>
           <div className="text-lg font-black text-slate-900 leading-tight">{title}</div>
@@ -437,7 +440,8 @@ export default function BullpenReport({ ps, title, date, player, onPrint }: { ps
         )}
       </div>
 
-      <ScoreHero s={total.score} avgMiss={total.avgMiss} />
+      <div className={print ? 'grid grid-cols-[1fr_1.6fr] gap-2 items-stretch' : 'space-y-4'}>
+      <ScoreHero s={total.score} avgMiss={total.avgMiss} compact={print} />
 
       <div className="grid grid-cols-3 gap-2">
         <Stat label="Strike %" value={fmtPct(total.strikePct)} />
@@ -447,15 +451,17 @@ export default function BullpenReport({ ps, title, date, player, onPrint }: { ps
         <Stat label="Median Miss" value={fmt1(total.medianMiss, '″')} />
         <Stat label="Common Miss" value={total.commonMiss || '–'} />
       </div>
+      </div>
 
-      <section className={card}>
+      <section className={cardP}>
         <div className={`${h} mb-2`}>By Pitch Type</div>
         <TypeTable rows={rows} total={total} />
         <p className="text-[10px] font-semibold text-slate-400 mt-2">Horiz + is right, Vert + is up (catcher&apos;s view). Accuracy = within 12″ of the target. Score = avg miss − par 20″.</p>
       </section>
 
-      <section className={`${card} space-y-4`}>
+      <section className={`${cardP} ${print ? 'space-y-2' : 'space-y-4'}`}>
         <div className={h}>Summary</div>
+        <div className={print ? 'grid grid-cols-3 gap-3 items-center' : 'space-y-4'}>
         <div>
           <div className="text-xs font-extrabold text-slate-700 mb-1">Average Miss by Pitch</div>
           <MissPlot
@@ -464,7 +470,7 @@ export default function BullpenReport({ ps, title, date, player, onPrint }: { ps
             points={withMiss.map((r) => ({ x: r.avgX!, y: r.avgY!, code: r.code!, label: r.code!, tip: `${r.label}: ${fmt1(r.avgX)} horiz, ${fmt1(r.avgY)} vert, ${fmt1(r.avgMiss, '″')} avg miss` }))}
           />
         </div>
-        <ul className="space-y-1.5 text-sm font-semibold text-slate-700">
+        <ul className={`space-y-1.5 font-semibold text-slate-700 ${print ? 'text-xs' : 'text-sm'}`}>
           <li>
             Your average miss is <b className="text-[#1746b8]">{lr} and {ud}</b> <span className="text-xs text-slate-400 tabular-nums">({fmt1(total.avgX)}, {fmt1(total.avgY)})</span>
           </li>
@@ -494,15 +500,18 @@ export default function BullpenReport({ ps, title, date, player, onPrint }: { ps
           <ZoneHeat ps={ps} />
           <p className="text-[10px] font-semibold text-slate-400 mt-2 text-center">Avg miss by the zone you aimed at. 10 above, 11 below, 12 left, 13 right.</p>
         </div>
+        </div>
       </section>
 
-      <section className={`${card} print-avoid`}>
+      <section className={cardP}>
         <div className={`${h} mb-3`}>Miss Bias · Direction &amp; Height</div>
-        <MissBias rows={rows} total={total} />
+        <MissBias rows={rows} total={total} print={print} />
       </section>
 
-      <section className={`${card} space-y-4`}>
+      {print && <div style={{ breakBefore: 'page' }} />}
+      <section className={`${cardP} ${print ? 'space-y-2' : 'space-y-4'}`}>
         <div className={h}>Miss Plot · Your Pitch Tendencies</div>
+        <div className={print ? 'grid grid-cols-3 gap-3' : 'space-y-4'}>
         {GROUPS.map((g) => {
           const gps = ps.filter((p) => g.codes.includes(pitchCode(p.pitch_type)))
           if (!gps.length) return null
@@ -531,12 +540,14 @@ export default function BullpenReport({ ps, title, date, player, onPrint }: { ps
             </div>
           )
         })}
+        </div>
         <p className="text-[10px] font-semibold text-slate-400 text-center">Each dot is one pitch&apos;s miss from its target, in inches (catcher&apos;s view). Hit Target = within 12″.</p>
       </section>
 
-      <section className={`${card} space-y-3`}>
+      <section className={`${cardP} ${print ? 'space-y-2' : 'space-y-3'}`}>
         <div className={h}>Trends · As the Pen Goes On</div>
         <Legend codes={codes} />
+        <div className={print ? 'grid grid-cols-2 gap-3' : 'space-y-3'}>
         <div>
           <div className="text-xs font-extrabold text-slate-700 mb-1">Miss Distance by Pitch</div>
           <Bars ps={ps} value={(p) => p.miss_in} unit="in" ref20={PAR} />
@@ -547,6 +558,7 @@ export default function BullpenReport({ ps, title, date, player, onPrint }: { ps
             <Bars ps={ps} value={(p) => p.velocity_mph} unit="mph" />
           </div>
         )}
+        </div>
         {ps.length >= 6 && (
           <div className="grid grid-cols-2 gap-2">
             {[early, late].map((s, i) => (
@@ -562,9 +574,16 @@ export default function BullpenReport({ ps, title, date, player, onPrint }: { ps
         )}
       </section>
 
-      <section className={card}>
+      <section className={cardP}>
         <div className={`${h} mb-2`}>Every Pitch</div>
-        <PitchLog ps={ps} />
+        {print && ps.length > 20 ? (
+          <div className="grid grid-cols-2 gap-3">
+            <PitchLog ps={ps.slice(0, half2)} compact />
+            <PitchLog ps={ps.slice(half2)} compact />
+          </div>
+        ) : (
+          <PitchLog ps={ps} compact={print} />
+        )}
       </section>
     </div>
   )
