@@ -8,11 +8,13 @@ import { useGcData, TYPE_LABEL, type EarlyAheadRow } from '@/components/stats/us
 import { AXES, BANDS_KEY, IMPROVE, fmtX, fmtY, level, parseBands, point, zoneFor, type Bands, type ImproveKey, type ProfileKind } from '@/lib/profile'
 import ActionSheet from '@/components/library/ActionSheet'
 
+// Red (bottom-left) → green (top-right); the player's own zone is a stronger shade with an outline
 const TONE = {
-  green: { cell: '#ecfdf5', on: '#bbf7d0', pill: 'bg-emerald-100 text-emerald-800' },
-  blue: { cell: '#eff6ff', on: '#bfdbfe', pill: 'bg-blue-100 text-blue-800' },
-  amber: { cell: '#fffbeb', on: '#fde68a', pill: 'bg-amber-100 text-amber-800' },
-  red: { cell: '#fef2f2', on: '#fecaca', pill: 'bg-red-100 text-red-800' },
+  red: { cell: '#fdecec', on: '#fbc8c8', pill: 'bg-red-100 text-red-800' },
+  orange: { cell: '#fff1e6', on: '#fed7b5', pill: 'bg-orange-100 text-orange-800' },
+  yellow: { cell: '#fefbe8', on: '#fdf0a6', pill: 'bg-yellow-100 text-yellow-800' },
+  lime: { cell: '#f1f9e8', on: '#d4efb5', pill: 'bg-lime-100 text-lime-800' },
+  green: { cell: '#e8f7ee', on: '#b6e8c9', pill: 'bg-emerald-100 text-emerald-800' },
 } as const
 type Dot = { id: string; name: string; playerId: string | null; x: number; y: number }
 
@@ -113,6 +115,27 @@ export default function ProfileCard({
   const W = 340, H = 250, L = 34, R = 8, T = 8, B = 28
   const sx = (v: number) => L + ((Math.max(xMin, Math.min(xMax, v)) - xMin) / (xMax - xMin)) * (W - L - R)
   const sy = (v: number) => T + (1 - Math.min(yMax, Math.max(0, v)) / yMax) * (H - T - B)
+  // Least-squares trend line through all dots, clipped to the chart
+  const trend = (() => {
+    if (dots.length < 3) return null
+    const n = dots.length
+    const mx = dots.reduce((a, d) => a + d.x, 0) / n
+    const my = dots.reduce((a, d) => a + d.y, 0) / n
+    const sxx = dots.reduce((a, d) => a + (d.x - mx) ** 2, 0)
+    if (!sxx) return null
+    const slope = dots.reduce((a, d) => a + (d.x - mx) * (d.y - my), 0) / sxx
+    const at = (x: number) => my + slope * (x - mx)
+    const xAt = (y: number) => mx + (y - my) / slope
+    let x0 = xMin, x1 = xMax
+    if (slope) {
+      const lo = xAt(0), hi = xAt(yMax)
+      const [a, c] = slope > 0 ? [lo, hi] : [hi, lo]
+      x0 = Math.max(x0, a)
+      x1 = Math.min(x1, c)
+    }
+    if (x1 <= x0) return null
+    return { x0, y0: at(x0), x1, y1: at(x1) }
+  })()
   const xCuts = [xMin, b.xLo, b.xHi, xMax]
   const yCuts = [0, b.yLo, b.yHi, yMax]
   const LV = ['low', 'avg', 'high'] as const
@@ -164,7 +187,7 @@ export default function ProfileCard({
               const on = myZone && myZone.label === z.label
               const x0 = sx(xCuts[i]), x1 = sx(xCuts[i + 1]), y0 = sy(yCuts[j + 1]), y1 = sy(yCuts[j])
               if (x1 <= x0 || y1 <= y0) return null
-              return <rect key={`${xl}${yl}`} x={x0} y={y0} width={x1 - x0} height={y1 - y0} fill={on ? TONE[z.tone].on : TONE[z.tone].cell} />
+              return <rect key={`${xl}${yl}`} x={x0} y={y0} width={x1 - x0} height={y1 - y0} fill={on ? TONE[z.tone].on : TONE[z.tone].cell} stroke={on ? '#1746b8' : 'none'} strokeWidth={on ? 1.5 : 0} />
             })
           )}
           {/* Cutoff lines */}
@@ -187,6 +210,13 @@ export default function ProfileCard({
               <line x1={sx(prev.x)} y1={sy(prev.y)} x2={sx(me.x)} y2={sy(me.y)} stroke="#1746b8" strokeWidth={1.5} strokeDasharray="3 2" opacity={0.6} />
               <circle cx={sx(prev.x)} cy={sy(prev.y)} r={4} fill="white" stroke="#1746b8" strokeWidth={1.5} opacity={0.7} />
             </>
+          )}
+          {/* Team trend: least-squares line through every dot */}
+          {trend && (
+            <g>
+              <line x1={sx(trend.x0)} y1={sy(trend.y0)} x2={sx(trend.x1)} y2={sy(trend.y1)} stroke="#0f172a" strokeWidth={1.25} strokeDasharray="6 3" opacity={0.55} />
+              <text x={sx(trend.x1) - 2} y={sy(trend.y1) + (trend.y1 > trend.y0 ? 10 : -4)} textAnchor="end" fontSize="7.5" fontWeight="800" fill="#334155">Team Trend</text>
+            </g>
           )}
           {/* Teammates */}
           {dots.filter((d) => d !== me).map((d) => {
