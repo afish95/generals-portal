@@ -5,43 +5,21 @@ import { BALL_R, ZONE_HALF_H, ZONE_HALF_W, pitchColor, type ZPitch } from '@/lib
 
 type Pt = { x: number; y: number }
 
-/**
- * Catcher's mitt, face-on, drawn to scale in inches (about 12.5" across, 13" tall) and centered on the target.
- */
-export function Mitt({ x, y, scale = 1, opacity = 0.42 }: { x: number; y: number; scale?: number; opacity?: number }) {
-  const lace = [
-    [-5.9, 1.8], [-6.1, -0.6], [-5.6, -3], [-4.4, -5], [-2.6, -6.2], [-0.4, -6.6], [1.8, -6.3], [3.8, -5.4], [5.3, -3.8], [6.1, -1.6],
-    [6.2, 0.9], [5.6, 3.3], [4.3, 5.2], [2.5, 6.3], [0.3, 6.6], [-1.9, 6.3], [-3.8, 5.2],
-  ]
+/** Catcher's mitt (Coach's artwork), 10" across, centered on the target. */
+export const MITT_W = 10
+const MITT_H = (10 * 234) / 279
+export function Mitt({ x, y, scale = 1, opacity = 0.55 }: { x: number; y: number; scale?: number; opacity?: number }) {
   return (
-    <g transform={`translate(${x} ${-y}) scale(${scale})`} opacity={opacity} pointerEvents="none">
-      <defs>
-        <radialGradient id="mitt-leather" cx="45%" cy="40%" r="65%">
-          <stop offset="0%" stopColor="#c98a4b" />
-          <stop offset="70%" stopColor="#9a5b28" />
-          <stop offset="100%" stopColor="#6e3d17" />
-        </radialGradient>
-        <radialGradient id="mitt-pocket" cx="50%" cy="45%" r="55%">
-          <stop offset="0%" stopColor="#5a3214" />
-          <stop offset="100%" stopColor="#8a4f22" />
-        </radialGradient>
-      </defs>
-      {/* thumb lobe (left) and body */}
-      <path d="M -5.2 3.8 C -7.6 3.2 -8.4 0.2 -7.6 -2.4 C -7 -4.2 -5.6 -4.6 -4.8 -3.6 Z" fill="url(#mitt-leather)" stroke="#4a2a10" strokeWidth="0.2" />
-      <path d="M -6.3 1 C -6.5 -3.6 -3.6 -6.9 0.3 -6.9 C 4.4 -6.9 6.6 -3.7 6.6 0.4 C 6.6 4.4 3.8 7 0.2 7 C -3.4 7 -6.1 4.6 -6.3 1 Z" fill="url(#mitt-leather)" stroke="#4a2a10" strokeWidth="0.25" />
-      {/* padded rim */}
-      <path d="M -5.2 1 C -5.4 -2.9 -3 -5.7 0.3 -5.7 C 3.7 -5.7 5.5 -3.1 5.5 0.4 C 5.5 3.7 3.2 5.9 0.2 5.9 C -2.8 5.9 -5 3.9 -5.2 1 Z" fill="none" stroke="#5a3214" strokeWidth="0.3" opacity="0.6" />
-      {/* pocket */}
-      <ellipse cx="0.2" cy="0.6" rx="3.7" ry="3.9" fill="url(#mitt-pocket)" />
-      {/* laced web between thumb and fingers */}
-      <path d="M -4.6 -3.4 L -2.4 -5.1 M -4.1 -2.4 L -1.6 -4.4 M -3.5 -1.5 L -0.9 -3.6" stroke="#3b200b" strokeWidth="0.32" strokeLinecap="round" />
-      {/* rim lacing */}
-      {lace.map(([lx, ly], i) => (
-        <circle key={i} cx={lx} cy={ly} r="0.22" fill="#2f1a08" />
-      ))}
-      {/* break line and stamp */}
-      <path d="M -2.8 3.6 C -1 4.6 1.6 4.6 3.2 3.4" stroke="#3b200b" strokeWidth="0.15" fill="none" opacity="0.7" />
-    </g>
+    <image
+      href="/icons/catcher-mitt.png"
+      x={x - (MITT_W * scale) / 2}
+      y={-y - (MITT_H * scale) / 2}
+      width={MITT_W * scale}
+      height={MITT_H * scale}
+      opacity={opacity}
+      preserveAspectRatio="xMidYMid meet"
+      pointerEvents="none"
+    />
   )
 }
 

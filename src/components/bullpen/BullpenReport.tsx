@@ -58,8 +58,8 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 /** Miss scatter: x = horizontal miss, y = vertical miss (inches), mitt at 0,0. */
 function MissPlot({ points, range, labels = false, size = 'md' }: { points: { x: number; y: number; code: string; label?: string; tip: string }[]; range: number; labels?: boolean; size?: 'sm' | 'md' }) {
-  const pad = range * 0.16
-  const vb = `${-range - pad} ${-range - pad / 2} ${2 * range + pad * 1.5} ${2 * range + pad * 1.6}`
+  const pad = range * 0.26
+  const vb = `${-range - pad} ${-range - pad / 2} ${2 * range + pad * 1.4} ${2 * range + pad * 1.8}`
   const ticks = [-range, -range / 2, 0, range / 2, range]
   const fs = range / 11
   return (
@@ -72,7 +72,9 @@ function MissPlot({ points, range, labels = false, size = 'md' }: { points: { x:
           <text x={-range - fs * 0.4} y={-t + fs * 0.35} textAnchor="end" fontSize={fs} fill="#94a3b8">{t}</text>
         </g>
       ))}
-      <Mitt x={0} y={0} scale={range / 22} opacity={0.3} />
+      <text x={0} y={range + fs * 2.9} textAnchor="middle" fontSize={fs} fontStyle="italic" fill="#64748b">Horiz Miss</text>
+      <text x={-range - fs * 2.6} y={0} textAnchor="middle" fontSize={fs} fontStyle="italic" fill="#64748b" transform={`rotate(-90 ${-range - fs * 2.6} 0)`}>Vert Miss</text>
+      <Mitt x={0} y={0} scale={range / 20} opacity={0.75} />
       {points.map((p, i) => (
         <g key={i}>
           <circle cx={Math.max(-range, Math.min(range, p.x))} cy={-Math.max(-range, Math.min(range, p.y))} r={range / (size === 'sm' ? 16 : 18)} fill={pitchColor(p.code)} stroke="#fff" strokeWidth={range / 120}>
@@ -270,6 +272,12 @@ export function PitchLog({ ps }: { ps: ZPitch[] }) {
   )
 }
 
+const GROUPS = [
+  { title: 'Fastballs', codes: ['FB', 'SI', 'CT'] },
+  { title: 'Breaking Balls', codes: ['CB', 'SL', 'SW'] },
+  { title: 'Offspeed', codes: ['CH', 'SPL'] },
+]
+
 export default function BullpenReport({ ps, title, date }: { ps: ZPitch[]; title: string; date: string }) {
   const total = summarize(ps, 'Total')
   const rows = byType(ps)
@@ -283,13 +291,6 @@ export default function BullpenReport({ ps, title, date }: { ps: ZPitch[]; title
   const half = Math.floor(ps.length / 2)
   const early = summarize(ps.slice(0, half), 'Early')
   const late = summarize(ps.slice(half), 'Late')
-  const dirPct = (f: (p: ZPitch) => boolean) => (ps.length ? (100 * ps.filter(f).length) / ps.length : 0)
-  const bias = [
-    { k: 'Up', v: dirPct((p) => p.miss_y >= 2) },
-    { k: 'Down', v: dirPct((p) => p.miss_y <= -2) },
-    { k: 'Left', v: dirPct((p) => p.miss_x <= -2) },
-    { k: 'Right', v: dirPct((p) => p.miss_x >= 2) },
-  ]
   const lr = total.avgX == null ? '' : total.avgX <= -0.5 ? 'Left' : total.avgX >= 0.5 ? 'Right' : 'Centered'
   const ud = total.avgY == null ? '' : total.avgY <= -0.5 ? 'Low' : total.avgY >= 0.5 ? 'High' : 'Level'
   const anyVelo = ps.some((p) => p.velocity_mph)
@@ -361,52 +362,37 @@ export default function BullpenReport({ ps, title, date }: { ps: ZPitch[]; title
         </div>
       </section>
 
-      <section className={card}>
-        <div className={`${h} mb-2`}>Miss Plot · Your Pitch Tendencies</div>
-        <div className="grid grid-cols-2 gap-3">
-          {rows.map((r) => (
-            <div key={r.code}>
-              <div className="text-xs font-extrabold text-slate-700 flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full" style={{ background: pitchColor(r.code!) }} />
-                {r.label} <span className="text-slate-400 font-bold">· {r.n}</span>
+      <section className={`${card} space-y-4`}>
+        <div className={h}>Miss Plot · Your Pitch Tendencies</div>
+        {GROUPS.map((g) => {
+          const gps = ps.filter((p) => g.codes.includes(pitchCode(p.pitch_type)))
+          if (!gps.length) return null
+          const present = g.codes.filter((c) => gps.some((p) => pitchCode(p.pitch_type) === c))
+          const pct = (f: (p: ZPitch) => boolean) => Math.round((100 * gps.filter(f).length) / gps.length)
+          return (
+            <div key={g.title}>
+              <div className="text-sm font-black text-slate-900 text-center">{present.map(pitchName).join(' / ')}</div>
+              <div className="flex justify-center mt-1">
+                <Legend codes={present} />
               </div>
-              <MissPlot
-                range={40}
-                size="sm"
-                points={ps.filter((p) => pitchCode(p.pitch_type) === r.code).map((p) => ({ x: p.miss_x, y: p.miss_y, code: p.pitch_type, tip: `Pitch ${p.pitch_number}: ${p.miss_in}″ ${missDir(p.miss_x, p.miss_y)}` }))}
-              />
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className={`${card} space-y-3`}>
-        <div className={h}>Miss Biases</div>
-        <div className="space-y-1.5">
-          {bias.map((b) => (
-            <div key={b.k} className="flex items-center gap-2 text-xs font-bold">
-              <span className="w-12 text-slate-600">{b.k}</span>
-              <div className="flex-1 h-3 rounded-full bg-slate-100 overflow-hidden">
-                <div className="h-full rounded-full bg-[#1746b8]" style={{ width: `${b.v}%` }} />
+              <MissPlot range={40} points={gps.map((p) => ({ x: p.miss_x, y: p.miss_y, code: p.pitch_type, tip: `Pitch ${p.pitch_number} · ${pitchName(p.pitch_type)}: ${p.miss_in}″ ${missDir(p.miss_x, p.miss_y)}` }))} />
+              <div className="flex flex-wrap justify-center gap-1.5 text-[11px] font-extrabold tabular-nums">
+                {[
+                  ['Up', pct((p) => p.miss_y >= 2)],
+                  ['Down', pct((p) => p.miss_y <= -2)],
+                  ['Left', pct((p) => p.miss_x <= -2)],
+                  ['Right', pct((p) => p.miss_x >= 2)],
+                ].map(([k, v]) => (
+                  <span key={k as string} className="px-2 py-1 rounded-lg bg-slate-50 text-slate-700">
+                    {k} {v}%
+                  </span>
+                ))}
+                <span className="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700">Hit Target {pct((p) => p.miss_in <= HIT_TARGET_IN)}%</span>
               </div>
-              <span className="w-10 text-right tabular-nums text-slate-900">{Math.round(b.v)}%</span>
             </div>
-          ))}
-        </div>
-        <div className="rounded-2xl bg-slate-50 p-3">
-          <div className="flex items-baseline justify-between">
-            <span className="text-xs font-extrabold text-slate-700">Hit Target Rate</span>
-            <span className="text-xl font-black text-slate-900 tabular-nums">{fmtPct(total.accuracyPct)}</span>
-          </div>
-          <p className="text-[10px] font-semibold text-slate-400">Landed within 12″ of the target.</p>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {rows.map((r) => (
-              <span key={r.code} className="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-extrabold text-slate-700 tabular-nums">
-                {r.code} {fmtPct(r.accuracyPct)}
-              </span>
-            ))}
-          </div>
-        </div>
+          )
+        })}
+        <p className="text-[10px] font-semibold text-slate-400 text-center">Each dot is one pitch&apos;s miss from its target, in inches (catcher&apos;s view). Hit Target = within 12″.</p>
       </section>
 
       <section className={`${card} space-y-3`}>
