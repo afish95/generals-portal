@@ -115,27 +115,6 @@ export default function ProfileCard({
   const W = 340, H = 250, L = 34, R = 8, T = 8, B = 28
   const sx = (v: number) => L + ((Math.max(xMin, Math.min(xMax, v)) - xMin) / (xMax - xMin)) * (W - L - R)
   const sy = (v: number) => T + (1 - Math.min(yMax, Math.max(0, v)) / yMax) * (H - T - B)
-  // Least-squares trend line through all dots, clipped to the chart
-  const fit = (() => {
-    if (dots.length < 3) return null
-    const n = dots.length
-    const mx = dots.reduce((a, d) => a + d.x, 0) / n
-    const my = dots.reduce((a, d) => a + d.y, 0) / n
-    const sxx = dots.reduce((a, d) => a + (d.x - mx) ** 2, 0)
-    if (!sxx) return null
-    const slope = dots.reduce((a, d) => a + (d.x - mx) * (d.y - my), 0) / sxx
-    const at = (x: number) => my + slope * (x - mx)
-    const xAt = (y: number) => mx + (y - my) / slope
-    let x0 = xMin, x1 = xMax
-    if (slope) {
-      const lo = xAt(0), hi = xAt(yMax)
-      const [a, c] = slope > 0 ? [lo, hi] : [hi, lo]
-      x0 = Math.max(x0, a)
-      x1 = Math.min(x1, c)
-    }
-    if (x1 <= x0) return null
-    return { x0, y0: at(x0), x1, y1: at(x1) }
-  })()
   const xCuts = [xMin, b.xLo, b.xHi, xMax]
   const yCuts = [0, b.yLo, b.yHi, yMax]
   const LV = ['low', 'avg', 'high'] as const
@@ -210,13 +189,6 @@ export default function ProfileCard({
               <line x1={sx(prev.x)} y1={sy(prev.y)} x2={sx(me.x)} y2={sy(me.y)} stroke="#1746b8" strokeWidth={1.5} strokeDasharray="3 2" opacity={0.6} />
               <circle cx={sx(prev.x)} cy={sy(prev.y)} r={4} fill="white" stroke="#1746b8" strokeWidth={1.5} opacity={0.7} />
             </>
-          )}
-          {/* Team trend: least-squares line through every dot */}
-          {fit && (
-            <g>
-              <line x1={sx(fit.x0)} y1={sy(fit.y0)} x2={sx(fit.x1)} y2={sy(fit.y1)} stroke="#0f172a" strokeWidth={1.25} strokeDasharray="6 3" opacity={0.55} />
-              <text x={sx(fit.x1) - 2} y={sy(fit.y1) + (fit.y1 > fit.y0 ? 10 : -4)} textAnchor="end" fontSize="7.5" fontWeight="800" fill="#334155">Team Trend</text>
-            </g>
           )}
           {/* Teammates */}
           {dots.filter((d) => d !== me).map((d) => {
