@@ -14,6 +14,9 @@ export default function VideoEmbed({ url, title }: { url: string | null | undefi
         Open video on {v.host} <ExternalLink className="w-3.5 h-3.5" />
       </a>
     )
+  // Google Drive: play the file in the phone's own player (Drive's embedded player covers small frames with its controls).
+  // If Drive won't stream it, fall back to Drive's player.
+  if (v.kind === 'iframe' && v.host === 'Google Drive') return <DriveVideo id={v.src.match(/\/d\/([\w-]+)/)?.[1] || ''} url={url || ''} title={title} />
   return (
     <div className="w-full aspect-video rounded-2xl overflow-hidden bg-black">
       {v.kind === 'file' ? (
@@ -28,6 +31,33 @@ export default function VideoEmbed({ url, title }: { url: string | null | undefi
           loading="lazy"
         />
       )}
+    </div>
+  )
+}
+
+function DriveVideo({ id, url, title }: { id: string; url: string; title?: string }) {
+  const [failed, setFailed] = useState(false)
+  return (
+    <div className="space-y-1">
+      <div className="w-full aspect-video rounded-2xl overflow-hidden bg-black">
+        {failed ? (
+          <iframe src={`https://drive.google.com/file/d/${id}/preview`} title={title || 'Drill Video'} className="w-full h-full" allow="autoplay; fullscreen; encrypted-media" allowFullScreen loading="lazy" />
+        ) : (
+          <video
+            src={`/api/drive-video?id=${id}`}
+            poster={`https://drive.google.com/thumbnail?id=${id}&sz=w800`}
+            controls
+            playsInline
+            preload="metadata"
+            className="w-full h-full object-contain"
+            aria-label={title}
+            onError={() => setFailed(true)}
+          />
+        )}
+      </div>
+      <a href={url.trim()} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-1 text-[11px] font-extrabold text-[#1746b8]">
+        Open in Google Drive <ExternalLink className="w-3 h-3" />
+      </a>
     </div>
   )
 }
