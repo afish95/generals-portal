@@ -159,3 +159,7 @@ label > input[type='time'],
 label > select {
   margin-top: 0.25rem;
 }
+
+@media print {
+  .print-avoid { break-inside: avoid; }
+}

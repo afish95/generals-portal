@@ -67,7 +67,7 @@ export default function IntendedZonesBullpen({
   const [error, setError] = useState<string | null>(null)
 
   // report
-  const [report, setReport] = useState<{ ps: ZPitch[]; title: string; date: string; unsaved?: boolean } | null>(null)
+  const [report, setReport] = useState<{ ps: ZPitch[]; title: string; date: string; unsaved?: boolean; id?: number } | null>(null)
 
   useEffect(() => {
     supabase
@@ -212,7 +212,7 @@ export default function IntendedZonesBullpen({
       setError('Session saved, but some pitches did not. Try again.')
       return
     }
-    setReport({ ps: pitches, title, date: prettyDate(localDate(), { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) })
+    setReport({ ps: pitches, title, date: prettyDate(localDate(), { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }), id: row.id })
     setPhase('report')
     onSaved?.(row.id)
   }
@@ -224,7 +224,7 @@ export default function IntendedZonesBullpen({
       .eq('session_id', p.id)
       .order('pitch_number')
     const ps = ((data as ZPitch[]) || []).filter((x) => x.miss_in != null).map((x) => ({ ...x, velocity_mph: x.velocity_mph == null ? null : Number(x.velocity_mph), miss_in: Number(x.miss_in), miss_x: Number(x.miss_x), miss_y: Number(x.miss_y), actual_x: Number(x.actual_x), actual_y: Number(x.actual_y), target_x: Number(x.target_x), target_y: Number(x.target_y) }))
-    setReport({ ps, title: p.session_title, date: prettyDate(p.session_date, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) })
+    setReport({ ps, title: p.session_title, date: prettyDate(p.session_date, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }), id: p.id })
     setPhase('report')
   }
 
@@ -233,7 +233,7 @@ export default function IntendedZonesBullpen({
     return (
       <div className="space-y-4">
         {report.unsaved && <div className="rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold px-3 py-2.5">Not saved. Player View is read-only, or the connection dropped. Sign in as the player to save sessions.</div>}
-        <BullpenReport ps={report.ps} title={report.title} date={report.date} />
+        <BullpenReport ps={report.ps} title={report.title} date={report.date} onPrint={report.id ? () => window.open(`/bullpen-print?session=${report.id}`, '_blank') : undefined} />
         <div className="grid grid-cols-2 gap-2">
           <button type="button" onClick={() => setPhase('setup')} className="py-3 rounded-2xl bg-white border border-slate-200 text-sm font-extrabold text-slate-700 cursor-pointer">
             New Session

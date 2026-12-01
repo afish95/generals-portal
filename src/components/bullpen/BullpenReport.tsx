@@ -21,7 +21,7 @@ import {
 } from '@/lib/bullpen'
 import { Mitt } from './ZoneCanvas'
 
-const card = 'bg-white rounded-3xl border border-slate-200/90 shadow-xs p-4'
+const card = 'bg-white rounded-3xl border border-slate-200/90 shadow-xs p-4 print-avoid'
 const h = 'text-[11px] font-extrabold uppercase tracking-wider text-slate-400'
 
 /** Big golf-style score: avg miss vs PAR 20". */
@@ -272,13 +272,139 @@ export function PitchLog({ ps }: { ps: ZPitch[] }) {
   )
 }
 
+const BLUE = '#1746b8'
+
+/** Red (big miss) → green (on target) → red strip with the ball at the average miss. */
+function BiasStrip({ value, vertical = false }: { value: number | null; vertical?: boolean }) {
+  const max = 20
+  const pos = value == null ? 50 : 50 + (Math.max(-max, Math.min(max, value)) / max) * 50
+  const grad = 'linear-gradient(to right, #dc2626, #86efac 38%, #16a34a 50%, #86efac 62%, #dc2626)'
+  if (vertical)
+    return (
+      <div className="flex flex-col items-center gap-1 text-[9px] font-extrabold uppercase text-slate-400">
+        <span>High</span>
+        <div className="relative w-6 flex-1 min-h-[150px] rounded-md" style={{ background: grad.replace('to right', 'to top') }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/icons/catcher-mitt.png" alt="" className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-7 opacity-90" />
+          <span className="absolute left-1/2 -translate-x-1/2 translate-y-1/2 w-3.5 h-3.5 rounded-full bg-white border-2 border-slate-900" style={{ bottom: `${pos}%` }} />
+        </div>
+        <span>Low</span>
+      </div>
+    )
+  return (
+    <div>
+      <div className="relative h-6 rounded-md" style={{ background: grad }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/icons/catcher-mitt.png" alt="" className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 h-7 opacity-90" />
+        <span className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-white border-2 border-slate-900" style={{ left: `${pos}%` }} />
+      </div>
+      <div className="flex justify-between text-[9px] font-extrabold uppercase text-slate-400 mt-0.5">
+        <span>Left</span>
+        <span>Right</span>
+      </div>
+    </div>
+  )
+}
+
+/** Miss Bias by direction (horizontal) and height (vertical), plus Hit Target Rate. */
+function MissBias({ rows, total }: { rows: Summary[]; total: Summary }) {
+  const lim = Math.max(5, ...rows.map((r) => Math.abs(r.avgX ?? 0)), ...rows.map((r) => Math.abs(r.avgY ?? 0)))
+  const pctX = (v: number) => (Math.abs(v) / lim) * 50
+  const hit = total.accuracyPct ?? 0
+  const arc = (p: number) => {
+    const a = Math.PI * (1 - p / 100)
+    return `M 10 50 A 40 40 0 0 1 ${50 + 40 * Math.cos(a)} ${50 - 40 * Math.sin(a)}`
+  }
+  return (
+    <div className="space-y-5">
+      <div>
+        <div className="text-xs font-extrabold text-slate-700 mb-2 text-center">Horizontal Miss Bias</div>
+        <div className="space-y-1.5">
+          {rows.map((r) => {
+            const v = r.avgX ?? 0
+            return (
+              <div key={r.code} className="flex items-center gap-2 text-[11px] font-bold">
+                <span className="w-16 text-slate-600 truncate">{r.label}</span>
+                <div className="relative flex-1 h-5">
+                  <div className="absolute inset-y-0 left-1/2 w-px bg-slate-400" />
+                  <div className="absolute inset-y-0.5 rounded" style={{ background: BLUE, left: v < 0 ? `${50 - pctX(v)}%` : '50%', width: `${Math.max(0.8, pctX(v))}%` }} />
+                  <span className="absolute top-1/2 -translate-y-1/2 text-[10px] font-black tabular-nums text-slate-900" style={v < 0 ? { right: `${50 + pctX(v) + 1}%` } : { left: `${50 + pctX(v) + 1}%` }}>
+                    {fmt1(v)}
+                  </span>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+        <div className="mt-3">
+          <BiasStrip value={total.avgX} />
+        </div>
+      </div>
+
+      <div>
+        <div className="text-xs font-extrabold text-slate-700 mb-2 text-center">Vertical Miss Bias</div>
+        <div className="flex gap-3">
+          <div className="flex-1">
+            <div className="relative h-[170px]">
+              <div className="absolute inset-x-0 top-1/2 h-px bg-slate-400" />
+              <div className="absolute inset-0 flex gap-1.5">
+                {rows.map((r) => {
+                  const v = r.avgY ?? 0
+                  const hgt = (Math.abs(v) / lim) * 50
+                  return (
+                    <div key={r.code} className="relative flex-1">
+                      <div className="absolute inset-x-1 rounded" style={{ background: BLUE, ...(v >= 0 ? { bottom: '50%' } : { top: '50%' }), height: `${Math.max(0.8, hgt)}%` }} />
+                      <span className="absolute inset-x-0 text-center text-[10px] font-black tabular-nums text-slate-900" style={v >= 0 ? { bottom: `${50 + hgt + 1}%` } : { top: `${50 + hgt + 1}%` }}>
+                        {fmt1(v)}
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+            <div className="flex gap-1.5 mt-1">
+              {rows.map((r) => (
+                <span key={r.code} className="flex-1 text-center text-[10px] font-bold text-slate-600 truncate">{r.code}</span>
+              ))}
+            </div>
+          </div>
+          <BiasStrip value={total.avgY} vertical />
+        </div>
+      </div>
+
+      <div>
+        <div className="text-xs font-extrabold text-slate-700 mb-1 text-center">Hit Target Rate</div>
+        <svg viewBox="0 0 100 58" className="w-40 mx-auto block" role="img" aria-label={`Hit target rate ${Math.round(hit)}%`}>
+          <path d={arc(100)} stroke="#e2e8f0" strokeWidth="10" fill="none" strokeLinecap="round" />
+          {hit > 0 && <path d={arc(Math.min(99.9, hit))} stroke={BLUE} strokeWidth="10" fill="none" strokeLinecap="round" />}
+          <text x="50" y="50" textAnchor="middle" fontSize="18" fontWeight="900" fill="#0f172a">{Math.round(hit)}%</text>
+        </svg>
+        <div className="flex items-end gap-1.5 h-28 mt-2 border-b border-slate-300">
+          {rows.map((r) => (
+            <div key={r.code} className="flex-1 flex flex-col items-center justify-end h-full">
+              <span className="text-[10px] font-black tabular-nums text-slate-900">{fmtPct(r.accuracyPct)}</span>
+              <div className="w-full rounded-t" style={{ background: BLUE, height: `${Math.max(1, r.accuracyPct ?? 0) * 0.85}%` }} />
+            </div>
+          ))}
+        </div>
+        <div className="flex gap-1.5 mt-1">
+          {rows.map((r) => (
+            <span key={r.code} className="flex-1 text-center text-[10px] font-bold text-slate-600 truncate">{r.code}</span>
+          ))}
+        </div>
+        <p className="text-[10px] font-semibold text-slate-400 text-center mt-1.5">Landed within 12″ of the target. Bias: avg inches off target, + is right / up (catcher&apos;s view).</p>
+      </div>
+    </div>
+  )
+}
+
 const GROUPS = [
   { title: 'Fastballs', codes: ['FB', 'SI', 'CT'] },
   { title: 'Breaking Balls', codes: ['CB', 'SL', 'SW'] },
   { title: 'Offspeed', codes: ['CH', 'SPL'] },
 ]
 
-export default function BullpenReport({ ps, title, date }: { ps: ZPitch[]; title: string; date: string }) {
+export default function BullpenReport({ ps, title, date, player, onPrint }: { ps: ZPitch[]; title: string; date: string; player?: string; onPrint?: () => void }) {
   const total = summarize(ps, 'Total')
   const rows = byType(ps)
   const codes = rows.map((r) => r.code!)
@@ -297,10 +423,18 @@ export default function BullpenReport({ ps, title, date }: { ps: ZPitch[]; title
 
   return (
     <div className="space-y-4">
-      <div className="px-1">
-        <div className={h}>Session Report</div>
-        <div className="text-lg font-black text-slate-900 leading-tight">{title}</div>
-        <div className="text-xs font-semibold text-slate-500">{date} · {ps.length} pitches · Catcher&apos;s view</div>
+      <div className="px-1 flex items-start gap-3">
+        <div className="flex-1 min-w-0">
+          <div className={h}>Session Report{player ? ` · ${player}` : ''}</div>
+          <div className="text-lg font-black text-slate-900 leading-tight">{title}</div>
+          <div className="text-sm font-extrabold text-[#1746b8]">{date}</div>
+          <div className="text-xs font-semibold text-slate-500">{ps.length} pitches · Catcher&apos;s view</div>
+        </div>
+        {onPrint && (
+          <button type="button" onClick={onPrint} className="print:hidden shrink-0 h-9 px-3 rounded-xl bg-white border border-slate-200 text-xs font-extrabold text-slate-700 cursor-pointer">
+            Print
+          </button>
+        )}
       </div>
 
       <ScoreHero s={total.score} avgMiss={total.avgMiss} />
@@ -360,6 +494,11 @@ export default function BullpenReport({ ps, title, date }: { ps: ZPitch[]; title
           <ZoneHeat ps={ps} />
           <p className="text-[10px] font-semibold text-slate-400 mt-2 text-center">Avg miss by the zone you aimed at. 10 above, 11 below, 12 left, 13 right.</p>
         </div>
+      </section>
+
+      <section className={`${card} print-avoid`}>
+        <div className={`${h} mb-3`}>Miss Bias · Direction &amp; Height</div>
+        <MissBias rows={rows} total={total} />
       </section>
 
       <section className={`${card} space-y-4`}>
