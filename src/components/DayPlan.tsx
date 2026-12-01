@@ -23,6 +23,7 @@ import { useOpponents } from '@/lib/opponents'
 import { useAppText } from '@/lib/appText'
 import Txt from '@/components/Txt'
 import OpponentBadge from '@/components/OpponentBadge'
+import { DrillReveal } from '@/components/library/VideoEmbed'
 
 const DRIVELINE_APP_URL = 'https://apps.apple.com/us/app/driveline-training/id6445937141'
 
@@ -611,12 +612,19 @@ export default function DayPlan({
                             {sectionOf(i.notes) && sectionOf(i.notes) !== sectionOf(its[n - 1]?.notes) && (
                               <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mt-1 mb-1">{sectionOf(i.notes)}</div>
                             )}
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-start gap-2">
                             <span className="w-7 h-6 rounded-md bg-amber-50 text-amber-700 text-[10px] font-extrabold flex items-center justify-center shrink-0">
                               {labels.get(i.id)}
                             </span>
-                            <span className="flex-1">{exercises.get(i.exercise_id)?.name ?? 'Drill'}</span>
-                            <span className="text-slate-400">{i.sets}× {i.reps || ''}</span>
+                            {/* Tap a drill to watch its video and read the how-to right here */}
+                            <DrillReveal
+                              compact
+                              className="flex-1 min-w-0 pt-0.5"
+                              name={exercises.get(i.exercise_id)?.name ?? 'Drill'}
+                              videoUrl={exercises.get(i.exercise_id)?.video_url}
+                              notes={exercises.get(i.exercise_id)?.notes}
+                              meta={`${i.sets}× ${i.reps || ''}`}
+                            />
                             </div>
                           </li>
                         ))}
