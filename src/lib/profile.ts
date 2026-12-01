@@ -42,8 +42,12 @@ export const IMPROVE: Record<ImproveKey, ImproveDef> = {
 }
 
 const LV = { low: 'Low', avg: 'Avg', high: 'High' } as const
+export type Tone = 'red' | 'orange' | 'yellow' | 'lime' | 'green'
+/** Better the farther up and right: tone follows (x level + y level), low-low red → high-high green. */
+const STEP: Record<Level, number> = { low: 0, avg: 1, high: 2 }
+export const toneFor = (xl: Level, yl: Level): Tone => (['red', 'orange', 'yellow', 'lime', 'green'] as const)[STEP[xl] + STEP[yl]]
 /** Zone = (x level, y level). Labels and Improve lists follow the coaching staff's charts. */
-export function zoneFor(kind: ProfileKind, xl: Level, yl: Level): { label: string; improve: ImproveKey[]; tone: 'green' | 'blue' | 'amber' | 'red' } {
+export function zoneFor(kind: ProfileKind, xl: Level, yl: Level): { label: string; improve: ImproveKey[]; tone: Tone } {
   if (kind === 'hitter') {
     const label = `${LV[xl]} Contact · ${yl === 'avg' ? (xl === 'high' ? 'Med' : 'Avg') : LV[yl]} Damage`
     const m: Record<string, ImproveKey[]> = {
@@ -52,7 +56,7 @@ export function zoneFor(kind: ProfileKind, xl: Level, yl: Level): { label: strin
       'low-high': ['bat'], 'low-avg': ['bat', 'decisions'], 'low-low': ['bat', 'decisions'],
     }
     const improve = m[`${xl}-${yl}`]
-    return { label, improve, tone: xl === 'high' && yl === 'high' ? 'green' : xl === 'low' && yl === 'low' ? 'red' : xl === 'high' || yl === 'high' ? 'blue' : 'amber' }
+    return { label, improve, tone: toneFor(xl, yl) }
   }
   const stuff = { low: 'Low', avg: 'Avg', high: 'Great' }[yl]
   const label = `${LV[xl]} Attack · ${stuff} Stuff`
@@ -61,7 +65,7 @@ export function zoneFor(kind: ProfileKind, xl: Level, yl: Level): { label: strin
     'avg-high': ['waste'], 'avg-avg': ['race2k', 'twoK'], 'avg-low': ['race2k', 'stuff'],
     'low-high': ['attack', 'waste'], 'low-avg': ['attack', 'race2k'], 'low-low': ['attack'],
   }
-  return { label, improve: m[`${xl}-${yl}`], tone: xl === 'high' && yl === 'high' ? 'green' : xl === 'low' && yl === 'low' ? 'red' : xl === 'high' || yl === 'high' ? 'blue' : 'amber' }
+  return { label, improve: m[`${xl}-${yl}`], tone: toneFor(xl, yl) }
 }
 export const level = (v: number, lo: number, hi: number): Level => (v >= hi ? 'high' : v < lo ? 'low' : 'avg')
 
