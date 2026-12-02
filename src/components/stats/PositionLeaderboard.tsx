@@ -22,7 +22,7 @@ export const METRICS: Record<Group, Metric[]> = {
   ],
   hitters: [
     { key: 'bat_speed', label: 'Bat Speed', short: 'Bat Speed', unit: ' mph', howTo: 'Log Bat Speed.' },
-    { key: 'exit_velo', label: 'Exit Velo', short: 'Exit Velo', unit: ' mph', howTo: 'Log Exit Velo (tee or front toss).' },
+    { key: 'exit_velo', label: 'Exit Velo', short: 'Exit Velo', unit: ' mph', howTo: 'Log Exit Velo (tee or tee machine).' },
     { key: 'time_to_first', label: 'Home to 1st', short: 'Home-1st', unit: 's', lowerIsBetter: true, howTo: 'Log Home to 1st.' },
     { key: 'pos_velo', label: 'Positional Velo', short: 'Pos. velo', unit: ' mph', howTo: 'Log Positional Throw Velo.' },
     { key: 'pop_time', label: 'Pop Time (Catchers)', short: 'Pop Time', unit: 's', lowerIsBetter: true, howTo: 'Catchers: log Pop Time.', catchersOnly: true },
