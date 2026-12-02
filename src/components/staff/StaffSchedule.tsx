@@ -5,7 +5,7 @@ import { Check, ChevronDown, ChevronLeft, ChevronRight, Clock, FileDown, MapPin,
 import { createClient } from '@/lib/supabase'
 import { useProfile } from '@/components/shell/AppShell'
 import { addDays, localDate, prettyDate } from '@/lib/training'
-import { KIND_STYLE, kindOf, mapLink, mergeTeamLifts, minutesOf, timeRange, visibleTo, type LiftWorkout, type ScheduleEvent } from '@/lib/schedule'
+import { KIND_STYLE, coachInvited, kindOf, mapLink, mergeTeamLifts, minutesOf, timeRange, type LiftWorkout, type ScheduleEvent } from '@/lib/schedule'
 import { normalizePlan } from '@/lib/practicePlan'
 import PracticePlanView from '@/components/practice/PracticePlanView'
 
@@ -31,11 +31,12 @@ export function useStaffSchedule(from: string, to: string) {
         supabase.from('team_schedule').select('*').gte('event_date', from).lte('event_date', to).order('event_date'),
         supabase.from('workouts').select('id, workout_date, group_id, program_kind, start_time, end_time, location, location_url, notes').eq('program_kind', 'lifting').gte('workout_date', from).lte('workout_date', to),
         supabase.from('coach_rsvps').select('kind, ref_id, status').eq('user_id', profile.id),
-        supabase.from('team_groups').select('id, name'),
+        supabase.from('team_groups').select('id, name, category'),
       ])
       if (cancelled) return
       const mine = new Set(((gm as { group_id: number }[]) || []).map((g) => g.group_id))
-      const all = mergeTeamLifts((ev as ScheduleEvent[]) || [], (wk as LiftWorkout[]) || []).filter((e) => visibleTo(e, mine))
+      const cat = new Map(((gs as { id: number; category: string }[]) || []).map((g) => [g.id, g.category]))
+      const all = mergeTeamLifts((ev as ScheduleEvent[]) || [], (wk as LiftWorkout[]) || []).filter((e) => coachInvited(e.group_ids, mine, cat))
       all.sort((a, b) => a.event_date.localeCompare(b.event_date) || (minutesOf(a.start_time) ?? 9999) - (minutesOf(b.start_time) ?? 9999))
       setEvents(all)
       setRsvps(new Map(((rv as { kind: string; ref_id: number; status: Rsvp }[]) || []).map((r) => [`${r.kind}:${r.ref_id}`, r.status])))

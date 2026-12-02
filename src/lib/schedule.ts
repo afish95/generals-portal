@@ -114,3 +114,14 @@ export const mergeTeamLifts = <E extends ScheduleEvent>(events: E[], workouts: L
   const liftDays = new Set(events.filter((e) => kindOf(e.event_type) === 'lift' && !e.is_cancelled).map((e) => e.event_date))
   return [...events, ...workouts.filter((w) => isTeamLiftWorkout(w) && !liftDays.has(w.workout_date)).map(teamLiftEvent)]
 }
+
+/**
+ * Is a staff coach attached to this event? Whole-program events, events for one of their teams or trips
+ * (Team / Trip groups), or staff-only events (every group on it is a coach-only group they're in, e.g. Coaching Staff).
+ * Position or sub-group sessions (e.g. Varsity Pitchers practice) don't pull staff in, even when Coaching Staff is tagged.
+ */
+export function coachInvited(eventGroups: number[] | null | undefined, myGroups: Set<number>, category: Map<number, string>) {
+  if (!eventGroups?.length) return true
+  if (eventGroups.some((g) => myGroups.has(g) && ['Team', 'Trip'].includes(category.get(g) || ''))) return true
+  return eventGroups.every((g) => myGroups.has(g) && category.get(g) === 'Custom')
+}

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
-import type { ScheduleEvent } from '@/lib/schedule'
+import { coachInvited, type ScheduleEvent } from '@/lib/schedule'
 
 type Coach = { id: string; full_name: string }
 
@@ -14,14 +14,20 @@ export default function CoachRollCall({ e }: { e: ScheduleEvent }) {
     const kind = e.id < 0 ? 'workout' : 'event'
     const ref = Math.abs(e.id)
     ;(async () => {
-      const [{ data: coaches }, { data: gm }, { data: rv }] = await Promise.all([
-        supabase.from('profiles').select('id, full_name').eq('role', 'coach').eq('is_active', true).eq('has_login', true).order('full_name'),
-        e.group_ids?.length ? supabase.from('group_members').select('athlete_id').in('group_id', e.group_ids) : Promise.resolve({ data: null }),
+      const [{ data: coaches }, { data: gm }, { data: gs }, { data: rv }] = await Promise.all([
+        supabase.from('profiles').select('id, full_name, coach_access').eq('role', 'coach').eq('is_active', true).eq('has_login', true).order('full_name'),
+        supabase.from('group_members').select('athlete_id, group_id'),
+        supabase.from('team_groups').select('id, category'),
         supabase.from('coach_rsvps').select('user_id, status').eq('kind', kind).eq('ref_id', ref),
       ])
-      const invited = gm ? new Set((gm as { athlete_id: string }[]).map((g) => g.athlete_id)) : null
+      const cat = new Map(((gs as { id: number; category: string }[]) || []).map((g) => [g.id, g.category]))
+      const groupsOf = new Map<string, Set<number>>()
+      ;((gm as { athlete_id: string; group_id: number }[]) || []).forEach((m) => groupsOf.set(m.athlete_id, (groupsOf.get(m.athlete_id) || new Set()).add(m.group_id)))
       const st = new Map(((rv as { user_id: string; status: 'present' | 'absent' }[]) || []).map((r) => [r.user_id, r.status]))
-      setRows(((coaches as Coach[]) || []).filter((c) => !invited || invited.has(c.id)).map((c) => ({ coach: c, status: st.get(c.id) || null })))
+      // Same rule staff coaches see; head coaches show when they're on the event's groups or answered
+      const attached = (c: Coach & { coach_access?: string }) =>
+        st.has(c.id) || (c.coach_access === 'full' ? !e.group_ids?.length || e.group_ids.some((g) => groupsOf.get(c.id)?.has(g)) : coachInvited(e.group_ids, groupsOf.get(c.id) || new Set(), cat))
+      setRows(((coaches as (Coach & { coach_access?: string })[]) || []).filter(attached).map((c) => ({ coach: c, status: st.get(c.id) || null })))
     })()
   }, [e.id, e.group_ids])
   if (!rows?.length) return null
