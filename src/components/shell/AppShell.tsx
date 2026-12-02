@@ -27,8 +27,8 @@ export type Family = { kids: Profile[]; child: Profile | null; pick: (id: string
 type ShellContext = { profile: Profile; isCoach: boolean; isStaff: boolean; isParent: boolean; family: Family; viewAs: ViewAs; setSubnav: (s: Subnav | null) => void }
 const KID_KEY = 'generals.child'
 const PARENT_PATHS = ['/calendar', '/family', '/messages', '/other']
-// Staff coaches (everyone but the head coaches) only get the schedule, the day plan and their RSVPs
-const STAFF_PATHS = ['/calendar', '/messages', '/other']
+// Staff coaches (everyone but the head coaches) get the schedule, the day plan, their RSVPs and Stats
+const STAFF_PATHS = ['/calendar', '/stats', '/messages', '/other']
 const VIEW_KEY = 'generals.viewAs'
 const MODE_KEY = 'generals.viewAsMode'
 /** Stand-in id for the parent preview (owns no data, so Messages shows empty) */
@@ -58,6 +58,7 @@ const PARENT_TABS = [
 const STAFF_TABS = [
   { href: '/', label: 'Home', icon: House },
   { href: '/calendar', label: 'Schedule', icon: Calendar },
+  { href: '/stats', label: 'Stats', icon: TrendingUp },
   { href: '/other', label: 'Other', icon: LayoutGrid },
 ]
 const COACH_TABS = [
