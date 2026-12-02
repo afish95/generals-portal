@@ -350,8 +350,8 @@ export default function ProfileCard({
         />
       )}
       {season &&
-        QUAD_DEFAULTS[kind].map((def) => {
-          const spec = buildSpec(kind, def, { ...quadGlobal[def.id], ...(coach ? quadMine[def.id] : {}) })
+        QUAD_DEFAULTS[kind].filter((d) => coach || !d.sandbox).map((def) => {
+          const spec = buildSpec(kind, def, def.sandbox ? quadMine[def.id] : quadGlobal[def.id])
           return (
           <QuadChart
             key={`${kind}-${def.id}-${spec.xKey}-${spec.yKey}`}
@@ -366,7 +366,7 @@ export default function ProfileCard({
         })}
       {editQuad && (() => {
         const def = QUAD_DEFAULTS[kind].find((d) => d.id === editQuad)!
-        const spec = buildSpec(kind, def, { ...quadGlobal[def.id], ...quadMine[def.id] })
+        const spec = buildSpec(kind, def, def.sandbox ? quadMine[def.id] : quadGlobal[def.id])
         return (
           <QuadEditSheet
             kind={kind}
@@ -540,14 +540,16 @@ const QMETRICS: Record<ProfileKind, Record<string, QMetric>> = {
   },
 }
 
-type QDef = { id: string; title: string; x: string; y: string; corners: Partial<Record<'00' | '02' | '20' | '22', string>>; note: string }
+type QDef = { id: string; title: string; x: string; y: string; corners: Partial<Record<'00' | '02' | '20' | '22', string>>; note: string; /** Coach-only chart whose metrics can be swapped */ sandbox?: boolean }
 const QUAD_DEFAULTS: Record<ProfileKind, QDef[]> = {
   hitter: [
     { id: 'h-kbb', title: 'Strikeouts vs Walks', x: 'K%', y: 'BB%', corners: { '02': 'Selective, No Chase', '22': 'High Whiff, Deep Counts', '00': 'Swings Early & Often', '20': 'Free-Swinging & Will Chase' }, note: 'Up and to the left is best. 20+ PA.' },
+    { id: 'h-sandbox', title: 'Coach Sandbox', x: 'OBP', y: 'ISO', corners: {}, note: 'Coach-only chart: pick any two stats with the filter button.', sandbox: true },
   ],
   pitcher: [
     { id: 'p-traffic', title: 'Traffic vs Damage', x: 'WHIP', y: 'BAA', corners: { '02': 'Low Traffic, High Damage', '22': 'High Traffic & Damage', '00': 'Limits Hits & Traffic', '20': 'High Traffic, Low Damage' }, note: 'Down and to the left is best. 20+ batters faced.' },
     { id: 'p-kbb', title: 'Strikeouts vs Walks', x: 'K%', y: 'BB%', corners: { '02': 'Poor', '22': 'Wild With Good Stuff', '00': 'Bad Stuff, In-Zone a Lot', '20': 'Great Stuff & Command' }, note: 'K% and BB% of batters faced. Down and to the right is best. 20+ batters faced.' },
+    { id: 'p-sandbox', title: 'Coach Sandbox', x: 'FPS%', y: 'SM%', corners: {}, note: 'Coach-only chart: pick any two stats with the filter button.', sandbox: true },
   ],
 }
 type QOverride = { x?: string; y?: string; xBands?: [number, number]; yBands?: [number, number]; xTitle?: string; yTitle?: string }
@@ -568,7 +570,7 @@ function buildSpec(kind: ProfileKind, def: QDef, o?: QOverride): QuadSpec & { id
     xKey,
     yKey,
     isDefault,
-    title: isDefault ? def.title : `${X.label} vs ${Y.label}`,
+    title: def.sandbox ? `Coach Sandbox · ${X.label} vs ${Y.label}` : def.title,
     xLabel: `${o?.xTitle?.trim() || X.label} →`,
     yLabel: `${o?.yTitle?.trim() || Y.label} →`,
     x: X.get,
@@ -587,13 +589,13 @@ function buildSpec(kind: ProfileKind, def: QDef, o?: QOverride): QuadSpec & { id
     yStep: Y.step,
     fmtX: X.fmt,
     fmtY: Y.fmt,
-    note: `Bands: ${X.label} ${X.fmt(xBands[0])} / ${X.fmt(xBands[1])}, ${Y.label} ${Y.fmt(yBands[0])} / ${Y.fmt(yBands[1])}. ${isDefault ? def.note : kind === 'hitter' ? '20+ PA.' : '20+ batters faced.'}`,
+    note: `Bands: ${X.label} ${X.fmt(xBands[0])} / ${X.fmt(xBands[1])}, ${Y.label} ${Y.fmt(yBands[0])} / ${Y.fmt(yBands[1])}. ${def.note}`,
   }
 }
 /** Default charts (used to decide which seasons have something to show) */
 const QUAD_CHARTS: Record<ProfileKind, QuadSpec[]> = {
-  hitter: QUAD_DEFAULTS.hitter.map((d) => buildSpec('hitter', d)),
-  pitcher: QUAD_DEFAULTS.pitcher.map((d) => buildSpec('pitcher', d)),
+  hitter: QUAD_DEFAULTS.hitter.filter((d) => !d.sandbox).map((d) => buildSpec('hitter', d)),
+  pitcher: QUAD_DEFAULTS.pitcher.filter((d) => !d.sandbox).map((d) => buildSpec('pitcher', d)),
 }
 
 /** Coach: pick each axis's metric and its low / high cutoffs. Default metrics → cutoffs saved for everyone; other metrics → this coach's own view. */
@@ -622,11 +624,15 @@ function QuadEditSheet({ kind, def, spec, onClose, onSaved }: { kind: ProfileKin
       <div className="space-y-1.5 rounded-2xl bg-slate-50 border border-slate-200 p-3">
         <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
           {axis === 'x' ? 'X Axis (across)' : 'Y Axis (up)'}
+          {!def.sandbox ? (
+            <div className="mt-1 text-sm font-extrabold normal-case tracking-normal text-slate-900">{m.label}</div>
+          ) : (
           <select value={key} onChange={(e) => pick(axis, e.target.value)} className="mt-1 w-full h-10 px-2 rounded-xl border border-slate-300 bg-white text-sm font-bold normal-case tracking-normal text-slate-900">
             {opts.map(([k, o]) => (
               <option key={k} value={k}>{o.label}</option>
             ))}
           </select>
+          )}
         </label>
         <div className="grid grid-cols-2 gap-2">
           {(['Low below', 'High at'] as const).map((lbl, i) => (
@@ -644,10 +650,9 @@ function QuadEditSheet({ kind, def, spec, onClose, onSaved }: { kind: ProfileKin
       </div>
     )
   }
-  const isDefault = x === def.x && y === def.y
   const save = async () => {
     if (!(xb[0] < xb[1]) || !(yb[0] < yb[1])) return setErr('Low must be below High on each axis.')
-    if (isDefault) {
+    if (!def.sandbox) {
       const all = { ...(quadGlobalCache || {}), [def.id]: { xBands: xb, yBands: yb, xTitle: xt, yTitle: yt } }
       const { error } = await createClient().from('app_text').upsert({ key: QUADS_KEY, value: JSON.stringify(all), updated_at: new Date().toISOString() })
       if (error) return setErr(error.message)
@@ -661,11 +666,22 @@ function QuadEditSheet({ kind, def, spec, onClose, onSaved }: { kind: ProfileKin
         {axisRow('x')}
         {axisRow('y')}
         <p className="text-[11px] font-semibold text-slate-500">
-          {isDefault ? 'Default metrics: new cutoffs apply for everyone.' : 'Different metrics: this view is just for you on this device. Players keep the default chart.'}
+          {def.sandbox ? 'Coach Sandbox: just for you on this device. Players never see it.' : 'Bands and titles apply for everyone. This chart’s stats stay fixed (they feed player plans).'}
         </p>
         {err && <p className="text-xs font-bold text-red-600">{err}</p>}
         <div className="grid grid-cols-2 gap-2">
-          <button type="button" onClick={() => onSaved('mine', null)} className="py-2.5 rounded-xl bg-slate-100 text-slate-700 text-sm font-extrabold cursor-pointer">
+          <button
+            type="button"
+            onClick={() => {
+              if (def.sandbox) return onSaved('mine', null)
+              const m = QMETRICS[kind]
+              setXb(m[def.x].bands)
+              setYb(m[def.y].bands)
+              setXt('')
+              setYt('')
+            }}
+            className="py-2.5 rounded-xl bg-slate-100 text-slate-700 text-sm font-extrabold cursor-pointer"
+          >
             Back to Default
           </button>
           <button type="button" onClick={save} className="py-2.5 rounded-xl bg-[#1746b8] text-white text-sm font-extrabold cursor-pointer">
