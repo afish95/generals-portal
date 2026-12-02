@@ -50,7 +50,7 @@ export const METRIC_INFO: Record<string, { why: string; improve: string }> = {
 export const STAT_EXERCISES: { metric: string; exerciseId: number; label: string; unit: string; side: 'pitching' | 'hitting' }[] = [
   { metric: 'bat_speed', exerciseId: 22, label: 'Bat Speed', unit: 'mph', side: 'hitting' },
   { metric: 'exit_velo', exerciseId: 20, label: 'Exit Velo (Tee)', unit: 'mph', side: 'hitting' },
-  { metric: 'exit_velo', exerciseId: 21, label: 'Exit Velo (Tee Machine)', unit: 'mph', side: 'hitting' },
+  { metric: 'exit_velo', exerciseId: 21, label: 'Exit Velo (Machine)', unit: 'mph', side: 'hitting' },
   { metric: 'time_to_first', exerciseId: 27, label: 'Home to 1st', unit: 'sec', side: 'hitting' },
   { metric: 'pos_velo', exerciseId: 28, label: 'Positional Velo', unit: 'mph', side: 'hitting' },
   { metric: 'pop_time', exerciseId: 29, label: 'Pop Time', unit: 'sec', side: 'hitting' },

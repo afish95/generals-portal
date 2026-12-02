@@ -28,7 +28,7 @@ export const HITTER: BenchSection[] = [
     title: 'Power',
     metrics: [
       { key: 'bat_speed', why: 'Bat speed is the engine behind power. More of it means harder contact, more time to recognize pitches, and more extra-base hits.', label: 'Bat Speed', unit: ' mph', decimals: 1, howTo: 'Log Bat Speed in your workouts.', levels: { hs_under: { mu: 61.73, sigma: 5.1793, n: 436 }, hs_upper: { mu: 65.5516, sigma: 4.3922, n: 386 }, college: { mu: 68.8342, sigma: 3.931, n: 648 } } },
-      { key: 'exit_velo', why: 'The harder you hit the ball, the more often it falls for a hit. Max exit velo shows the ceiling of your power.', label: 'Max Exit Velo', unit: ' mph', decimals: 1, howTo: 'Log Exit Velo (tee or tee machine).', levels: { hs_under: { mu: 92.2997, sigma: 7.2541, n: 547 }, hs_upper: { mu: 97.3477, sigma: 6.5909, n: 429 }, college: { mu: 109.0759, sigma: 4.4188, n: 1949 } } },
+      { key: 'exit_velo', why: 'The harder you hit the ball, the more often it falls for a hit. Max exit velo shows the ceiling of your power.', label: 'Max Exit Velo', unit: ' mph', decimals: 1, howTo: 'Log Exit Velo (tee or machine).', levels: { hs_under: { mu: 92.2997, sigma: 7.2541, n: 547 }, hs_upper: { mu: 97.3477, sigma: 6.5909, n: 429 }, college: { mu: 109.0759, sigma: 4.4188, n: 1949 } } },
       { key: 'iso', why: 'ISO (SLG − AVG) measures power by itself: extra bases per at-bat. It separates hitters who single from hitters who do damage.', label: 'ISO', unit: '', decimals: 3, howTo: 'Comes from your game stats (SLG − AVG).', levels: { ...hs({ mu: -2.3498, sigma: 0.8356, n: 22732, log: true }), college: { mu: -1.7766, sigma: 0.4917, n: 10651, log: true } } },
     ],
   },
