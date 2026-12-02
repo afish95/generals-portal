@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import Linkify from '@/components/Linkify'
 import { ChevronLeft, Download, FileText, ImagePlus, Send, Trash2, X } from 'lucide-react'
 import GifPicker, { type Gif } from './GifPicker'
 import { createClient } from '@/lib/supabase'
@@ -185,7 +186,7 @@ export default function ChatThread({
   }
 
   const remove = async (m: Msg) => {
-    if (!window.confirm('Delete this message for everyone?')) return
+    if (!window.confirm(m.sender_id === myId ? 'Unsend this message? It will be removed for everyone.' : 'Delete this message for everyone?')) return
     if (m.attachment?.path) await createClient().storage.from('chat-media').remove([m.attachment.path])
     await createClient().from('messages').delete().eq('id', m.id)
     setViewing(null)
@@ -272,15 +273,16 @@ export default function ChatThread({
                     </button>
                   )
                 })()}
-                {m.body && <button
-                  type="button"
+                {m.body && <div
+                  role="button"
+                  tabIndex={0}
                   {...holdProps(m)}
                   className={`max-w-[80%] text-left px-3.5 py-2 rounded-2xl text-sm whitespace-pre-wrap break-words select-none [-webkit-touch-callout:none] ${
                     mine ? 'bg-[#1746b8] text-white rounded-br-md' : 'bg-white border border-slate-200 text-slate-900 rounded-bl-md'
                   }`}
                 >
-                  {m.body}
-                </button>}
+                  <Linkify text={m.body} />
+                </div>}
                 {(m.message_reactions || []).length > 0 && (() => {
                   const groups = new Map<string, string[]>()
                   m.message_reactions!.forEach((r) => groups.set(r.emoji, [...(groups.get(r.emoji) || []), r.profile_id]))
@@ -423,7 +425,7 @@ export default function ChatThread({
               )}
               {canDelete(menuFor) && (
                 <button type="button" onClick={() => { const m = menuFor; setMenuFor(null); remove(m) }} className="w-full px-4 py-3 text-left text-sm font-bold text-red-600 cursor-pointer">
-                  Delete
+                  {menuFor.sender_id === myId ? 'Unsend' : 'Delete'}
                 </button>
               )}
             </div>

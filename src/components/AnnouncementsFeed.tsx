@@ -1,5 +1,6 @@
 'use client'
 
+import Linkify from '@/components/Linkify'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase'
@@ -101,7 +102,7 @@ export default function AnnouncementsFeed({ limit = 5, refreshKey = 0, topSlot, 
                   </h3>
                   <span className="text-[10px] font-bold text-slate-400 shrink-0">{timeAgo(a.created_at)}</span>
                 </div>
-                {a.body && <p className={`text-xs text-slate-500 font-medium whitespace-pre-line ${dismissible ? 'line-clamp-2' : ''}`}>{a.body}</p>}
+                {a.body && <p className={`text-xs text-slate-500 font-medium whitespace-pre-line ${dismissible ? 'line-clamp-2' : ''}`}><Linkify text={a.body} className="text-[#1746b8] underline break-all" /></p>}
                 {a.video_url && (
                   playing === a.id ? (
                     <div className="pt-1 space-y-1">
