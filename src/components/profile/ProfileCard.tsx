@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { Plus, SlidersHorizontal } from 'lucide-react'
+import { Pencil, Plus } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { applyEarlyAhead, type GcLine, type SeasonType } from '@/lib/gcStats'
 import { useGcData, TYPE_LABEL, type EarlyAheadRow } from '@/components/stats/useGcData'
@@ -51,6 +51,33 @@ export default function ProfileCard({
   const merged = useMemo(() => (lines0 ? applyEarlyAhead(lines0, ea) : null), [lines0, ea])
   const [bands, setBands] = useState<Bands>(bandsCache || parseBands(null))
   const [editBands, setEditBands] = useState(false)
+  // Quadrant charts: cutoffs everyone sees (app_text) + a coach's own metric swaps (this browser)
+  const [quadGlobal, setQuadGlobal] = useState<Record<string, QOverride>>(quadGlobalCache || {})
+  const [quadMine, setQuadMine] = useState<Record<string, QOverride>>(() => {
+    if (typeof window === 'undefined' || !coach) return {}
+    try {
+      return JSON.parse(localStorage.getItem(QUADS_MINE) || '{}')
+    } catch {
+      return {}
+    }
+  })
+  const [editQuad, setEditQuad] = useState<string | null>(null)
+  useEffect(() => {
+    if (quadGlobalCache) return
+    createClient()
+      .from('app_text')
+      .select('value')
+      .eq('key', QUADS_KEY)
+      .maybeSingle()
+      .then(({ data: r }) => {
+        try {
+          quadGlobalCache = JSON.parse((r as { value: string } | null)?.value || '{}')
+        } catch {
+          quadGlobalCache = {}
+        }
+        setQuadGlobal(quadGlobalCache!)
+      })
+  }, [])
   useEffect(() => {
     if (bandsCache) return
     createClient()
@@ -172,9 +199,15 @@ export default function ProfileCard({
           </select>
         )}
         {coach && (
-          <button type="button" onClick={() => setEditBands(true)} aria-label="Edit Zones" title="Edit zone cutoffs" className="w-7 h-7 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer">
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-          </button>
+          <>
+            {/* Profile chart: metrics are fixed (the Improve plans depend on them); pencils edit the zone cutoffs */}
+            <button type="button" onClick={() => setEditBands(true)} title="Edit X-axis cutoffs" className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 text-[10px] font-extrabold text-slate-600 cursor-pointer">
+              <Pencil className="w-3 h-3" /> X: {ax.xKey}
+            </button>
+            <button type="button" onClick={() => setEditBands(true)} title="Edit Y-axis cutoffs" className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 text-[10px] font-extrabold text-slate-600 cursor-pointer">
+              <Pencil className="w-3 h-3" /> Y: {ax.yKey}
+            </button>
+          </>
         )}
       </div>
 
@@ -298,16 +331,45 @@ export default function ProfileCard({
 
       {editBands && <BandsSheet bands={bands} onClose={() => setEditBands(false)} onSaved={(nb) => ((bandsCache = nb), setBands(nb), setEditBands(false))} />}
       {season &&
-        QUAD_CHARTS[kind].map((spec) => (
+        QUAD_DEFAULTS[kind].map((def) => {
+          const spec = buildSpec(kind, def, { ...quadGlobal[def.id], ...(coach ? quadMine[def.id] : {}) })
+          return (
           <QuadChart
-            key={`${kind}-${spec.title}`}
+            key={`${kind}-${def.id}-${spec.xKey}-${spec.yKey}`}
             spec={spec}
+            onEdit={coach ? () => setEditQuad(def.id) : undefined}
             lines={merged.filter((l) => l.stat_type === type && l.season_year === season.year && l.season_type === season.type)}
             meId={athleteId || null}
             showNames={showNames}
             pathLines={career ? pathLines : undefined}
           />
-        ))}
+          )
+        })}
+      {editQuad && (() => {
+        const def = QUAD_DEFAULTS[kind].find((d) => d.id === editQuad)!
+        const spec = buildSpec(kind, def, { ...quadGlobal[def.id], ...quadMine[def.id] })
+        return (
+          <QuadEditSheet
+            kind={kind}
+            def={def}
+            spec={spec}
+            onClose={() => setEditQuad(null)}
+            onSaved={(scope, o) => {
+              const mine = { ...quadMine }
+              if (scope === 'global' && o) {
+                setQuadGlobal({ ...quadGlobal, [def.id]: o })
+                delete mine[def.id]
+              } else if (o) mine[def.id] = o
+              else delete mine[def.id]
+              setQuadMine(mine)
+              try {
+                localStorage.setItem(QUADS_MINE, JSON.stringify(mine))
+              } catch {}
+              setEditQuad(null)
+            }}
+          />
+        )
+      })()}
     </section>
   )
 }
@@ -369,7 +431,7 @@ type QuadSpec = {
   xWords: [string, string, string]
   yWords: [string, string, string]
   /** Coach's names for the four corners, keyed `${xLevel}${yLevel}` (0 = low, 2 = high) */
-  corners: Record<'00' | '02' | '20' | '22', string>
+  corners: Partial<Record<'00' | '02' | '20' | '22', string>>
   xMax: (vals: number[]) => number
   yMax: (vals: number[]) => number
   xStep: number
@@ -397,81 +459,171 @@ function cellName(spec: QuadSpec, xl: Lv, yl: Lv) {
   return `${spec.xWords[xl]} · ${spec.yWords[yl]}`
 }
 
-/** Extra charts under the profile chart (Coach's staff charts), 3 × 3 bands like the profile chart. */
-const QUAD_CHARTS: Record<ProfileKind, QuadSpec[]> = {
-  hitter: [
-    {
-      title: 'Strikeouts vs Walks',
-      xLabel: 'Batting K% →',
-      yLabel: 'Batting BB% →',
-      x: pctOf('SO', 'PA'),
-      y: pctOf('BB', 'PA'),
-      qualifies: (s) => (num(s.PA) ?? 0) >= 20,
-      xBands: [15, 25],
-      yBands: [8, 14],
-      xBetter: 'low',
-      yBetter: 'high',
-      xWords: ['Low K', 'Avg K', 'High K'],
-      yWords: ['Few Walks', 'Avg Walks', 'Walks a Lot'],
-      corners: { '02': 'Selective, No Chase', '22': 'High Whiff, Deep Counts', '00': 'Swings Early & Often', '20': 'Free-Swinging & Will Chase' },
-      xMax: (v) => Math.max(40, roundUp(Math.max(...v), 10)),
-      yMax: (v) => Math.max(30, roundUp(Math.max(...v), 5)),
-      xStep: 10,
-      yStep: 5,
-      fmtX: pctFmt,
-      fmtY: pctFmt,
-      note: 'Bands: K% under 15 / 15–25 / 25+, BB% under 8 / 8–14 / 14+. Up and to the left is best. 20+ PA.',
-    },
-  ],
-  pitcher: [
-    {
-      title: 'Traffic vs Damage',
-      xLabel: 'WHIP →',
-      yLabel: 'Opponent Avg (BAA) →',
-      x: (s) => num(s.WHIP),
-      y: (s) => num(s.BAA),
-      qualifies: (s) => (num(s.BF) ?? 0) >= 20,
-      xBands: [1.25, 1.75],
-      yBands: [0.2, 0.26],
-      xBetter: 'low',
-      yBetter: 'low',
-      xWords: ['Low Traffic', 'Avg Traffic', 'High Traffic'],
-      yWords: ['Low Damage', 'Avg Damage', 'High Damage'],
-      corners: { '02': 'Low Traffic, High Damage', '22': 'High Traffic & Damage', '00': 'Limits Hits & Traffic', '20': 'High Traffic, Low Damage' },
-      xMax: (v) => Math.max(3, roundUp(Math.max(...v), 0.5)),
-      yMax: (v) => Math.max(0.4, roundUp(Math.max(...v), 0.05)),
-      xStep: 0.5,
-      yStep: 0.05,
-      fmtX: (v) => (Number.isInteger(v) ? String(v) : v.toFixed(2).replace(/0$/, '')),
-      fmtY: (v) => (v === 0 ? '0' : v.toFixed(3).replace(/^0/, '')),
-      note: 'Bands: WHIP under 1.25 / 1.25–1.75 / 1.75+, opponent avg under .200 / .200–.260 / .260+. Down and to the left is best. 20+ batters faced.',
-    },
-    {
-      title: 'Strikeouts vs Walks',
-      xLabel: 'K% →',
-      yLabel: 'BB% →',
-      x: pctOf('SO', 'BF'),
-      y: pctOf('BB', 'BF'),
-      qualifies: (s) => (num(s.BF) ?? 0) >= 20,
-      xBands: [15, 25],
-      yBands: [8, 12],
-      xBetter: 'high',
-      yBetter: 'low',
-      xWords: ['Low K', 'Avg K', 'High K'],
-      yWords: ['Low BB', 'Avg BB', 'High BB'],
-      corners: { '02': 'Poor', '22': 'Wild With Good Stuff', '00': 'Bad Stuff, In-Zone a Lot', '20': 'Great Stuff & Command' },
-      xMax: (v) => Math.max(40, roundUp(Math.max(...v), 10)),
-      yMax: (v) => Math.max(25, roundUp(Math.max(...v), 5)),
-      xStep: 10,
-      yStep: 5,
-      fmtX: pctFmt,
-      fmtY: pctFmt,
-      note: 'K% and BB% of batters faced. Bands: K% under 15 / 15–25 / 25+, BB% under 8 / 8–12 / 12+. Down and to the right is best. 20+ batters faced.',
-    },
-  ],
+/** Metrics a coach can put on a quadrant chart axis */
+type QMetric = { label: string; short: string; get: (s: Record<string, unknown>) => number | null; better: 'low' | 'high'; bands: [number, number]; step: number; fmt: (v: number) => string; floor: number }
+const dec = (d: number) => (v: number) => (v === 0 ? '0' : Number.isInteger(v) && d <= 1 ? String(v) : v.toFixed(d).replace(/0$/, ''))
+const avgFmt = (v: number) => (v === 0 ? '0' : v.toFixed(3).replace(/^0/, ''))
+const stat = (k: string) => (s: Record<string, unknown>) => num(s[k])
+const QMETRICS: Record<ProfileKind, Record<string, QMetric>> = {
+  hitter: {
+    'K%': { label: 'Batting K%', short: 'K', get: pctOf('SO', 'PA'), better: 'low', bands: [15, 25], step: 10, fmt: pctFmt, floor: 40 },
+    'BB%': { label: 'Batting BB%', short: 'Walks', get: pctOf('BB', 'PA'), better: 'high', bands: [8, 14], step: 5, fmt: pctFmt, floor: 30 },
+    AVG: { label: 'AVG', short: 'AVG', get: stat('AVG'), better: 'high', bands: [0.25, 0.33], step: 0.1, fmt: avgFmt, floor: 0.5 },
+    OBP: { label: 'OBP', short: 'OBP', get: stat('OBP'), better: 'high', bands: [0.33, 0.42], step: 0.1, fmt: avgFmt, floor: 0.6 },
+    SLG: { label: 'SLG', short: 'SLG', get: stat('SLG'), better: 'high', bands: [0.33, 0.45], step: 0.1, fmt: avgFmt, floor: 0.7 },
+    OPS: { label: 'OPS', short: 'OPS', get: stat('OPS'), better: 'high', bands: [0.7, 0.85], step: 0.2, fmt: avgFmt, floor: 1.2 },
+    ISO: { label: 'ISO', short: 'Power', get: (s) => { const a = num(s.SLG), b = num(s.AVG); return a != null && b != null ? a - b : null }, better: 'high', bands: [0.1, 0.175], step: 0.05, fmt: avgFmt, floor: 0.35 },
+    'QAB%': { label: 'QAB%', short: 'QAB', get: stat('QAB%'), better: 'high', bands: [40, 55], step: 10, fmt: pctFmt, floor: 80 },
+    'C%': { label: 'Contact Rate (C%)', short: 'Contact', get: stat('C%'), better: 'high', bands: [70, 80], step: 10, fmt: pctFmt, floor: 100 },
+    'HHB%': { label: 'Hard-Hit Ball %', short: 'Hard Hit', get: stat('HHB%'), better: 'high', bands: [25, 40], step: 10, fmt: pctFmt, floor: 60 },
+    'LD%': { label: 'Line Drive %', short: 'LD', get: stat('LD%'), better: 'high', bands: [15, 25], step: 10, fmt: pctFmt, floor: 50 },
+  },
+  pitcher: {
+    WHIP: { label: 'WHIP', short: 'Traffic', get: stat('WHIP'), better: 'low', bands: [1.25, 1.75], step: 0.5, fmt: dec(2), floor: 3 },
+    BAA: { label: 'Opponent Avg (BAA)', short: 'Damage', get: stat('BAA'), better: 'low', bands: [0.2, 0.26], step: 0.05, fmt: avgFmt, floor: 0.4 },
+    ERA: { label: 'ERA', short: 'ERA', get: stat('ERA'), better: 'low', bands: [2.5, 4.5], step: 2, fmt: dec(1), floor: 8 },
+    FIP: { label: 'FIP', short: 'FIP', get: stat('FIP'), better: 'low', bands: [3, 4.5], step: 2, fmt: dec(1), floor: 8 },
+    'K%': { label: 'K%', short: 'K', get: pctOf('SO', 'BF'), better: 'high', bands: [15, 25], step: 10, fmt: pctFmt, floor: 40 },
+    'BB%': { label: 'BB%', short: 'BB', get: pctOf('BB', 'BF'), better: 'low', bands: [8, 12], step: 5, fmt: pctFmt, floor: 25 },
+    'K-BB%': { label: 'K-BB%', short: 'K-BB', get: (s) => { const k = pctOf('SO', 'BF')(s), b = pctOf('BB', 'BF')(s); return k != null && b != null ? k - b : null }, better: 'high', bands: [5, 15], step: 10, fmt: pctFmt, floor: 30 },
+    'FPS%': { label: 'First-Pitch Strike %', short: 'FPS', get: stat('FPS%'), better: 'high', bands: [55, 65], step: 10, fmt: pctFmt, floor: 100 },
+    'TS%': { label: 'Total Strike %', short: 'Strikes', get: stat('S%'), better: 'high', bands: [58, 64], step: 10, fmt: pctFmt, floor: 100 },
+    'SM%': { label: 'Swing & Miss %', short: 'Whiff', get: stat('SM%'), better: 'high', bands: [10, 18], step: 10, fmt: pctFmt, floor: 40 },
+    'WEAK%': { label: 'Weak Contact %', short: 'Weak Contact', get: stat('WEAK%'), better: 'high', bands: [15, 25], step: 10, fmt: pctFmt, floor: 50 },
+    'GB%': { label: 'Ground Ball %', short: 'GB', get: stat('GB%'), better: 'high', bands: [35, 50], step: 10, fmt: pctFmt, floor: 80 },
+  },
 }
 
-function QuadChart({ spec, lines, meId, showNames, pathLines }: { spec: QuadSpec; lines: GcLine[]; meId: string | null; showNames: boolean; pathLines?: GcLine[] }) {
+type QDef = { id: string; title: string; x: string; y: string; corners: Partial<Record<'00' | '02' | '20' | '22', string>>; note: string }
+const QUAD_DEFAULTS: Record<ProfileKind, QDef[]> = {
+  hitter: [
+    { id: 'h-kbb', title: 'Strikeouts vs Walks', x: 'K%', y: 'BB%', corners: { '02': 'Selective, No Chase', '22': 'High Whiff, Deep Counts', '00': 'Swings Early & Often', '20': 'Free-Swinging & Will Chase' }, note: 'Up and to the left is best. 20+ PA.' },
+  ],
+  pitcher: [
+    { id: 'p-traffic', title: 'Traffic vs Damage', x: 'WHIP', y: 'BAA', corners: { '02': 'Low Traffic, High Damage', '22': 'High Traffic & Damage', '00': 'Limits Hits & Traffic', '20': 'High Traffic, Low Damage' }, note: 'Down and to the left is best. 20+ batters faced.' },
+    { id: 'p-kbb', title: 'Strikeouts vs Walks', x: 'K%', y: 'BB%', corners: { '02': 'Poor', '22': 'Wild With Good Stuff', '00': 'Bad Stuff, In-Zone a Lot', '20': 'Great Stuff & Command' }, note: 'K% and BB% of batters faced. Down and to the right is best. 20+ batters faced.' },
+  ],
+}
+type QOverride = { x?: string; y?: string; xBands?: [number, number]; yBands?: [number, number] }
+const QUADS_KEY = 'profile.quads' // app_text: cutoffs for the default charts (everyone)
+const QUADS_MINE = 'generals.quadView' // this browser: a coach's own metric swaps
+let quadGlobalCache: Record<string, QOverride> | null = null
+
+function buildSpec(kind: ProfileKind, def: QDef, o?: QOverride): QuadSpec & { id: string; xKey: string; yKey: string; isDefault: boolean } {
+  const xKey = o?.x && QMETRICS[kind][o.x] ? o.x : def.x
+  const yKey = o?.y && QMETRICS[kind][o.y] ? o.y : def.y
+  const X = QMETRICS[kind][xKey]
+  const Y = QMETRICS[kind][yKey]
+  const isDefault = xKey === def.x && yKey === def.y
+  const xBands = o?.xBands ?? X.bands
+  const yBands = o?.yBands ?? Y.bands
+  return {
+    id: def.id,
+    xKey,
+    yKey,
+    isDefault,
+    title: isDefault ? def.title : `${X.label} vs ${Y.label}`,
+    xLabel: `${X.label} →`,
+    yLabel: `${Y.label} →`,
+    x: X.get,
+    y: Y.get,
+    qualifies: (s) => (num(kind === 'hitter' ? s.PA : s.BF) ?? 0) >= 20,
+    xBands,
+    yBands,
+    xBetter: X.better,
+    yBetter: Y.better,
+    xWords: [`Low ${X.short}`, `Avg ${X.short}`, `High ${X.short}`],
+    yWords: [`Low ${Y.short}`, `Avg ${Y.short}`, `High ${Y.short}`],
+    corners: (isDefault ? def.corners : {}) as QuadSpec['corners'],
+    xMax: (v) => Math.max(X.floor, roundUp(Math.max(...v), X.step)),
+    yMax: (v) => Math.max(Y.floor, roundUp(Math.max(...v), Y.step)),
+    xStep: X.step,
+    yStep: Y.step,
+    fmtX: X.fmt,
+    fmtY: Y.fmt,
+    note: `Bands: ${X.label} ${X.fmt(xBands[0])} / ${X.fmt(xBands[1])}, ${Y.label} ${Y.fmt(yBands[0])} / ${Y.fmt(yBands[1])}. ${isDefault ? def.note : kind === 'hitter' ? '20+ PA.' : '20+ batters faced.'}`,
+  }
+}
+/** Default charts (used to decide which seasons have something to show) */
+const QUAD_CHARTS: Record<ProfileKind, QuadSpec[]> = {
+  hitter: QUAD_DEFAULTS.hitter.map((d) => buildSpec('hitter', d)),
+  pitcher: QUAD_DEFAULTS.pitcher.map((d) => buildSpec('pitcher', d)),
+}
+
+/** Coach: pick each axis's metric and its low / high cutoffs. Default metrics → cutoffs saved for everyone; other metrics → this coach's own view. */
+function QuadEditSheet({ kind, def, spec, onClose, onSaved }: { kind: ProfileKind; def: QDef; spec: ReturnType<typeof buildSpec>; onClose: () => void; onSaved: (scope: 'global' | 'mine', o: QOverride | null) => void }) {
+  const [x, setX] = useState(spec.xKey)
+  const [y, setY] = useState(spec.yKey)
+  const [xb, setXb] = useState<[number, number]>(spec.xBands)
+  const [yb, setYb] = useState<[number, number]>(spec.yBands)
+  const [err, setErr] = useState<string | null>(null)
+  const opts = Object.entries(QMETRICS[kind])
+  const pick = (axis: 'x' | 'y', k: string) => {
+    if (axis === 'x') (setX(k), setXb(QMETRICS[kind][k].bands))
+    else (setY(k), setYb(QMETRICS[kind][k].bands))
+  }
+  const num2 = (v: string) => Number(v)
+  const axisRow = (axis: 'x' | 'y') => {
+    const key = axis === 'x' ? x : y
+    const bands = axis === 'x' ? xb : yb
+    const set = axis === 'x' ? setXb : setYb
+    const m = QMETRICS[kind][key]
+    return (
+      <div className="space-y-1.5 rounded-2xl bg-slate-50 border border-slate-200 p-3">
+        <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+          {axis === 'x' ? 'X Axis (across)' : 'Y Axis (up)'}
+          <select value={key} onChange={(e) => pick(axis, e.target.value)} className="mt-1 w-full h-10 px-2 rounded-xl border border-slate-300 bg-white text-sm font-bold normal-case tracking-normal text-slate-900">
+            {opts.map(([k, o]) => (
+              <option key={k} value={k}>{o.label}</option>
+            ))}
+          </select>
+        </label>
+        <div className="grid grid-cols-2 gap-2">
+          {(['Low below', 'High at'] as const).map((lbl, i) => (
+            <label key={lbl} className="text-[11px] font-bold text-slate-600">
+              {lbl}
+              <input type="number" step="any" value={bands[i]} onChange={(e) => set((b) => (i === 0 ? [num2(e.target.value), b[1]] : [b[0], num2(e.target.value)]))} className="mt-1 w-full h-10 px-2 rounded-xl border border-slate-300 bg-white text-sm font-bold text-right" />
+            </label>
+          ))}
+        </div>
+        <p className="text-[10px] font-semibold text-slate-400">{m.better === 'low' ? 'Lower is better.' : 'Higher is better.'} {key.endsWith('%') ? 'Enter percents (e.g. 15).' : ''}</p>
+      </div>
+    )
+  }
+  const isDefault = x === def.x && y === def.y
+  const save = async () => {
+    if (!(xb[0] < xb[1]) || !(yb[0] < yb[1])) return setErr('Low must be below High on each axis.')
+    if (isDefault) {
+      const all = { ...(quadGlobalCache || {}), [def.id]: { xBands: xb, yBands: yb } }
+      const { error } = await createClient().from('app_text').upsert({ key: QUADS_KEY, value: JSON.stringify(all), updated_at: new Date().toISOString() })
+      if (error) return setErr(error.message)
+      quadGlobalCache = all
+      onSaved('global', { xBands: xb, yBands: yb })
+    } else onSaved('mine', { x, y, xBands: xb, yBands: yb })
+  }
+  return (
+    <ActionSheet title={`Edit Chart · ${def.title}`} onClose={onClose}>
+      <div className="space-y-3">
+        {axisRow('x')}
+        {axisRow('y')}
+        <p className="text-[11px] font-semibold text-slate-500">
+          {isDefault ? 'Default metrics: new cutoffs apply for everyone.' : 'Different metrics: this view is just for you on this device. Players keep the default chart.'}
+        </p>
+        {err && <p className="text-xs font-bold text-red-600">{err}</p>}
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" onClick={() => onSaved('mine', null)} className="py-2.5 rounded-xl bg-slate-100 text-slate-700 text-sm font-extrabold cursor-pointer">
+            Back to Default
+          </button>
+          <button type="button" onClick={save} className="py-2.5 rounded-xl bg-[#1746b8] text-white text-sm font-extrabold cursor-pointer">
+            Save
+          </button>
+        </div>
+      </div>
+    </ActionSheet>
+  )
+}
+
+function QuadChart({ spec, lines, meId, showNames, pathLines, onEdit }: { spec: QuadSpec; lines: GcLine[]; meId: string | null; showNames: boolean; pathLines?: GcLine[]; onEdit?: () => void }) {
   const [picked, setPicked] = useState<string | null>(null)
   const dots = lines
     .filter((l) => spec.qualifies(l.stats))
@@ -496,7 +648,19 @@ function QuadChart({ spec, lines, meId, showNames, pathLines }: { spec: QuadSpec
   const ticks = (max: number, step: number) => Array.from({ length: Math.round(max / step) + 1 }, (_, i) => Math.round(i * step * 1000) / 1000)
   return (
     <div className="pt-3 border-t border-slate-100 space-y-2">
-      <div className="text-sm font-extrabold text-slate-900">{spec.title}</div>
+      <div className="flex items-center gap-2 flex-wrap">
+        <div className="text-sm font-extrabold text-slate-900 mr-auto">{spec.title}</div>
+        {onEdit && (
+          <>
+            <button type="button" onClick={onEdit} className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 text-[10px] font-extrabold text-slate-600 cursor-pointer" aria-label="Edit X axis">
+              <Pencil className="w-3 h-3" /> X: {spec.xLabel.replace(' →', '')}
+            </button>
+            <button type="button" onClick={onEdit} className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 text-[10px] font-extrabold text-slate-600 cursor-pointer" aria-label="Edit Y axis">
+              <Pencil className="w-3 h-3" /> Y: {spec.yLabel.replace(' →', '')}
+            </button>
+          </>
+        )}
+      </div>
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full overflow-visible" role="img" aria-label={spec.title}>
         {([0, 1, 2] as Lv[]).map((xl) =>
           ([0, 1, 2] as Lv[]).map((yl) => {
