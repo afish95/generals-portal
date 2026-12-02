@@ -24,14 +24,16 @@ export type ViewAs = {
 export type Subnav = { tabs: { key: string; label: string }[]; active: string; onChange: (key: string) => void }
 /** For parent accounts: the players they follow and which one is showing */
 export type Family = { kids: Profile[]; child: Profile | null; pick: (id: string) => void }
-type ShellContext = { profile: Profile; isCoach: boolean; isParent: boolean; family: Family; viewAs: ViewAs; setSubnav: (s: Subnav | null) => void }
+type ShellContext = { profile: Profile; isCoach: boolean; isStaff: boolean; isParent: boolean; family: Family; viewAs: ViewAs; setSubnav: (s: Subnav | null) => void }
 const KID_KEY = 'generals.child'
 const PARENT_PATHS = ['/calendar', '/family', '/messages', '/other']
+// Staff coaches (everyone but the head coaches) only get the schedule, the day plan and their RSVPs
+const STAFF_PATHS = ['/calendar', '/messages', '/other']
 const VIEW_KEY = 'generals.viewAs'
 const MODE_KEY = 'generals.viewAsMode'
 /** Stand-in id for the parent preview (owns no data, so Messages shows empty) */
 const PREVIEW_PARENT_ID = '00000000-0000-0000-0000-000000000000'
-const PROFILE_COLS = 'id, username, full_name, role, position_group, grad_year, is_active, is_demo, has_login'
+const PROFILE_COLS = 'id, username, full_name, role, position_group, grad_year, is_active, is_demo, has_login, coach_access'
 const ProfileContext = createContext<ShellContext | null>(null)
 
 export function useProfile(): ShellContext {
@@ -51,6 +53,11 @@ const PARENT_TABS = [
   { href: '/', label: 'Home', icon: House },
   { href: '/calendar', label: 'Schedule', icon: CalendarDays },
   { href: '/family', label: 'My Player', icon: UserRound },
+  { href: '/other', label: 'Other', icon: LayoutGrid },
+]
+const STAFF_TABS = [
+  { href: '/', label: 'Home', icon: House },
+  { href: '/calendar', label: 'Schedule', icon: Calendar },
   { href: '/other', label: 'Other', icon: LayoutGrid },
 ]
 const COACH_TABS = [
@@ -170,7 +177,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     }
   }, [viewAsId, players])
 
-  const viewing = !!(realIsCoach && viewAsId && viewed)
+  const viewing = !!(realIsCoach && profile?.coach_access !== 'staff' && viewAsId && viewed)
   const parentPreview = viewing && viewMode === 'parent'
   const isParent = realIsParent || parentPreview
   const famKids = parentPreview && viewed ? [viewed] : kids
@@ -184,6 +191,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (isParent && pathname !== '/' && !PARENT_PATHS.some((p) => pathname.startsWith(p))) router.replace('/')
   }, [isParent, pathname, router])
+  const staffOnly = realIsCoach && profile?.coach_access === 'staff'
+  useEffect(() => {
+    if (staffOnly && pathname !== '/' && !STAFF_PATHS.some((p) => pathname.startsWith(p))) router.replace('/')
+  }, [staffOnly, pathname, router])
   // Must be set before any child creates a database client
   setReadOnlyMode(viewing)
 
@@ -278,7 +289,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   }, [status, viewing])
 
   const isCoach = realIsCoach && !viewing
-  const tabs = isCoach ? COACH_TABS : isParent ? PARENT_TABS : PLAYER_TABS
+  const isStaff = isCoach && profile?.coach_access === 'staff'
+  // Desktop frame (sidebar, top bar) is for the full-access coaches only
+  const deskCoach = isCoach && !isStaff
+  const tabs = isStaff ? STAFF_TABS : isCoach ? COACH_TABS : isParent ? PARENT_TABS : PLAYER_TABS
 
   if (status === 'inactive') {
     return (
@@ -307,6 +321,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       value={{
         profile: shown || profile,
         isCoach,
+        isStaff,
         isParent,
         family: { kids: famKids, child, pick: pickChild },
         viewAs: { active: viewing, realProfile: profile, players, mode: viewMode, start: startViewAs, exit: exitViewAs },
@@ -316,7 +331,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       <div className="min-h-screen bg-[#f3f5f9] text-slate-900">
         <PrCelebrationHost />
         <PullToRefresh />
-        {isCoach && (
+        {deskCoach && (
           <DesktopSidebar
             pathname={pathname}
             unread={unread}
@@ -329,10 +344,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           />
         )}
         {/* Royal blue header: Calendar top left, Messages top right (phones; coaches on desktop use the sidebar) */}
-        <div aria-hidden className={isCoach ? 'lg:hidden' : ''} style={{ height: headH }} />
+        <div aria-hidden className={deskCoach ? 'lg:hidden' : ''} style={{ height: headH }} />
         <header
           ref={headerRef}
-          className={`fixed top-0 inset-x-0 z-40 text-white gen-pinned ${compact ? 'pointer-events-none' : ''} ${isCoach ? 'lg:hidden' : ''}`}
+          className={`fixed top-0 inset-x-0 z-40 text-white gen-pinned ${compact ? 'pointer-events-none' : ''} ${deskCoach ? 'lg:hidden' : ''}`}
           style={{ paddingTop: 'env(safe-area-inset-top)' }}
         >
           <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-[#1746b8] to-[#1e54d4] shadow-md gen-head-bar" />
@@ -414,15 +429,15 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
         <main
           key={viewing && viewed ? `view-${viewMode}-${viewed.id}` : 'self'}
-          className={isCoach ? 'max-w-xl mx-auto px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+104px)] lg:max-w-none lg:mx-0 lg:ml-[220px] lg:px-0 lg:pt-0 lg:pb-12' : 'max-w-xl mx-auto px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+104px)]'}
+          className={deskCoach ? 'max-w-xl mx-auto px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+104px)] lg:max-w-none lg:mx-0 lg:ml-[220px] lg:px-0 lg:pt-0 lg:pb-12' : 'max-w-xl mx-auto px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+104px)]'}
         >
-          {isCoach && <DesktopTopBar pathname={pathname} subnav={subnav} />}
-          <div className={isCoach ? 'lg:px-8 lg:pt-6' : ''}>{children}</div>
+          {deskCoach && <DesktopTopBar pathname={pathname} subnav={subnav} />}
+          <div className={deskCoach ? 'lg:px-8 lg:pt-6' : ''}>{children}</div>
         </main>
 
         {/* Royal blue footer with the segmented navigation */}
         <nav
-          className={`fixed bottom-0 inset-x-0 z-40 pointer-events-none gen-pinned ${isCoach ? 'lg:hidden' : ''}`}
+          className={`fixed bottom-0 inset-x-0 z-40 pointer-events-none gen-pinned ${deskCoach ? 'lg:hidden' : ''}`}
           style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 10px)' }}
         >
           <div className="max-w-xl mx-auto px-4 pt-2.5">

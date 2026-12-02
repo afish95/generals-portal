@@ -4,6 +4,8 @@ export type Role = 'coach' | 'player' | 'parent'
 
 export type Profile = {
   id: string
+  /** Coaches only: 'full' sees everything, 'staff' sees the schedule, day plan and RSVPs */
+  coach_access?: 'full' | 'staff' | null
   username: string
   full_name: string
   role: Role
@@ -18,7 +20,7 @@ export type Profile = {
   roster_note?: string | null
 }
 
-export const PROFILE_FIELDS = 'id, username, full_name, role, position_group, grad_year, is_active, is_demo, has_login, contact_email, top_size, bottom_size, roster_note'
+export const PROFILE_FIELDS = 'id, username, full_name, role, position_group, grad_year, is_active, is_demo, has_login, contact_email, top_size, bottom_size, roster_note, coach_access'
 
 export type Tracking = 'velocity' | 'distance' | 'accuracy' | 'reps' | 'time' | 'weight_reps'
 export type Discipline = 'throwing' | 'hitting' | 'arm_care' | 'other'

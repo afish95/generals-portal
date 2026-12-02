@@ -1,6 +1,7 @@
 'use client'
 
 import CoachEdit from '@/components/CoachEdit'
+import CoachRollCall from '@/components/staff/CoachRollCall'
 import { useState } from 'react'
 import { Dumbbell, FileDown, MapPin, Users } from 'lucide-react'
 import { KIND_STYLE, kindOf, mapLink, minutesOf, timeRange, type ScheduleEvent } from '@/lib/schedule'
@@ -130,6 +131,7 @@ function EventBlock({ e, open, onToggle, who, isCoach }: { e: ScheduleEvent; ope
             </a>
           )}
           {(e.notes || e.practice_plan) && <p className="whitespace-pre-line">{e.notes || e.practice_plan}</p>}
+          {isCoach && <CoachRollCall e={e} />}
           <div className="flex gap-3">
             {hasPlan && (
               <a href={`/practice-print?event=${e.id}`} className="inline-flex items-center gap-1 font-extrabold text-[#1746b8]">

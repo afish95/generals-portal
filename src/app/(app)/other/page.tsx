@@ -15,7 +15,7 @@ import ToolRunnerSheet from '@/components/training/ToolRunnerSheet'
 import { useEffect, useState } from 'react'
 
 export default function OtherPage() {
-  const { profile, isCoach, isParent, family, viewAs } = useProfile()
+  const { profile, isCoach, isStaff, isParent, family, viewAs } = useProfile()
   const router = useRouter()
   const [running, setRunning] = useState<{ scriptId: number; title: string } | null>(null)
   const [toolsKey, setToolsKey] = useState(0)
@@ -49,7 +49,7 @@ export default function OtherPage() {
         </div>
       </section>
       {!isCoach && !isParent && !viewAs.active && <InviteParentCard />}
-      {!isParent && (
+      {!isParent && !isStaff && (
       <section className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs space-y-3">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-2xl bg-blue-50 text-[#1746b8] flex items-center justify-center shrink-0">
@@ -70,7 +70,7 @@ export default function OtherPage() {
       </section>
       )}
       {/* Coaches run the bullpen tools for a chosen player */}
-      {isCoach && !viewAs.active && (
+      {isCoach && !isStaff && !viewAs.active && (
         <section className="space-y-2">
           <div className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs">
             <label className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400" htmlFor="tool-player">
