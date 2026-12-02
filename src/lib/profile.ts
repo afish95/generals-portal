@@ -93,7 +93,7 @@ export const fmtY = (kind: ProfileKind, v: number) => (kind === 'hitter' ? v.toF
 /** The player's zone on their latest line of a kind (for plans). */
 export function latestZone(kind: ProfileKind, playerId: string, lines: GcLine[], ea: EaRow[], bands: Bands) {
   const type = kind === 'hitter' ? 'batting' : 'pitching'
-  const RANK = { Spring: 0, Summer: 1, JV: 2 } as Record<string, number>
+  const RANK = { Spring: 0, Summer: 1, JV: 2, JV2: 3 } as Record<string, number>
   const mine = lines.filter((l) => l.player_id === playerId && l.stat_type === type).sort((a, b) => b.season_year - a.season_year || RANK[a.season_type] - RANK[b.season_type])
   for (const l of mine) {
     const e = ea.find((x) => x.player_name === l.player_name && x.season_year === l.season_year && x.season_type === l.season_type)

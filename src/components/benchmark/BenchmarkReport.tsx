@@ -11,7 +11,7 @@ import { HITTER, LEVEL_LABEL, LEVEL_SHORT, PITCHER, fmtBench, percentile, source
 export type Kind = 'hitter' | 'pitcher'
 export type BenchValues = { values: Record<string, number | null>; seasons: { batting?: string; pitching?: string }; loaded: boolean }
 
-const TYPE_LABEL: Record<string, string> = { Spring: 'Spring Varsity', JV: 'Spring JV', Summer: 'Summer' }
+const TYPE_LABEL: Record<string, string> = { Spring: 'Spring Varsity', JV: 'Spring JV', JV2: 'Spring JV2', Summer: 'Summer' }
 const ratio = (a: number | null, b: number | null) => (a == null || !b ? null : (100 * a) / b)
 
 /** The player's numbers: training bests from logs/bullpens, game stats from their latest season. */

@@ -40,5 +40,5 @@ export function useGcData(skip = false) {
   return { lines, ea }
 }
 
-export const TYPE_ORDER: SeasonType[] = ['Spring', 'JV', 'Summer']
-export const TYPE_LABEL: Record<SeasonType, string> = { Spring: 'Spring Varsity', JV: 'Spring JV', Summer: 'Summer' }
+export const TYPE_ORDER: SeasonType[] = ['Spring', 'JV', 'JV2', 'Summer']
+export const TYPE_LABEL: Record<SeasonType, string> = { Spring: 'Spring Varsity', JV: 'Spring JV', JV2: 'Spring JV2', Summer: 'Summer' }

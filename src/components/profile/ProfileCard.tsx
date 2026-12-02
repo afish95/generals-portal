@@ -71,7 +71,7 @@ export default function ProfileCard({
   // Seasons: the player's own seasons with a dot (newest first), or every season with 3+ dots for the team view
   const seasons = useMemo(() => {
     if (!merged) return []
-    const RANK: Record<string, number> = { Spring: 0, Summer: 1, JV: 2 }
+    const RANK: Record<string, number> = { Spring: 0, Summer: 1, JV: 2, JV2: 3 }
     const keyOf = (l: GcLine) => `${l.season_year}|${l.season_type}`
     const counts = new Map<string, number>()
     merged.filter((l) => l.stat_type === type && point(kind, l.stats)).forEach((l) => counts.set(keyOf(l), (counts.get(keyOf(l)) || 0) + 1))
