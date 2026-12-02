@@ -8,6 +8,10 @@ export const METRIC_INFO: Record<string, { why: string; improve: string }> = {
     why: 'Pulldowns show your arm’s top-end speed without the mound. Gains here usually show up on the mound later.',
     improve: 'Run-and-gun throws on velocity days with full intent, plus PlyoCare drills to clean up your arm path.',
   },
+  plyo_velo: {
+    why: 'Plyo velo with the yellow 150g ball tracks your arm speed with a lighter ball, so you can train and test intent more often with less stress than mound velo.',
+    improve: 'Same delivery and full intent as off the mound, PlyoCare drills to sharpen your arm path, and log your best throw each session.',
+  },
   long_toss: {
     why: 'Distance builds arm strength and a loose, efficient arm action that holds up over a season.',
     improve: 'Stretch it out slowly over the week, stay on a line coming back in, and never skip your arm care.',
@@ -56,6 +60,7 @@ export const STAT_EXERCISES: { metric: string; exerciseId: number; label: string
   { metric: 'pop_time', exerciseId: 29, label: 'Pop Time', unit: 'sec', side: 'hitting' },
   { metric: 'mound_velo', exerciseId: 13, label: 'Mound Velo', unit: 'mph', side: 'pitching' },
   { metric: 'pulldown_velo', exerciseId: 14, label: 'Pulldown Velo', unit: 'mph', side: 'pitching' },
+  { metric: 'plyo_velo', exerciseId: 448, label: 'Plyo Velo (Yellow / 150g)', unit: 'mph', side: 'pitching' },
   { metric: 'long_toss', exerciseId: 15, label: 'Long Toss', unit: 'ft', side: 'pitching' },
 ]
 

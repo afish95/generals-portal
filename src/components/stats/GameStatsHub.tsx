@@ -61,7 +61,7 @@ export default function GameStatsHub({ myId, isCoach }: { myId: string; isCoach:
         {!isCoach && (myName ? <MySeason lines={lines} mine={mine} name={myName} prev={prev} prevYear={prevYear} /> : <NotLinked />)}
         <TeamLeaders lines={lines} />
       </div>
-      {all && <ProfileCard athleteId={isCoach ? null : myId} coach={isCoach} data={{ lines: all, ea }} />}
+      {all && <ProfileCard key={`${type}-${p}`} athleteId={isCoach ? null : myId} coach={isCoach} data={{ lines: all, ea }} period={{ type, year: p }} />}
       <TeamTable lines={lines} myName={myName} career={p === 'all'} />
     </div>
   )

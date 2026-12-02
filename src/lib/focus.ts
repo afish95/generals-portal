@@ -44,6 +44,7 @@ const gameOpt = (kind: 'pitcher' | 'hitter', key: string): MetricOption => {
 export const TRAINING_OPTIONS: MetricOption[] = [
   { source: 'training', key: 'mound_velo', label: 'Training · Mound Velo', unit: ' mph', lowerIsBetter: false, decimals: 1, kind: 'pitcher' },
   { source: 'training', key: 'pulldown_velo', label: 'Training · Pulldown Velo', unit: ' mph', lowerIsBetter: false, decimals: 1, kind: 'pitcher' },
+  { source: 'training', key: 'plyo_velo', label: 'Training · Plyo Velo (Yellow / 150g)', unit: ' mph', lowerIsBetter: false, decimals: 1, kind: 'pitcher' },
   { source: 'training', key: 'long_toss', label: 'Training · Long Toss', unit: ' ft', lowerIsBetter: false, decimals: 0, kind: 'pitcher' },
   { source: 'training', key: 'strike_pct', label: 'Training · Bullpen Strike %', unit: '%', lowerIsBetter: false, decimals: 1, kind: 'pitcher' },
   { source: 'training', key: 'ahead_pct', label: 'Training · Ahead % (bullpen)', unit: '%', lowerIsBetter: false, decimals: 1, kind: 'pitcher' },
@@ -77,6 +78,7 @@ const T: Record<string, Template> = {
   'hitter:OBP': { title: 'Get on Base More', why: 'Every time you reach base, we have a chance to score.', delta: 0.04, drills: ['Tee Work Swings'], theme: 'approach' },
   'hitter:OPS': { title: 'Drive the Ball', why: 'Hit it harder and in the air to get extra-base hits.', delta: 0.08, drills: ['Exit Velo (Tee)', 'Bat Speed'], theme: 'power' },
   mound_velo: { title: 'Add Velo', why: 'More velocity gives you more margin for error in the zone.', delta: 3, drills: ['Pulldown Throws', 'Long Toss', 'Mound Velo'], theme: 'velo' },
+  plyo_velo: { title: 'Add Velo', why: 'Plyo velo builds the arm speed that carries to the mound.', delta: 3, drills: ['Plyo Velo (Yellow / 150g)', 'Pulldown Throws'], theme: 'velo' },
   pulldown_velo: { title: 'Add Velo', why: 'Pulldowns build the arm speed that shows up on the mound.', delta: 3, drills: ['Pulldown Throws', 'Long Toss'], theme: 'velo' },
   long_toss: { title: 'Build Arm Strength', why: 'A stronger arm stays healthier and throws harder.', delta: 20, drills: ['Long Toss'], theme: 'arm' },
   strike_pct: { title: 'Throw More Strikes', why: 'Own the zone in bullpens so it carries into games.', delta: 5, drills: ['Intended Zones Bullpen', 'Bullpen Strikes'], theme: 'strikes' },
