@@ -3,7 +3,7 @@
 import CoachEdit from '@/components/CoachEdit'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
-import { localDate, prettyDate, round1 } from '@/lib/training'
+import { canLogDay, localDate, prettyDate, round1 } from '@/lib/training'
 
 type Entry = { id: number; measured_on: string; weight_lb: number }
 
@@ -89,7 +89,7 @@ export default function BodyWeightCard({ athleteId, date }: { athleteId: string;
         </div>
         <div className="flex-1 max-w-[55%]">{entries && <WeightSparkline entries={entries} />}</div>
       </div>
-      <div className="flex gap-2">
+      {canLogDay(day) && <div className="flex gap-2">
         <input
           inputMode="decimal"
           value={value}
@@ -100,7 +100,7 @@ export default function BodyWeightCard({ athleteId, date }: { athleteId: string;
         <button type="button" onClick={save} disabled={saving} className="px-4 rounded-xl bg-[#1746b8] text-white text-sm font-extrabold disabled:opacity-60 cursor-pointer">
           {saving ? '…' : 'Log'}
         </button>
-      </div>
+      </div>}
       {error && <p className="text-xs font-bold text-red-600">{error}</p>}
     </section>
   )
