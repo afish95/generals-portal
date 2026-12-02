@@ -27,7 +27,7 @@ import { DrillReveal } from '@/components/library/VideoEmbed'
 
 const DRIVELINE_APP_URL = 'https://apps.apple.com/us/app/driveline-training/id6445937141'
 
-type Event = { id: number; title: string; event_type: string; opponent_id: number | null; series_id: string | null; start_time: string | null; end_time: string | null; location: string | null; location_url?: string | null; practice_plan: string | null; notes: string | null; group_ids: number[] | null; is_cancelled: boolean | null; plan: unknown }
+type Event = { id: number; title: string; event_type: string; opponent_id: number | null; series_id: string | null; start_time: string | null; end_time: string | null; location: string | null; location_url?: string | null; practice_plan: string | null; notes: string | null; group_ids: number[] | null; is_cancelled: boolean | null; plan: unknown; arrive_time?: string | null; depart_time?: string | null; uniform?: string | null }
 type Tool = { id: number; workout_id: number; script_id: number; notes: string | null }
 type Script = { id: number; title: string; pitch_count: number }
 
