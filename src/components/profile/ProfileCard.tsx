@@ -61,7 +61,9 @@ export default function ProfileCard({
       })
   }, [])
 
-  const has = (k: ProfileKind) => !!merged?.some((l) => l.player_id === athleteId && l.stat_type === (k === 'hitter' ? 'batting' : 'pitching') && point(k, l.stats))
+  // A season counts if it has a profile dot or qualifies for one of the quadrant charts (pitchers without E+A% still get those)
+  const usable = (k: ProfileKind, st: Record<string, unknown>) => !!point(k, st as GcLine['stats']) || QUAD_CHARTS[k].some((q) => q.qualifies(st))
+  const has = (k: ProfileKind) => !!merged?.some((l) => l.player_id === athleteId && l.stat_type === (k === 'hitter' ? 'batting' : 'pitching') && usable(k, l.stats))
   const defaultKind: ProfileKind = athleteId ? (position === 'pitcher' || (!has('hitter') && has('pitcher')) ? 'pitcher' : 'hitter') : 'hitter'
   const [kindPick, setKind] = useState<ProfileKind | null>(null)
   const kind = kindPick ?? defaultKind
@@ -74,8 +76,8 @@ export default function ProfileCard({
     const RANK: Record<string, number> = { Spring: 0, Summer: 1, JV: 2, JV2: 3 }
     const keyOf = (l: GcLine) => `${l.season_year}|${l.season_type}`
     const counts = new Map<string, number>()
-    merged.filter((l) => l.stat_type === type && point(kind, l.stats)).forEach((l) => counts.set(keyOf(l), (counts.get(keyOf(l)) || 0) + 1))
-    const mine = athleteId ? new Set(merged.filter((l) => l.player_id === athleteId && l.stat_type === type && point(kind, l.stats)).map(keyOf)) : null
+    merged.filter((l) => l.stat_type === type && usable(kind, l.stats)).forEach((l) => counts.set(keyOf(l), (counts.get(keyOf(l)) || 0) + 1))
+    const mine = athleteId ? new Set(merged.filter((l) => l.player_id === athleteId && l.stat_type === type && usable(kind, l.stats)).map(keyOf)) : null
     return [...counts.entries()]
       .filter(([k, n]) => (mine ? mine.has(k) : n >= 3))
       .map(([k]) => ({ key: k, year: Number(k.split('|')[0]), type: k.split('|')[1] as SeasonType }))
@@ -260,13 +262,16 @@ export default function ProfileCard({
       {!showNames && dots.length > 1 && <p className="text-[10px] font-semibold text-slate-400">Tap a dot to see a teammate.</p>}
 
       {editBands && <BandsSheet bands={bands} onClose={() => setEditBands(false)} onSaved={(nb) => ((bandsCache = nb), setBands(nb), setEditBands(false))} />}
-      {kind === 'hitter' && season && (
-        <KbbChart
-          lines={merged.filter((l) => l.stat_type === 'batting' && l.season_year === season.year && l.season_type === season.type)}
-          meId={athleteId || null}
-          showNames={showNames}
-        />
-      )}
+      {season &&
+        QUAD_CHARTS[kind].map((spec) => (
+          <QuadChart
+            key={`${kind}-${spec.title}`}
+            spec={spec}
+            lines={merged.filter((l) => l.stat_type === type && l.season_year === season.year && l.season_type === season.type)}
+            meId={athleteId || null}
+            showNames={showNames}
+          />
+        ))}
     </section>
   )
 }
@@ -312,67 +317,162 @@ function BandsSheet({ bands, onClose, onSaved }: { bands: Bands; onClose: () => 
   )
 }
 
-/** K% vs BB% quadrants (hitters): Selective, No Chase · High Whiff, Deep Counts · Swings Early & Often · Free-Swinging & Will Chase. */
-const KBB_QUAD = [
-  { x: 0, y: 1, label: 'Selective, No Chase', fill: '#e8f7ee', text: '#15803d' },
-  { x: 1, y: 1, label: 'High Whiff, Deep Counts', fill: '#fefbe8', text: '#a16207' },
-  { x: 0, y: 0, label: 'Swings Early & Often', fill: '#fefbe8', text: '#a16207' },
-  { x: 1, y: 0, label: 'Free-Swinging & Will Chase', fill: '#fdecec', text: '#b91c1c' },
-] as const
-const K_CUT = 20
-const BB_CUT = 15
+type Quad = { x: 0 | 1; y: 0 | 1; label: string; tone: 'good' | 'mid' | 'bad' }
+const QTONE = { good: { fill: '#e8f7ee', text: '#15803d' }, mid: { fill: '#fefbe8', text: '#a16207' }, bad: { fill: '#fdecec', text: '#b91c1c' } }
+type QuadSpec = {
+  title: string
+  xLabel: string
+  yLabel: string
+  x: (s: Record<string, unknown>) => number | null
+  y: (s: Record<string, unknown>) => number | null
+  qualifies: (s: Record<string, unknown>) => boolean
+  xCut: number
+  yCut: number
+  xMax: (vals: number[]) => number
+  yMax: (vals: number[]) => number
+  xStep: number
+  yStep: number
+  fmtX: (v: number) => string
+  fmtY: (v: number) => string
+  quads: Quad[]
+  note: string
+}
+const num = (v: unknown) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' && !isNaN(Number(v)) ? Number(v) : null)
+const pctOf = (a: string, b: string) => (s: Record<string, unknown>) => {
+  const d = num(s[b])
+  const v = num(s[a])
+  return d && v != null ? (100 * v) / d : null
+}
+const roundUp = (v: number, step: number) => Math.ceil(v / step) * step
+const pctFmt = (v: number) => `${Math.round(v)}%`
 
-function KbbChart({ lines, meId, showNames }: { lines: GcLine[]; meId: string | null; showNames: boolean }) {
+/** Extra quadrant charts under the profile chart (Coach's staff charts). */
+const QUAD_CHARTS: Record<ProfileKind, QuadSpec[]> = {
+  hitter: [
+    {
+      title: 'Strikeouts vs Walks',
+      xLabel: 'Batting K% →',
+      yLabel: 'Batting BB% →',
+      x: pctOf('SO', 'PA'),
+      y: pctOf('BB', 'PA'),
+      qualifies: (s) => (num(s.PA) ?? 0) >= 20,
+      xCut: 20,
+      yCut: 15,
+      xMax: (v) => Math.max(40, roundUp(Math.max(...v), 10)),
+      yMax: (v) => Math.max(30, roundUp(Math.max(...v), 5)),
+      xStep: 10,
+      yStep: 5,
+      fmtX: pctFmt,
+      fmtY: pctFmt,
+      quads: [
+        { x: 0, y: 1, label: 'Selective, No Chase', tone: 'good' },
+        { x: 1, y: 1, label: 'High Whiff, Deep Counts', tone: 'mid' },
+        { x: 0, y: 0, label: 'Swings Early & Often', tone: 'mid' },
+        { x: 1, y: 0, label: 'Free-Swinging & Will Chase', tone: 'bad' },
+      ],
+      note: 'Lines at 20% K and 15% BB. Up and to the left is best. 20+ PA.',
+    },
+  ],
+  pitcher: [
+    {
+      title: 'Traffic vs Damage',
+      xLabel: 'WHIP →',
+      yLabel: 'Opponent Avg (BAA) →',
+      x: (s) => num(s.WHIP),
+      y: (s) => num(s.BAA),
+      qualifies: (s) => (num(s.BF) ?? 0) >= 20,
+      xCut: 1.5,
+      yCut: 0.22,
+      xMax: (v) => Math.max(3, roundUp(Math.max(...v), 0.5)),
+      yMax: (v) => Math.max(0.4, roundUp(Math.max(...v), 0.05)),
+      xStep: 0.5,
+      yStep: 0.05,
+      fmtX: (v) => (Number.isInteger(v) ? String(v) : v.toFixed(1)),
+      fmtY: (v) => (v === 0 ? '0' : v.toFixed(3).replace(/^0/, '')),
+      quads: [
+        { x: 0, y: 1, label: 'Low Traffic, High Damage', tone: 'mid' },
+        { x: 1, y: 1, label: 'High Traffic & Damage', tone: 'bad' },
+        { x: 0, y: 0, label: 'Limits Hits & Traffic', tone: 'good' },
+        { x: 1, y: 0, label: 'High Traffic, Low Damage', tone: 'mid' },
+      ],
+      note: 'Lines at 1.50 WHIP and .220 opponent average. Down and to the left is best. 20+ batters faced.',
+    },
+    {
+      title: 'Strikeouts vs Walks',
+      xLabel: 'K% →',
+      yLabel: 'BB% →',
+      x: pctOf('SO', 'BF'),
+      y: pctOf('BB', 'BF'),
+      qualifies: (s) => (num(s.BF) ?? 0) >= 20,
+      xCut: 20,
+      yCut: 10,
+      xMax: (v) => Math.max(40, roundUp(Math.max(...v), 10)),
+      yMax: (v) => Math.max(25, roundUp(Math.max(...v), 5)),
+      xStep: 10,
+      yStep: 5,
+      fmtX: pctFmt,
+      fmtY: pctFmt,
+      quads: [
+        { x: 0, y: 1, label: 'Poor', tone: 'bad' },
+        { x: 1, y: 1, label: 'Wild With Good Stuff · Be Patient', tone: 'mid' },
+        { x: 0, y: 0, label: 'Bad Stuff, In-Zone a Lot · Be Aggressive', tone: 'mid' },
+        { x: 1, y: 0, label: 'Great Stuff & Command', tone: 'good' },
+      ],
+      note: 'K% and BB% of batters faced. Lines at 20% K and 10% BB. Down and to the right is best. 20+ batters faced.',
+    },
+  ],
+}
+
+function QuadChart({ spec, lines, meId, showNames }: { spec: QuadSpec; lines: GcLine[]; meId: string | null; showNames: boolean }) {
   const [picked, setPicked] = useState<string | null>(null)
-  const n = (v: unknown) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' && !isNaN(Number(v)) ? Number(v) : null)
   const dots = lines
-    .map((l) => {
-      const pa = n(l.stats.PA)
-      const so = n(l.stats.SO)
-      const bb = n(l.stats.BB)
-      if (!pa || pa < 20 || so == null || bb == null) return null
-      return { id: String(l.id), name: l.player_name, playerId: l.player_id, x: (100 * so) / pa, y: (100 * bb) / pa }
-    })
-    .filter((d): d is NonNullable<typeof d> => !!d)
+    .filter((l) => spec.qualifies(l.stats))
+    .map((l) => ({ id: String(l.id), name: l.player_name, playerId: l.player_id, x: spec.x(l.stats), y: spec.y(l.stats) }))
+    .filter((d): d is { id: string; name: string; playerId: string | null; x: number; y: number } => d.x != null && d.y != null)
   if (dots.length < 2) return null
-  const xMax = Math.max(40, Math.ceil(Math.max(...dots.map((d) => d.x)) / 10) * 10)
-  const yMax = Math.max(30, Math.ceil(Math.max(...dots.map((d) => d.y)) / 5) * 5)
-  const W = 340, H = 250, L = 34, R = 8, T = 8, B = 28
+  const xMax = spec.xMax(dots.map((d) => d.x))
+  const yMax = spec.yMax(dots.map((d) => d.y))
+  const W = 340, H = 250, L = 38, R = 8, T = 8, B = 28
   const sx = (v: number) => L + (Math.min(xMax, Math.max(0, v)) / xMax) * (W - L - R)
   const sy = (v: number) => T + (1 - Math.min(yMax, Math.max(0, v)) / yMax) * (H - T - B)
   const me = meId ? dots.find((d) => d.playerId === meId) : undefined
   const sel = dots.find((d) => d.id === picked && d !== me)
-  const quadOf = (d: { x: number; y: number }) => KBB_QUAD.find((q) => q.x === (d.x >= K_CUT ? 1 : 0) && q.y === (d.y >= BB_CUT ? 1 : 0))!
+  const quadOf = (d: { x: number; y: number }) => spec.quads.find((q) => q.x === (d.x >= spec.xCut ? 1 : 0) && q.y === (d.y >= spec.yCut ? 1 : 0))!
   const focus = me || sel
+  const ticks = (max: number, step: number) => Array.from({ length: Math.round(max / step) + 1 }, (_, i) => Math.round(i * step * 1000) / 1000)
   return (
     <div className="pt-3 border-t border-slate-100 space-y-2">
-      <div className="text-sm font-extrabold text-slate-900">Strikeouts vs Walks</div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full overflow-visible" role="img" aria-label="Batting K% vs BB%">
-        {KBB_QUAD.map((q) => {
-          const x0 = q.x ? sx(K_CUT) : sx(0)
-          const x1 = q.x ? sx(xMax) : sx(K_CUT)
-          const y0 = q.y ? sy(yMax) : sy(BB_CUT)
-          const y1 = q.y ? sy(BB_CUT) : sy(0)
+      <div className="text-sm font-extrabold text-slate-900">{spec.title}</div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full overflow-visible" role="img" aria-label={spec.title}>
+        {spec.quads.map((q) => {
+          const x0 = q.x ? sx(spec.xCut) : sx(0)
+          const x1 = q.x ? sx(xMax) : sx(spec.xCut)
+          const y0 = q.y ? sy(yMax) : sy(spec.yCut)
+          const y1 = q.y ? sy(spec.yCut) : sy(0)
           const on = focus && quadOf(focus) === q
+          const c = QTONE[q.tone]
+          const parts = q.label.toUpperCase().split(' · ')
           return (
             <g key={q.label}>
-              <rect x={x0} y={y0} width={x1 - x0} height={y1 - y0} fill={q.fill} stroke={on ? '#1746b8' : 'none'} strokeWidth={on ? 1.5 : 0} />
-              <text x={q.x ? x1 - 4 : x0 + 4} y={q.y ? y0 + 11 : y1 - 5} textAnchor={q.x ? 'end' : 'start'} fontSize="8" fontWeight="900" fill={q.text} opacity="0.85">
-                {q.label.toUpperCase()}
-              </text>
+              <rect x={x0} y={y0} width={x1 - x0} height={y1 - y0} fill={c.fill} stroke={on ? '#1746b8' : 'none'} strokeWidth={on ? 1.5 : 0} />
+              {parts.map((t, i) => (
+                <text key={i} x={q.x ? x1 - 4 : x0 + 4} y={q.y ? y0 + 11 + i * 10 : y1 - 5 - (parts.length - 1 - i) * 10} textAnchor={q.x ? 'end' : 'start'} fontSize="7.5" fontWeight="900" fill={c.text} opacity="0.85">
+                  {t}
+                </text>
+              ))}
             </g>
           )
         })}
-        <line x1={sx(K_CUT)} x2={sx(K_CUT)} y1={sy(0)} y2={sy(yMax)} stroke="#94a3b8" strokeDasharray="4 3" />
-        <line x1={sx(0)} x2={sx(xMax)} y1={sy(BB_CUT)} y2={sy(BB_CUT)} stroke="#94a3b8" strokeDasharray="4 3" />
-        {Array.from({ length: xMax / 10 + 1 }, (_, i) => i * 10).map((v) => (
-          <text key={`x${v}`} x={sx(v)} y={H - 14} textAnchor={v === xMax ? 'end' : v === 0 ? 'start' : 'middle'} fontSize="9" fill="#64748b">{v}%</text>
+        <line x1={sx(spec.xCut)} x2={sx(spec.xCut)} y1={sy(0)} y2={sy(yMax)} stroke="#94a3b8" strokeDasharray="4 3" />
+        <line x1={sx(0)} x2={sx(xMax)} y1={sy(spec.yCut)} y2={sy(spec.yCut)} stroke="#94a3b8" strokeDasharray="4 3" />
+        {ticks(xMax, spec.xStep).map((v) => (
+          <text key={`x${v}`} x={sx(v)} y={H - 14} textAnchor={v >= xMax ? 'end' : v === 0 ? 'start' : 'middle'} fontSize="9" fill="#64748b">{spec.fmtX(v)}</text>
         ))}
-        {Array.from({ length: yMax / 5 + 1 }, (_, i) => i * 5).map((v) => (
-          <text key={`y${v}`} x={L - 4} y={sy(v) + 3} textAnchor="end" fontSize="9" fill="#64748b">{v}%</text>
+        {ticks(yMax, spec.yStep).map((v) => (
+          <text key={`y${v}`} x={L - 4} y={sy(v) + 3} textAnchor="end" fontSize="9" fill="#64748b">{spec.fmtY(v)}</text>
         ))}
-        <text x={(L + W - R) / 2} y={H - 1} textAnchor="middle" fontSize="10" fontWeight="800" fill="#334155">Batting K% →</text>
-        <text x={9} y={(T + H - B) / 2} textAnchor="middle" fontSize="10" fontWeight="800" fill="#334155" transform={`rotate(-90 9 ${(T + H - B) / 2})`}>Batting BB% →</text>
+        <text x={(L + W - R) / 2} y={H - 1} textAnchor="middle" fontSize="10" fontWeight="800" fill="#334155">{spec.xLabel}</text>
+        <text x={8} y={(T + H - B) / 2} textAnchor="middle" fontSize="10" fontWeight="800" fill="#334155" transform={`rotate(-90 8 ${(T + H - B) / 2})`}>{spec.yLabel}</text>
         {dots
           .filter((d) => d !== me)
           .map((d) => (
@@ -394,11 +494,12 @@ function KbbChart({ lines, meId, showNames }: { lines: GcLine[]; meId: string | 
         <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
           <span className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#1746b8] font-extrabold">{quadOf(focus).label}</span>
           <span className="text-slate-500 tabular-nums">
-            {focus !== me ? `${focus.name} · ` : ''}K% {focus.x.toFixed(1)}% · BB% {focus.y.toFixed(1)}%
+            {focus !== me ? `${focus.name} · ` : ''}
+            {spec.xLabel.replace(' →', '')} {spec.fmtX(Math.round(focus.x * 100) / 100)} · {spec.yLabel.replace(' →', '')} {spec.fmtY(Math.round(focus.y * 1000) / 1000)}
           </span>
         </div>
       )}
-      <p className="text-[10px] font-semibold text-slate-400">Lines at 20% K and 15% BB. Up and to the left is best. 20+ PA. Tap a dot to see who it is.</p>
+      <p className="text-[10px] font-semibold text-slate-400">{spec.note} Tap a dot to see who it is.</p>
     </div>
   )
 }
