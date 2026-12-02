@@ -123,13 +123,15 @@ export default function PercentileRankings({ myId, isCoach }: { myId: string; is
                 <div className="space-y-1.5">
                   {g.metrics.map((m) => {
                     const r = metricPercentile(m, lines, player, eaFor)
+                    // No Early/Ahead for this player or season: skip the empty E+A% row (WHIP is already in Run Prevention)
+                    if (m.key === 'E+A%' && r.value == null) return null
                     return <Bar key={m.key} label={m.label} pctl={r.pctl} value={formatMetric(m, r.value)} />
                   })}
                 </div>
               </div>
             ))}
-            {kind === 'pitcher' && pitcherCalc.ea(player.stats) == null && (
-              <p className="text-[11px] font-semibold text-amber-700">E+A% and Pitcher Score need Early and Ahead counts. {isCoach ? 'Add them in Coach Office → Game stats.' : 'Your coach adds these.'}</p>
+            {kind === 'pitcher' && pitcherCalc.ea(player.stats, eaFor()) == null && (
+              <p className="text-[11px] font-semibold text-amber-700">No Early / Ahead counts here, so WHIP stands in for E+A% on the chart. Pitcher Score needs them too. {isCoach ? 'Add them in Coach Office → Game stats.' : 'Your coach adds these.'}</p>
             )}
             <p className="text-[10px] font-semibold text-slate-400">
               {p === 'all' ? 'Ranked against every player in program history (career totals, 50+ PA or 15+ IP).' : 'Ranked against teammates that season (20+ PA or 5+ IP).'} 50 is the middle; 99 is the best.
@@ -148,6 +150,7 @@ export default function PercentileRankings({ myId, isCoach }: { myId: string; is
             {kind === 'pitcher' && (
               <p className="text-[10px] font-semibold text-slate-400">
                 Pitcher Score = (FPS% + TS% + E+A% + K-BB%) ÷ 2. E% = Early ÷ batters faced, A% = Ahead ÷ batters faced.
+                {pitcherCalc.ea(player.stats, eaFor()) == null ? ' No Early / Ahead here, so WHIP (lower is better) replaces E+A%.' : ''}
               </p>
             )}
           </section>
@@ -202,7 +205,9 @@ function Bar({ label, pctl, value }: { label: string; pctl: number | null; value
 }
 
 function Spider({ kind, lines, a, b, eaFor }: { kind: Kind; lines: GcLine[]; a: GcLine; b?: GcLine; eaFor: (n: string) => EarlyAhead | undefined }) {
-  const keys = SPIDER[kind]
+  // No Early/Ahead for this player or season: WHIP takes E+A%'s spot
+  const noEA = kind === 'pitcher' && pitcherCalc.ea(a.stats, eaFor(a.player_name)) == null
+  const keys = SPIDER[kind].map((k) => (noEA && k === 'E+A%' ? 'WHIP' : k))
   const metrics = keys.map((k) => findMetric(kind, k))
   const size = 300
   const c = size / 2
