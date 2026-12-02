@@ -199,7 +199,7 @@ export default function ProfileCard({
     before == null ? null : now > before ? <span className="text-emerald-600">▲</span> : now < before ? <span className="text-red-500">▼</span> : null
 
   return (
-    <section className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs space-y-3">
+    <section className="@container bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs space-y-3">
       <div className="flex items-center gap-2 flex-wrap">
         <h2 className="text-sm font-extrabold text-slate-900 mr-auto">{kind === 'hitter' ? 'Hitter Profile' : 'Pitcher Profile'}</h2>
         {showToggle && (
@@ -225,6 +225,9 @@ export default function ProfileCard({
         )}
       </div>
 
+      {/* Wide screens: profile chart and the quadrant charts sit 3 across (container query, so narrow sheets stay stacked) */}
+      <div className="space-y-3 @4xl:space-y-0 @4xl:grid @4xl:grid-cols-3 @4xl:gap-5 @4xl:items-start">
+        <div className="space-y-3 min-w-0">
       {!season ? (
         <p className="text-xs text-slate-500 py-6 text-center">
           {athleteId ? `Your dot shows up once you have ${ax.min}+ ${ax.minLabel} in a season${kind === 'pitcher' ? ' with Early/Ahead counts' : ''}.` : 'No seasons with enough data yet.'}
@@ -347,15 +350,7 @@ export default function ProfileCard({
       )}
       {athleteId && season && !me && <p className="text-xs text-slate-500">No dot for this season yet (needs {ax.min}+ {ax.minLabel}).</p>}
       {dots.length > 1 && <p className="text-[10px] font-semibold text-slate-400">Tap or hover a name to highlight it.</p>}
-
-      {editBands && (
-        <BandsSheet
-          bands={bands}
-          titles={titles}
-          onClose={() => setEditBands(false)}
-          onSaved={(nb, nt) => ((bandsCache = nb), (titlesCache = nt), setBands(nb), setTitles(nt), setEditBands(false))}
-        />
-      )}
+        </div>
       {season &&
         QUAD_DEFAULTS[kind].filter((d) => coach || !d.sandbox).map((def) => {
           const spec = buildSpec(kind, def, def.sandbox ? quadMine[def.id] : quadGlobal[def.id])
@@ -371,6 +366,16 @@ export default function ProfileCard({
           />
           )
         })}
+      </div>
+
+      {editBands && (
+        <BandsSheet
+          bands={bands}
+          titles={titles}
+          onClose={() => setEditBands(false)}
+          onSaved={(nb, nt) => ((bandsCache = nb), (titlesCache = nt), setBands(nb), setTitles(nt), setEditBands(false))}
+        />
+      )}
       {editQuad && (() => {
         const def = QUAD_DEFAULTS[kind].find((d) => d.id === editQuad)!
         const spec = buildSpec(kind, def, def.sandbox ? quadMine[def.id] : quadGlobal[def.id])
@@ -740,7 +745,7 @@ function QuadChart({ spec, lines, meId, showNames, pathLines, onEdit }: { spec: 
     .map((l) => ({ year: l.season_year, x: spec.x(l.stats), y: spec.y(l.stats) }))
     .filter((q): q is { year: number; x: number; y: number } => q.x != null && q.y != null)
   return (
-    <div className="pt-3 border-t border-slate-100 space-y-2">
+    <div className="pt-3 border-t border-slate-100 space-y-2 min-w-0 @4xl:pt-0 @4xl:border-t-0">
       <div className="flex items-center gap-2 flex-wrap">
         <div className="text-sm font-extrabold text-slate-900 mr-auto">{spec.title}</div>
         {onEdit && (
