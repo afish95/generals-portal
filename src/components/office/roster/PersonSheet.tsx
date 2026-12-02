@@ -54,6 +54,18 @@ export default function PersonSheet({
   const [pwSaved, setPwSaved] = useState(false)
   const [stats, setStats] = useState(false)
   const [tagsChanged, setTagsChanged] = useState(false)
+  const [access, setAccess] = useState<'full' | 'staff'>(person.coach_access === 'full' ? 'full' : 'staff')
+  const [accessErr, setAccessErr] = useState<string | null>(null)
+  const changeAccess = async (a: 'full' | 'staff') => {
+    setAccessErr(null)
+    const prev = access
+    setAccess(a)
+    const { error: e } = await createClient().rpc('set_coach_access', { p_coach: person.id, p_access: a })
+    if (e) {
+      setAccess(prev)
+      setAccessErr(e.message.includes('own') ? 'You can’t remove your own full access.' : e.message.includes('Only') ? 'Only full-access coaches can change this.' : 'Couldn’t save. Try again.')
+    } else onChanged()
+  }
 
   const dirty =
     form.full_name !== person.full_name ||
@@ -153,6 +165,20 @@ export default function PersonSheet({
 
   return (
     <SheetFrame title={person.full_name} subtitle={isCoach ? 'Coach' : person.grad_year ? `Class of ${person.grad_year}` : 'Player'} onClose={close}>
+      {isCoach && (
+        <section className="space-y-2">
+          <SectionLabel>App Access</SectionLabel>
+          <div className="grid grid-cols-2 gap-2">
+            {(['full', 'staff'] as const).map((a) => (
+              <button key={a} type="button" onClick={() => access !== a && changeAccess(a)} className={`text-left rounded-2xl border p-3 cursor-pointer ${access === a ? 'border-[#1746b8] bg-blue-50' : 'border-slate-200 bg-white'}`}>
+                <div className="text-sm font-extrabold text-slate-900">{a === 'full' ? 'Full Access' : 'Staff'}</div>
+                <div className="text-[11px] font-semibold text-slate-500">{a === 'full' ? 'Everything: Coach Office, stats, tools' : 'Their schedule, practice plans, Present / Absent'}</div>
+              </button>
+            ))}
+          </div>
+          {accessErr && <p className="text-xs font-bold text-red-600">{accessErr}</p>}
+        </section>
+      )}
       {!isCoach && (
         <div className="flex items-center gap-3">
           <PlayerPhoto id={person.id} name={person.full_name} size={64} />

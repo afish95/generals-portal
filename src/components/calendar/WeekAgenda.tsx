@@ -1,9 +1,10 @@
 'use client'
 
 import CoachEdit from '@/components/CoachEdit'
+import CoachRollCall from '@/components/staff/CoachRollCall'
 import { useState } from 'react'
 import { Dumbbell, FileDown, MapPin, Users } from 'lucide-react'
-import { KIND_STYLE, kindOf, mapLink, minutesOf, timeRange, type ScheduleEvent } from '@/lib/schedule'
+import { KIND_STYLE, kindOf, mapLink, minutesOf, timeRange, type ScheduleEvent, gameDayLine } from '@/lib/schedule'
 import { INTENT_LABEL, INTENT_STYLE, type Intent } from '@/lib/programs'
 import { useOpponents, isAway } from '@/lib/opponents'
 import OpponentBadge from '@/components/OpponentBadge'
@@ -129,7 +130,9 @@ function EventBlock({ e, open, onToggle, who, isCoach }: { e: ScheduleEvent; ope
               <MapPin className="w-3 h-3" /> {e.location} · Directions
             </a>
           )}
+          {gameDayLine(e) && <p className="font-extrabold text-slate-700">{gameDayLine(e)}</p>}
           {(e.notes || e.practice_plan) && <p className="whitespace-pre-line">{e.notes || e.practice_plan}</p>}
+          {isCoach && <CoachRollCall e={e} />}
           <div className="flex gap-3">
             {hasPlan && (
               <a href={`/practice-print?event=${e.id}`} className="inline-flex items-center gap-1 font-extrabold text-[#1746b8]">

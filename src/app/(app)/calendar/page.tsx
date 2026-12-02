@@ -1,5 +1,6 @@
 'use client'
 
+import { StaffScheduleList } from '@/components/staff/StaffSchedule'
 import { useState } from 'react'
 import ScheduleCalendarView from '@/components/ScheduleCalendarView'
 import DayPlan from '@/components/DayPlan'
@@ -9,6 +10,12 @@ import { useProfile } from '@/components/shell/AppShell'
 import { localDate } from '@/lib/training'
 
 export default function CalendarPage() {
+  const { isStaff } = useProfile()
+  // Staff coaches get a simple list of what they're attached to, with Present / Absent
+  return isStaff ? <StaffScheduleList /> : <FullCalendar />
+}
+
+function FullCalendar() {
   const { profile, isCoach, isParent, family } = useProfile()
   const [refreshKey, setRefreshKey] = useState(0)
   if (isParent) {

@@ -14,7 +14,7 @@ import { normalizePlan } from '@/lib/practicePlan'
 import { INTENT_LABEL, INTENT_STYLE, itemLabels, sectionOf } from '@/lib/programs'
 import type { FocusDrill } from '@/lib/focus'
 import { normalizePoints, type DayPoints } from '@/lib/points'
-import { KIND_STYLE, isTeamLiftWorkout, kindOf, mapLink, minutesOf, teamLiftEvent, timeRange, visibleTo, type LiftWorkout } from '@/lib/schedule'
+import { KIND_STYLE, gameDayLine, isTeamLiftWorkout, kindOf, mapLink, minutesOf, teamLiftEvent, timeRange, visibleTo, type LiftWorkout } from '@/lib/schedule'
 import ReadinessCheckIn from '@/components/wellness/ReadinessCheckIn'
 import { useDrillsOfWeek } from '@/components/training/useDrillsOfWeek'
 import DrillOfWeekCard from '@/components/training/DrillOfWeekCard'
@@ -27,7 +27,7 @@ import { DrillReveal } from '@/components/library/VideoEmbed'
 
 const DRIVELINE_APP_URL = 'https://apps.apple.com/us/app/driveline-training/id6445937141'
 
-type Event = { id: number; title: string; event_type: string; opponent_id: number | null; series_id: string | null; start_time: string | null; end_time: string | null; location: string | null; location_url?: string | null; practice_plan: string | null; notes: string | null; group_ids: number[] | null; is_cancelled: boolean | null; plan: unknown }
+type Event = { id: number; title: string; event_type: string; opponent_id: number | null; series_id: string | null; start_time: string | null; end_time: string | null; location: string | null; location_url?: string | null; practice_plan: string | null; notes: string | null; group_ids: number[] | null; is_cancelled: boolean | null; plan: unknown; arrive_time?: string | null; depart_time?: string | null; uniform?: string | null }
 type Tool = { id: number; workout_id: number; script_id: number; notes: string | null }
 type Script = { id: number; title: string; pitch_count: number }
 
@@ -363,6 +363,7 @@ export default function DayPlan({
                       <MapPin className="w-3.5 h-3.5" /> {e.location}
                     </div>
                   )}
+                  {gameDayLine(e) && <div className="text-xs font-extrabold text-slate-700">{gameDayLine(e)}</div>}
                   {(() => {
                     const plan = normalizePlan(e.plan)
                     if (!plan || plan.blocks.length === 0)

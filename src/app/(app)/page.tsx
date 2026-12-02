@@ -15,13 +15,21 @@ import ViewAsPicker from '@/components/shell/ViewAsPicker'
 import StreakCard from '@/components/points/StreakCard'
 import FocusLine from '@/components/plan/FocusLine'
 import ParentHome from '@/components/parent/ParentHome'
+import { StaffHome } from '@/components/staff/StaffSchedule'
 
 export default function HomePage() {
-  const { profile, isCoach, isParent, viewAs } = useProfile()
+  const { profile, isCoach, isStaff, isParent, viewAs } = useProfile()
   const [pointsKey, setPointsKey] = useState(0)
   const [day, setDay] = useState(localDate())
 
   if (isParent) return <ParentHome />
+  if (isStaff)
+    return (
+      <div className="space-y-4">
+        <StaffHome topSlot={<AnnouncementsFeed limit={3} dismissible />} />
+        <NotificationSetup />
+      </div>
+    )
 
   if (isCoach) {
     return (
