@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { addDays, localDate, LOG_BACK_DAYS, prettyDate } from '@/lib/training'
+import { addDays, canLogDay, localDate, prettyDate } from '@/lib/training'
 import { useProfile } from '@/components/shell/AppShell'
 import NotificationSetup from '@/components/NotificationSetup'
 import AnnouncementsFeed from '@/components/AnnouncementsFeed'
@@ -62,7 +62,6 @@ export default function HomePage() {
   // Player Home, in Coach's order: date + greeting → Announcements → Streak → Day plan (with points and the readiness check-in) → Class Cup → Body weight by week
   const today = localDate()
   const isToday = day === today
-  const earliest = addDays(today, -LOG_BACK_DAYS)
   const refresh = () => setPointsKey((n) => n + 1)
   return (
     <div className="space-y-4">
@@ -70,9 +69,10 @@ export default function HomePage() {
         name={profile.full_name.split(' ')[0]}
         day={day}
         isToday={isToday}
-        canBack={day > earliest}
+        isFuture={day > today}
+        canLog={canLogDay(day, today)}
         onBack={() => setDay((d) => addDays(d, -1))}
-        onForward={() => setDay((d) => (d < today ? addDays(d, 1) : d))}
+        onForward={() => setDay((d) => addDays(d, 1))}
         onToday={() => setDay(today)}
       />
       {!viewAs.active && <NotificationSetup hideWhenOn />}
@@ -86,12 +86,13 @@ export default function HomePage() {
   )
 }
 
-/** Player Home header: the day being shown (step back up to a week to catch up on logs) and a short greeting. */
+/** Player Home header: the day being shown (step any direction to view; logging stays limited to today and the past week) and a short greeting. */
 function PlayerGreeting({
   name,
   day,
   isToday,
-  canBack,
+  isFuture,
+  canLog,
   onBack,
   onForward,
   onToday,
@@ -99,7 +100,8 @@ function PlayerGreeting({
   name: string
   day: string
   isToday: boolean
-  canBack: boolean
+  isFuture: boolean
+  canLog: boolean
   onBack: () => void
   onForward: () => void
   onToday: () => void
@@ -109,13 +111,13 @@ function PlayerGreeting({
   return (
     <div>
       <div className="flex items-center gap-1 -ml-1.5">
-        <button type="button" onClick={onBack} disabled={!canBack} aria-label="Previous day" className="w-8 h-8 rounded-xl flex items-center justify-center text-slate-500 disabled:opacity-30 cursor-pointer">
+        <button type="button" onClick={onBack} aria-label="Previous day" className="w-8 h-8 rounded-xl flex items-center justify-center text-slate-500 disabled:opacity-30 cursor-pointer">
           <ChevronLeft className="w-4 h-4" />
         </button>
         <div className={`text-xs font-bold ${isToday ? 'text-slate-500' : 'text-[#1746b8]'}`}>
           {prettyDate(day, { weekday: 'long', month: 'long', day: 'numeric' })}
         </div>
-        <button type="button" onClick={onForward} disabled={isToday} aria-label="Next day" className="w-8 h-8 rounded-xl flex items-center justify-center text-slate-500 disabled:opacity-30 cursor-pointer">
+        <button type="button" onClick={onForward} aria-label="Next day" className="w-8 h-8 rounded-xl flex items-center justify-center text-slate-500 disabled:opacity-30 cursor-pointer">
           <ChevronRight className="w-4 h-4" />
         </button>
         {!isToday && (
@@ -124,9 +126,15 @@ function PlayerGreeting({
           </button>
         )}
       </div>
-      <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">{isToday ? `${hello}, ${name}` : 'Catching up?'}</h1>
+      <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">{isToday ? `${hello}, ${name}` : isFuture ? 'Looking Ahead' : canLog ? 'Catching Up?' : 'Looking Back'}</h1>
       <p className="text-sm font-semibold text-slate-500">
-        {isToday ? 'Stack your points today and keep the streak alive.' : 'Check off anything you forgot to log for this day. It counts toward your points.'}
+        {isToday
+          ? 'Stack your points today and keep the streak alive.'
+          : isFuture
+            ? 'Here’s what’s planned. You can check things off once the day comes.'
+            : canLog
+              ? 'Check off anything you forgot to log for this day. It counts toward your points.'
+              : 'This day is past the 7-day window, so it’s view only.'}
       </p>
     </div>
   )
