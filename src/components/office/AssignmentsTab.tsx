@@ -485,7 +485,7 @@ function AssignmentSheet({
   }
 
   const stop = async () => {
-    if (!row || !window.confirm(`Stop "${row.name}" for ${row.label}? Upcoming days are removed. Anything logged is kept.`)) return
+    if (!row || !window.confirm(`Stop "${row.name}" for ${row.label}? The assignment and all its days are deleted. Workouts players already logged stay in their history.`)) return
     setBusy(true)
     const { error: e } = await createClient().rpc(row.kind === 'program' ? 'stop_program_assignment' : 'stop_assignment', { p_assignment: row.id })
     if (e) {
@@ -621,7 +621,7 @@ function AssignmentSheet({
       </button>
       {row && row.status === 'active' && row.end >= ymd(new Date()) && (
         <button type="button" onClick={stop} disabled={busy} className="w-full py-3 rounded-xl bg-red-50 text-red-700 text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer">
-          <Square className="w-4 h-4" /> Stop Assignment
+          <Square className="w-4 h-4" /> Delete Assignment
         </button>
       )}
     </SheetFrame>
