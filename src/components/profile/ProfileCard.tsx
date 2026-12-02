@@ -32,6 +32,7 @@ export default function ProfileCard({
   onAdd,
   onPickPlayer,
   data,
+  period,
 }: {
   athleteId?: string | null
   position?: string | null
@@ -41,6 +42,8 @@ export default function ProfileCard({
   onPickPlayer?: (playerId: string) => void
   /** Optional preloaded stats (plan editor already has them) */
   data?: { lines: GcLine[]; ea: EarlyAheadRow[] }
+  /** Game Stats page: follow its team + season filter ('all' = every season of that team, shown as a path) */
+  period?: { type: SeasonType; year: number | 'all' } | null
 }) {
   const own = useGcData(!!data)
   const lines0 = data?.lines ?? own.lines
@@ -84,7 +87,22 @@ export default function ProfileCard({
       .sort((a, b) => b.year - a.year || RANK[a.type] - RANK[b.type])
   }, [merged, type, kind, athleteId])
   const [seasonPick, setSeason] = useState<string | null>(null)
-  const season = seasons.find((s) => s.key === seasonPick) ?? seasons[0]
+  const ofType = period ? seasons.filter((s) => s.type === period.type) : seasons
+  const season = period
+    ? period.year === 'all'
+      ? ofType[0]
+      : { key: `${period.year}|${period.type}`, year: period.year, type: period.type }
+    : seasons.find((s) => s.key === seasonPick) ?? seasons[0]
+  // All seasons of one team: the player's dots season by season, oldest → newest
+  const career = !!(period && period.year === 'all' && athleteId)
+  const pathLines = useMemo(
+    () =>
+      career && merged
+        ? merged.filter((l) => l.player_id === athleteId && l.stat_type === type && l.season_type === period!.type).sort((a, b) => a.season_year - b.season_year)
+        : [],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [career, merged, athleteId, type, period?.type]
+  )
   const [picked, setPicked] = useState<string | null>(null)
 
   const eaFor = (l: GcLine) => ea.find((e) => e.player_name === l.player_name && e.season_year === l.season_year && e.season_type === l.season_type)
@@ -100,12 +118,17 @@ export default function ProfileCard({
   const me = athleteId ? dots.find((d) => d.playerId === athleteId) : undefined
   // Last season (same team) for the progress arrow
   const prev = useMemo(() => {
-    if (!merged || !season || !athleteId) return null
+    if (!merged || !season || !athleteId || career) return null
     const l = merged.find((x) => x.player_id === athleteId && x.stat_type === type && x.season_type === season.type && x.season_year === season.year - 1)
     const p = l ? point(kind, l.stats, eaFor(l)) : null
     return p
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [merged, season, athleteId, type, kind, ea])
+  }, [merged, season, athleteId, type, kind, ea, career])
+  const path = career
+    ? pathLines
+        .map((l) => ({ year: l.season_year, p: point(kind, l.stats, eaFor(l)) }))
+        .filter((x): x is { year: number; p: { x: number; y: number } } => !!x.p)
+    : []
 
   if (!merged) return <div className="h-72 rounded-3xl bg-white/60 animate-pulse" />
 
@@ -141,7 +164,7 @@ export default function ProfileCard({
             ))}
           </div>
         )}
-        {seasons.length > 0 && (
+        {!period && seasons.length > 0 && (
           <select value={season?.key} onChange={(e) => (setSeason(e.target.value), setPicked(null))} aria-label="Season" className="text-[11px] font-extrabold text-slate-600 bg-slate-100 rounded-lg px-2 py-1 pr-6 outline-none cursor-pointer">
             {seasons.map((s) => (
               <option key={s.key} value={s.key}>{TYPE_LABEL[s.type]} {s.year}</option>
@@ -191,6 +214,18 @@ export default function ProfileCard({
               <line x1={sx(prev.x)} y1={sy(prev.y)} x2={sx(me.x)} y2={sy(me.y)} stroke="#1746b8" strokeWidth={1.5} strokeDasharray="3 2" opacity={0.6} />
               <circle cx={sx(prev.x)} cy={sy(prev.y)} r={4} fill="white" stroke="#1746b8" strokeWidth={1.5} opacity={0.7} />
             </>
+          )}
+          {/* Every season of this team: oldest → newest */}
+          {path.length > 1 && (
+            <g>
+              <polyline points={path.map((q) => `${sx(q.p.x)},${sy(q.p.y)}`).join(' ')} fill="none" stroke="#1746b8" strokeWidth={1.5} strokeDasharray="3 2" opacity={0.65} />
+              {path.slice(0, -1).map((q) => (
+                <g key={q.year}>
+                  <circle cx={sx(q.p.x)} cy={sy(q.p.y)} r={4} fill="white" stroke="#1746b8" strokeWidth={1.5} />
+                  <text x={sx(q.p.x)} y={sy(q.p.y) + 12} textAnchor="middle" fontSize="7.5" fontWeight="800" fill="#1746b8" stroke="white" strokeWidth={2.5} paintOrder="stroke">’{String(q.year).slice(2)}</text>
+                </g>
+              ))}
+            </g>
           )}
           {/* Teammates */}
           {dots.filter((d) => d !== me).map((d) => {
@@ -270,6 +305,7 @@ export default function ProfileCard({
             lines={merged.filter((l) => l.stat_type === type && l.season_year === season.year && l.season_type === season.type)}
             meId={athleteId || null}
             showNames={showNames}
+            pathLines={career ? pathLines : undefined}
           />
         ))}
     </section>
@@ -423,7 +459,7 @@ const QUAD_CHARTS: Record<ProfileKind, QuadSpec[]> = {
   ],
 }
 
-function QuadChart({ spec, lines, meId, showNames }: { spec: QuadSpec; lines: GcLine[]; meId: string | null; showNames: boolean }) {
+function QuadChart({ spec, lines, meId, showNames, pathLines }: { spec: QuadSpec; lines: GcLine[]; meId: string | null; showNames: boolean; pathLines?: GcLine[] }) {
   const [picked, setPicked] = useState<string | null>(null)
   const dots = lines
     .filter((l) => spec.qualifies(l.stats))
@@ -439,6 +475,10 @@ function QuadChart({ spec, lines, meId, showNames }: { spec: QuadSpec; lines: Gc
   const sel = dots.find((d) => d.id === picked && d !== me)
   const quadOf = (d: { x: number; y: number }) => spec.quads.find((q) => q.x === (d.x >= spec.xCut ? 1 : 0) && q.y === (d.y >= spec.yCut ? 1 : 0))!
   const focus = me || sel
+  const path = (pathLines || [])
+    .filter((l) => spec.qualifies(l.stats))
+    .map((l) => ({ year: l.season_year, x: spec.x(l.stats), y: spec.y(l.stats) }))
+    .filter((q): q is { year: number; x: number; y: number } => q.x != null && q.y != null)
   const ticks = (max: number, step: number) => Array.from({ length: Math.round(max / step) + 1 }, (_, i) => Math.round(i * step * 1000) / 1000)
   return (
     <div className="pt-3 border-t border-slate-100 space-y-2">
@@ -473,6 +513,17 @@ function QuadChart({ spec, lines, meId, showNames }: { spec: QuadSpec; lines: Gc
         ))}
         <text x={(L + W - R) / 2} y={H - 1} textAnchor="middle" fontSize="10" fontWeight="800" fill="#334155">{spec.xLabel}</text>
         <text x={8} y={(T + H - B) / 2} textAnchor="middle" fontSize="10" fontWeight="800" fill="#334155" transform={`rotate(-90 8 ${(T + H - B) / 2})`}>{spec.yLabel}</text>
+        {path.length > 1 && (
+          <g>
+            <polyline points={path.map((q) => `${sx(q.x)},${sy(q.y)}`).join(' ')} fill="none" stroke="#1746b8" strokeWidth={1.5} strokeDasharray="3 2" opacity={0.65} />
+            {path.slice(0, -1).map((q) => (
+              <g key={q.year}>
+                <circle cx={sx(q.x)} cy={sy(q.y)} r={4} fill="white" stroke="#1746b8" strokeWidth={1.5} />
+                <text x={sx(q.x)} y={sy(q.y) + 12} textAnchor="middle" fontSize="7.5" fontWeight="800" fill="#1746b8">’{String(q.year).slice(2)}</text>
+              </g>
+            ))}
+          </g>
+        )}
         {dots
           .filter((d) => d !== me)
           .map((d) => (
