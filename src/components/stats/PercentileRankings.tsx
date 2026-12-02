@@ -130,7 +130,7 @@ export default function PercentileRankings({ myId, isCoach }: { myId: string; is
                 </div>
               </div>
             ))}
-            {kind === 'pitcher' && pitcherCalc.ea(player.stats, eaFor(player.player_name)) == null && (
+            {kind === 'pitcher' && pitcherCalc.ea(player.stats, eaFor()) == null && (
               <p className="text-[11px] font-semibold text-amber-700">No Early / Ahead counts here, so WHIP stands in for E+A% on the chart. Pitcher Score needs them too. {isCoach ? 'Add them in Coach Office → Game stats.' : 'Your coach adds these.'}</p>
             )}
             <p className="text-[10px] font-semibold text-slate-400">
@@ -150,7 +150,7 @@ export default function PercentileRankings({ myId, isCoach }: { myId: string; is
             {kind === 'pitcher' && (
               <p className="text-[10px] font-semibold text-slate-400">
                 Pitcher Score = (FPS% + TS% + E+A% + K-BB%) ÷ 2. E% = Early ÷ batters faced, A% = Ahead ÷ batters faced.
-                {pitcherCalc.ea(player.stats, eaFor(player.player_name)) == null ? ' No Early / Ahead here, so WHIP (lower is better) replaces E+A%.' : ''}
+                {pitcherCalc.ea(player.stats, eaFor()) == null ? ' No Early / Ahead here, so WHIP (lower is better) replaces E+A%.' : ''}
               </p>
             )}
           </section>
