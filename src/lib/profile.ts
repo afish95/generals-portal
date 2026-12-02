@@ -30,10 +30,10 @@ export const AXES = {
 export type ImproveKey = 'bat' | 'decisions' | 'power' | 'quality' | 'attack' | 'race2k' | 'twoK' | 'waste' | 'stuff'
 type ImproveDef = { label: string; short: string; source: 'game' | 'training'; key: string; delta: number; drills: string[]; theme: string }
 export const IMPROVE: Record<ImproveKey, ImproveDef> = {
-  bat: { label: 'Bat-to-Ball', short: 'Make more contact. Balls in play become hits; misses don’t.', source: 'game', key: 'hitter:C%', delta: 5, drills: ['Tee Work Swings', 'Exit Velo (Tee Machine)'], theme: 'contact' },
+  bat: { label: 'Bat-to-Ball', short: 'Make more contact. Balls in play become hits; misses don’t.', source: 'game', key: 'hitter:C%', delta: 5, drills: ['Tee Work Swings', 'Exit Velo (Machine)'], theme: 'contact' },
   decisions: { label: 'Swing Decisions', short: 'Swing at strikes, take balls. Better swings win better counts.', source: 'game', key: 'hitter:QAB%', delta: 8, drills: ['Tee Work Swings'], theme: 'approach' },
   power: { label: 'Power (Speed)', short: 'More bat speed means more damage when you connect.', source: 'training', key: 'bat_speed', delta: 3, drills: ['Bat Speed', 'Tee Work Swings'], theme: 'power' },
-  quality: { label: 'Contact Quality', short: 'Square it up. Hard-hit balls fall for hits more often.', source: 'training', key: 'exit_velo', delta: 4, drills: ['Exit Velo (Tee)', 'Exit Velo (Tee Machine)'], theme: 'power' },
+  quality: { label: 'Contact Quality', short: 'Square it up. Hard-hit balls fall for hits more often.', source: 'training', key: 'exit_velo', delta: 4, drills: ['Exit Velo (Tee)', 'Exit Velo (Machine)'], theme: 'power' },
   attack: { label: 'Attack', short: 'Get ahead early. Strike one changes the whole at-bat.', source: 'game', key: 'pitcher:E+A%', delta: 8, drills: ['Ahead in the Count (2 of 3)', '4-Quadrant Fastball Command Script'], theme: 'count' },
   race2k: { label: 'Race to 2K', short: 'Get to two strikes fast so you’re pitching with the advantage.', source: 'game', key: 'pitcher:FPS%', delta: 8, drills: ['Ahead in the Count (2 of 3)', 'Count-Leverage & 2-Strike Putaway Script'], theme: 'count' },
   twoK: { label: '2K Execution', short: 'Finish hitters once you have two strikes.', source: 'game', key: 'pitcher:K%', delta: 5, drills: ['Count-Leverage & 2-Strike Putaway Script', 'East-West Tunneling & Pitch Mix Script'], theme: 'stuff' },
