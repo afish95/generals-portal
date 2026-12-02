@@ -149,6 +149,7 @@ export default function ProfileCard({
     [career, merged, athleteId, type, period?.type]
   )
   const [picked, setPicked] = useState<string | null>(null)
+  const [hover, setHover] = useState<string | null>(null)
 
   const eaFor = (l: GcLine) => ea.find((e) => e.player_name === l.player_name && e.season_year === l.season_year && e.season_type === l.season_type)
   const dots: Dot[] = useMemo(() => {
@@ -190,7 +191,7 @@ export default function ProfileCard({
   const LV = ['low', 'avg', 'high'] as const
   const myZone = me ? zoneFor(kind, level(me.x, b.xLo, b.xHi), level(me.y, b.yLo, b.yHi)) : null
   const prevZone = prev ? zoneFor(kind, level(prev.x, b.xLo, b.xHi), level(prev.y, b.yLo, b.yHi)) : null
-  const sel = dots.find((d) => d.id === picked && d !== me)
+  const sel = dots.find((d) => d.id === (hover ?? picked) && d !== me)
   const selZone = sel ? zoneFor(kind, level(sel.x, b.xLo, b.xHi), level(sel.y, b.yLo, b.yHi)) : null
   const showNames = coach && !athleteId
   const trend = (now: number, before: number | undefined) =>
@@ -273,17 +274,22 @@ export default function ProfileCard({
             </g>
           )}
           {/* Teammates */}
-          {dots.filter((d) => d !== me).map((d) => {
-            const on = picked === d.id
+          {/* Every dot shows its name small; tap or hover makes it bold and highlighted (active one drawn last, on top) */}
+          {[...dots.filter((d) => d !== me && d.id !== picked && d.id !== hover), ...dots.filter((d) => d !== me && (d.id === picked || d.id === hover))].map((d) => {
+            const on = picked === d.id || hover === d.id
             return (
-              <g key={d.id} onClick={() => (onPickPlayer && showNames && d.playerId ? onPickPlayer(d.playerId) : setPicked(on ? null : d.id))} className="cursor-pointer">
+              <g
+                key={d.id}
+                onClick={() => (onPickPlayer && showNames && d.playerId ? onPickPlayer(d.playerId) : setPicked(picked === d.id ? null : d.id))}
+                onMouseEnter={() => setHover(d.id)}
+                onMouseLeave={() => setHover(null)}
+                className="cursor-pointer"
+              >
                 <circle cx={sx(d.x)} cy={sy(d.y)} r={12} fill="transparent" />
-                <circle cx={sx(d.x)} cy={sy(d.y)} r={on ? 5.5 : 4} fill={on ? '#475569' : '#94a3b8'} stroke="white" strokeWidth={1.5} opacity={on ? 1 : 0.8} />
-                {(on || showNames) && (
-                  <text x={sx(d.x)} y={sy(d.y) - 7} textAnchor="middle" fontSize={showNames ? 7 : 8.5} fontWeight="700" fill="#334155" stroke="white" strokeWidth={2.5} paintOrder="stroke">
-                    {showNames ? d.name : d.name}
-                  </text>
-                )}
+                <circle cx={sx(d.x)} cy={sy(d.y)} r={on ? 6 : 4} fill={on ? '#0f172a' : '#94a3b8'} stroke="white" strokeWidth={1.5} opacity={on ? 1 : 0.85} />
+                <text x={sx(d.x)} y={sy(d.y) - (on ? 9 : 6.5)} textAnchor="middle" fontSize={on ? 9 : 6} fontWeight={on ? 900 : 600} fill={on ? '#0f172a' : '#64748b'} stroke="white" strokeWidth={on ? 3 : 2} paintOrder="stroke">
+                  {d.name}
+                </text>
               </g>
             )
           })}
@@ -339,7 +345,7 @@ export default function ProfileCard({
         </div>
       )}
       {athleteId && season && !me && <p className="text-xs text-slate-500">No dot for this season yet (needs {ax.min}+ {ax.minLabel}).</p>}
-      {!showNames && dots.length > 1 && <p className="text-[10px] font-semibold text-slate-400">Tap a dot to see a teammate.</p>}
+      {dots.length > 1 && <p className="text-[10px] font-semibold text-slate-400">Tap or hover a name to highlight it.</p>}
 
       {editBands && (
         <BandsSheet
@@ -695,6 +701,7 @@ function QuadEditSheet({ kind, def, spec, onClose, onSaved }: { kind: ProfileKin
 
 function QuadChart({ spec, lines, meId, showNames, pathLines, onEdit }: { spec: QuadSpec; lines: GcLine[]; meId: string | null; showNames: boolean; pathLines?: GcLine[]; onEdit?: () => void }) {
   const [picked, setPicked] = useState<string | null>(null)
+  const [hover, setHover] = useState<string | null>(null)
   const dots = lines
     .filter((l) => spec.qualifies(l.stats))
     .map((l) => ({ id: String(l.id), name: l.player_name, playerId: l.player_id, x: spec.x(l.stats), y: spec.y(l.stats) }))
@@ -706,7 +713,7 @@ function QuadChart({ spec, lines, meId, showNames, pathLines, onEdit }: { spec: 
   const sx = (v: number) => L + (Math.min(xMax, Math.max(0, v)) / xMax) * (W - L - R)
   const sy = (v: number) => T + (1 - Math.min(yMax, Math.max(0, v)) / yMax) * (H - T - B)
   const me = meId ? dots.find((d) => d.playerId === meId) : undefined
-  const sel = dots.find((d) => d.id === picked && d !== me)
+  const sel = dots.find((d) => d.id === (hover ?? picked) && d !== me)
   const lvs = (d: { x: number; y: number }) => [lvOf(d.x, spec.xBands), lvOf(d.y, spec.yBands)] as [Lv, Lv]
   const nameOf = (d: { x: number; y: number }) => cellName(spec, ...lvs(d))
   const toneOf = (xl: Lv, yl: Lv) => TONE[QTONE[goodSteps(xl, spec.xBetter) + goodSteps(yl, spec.yBetter)]]
@@ -773,16 +780,18 @@ function QuadChart({ spec, lines, meId, showNames, pathLines, onEdit }: { spec: 
             ))}
           </g>
         )}
-        {dots
-          .filter((d) => d !== me)
-          .map((d) => (
-            <g key={d.id} onClick={() => setPicked(d.id === picked ? null : d.id)} className="cursor-pointer">
-              <circle cx={sx(d.x)} cy={sy(d.y)} r={d === sel ? 6 : 4.5} fill={d === sel ? '#1746b8' : '#94a3b8'} stroke="#fff" strokeWidth="1.5" />
-              {(showNames || d === sel) && (
-                <text x={sx(d.x)} y={sy(d.y) - 7} textAnchor="middle" fontSize="8" fontWeight="700" fill="#334155">{d.name}</text>
-              )}
+        {[...dots.filter((d) => d !== me && d.id !== picked && d.id !== hover), ...dots.filter((d) => d !== me && (d.id === picked || d.id === hover))].map((d) => {
+          const on = d.id === picked || d.id === hover
+          return (
+            <g key={d.id} onClick={() => setPicked(d.id === picked ? null : d.id)} onMouseEnter={() => setHover(d.id)} onMouseLeave={() => setHover(null)} className="cursor-pointer">
+              <circle cx={sx(d.x)} cy={sy(d.y)} r={12} fill="transparent" />
+              <circle cx={sx(d.x)} cy={sy(d.y)} r={on ? 6 : 4} fill={on ? '#0f172a' : '#94a3b8'} stroke="#fff" strokeWidth="1.5" />
+              <text x={sx(d.x)} y={sy(d.y) - (on ? 9 : 6.5)} textAnchor="middle" fontSize={on ? 9 : 6} fontWeight={on ? 900 : 600} fill={on ? '#0f172a' : '#64748b'} stroke="#fff" strokeWidth={on ? 3 : 2} paintOrder="stroke">
+                {d.name}
+              </text>
             </g>
-          ))}
+          )
+        })}
         {me && (
           <g>
             <circle cx={sx(me.x)} cy={sy(me.y)} r={7} fill="#1746b8" stroke="#fff" strokeWidth="2" />
@@ -799,7 +808,7 @@ function QuadChart({ spec, lines, meId, showNames, pathLines, onEdit }: { spec: 
           </span>
         </div>
       )}
-      <p className="text-[10px] font-semibold text-slate-400">{spec.note} Tap a dot to see who it is.</p>
+      <p className="text-[10px] font-semibold text-slate-400">{spec.note} Tap or hover a name to highlight it.</p>
     </div>
   )
 }
