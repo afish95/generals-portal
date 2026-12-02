@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { Check, ChevronDown, Clock, FileDown, MapPin, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Clock, FileDown, MapPin, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { useProfile } from '@/components/shell/AppShell'
 import { addDays, localDate, prettyDate } from '@/lib/training'
@@ -16,14 +16,12 @@ const card = 'bg-white rounded-3xl border border-slate-200/90 shadow-xs'
 const h = 'text-[11px] font-extrabold uppercase tracking-wider text-slate-400'
 
 /** Staff coaches: only the events and team lifts they're attached to (whole program or their teams), with Present / Absent. */
-export function useStaffSchedule(days: number, pastDays = 0) {
+export function useStaffSchedule(from: string, to: string) {
   const { profile } = useProfile()
   const supabase = createClient()
   const [events, setEvents] = useState<ScheduleEvent[] | null>(null)
   const [groupNames, setGroupNames] = useState<Map<number, string>>(new Map())
   const [rsvps, setRsvps] = useState<Map<string, Rsvp>>(new Map())
-  const from = addDays(localDate(), -pastDays)
-  const to = addDays(localDate(), days)
 
   useEffect(() => {
     let cancelled = false
@@ -180,9 +178,9 @@ function DayGroups({ events, rsvps, setRsvp, groupNames }: { events: ScheduleEve
 }
 
 /** Staff coach Home: Next Up, Today, the next 7 days, and how many still need a response. */
-export function StaffHome() {
+export function StaffHome({ topSlot }: { topSlot?: React.ReactNode }) {
   const { profile } = useProfile()
-  const { events, groupNames, rsvps, setRsvp } = useStaffSchedule(7)
+  const { events, groupNames, rsvps, setRsvp } = useStaffSchedule(localDate(), addDays(localDate(), 7))
   const today = localDate()
   if (!events) return <div className="h-64 rounded-3xl bg-white/60 animate-pulse" />
   const upcoming = events.filter((e) => !e.is_cancelled)
@@ -196,6 +194,7 @@ export function StaffHome() {
         <div className="text-xs font-bold text-slate-500">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</div>
         <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Welcome back, {profile.full_name.split(' ').slice(-1)[0]}</h1>
       </div>
+      {topSlot}
       {open > 0 && (
         <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-2.5 text-sm font-extrabold text-amber-800">
           {open} {open === 1 ? 'event needs' : 'events need'} your Present / Absent this week
@@ -220,32 +219,143 @@ export function StaffHome() {
   )
 }
 
-/** Staff coach Schedule tab: everything they're attached to for the next 90 days. */
+const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const parse = (s: string) => {
+  const [y, m, d] = s.split('-').map(Number)
+  return new Date(y, m - 1, d)
+}
+const sunday = (s: string) => {
+  const d = parse(s)
+  d.setDate(d.getDate() - d.getDay())
+  return ymd(d)
+}
+
+/** Staff coach Schedule tab: Month, Week or List of everything they're attached to, with Present / Absent. */
 export function StaffScheduleList() {
-  const [showPast, setShowPast] = useState(false)
+  const today = localDate()
+  const [view, setView] = useState<'month' | 'week' | 'list'>('month')
+  const [cursor, setCursor] = useState(today) // any day in the month/week being shown
+  const [day, setDay] = useState(today)
   const [filter, setFilter] = useState<'all' | 'open'>('all')
-  const { events, groupNames, rsvps, setRsvp } = useStaffSchedule(90, showPast ? 30 : 0)
-  if (!events) return <div className="h-64 rounded-3xl bg-white/60 animate-pulse" />
-  const list = filter === 'open' ? events.filter((e) => !e.is_cancelled && !rsvps.get(rk(e)) && e.event_date >= localDate()) : events
+
+  const monthStart = ymd(new Date(parse(cursor).getFullYear(), parse(cursor).getMonth(), 1))
+  const gridStart = sunday(monthStart)
+  const weekStart = sunday(cursor)
+  const [from, to] = view === 'month' ? [gridStart, addDays(gridStart, 41)] : view === 'week' ? [weekStart, addDays(weekStart, 6)] : [today, addDays(today, 90)]
+  const { events, groupNames, rsvps, setRsvp } = useStaffSchedule(from, to)
+
+  const byDay = useMemo(() => {
+    const m = new Map<string, ScheduleEvent[]>()
+    ;(events || []).forEach((e) => m.set(e.event_date, [...(m.get(e.event_date) || []), e]))
+    return m
+  }, [events])
+
+  const shift = (n: number) => {
+    const d = parse(cursor)
+    if (view === 'month') d.setMonth(d.getMonth() + n, 1)
+    else d.setDate(d.getDate() + 7 * n)
+    setCursor(ymd(d))
+  }
+  const title =
+    view === 'month'
+      ? parse(cursor).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
+      : `${prettyDate(weekStart, { month: 'short', day: 'numeric' })} – ${prettyDate(addDays(weekStart, 6), { month: 'short', day: 'numeric' })}`
+
+  const listEvents = (events || []).filter((e) => filter === 'all' || (!e.is_cancelled && !rsvps.get(rk(e)) && e.event_date >= today))
+
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2">
         <h1 className="flex-1 text-2xl font-extrabold text-slate-900 tracking-tight">Schedule</h1>
-        <div className="flex p-0.5 rounded-xl bg-white border border-slate-200">
-          {(['all', 'open'] as const).map((f) => (
-            <button key={f} type="button" onClick={() => setFilter(f)} className={`px-3 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer ${filter === f ? 'bg-[#1746b8] text-white' : 'text-slate-600'}`}>
-              {f === 'all' ? 'All' : 'Needs Response'}
-            </button>
-          ))}
-        </div>
       </div>
-      <button type="button" onClick={() => setShowPast((p) => !p)} className="text-xs font-extrabold text-[#1746b8] cursor-pointer">
-        {showPast ? 'Hide Past' : 'Show Past 30 Days'}
-      </button>
-      {list.length ? (
-        <DayGroups events={list} rsvps={rsvps} setRsvp={setRsvp} groupNames={groupNames} />
+      <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-white border border-slate-200 shadow-xs">
+        {(['month', 'week', 'list'] as const).map((v) => (
+          <button key={v} type="button" onClick={() => (setView(v), setCursor(day))} className={`py-2 rounded-xl text-xs font-extrabold cursor-pointer ${view === v ? 'bg-[#1746b8] text-white' : 'text-slate-600'}`}>
+            {v === 'month' ? 'Month' : v === 'week' ? 'Week' : 'List'}
+          </button>
+        ))}
+      </div>
+
+      {view !== 'list' && (
+        <div className={`${card} p-3`}>
+          <div className="flex items-center justify-between mb-2">
+            <button type="button" onClick={() => shift(-1)} aria-label="Previous" className="w-9 h-9 rounded-xl bg-slate-50 flex items-center justify-center cursor-pointer">
+              <ChevronLeft className="w-4 h-4 text-slate-600" />
+            </button>
+            <button type="button" onClick={() => (setCursor(today), setDay(today))} className="text-sm font-black text-slate-900 cursor-pointer">
+              {title}
+            </button>
+            <button type="button" onClick={() => shift(1)} aria-label="Next" className="w-9 h-9 rounded-xl bg-slate-50 flex items-center justify-center cursor-pointer">
+              <ChevronRight className="w-4 h-4 text-slate-600" />
+            </button>
+          </div>
+          <div className="grid grid-cols-7 text-center text-[10px] font-extrabold text-slate-400 mb-1">
+            {WEEKDAYS.map((w, i) => (
+              <span key={i}>{w}</span>
+            ))}
+          </div>
+          <div className="grid grid-cols-7 gap-y-1">
+            {Array.from({ length: view === 'month' ? 42 : 7 }, (_, i) => addDays(view === 'month' ? gridStart : weekStart, i)).map((d) => {
+              const es = byDay.get(d) || []
+              const inMonth = view === 'week' || d.slice(0, 7) === monthStart.slice(0, 7)
+              const sel = d === day
+              const needs = es.some((e) => !e.is_cancelled && !rsvps.get(rk(e)) && d >= today)
+              return (
+                <button key={d} type="button" onClick={() => setDay(d)} className={`relative mx-auto w-10 ${view === 'week' ? 'h-14' : 'h-11'} rounded-xl flex flex-col items-center justify-center cursor-pointer ${sel ? 'bg-[#1746b8] text-white' : d === today ? 'bg-blue-50 text-[#1746b8]' : inMonth ? 'text-slate-900' : 'text-slate-300'}`}>
+                  <span className="text-sm font-extrabold tabular-nums">{Number(d.slice(8))}</span>
+                  <span className="flex gap-0.5 h-1.5 mt-0.5">
+                    {es.slice(0, 3).map((e) => (
+                      <span key={rk(e)} className={`w-1.5 h-1.5 rounded-full ${sel ? 'bg-white' : KIND_STYLE[kindOf(e.event_type)].dot}`} />
+                    ))}
+                  </span>
+                  {needs && !sel && <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-amber-500" />}
+                </button>
+              )
+            })}
+          </div>
+          <div className="flex flex-wrap gap-x-3 gap-y-1 justify-center mt-2 text-[10px] font-bold text-slate-500">
+            {(['game', 'practice', 'lift', 'program'] as const).map((k) => (
+              <span key={k} className="flex items-center gap-1">
+                <span className={`w-2 h-2 rounded-full ${KIND_STYLE[k].dot}`} />
+                {KIND_STYLE[k].label}
+              </span>
+            ))}
+            <span className="flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-amber-500" /> Needs Response
+            </span>
+          </div>
+        </div>
+      )}
+
+      {!events ? (
+        <div className="h-40 rounded-3xl bg-white/60 animate-pulse" />
+      ) : view === 'month' ? (
+        <section className="space-y-2">
+          <div className={`${h} px-1`}>{dayLabel(day)}</div>
+          {(byDay.get(day) || []).length ? (
+            (byDay.get(day) || []).map((e) => <EventCard key={rk(e)} e={e} rsvp={rsvps.get(rk(e))} onRsvp={(s) => setRsvp(e, s)} groupNames={groupNames} />)
+          ) : (
+            <div className={`${card} p-5 text-center text-sm font-semibold text-slate-500`}>Nothing scheduled.</div>
+          )}
+        </section>
+      ) : view === 'week' ? (
+        (events.length ? <DayGroups events={events} rsvps={rsvps} setRsvp={setRsvp} groupNames={groupNames} /> : <div className={`${card} p-5 text-center text-sm font-semibold text-slate-500`}>Nothing scheduled this week.</div>)
       ) : (
-        <div className={`${card} p-6 text-center text-sm font-semibold text-slate-500`}>{filter === 'open' ? 'You’re all caught up.' : 'Nothing on your schedule.'}</div>
+        <>
+          <div className="flex p-0.5 rounded-xl bg-white border border-slate-200 w-fit">
+            {(['all', 'open'] as const).map((f) => (
+              <button key={f} type="button" onClick={() => setFilter(f)} className={`px-3 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer ${filter === f ? 'bg-[#1746b8] text-white' : 'text-slate-600'}`}>
+                {f === 'all' ? 'Next 90 Days' : 'Needs Response'}
+              </button>
+            ))}
+          </div>
+          {listEvents.length ? (
+            <DayGroups events={listEvents} rsvps={rsvps} setRsvp={setRsvp} groupNames={groupNames} />
+          ) : (
+            <div className={`${card} p-6 text-center text-sm font-semibold text-slate-500`}>{filter === 'open' ? 'You’re all caught up.' : 'Nothing on your schedule.'}</div>
+          )}
+        </>
       )}
     </div>
   )
