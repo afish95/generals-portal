@@ -28,7 +28,7 @@ function heat(p: number) {
 const fmt = (m: M, v: number) => (m.unit === 's' ? v.toFixed(2) : String(round1(v))) + m.unit
 
 /** Training-stat percentile bars and spider chart (team percentile from training logs), with Compare. */
-export default function TrainingPercentiles({ myId, position }: { myId: string; position: string | null | undefined }) {
+export default function TrainingPercentiles({ myId, position, onlyIds }: { myId: string; position: string | null | undefined; /** Coaches: rank within a team or class */ onlyIds?: Set<string> | null }) {
   const sides = sidesFor(position)
   const [side, setSide] = useState<Side>(sides[0])
   const [period, setPeriod] = useState<(typeof PERIODS)[number]['key']>('all')
@@ -49,7 +49,7 @@ export default function TrainingPercentiles({ myId, position }: { myId: string; 
 
   const metrics = (side === 'pitching' ? METRICS.pitchers : METRICS.hitters).filter((m) => !m.catchersOnly || position === 'catcher')
   const pctlFor = (who: string, m: M) => {
-    const board = (rows || []).filter((r) => r.metric === m.key)
+    const board = (rows || []).filter((r) => r.metric === m.key && (!onlyIds || onlyIds.has(r.athlete_id) || r.athlete_id === who))
     const mine = board.find((r) => r.athlete_id === who)
     if (!mine) return { value: null as number | null, pctl: null as number | null }
     return { value: mine.value, pctl: percentileRank(rankOf(board.map((b) => b.value), mine.value, !m.lowerIsBetter), board.length) }
@@ -57,9 +57,9 @@ export default function TrainingPercentiles({ myId, position }: { myId: string; 
   const teammates = useMemo(() => {
     const keys = new Set(metrics.map((m) => m.key))
     const map = new Map<string, string>()
-    for (const r of rows || []) if (keys.has(r.metric) && r.athlete_id !== myId) map.set(r.athlete_id, r.full_name)
+    for (const r of rows || []) if (keys.has(r.metric) && r.athlete_id !== myId && (!onlyIds || onlyIds.has(r.athlete_id))) map.set(r.athlete_id, r.full_name)
     return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1]))
-  }, [rows, metrics, myId])
+  }, [rows, metrics, myId, onlyIds])
 
   const mine = metrics.map((m) => pctlFor(myId, m))
   const other = compare ? metrics.map((m) => pctlFor(compare, m)) : null
