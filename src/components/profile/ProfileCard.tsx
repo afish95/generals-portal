@@ -353,8 +353,7 @@ function BandsSheet({ bands, onClose, onSaved }: { bands: Bands; onClose: () => 
   )
 }
 
-type Quad = { x: 0 | 1; y: 0 | 1; label: string; tone: 'good' | 'mid' | 'bad' }
-const QTONE = { good: { fill: '#e8f7ee', text: '#15803d' }, mid: { fill: '#fefbe8', text: '#a16207' }, bad: { fill: '#fdecec', text: '#b91c1c' } }
+type Lv = 0 | 1 | 2
 type QuadSpec = {
   title: string
   xLabel: string
@@ -362,15 +361,21 @@ type QuadSpec = {
   x: (s: Record<string, unknown>) => number | null
   y: (s: Record<string, unknown>) => number | null
   qualifies: (s: Record<string, unknown>) => boolean
-  xCut: number
-  yCut: number
+  /** Low / average / high bands on each axis */
+  xBands: [number, number]
+  yBands: [number, number]
+  xBetter: 'low' | 'high'
+  yBetter: 'low' | 'high'
+  xWords: [string, string, string]
+  yWords: [string, string, string]
+  /** Coach's names for the four corners, keyed `${xLevel}${yLevel}` (0 = low, 2 = high) */
+  corners: Record<'00' | '02' | '20' | '22', string>
   xMax: (vals: number[]) => number
   yMax: (vals: number[]) => number
   xStep: number
   yStep: number
   fmtX: (v: number) => string
   fmtY: (v: number) => string
-  quads: Quad[]
   note: string
 }
 const num = (v: unknown) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' && !isNaN(Number(v)) ? Number(v) : null)
@@ -381,8 +386,18 @@ const pctOf = (a: string, b: string) => (s: Record<string, unknown>) => {
 }
 const roundUp = (v: number, step: number) => Math.ceil(v / step) * step
 const pctFmt = (v: number) => `${Math.round(v)}%`
+const lvOf = (v: number, [lo, hi]: [number, number]): Lv => (v < lo ? 0 : v < hi ? 1 : 2)
+/** 0 (worst) … 4 (best), same five tones as the profile zones */
+const QTONE = ['red', 'orange', 'yellow', 'lime', 'green'] as const
+const goodSteps = (lv: Lv, better: 'low' | 'high') => (better === 'high' ? lv : 2 - lv)
+function cellName(spec: QuadSpec, xl: Lv, yl: Lv) {
+  const k = `${xl}${yl}` as keyof QuadSpec['corners']
+  if (spec.corners[k]) return spec.corners[k]
+  if (xl === 1 && yl === 1) return 'Average'
+  return `${spec.xWords[xl]} · ${spec.yWords[yl]}`
+}
 
-/** Extra quadrant charts under the profile chart (Coach's staff charts). */
+/** Extra charts under the profile chart (Coach's staff charts), 3 × 3 bands like the profile chart. */
 const QUAD_CHARTS: Record<ProfileKind, QuadSpec[]> = {
   hitter: [
     {
@@ -392,21 +407,20 @@ const QUAD_CHARTS: Record<ProfileKind, QuadSpec[]> = {
       x: pctOf('SO', 'PA'),
       y: pctOf('BB', 'PA'),
       qualifies: (s) => (num(s.PA) ?? 0) >= 20,
-      xCut: 20,
-      yCut: 15,
+      xBands: [15, 25],
+      yBands: [8, 14],
+      xBetter: 'low',
+      yBetter: 'high',
+      xWords: ['Low K', 'Avg K', 'High K'],
+      yWords: ['Few Walks', 'Avg Walks', 'Walks a Lot'],
+      corners: { '02': 'Selective, No Chase', '22': 'High Whiff, Deep Counts', '00': 'Swings Early & Often', '20': 'Free-Swinging & Will Chase' },
       xMax: (v) => Math.max(40, roundUp(Math.max(...v), 10)),
       yMax: (v) => Math.max(30, roundUp(Math.max(...v), 5)),
       xStep: 10,
       yStep: 5,
       fmtX: pctFmt,
       fmtY: pctFmt,
-      quads: [
-        { x: 0, y: 1, label: 'Selective, No Chase', tone: 'good' },
-        { x: 1, y: 1, label: 'High Whiff, Deep Counts', tone: 'mid' },
-        { x: 0, y: 0, label: 'Swings Early & Often', tone: 'mid' },
-        { x: 1, y: 0, label: 'Free-Swinging & Will Chase', tone: 'bad' },
-      ],
-      note: 'Lines at 20% K and 15% BB. Up and to the left is best. 20+ PA.',
+      note: 'Bands: K% under 15 / 15–25 / 25+, BB% under 8 / 8–14 / 14+. Up and to the left is best. 20+ PA.',
     },
   ],
   pitcher: [
@@ -417,21 +431,20 @@ const QUAD_CHARTS: Record<ProfileKind, QuadSpec[]> = {
       x: (s) => num(s.WHIP),
       y: (s) => num(s.BAA),
       qualifies: (s) => (num(s.BF) ?? 0) >= 20,
-      xCut: 1.5,
-      yCut: 0.22,
+      xBands: [1.25, 1.75],
+      yBands: [0.2, 0.26],
+      xBetter: 'low',
+      yBetter: 'low',
+      xWords: ['Low Traffic', 'Avg Traffic', 'High Traffic'],
+      yWords: ['Low Damage', 'Avg Damage', 'High Damage'],
+      corners: { '02': 'Low Traffic, High Damage', '22': 'High Traffic & Damage', '00': 'Limits Hits & Traffic', '20': 'High Traffic, Low Damage' },
       xMax: (v) => Math.max(3, roundUp(Math.max(...v), 0.5)),
       yMax: (v) => Math.max(0.4, roundUp(Math.max(...v), 0.05)),
       xStep: 0.5,
       yStep: 0.05,
-      fmtX: (v) => (Number.isInteger(v) ? String(v) : v.toFixed(1)),
+      fmtX: (v) => (Number.isInteger(v) ? String(v) : v.toFixed(2).replace(/0$/, '')),
       fmtY: (v) => (v === 0 ? '0' : v.toFixed(3).replace(/^0/, '')),
-      quads: [
-        { x: 0, y: 1, label: 'Low Traffic, High Damage', tone: 'mid' },
-        { x: 1, y: 1, label: 'High Traffic & Damage', tone: 'bad' },
-        { x: 0, y: 0, label: 'Limits Hits & Traffic', tone: 'good' },
-        { x: 1, y: 0, label: 'High Traffic, Low Damage', tone: 'mid' },
-      ],
-      note: 'Lines at 1.50 WHIP and .220 opponent average. Down and to the left is best. 20+ batters faced.',
+      note: 'Bands: WHIP under 1.25 / 1.25–1.75 / 1.75+, opponent avg under .200 / .200–.260 / .260+. Down and to the left is best. 20+ batters faced.',
     },
     {
       title: 'Strikeouts vs Walks',
@@ -440,21 +453,20 @@ const QUAD_CHARTS: Record<ProfileKind, QuadSpec[]> = {
       x: pctOf('SO', 'BF'),
       y: pctOf('BB', 'BF'),
       qualifies: (s) => (num(s.BF) ?? 0) >= 20,
-      xCut: 20,
-      yCut: 10,
+      xBands: [15, 25],
+      yBands: [8, 12],
+      xBetter: 'high',
+      yBetter: 'low',
+      xWords: ['Low K', 'Avg K', 'High K'],
+      yWords: ['Low BB', 'Avg BB', 'High BB'],
+      corners: { '02': 'Poor', '22': 'Wild With Good Stuff · Be Patient', '00': 'Bad Stuff, In-Zone a Lot · Be Aggressive', '20': 'Great Stuff & Command' },
       xMax: (v) => Math.max(40, roundUp(Math.max(...v), 10)),
       yMax: (v) => Math.max(25, roundUp(Math.max(...v), 5)),
       xStep: 10,
       yStep: 5,
       fmtX: pctFmt,
       fmtY: pctFmt,
-      quads: [
-        { x: 0, y: 1, label: 'Poor', tone: 'bad' },
-        { x: 1, y: 1, label: 'Wild With Good Stuff · Be Patient', tone: 'mid' },
-        { x: 0, y: 0, label: 'Bad Stuff, In-Zone a Lot · Be Aggressive', tone: 'mid' },
-        { x: 1, y: 0, label: 'Great Stuff & Command', tone: 'good' },
-      ],
-      note: 'K% and BB% of batters faced. Lines at 20% K and 10% BB. Down and to the right is best. 20+ batters faced.',
+      note: 'K% and BB% of batters faced. Bands: K% under 15 / 15–25 / 25+, BB% under 8 / 8–12 / 12+. Down and to the right is best. 20+ batters faced.',
     },
   ],
 }
@@ -473,7 +485,9 @@ function QuadChart({ spec, lines, meId, showNames, pathLines }: { spec: QuadSpec
   const sy = (v: number) => T + (1 - Math.min(yMax, Math.max(0, v)) / yMax) * (H - T - B)
   const me = meId ? dots.find((d) => d.playerId === meId) : undefined
   const sel = dots.find((d) => d.id === picked && d !== me)
-  const quadOf = (d: { x: number; y: number }) => spec.quads.find((q) => q.x === (d.x >= spec.xCut ? 1 : 0) && q.y === (d.y >= spec.yCut ? 1 : 0))!
+  const lvs = (d: { x: number; y: number }) => [lvOf(d.x, spec.xBands), lvOf(d.y, spec.yBands)] as [Lv, Lv]
+  const nameOf = (d: { x: number; y: number }) => cellName(spec, ...lvs(d))
+  const toneOf = (xl: Lv, yl: Lv) => TONE[QTONE[goodSteps(xl, spec.xBetter) + goodSteps(yl, spec.yBetter)]]
   const focus = me || sel
   const path = (pathLines || [])
     .filter((l) => spec.qualifies(l.stats))
@@ -484,27 +498,33 @@ function QuadChart({ spec, lines, meId, showNames, pathLines }: { spec: QuadSpec
     <div className="pt-3 border-t border-slate-100 space-y-2">
       <div className="text-sm font-extrabold text-slate-900">{spec.title}</div>
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full overflow-visible" role="img" aria-label={spec.title}>
-        {spec.quads.map((q) => {
-          const x0 = q.x ? sx(spec.xCut) : sx(0)
-          const x1 = q.x ? sx(xMax) : sx(spec.xCut)
-          const y0 = q.y ? sy(yMax) : sy(spec.yCut)
-          const y1 = q.y ? sy(spec.yCut) : sy(0)
-          const on = focus && quadOf(focus) === q
-          const c = QTONE[q.tone]
-          const parts = q.label.toUpperCase().split(' · ')
-          return (
-            <g key={q.label}>
-              <rect x={x0} y={y0} width={x1 - x0} height={y1 - y0} fill={c.fill} stroke={on ? '#1746b8' : 'none'} strokeWidth={on ? 1.5 : 0} />
-              {parts.map((t, i) => (
-                <text key={i} x={q.x ? x1 - 4 : x0 + 4} y={q.y ? y0 + 11 + i * 10 : y1 - 5 - (parts.length - 1 - i) * 10} textAnchor={q.x ? 'end' : 'start'} fontSize="7.5" fontWeight="900" fill={c.text} opacity="0.85">
-                  {t}
-                </text>
-              ))}
-            </g>
-          )
-        })}
-        <line x1={sx(spec.xCut)} x2={sx(spec.xCut)} y1={sy(0)} y2={sy(yMax)} stroke="#94a3b8" strokeDasharray="4 3" />
-        <line x1={sx(0)} x2={sx(xMax)} y1={sy(spec.yCut)} y2={sy(spec.yCut)} stroke="#94a3b8" strokeDasharray="4 3" />
+        {([0, 1, 2] as Lv[]).map((xl) =>
+          ([0, 1, 2] as Lv[]).map((yl) => {
+            const xs = [0, spec.xBands[0], spec.xBands[1], xMax]
+            const ys = [0, spec.yBands[0], spec.yBands[1], yMax]
+            const x0 = sx(xs[xl]), x1 = sx(xs[xl + 1]), y0 = sy(ys[yl + 1]), y1 = sy(ys[yl])
+            if (x1 <= x0 || y1 <= y0) return null
+            const on = focus && lvs(focus)[0] === xl && lvs(focus)[1] === yl
+            const t = toneOf(xl, yl)
+            const corner = spec.corners[`${xl}${yl}` as keyof QuadSpec['corners']]
+            const parts = corner ? corner.toUpperCase().split(' · ') : []
+            return (
+              <g key={`${xl}${yl}`}>
+                <rect x={x0} y={y0} width={x1 - x0} height={y1 - y0} fill={on ? t.on : t.cell} stroke={on ? '#1746b8' : 'none'} strokeWidth={on ? 1.5 : 0} />
+                {parts.map((txt, i) => (
+                  <text key={i} x={xl === 2 ? x1 - 3 : x0 + 3} y={yl === 2 ? y0 + 10 + i * 9 : y1 - 4 - (parts.length - 1 - i) * 9} textAnchor={xl === 2 ? 'end' : 'start'} fontSize="6.5" fontWeight="900" fill="#334155" opacity="0.7">
+                    {txt}
+                  </text>
+                ))}
+                {xl === 1 && yl === 1 && (
+                  <text x={(x0 + x1) / 2} y={(y0 + y1) / 2 + 3} textAnchor="middle" fontSize="6.5" fontWeight="900" fill="#334155" opacity="0.55">AVERAGE</text>
+                )}
+              </g>
+            )
+          })
+        )}
+        {spec.xBands.map((v) => <line key={`xb${v}`} x1={sx(v)} x2={sx(v)} y1={sy(0)} y2={sy(yMax)} stroke="#94a3b8" strokeDasharray="4 3" />)}
+        {spec.yBands.map((v) => <line key={`yb${v}`} x1={sx(0)} x2={sx(xMax)} y1={sy(v)} y2={sy(v)} stroke="#94a3b8" strokeDasharray="4 3" />)}
         {ticks(xMax, spec.xStep).map((v) => (
           <text key={`x${v}`} x={sx(v)} y={H - 14} textAnchor={v >= xMax ? 'end' : v === 0 ? 'start' : 'middle'} fontSize="9" fill="#64748b">{spec.fmtX(v)}</text>
         ))}
@@ -543,7 +563,7 @@ function QuadChart({ spec, lines, meId, showNames, pathLines }: { spec: QuadSpec
       </svg>
       {focus && (
         <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
-          <span className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#1746b8] font-extrabold">{quadOf(focus).label}</span>
+          <span className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold ${toneOf(...lvs(focus)).pill}`}>{nameOf(focus)}</span>
           <span className="text-slate-500 tabular-nums">
             {focus !== me ? `${focus.name} · ` : ''}
             {spec.xLabel.replace(' →', '')} {spec.fmtX(Math.round(focus.x * 100) / 100)} · {spec.yLabel.replace(' →', '')} {spec.fmtY(Math.round(focus.y * 1000) / 1000)}
