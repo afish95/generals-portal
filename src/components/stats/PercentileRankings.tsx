@@ -217,7 +217,7 @@ function Spider({ kind, lines, a, b, eaFor }: { kind: Kind; lines: GcLine[]; a: 
 
   return (
     <div>
-      <svg viewBox={`0 0 ${size} ${size}`} className="w-full max-w-[340px] mx-auto" role="img" aria-label={`${kind} spider chart`}>
+      <svg viewBox={`-45 0 ${size + 90} ${size}`} className="w-full max-w-[400px] mx-auto overflow-visible" role="img" aria-label={`${kind} spider chart`}>
         {[25, 50, 75, 100].map((r) => (
           <polygon key={r} points={keys.map((_, i) => pt(i, (r / 100) * R).join(',')).join(' ')} fill="none" stroke={r === 50 ? '#94a3b8' : '#e2e8f0'} strokeDasharray={r === 50 ? '4 3' : undefined} />
         ))}

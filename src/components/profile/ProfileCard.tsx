@@ -176,7 +176,7 @@ export default function ProfileCard({
           <line x1={L} x2={W - R} y1={H - B} y2={H - B} stroke="#cbd5e1" />
           <line x1={L} x2={L} y1={T} y2={H - B} stroke="#cbd5e1" />
           {[xMin, b.xLo, b.xHi, xMax].map((v) => (
-            <text key={`tx${v}`} x={sx(v)} y={H - B + 11} textAnchor="middle" fontSize="8" fill="#64748b">{fmtX(kind, v)}</text>
+            <text key={`tx${v}`} x={sx(v)} y={H - B + 11} textAnchor={v === xMax ? "end" : "middle"} fontSize="8" fill="#64748b">{fmtX(kind, v)}</text>
           ))}
           {[0, b.yLo, b.yHi].map((v) => (
             <text key={`ty${v}`} x={L - 3} y={sy(v) + 3} textAnchor="end" fontSize="8" fill="#64748b">{fmtY(kind, v)}</text>

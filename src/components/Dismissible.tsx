@@ -67,7 +67,7 @@ export function SwipeRow({ onDismiss, children, dark = false }: { onDismiss: () 
         <Check className="w-5 h-5" strokeWidth={3} />
       </button>
       <div
-        className={`relative touch-pan-y select-none ${dark ? 'bg-[#16409f] py-1' : 'bg-white'}`}
+        className={`relative touch-pan-y select-none px-2 ${dark ? 'bg-[#16409f] py-1' : 'bg-white'}`}
         style={{ transform: `translateX(${dx}px)`, transition: dragging ? 'none' : 'transform 220ms cubic-bezier(.2,.8,.2,1)' }}
         onPointerDown={(e) => {
           start.current = { x: e.clientX, y: e.clientY, base: dx }
