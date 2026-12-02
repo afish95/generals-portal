@@ -156,7 +156,7 @@ function Spider({ labels, values, compare, compareName }: { labels: string[]; va
   const colors = ['#1746b8', '#f59e0b']
   return (
     <div>
-      <svg viewBox={`0 0 ${size} ${size}`} className="w-full max-w-[320px] mx-auto" role="img" aria-label="Training spider chart">
+      <svg viewBox={`-45 0 ${size + 90} ${size}`} className="w-full max-w-[380px] mx-auto overflow-visible" role="img" aria-label="Training spider chart">
         {[25, 50, 75, 100].map((r) => (
           <polygon key={r} points={labels.map((_, i) => pt(i, (r / 100) * R).join(',')).join(' ')} fill="none" stroke={r === 50 ? '#94a3b8' : '#e2e8f0'} strokeDasharray={r === 50 ? '4 3' : undefined} />
         ))}

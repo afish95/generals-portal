@@ -32,7 +32,7 @@ function Chart({ m, levels, value, colors, showAvg }: { m: BenchMetric; levels: 
   const ticks = levels.length === 1 ? [valueAt(m, levels[0], 16), typical(m, levels[0]), valueAt(m, levels[0], 84)] : []
   const label = (v: number | null) => (v == null ? '' : m.decimals === 3 ? v.toFixed(3).replace(/^0/, '') : Math.round(v).toString())
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto" role="img" aria-label={`${m.label} distribution`}>
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto overflow-visible" role="img" aria-label={`${m.label} distribution`}>
       <line x1={PAD} x2={W - PAD} y1={sy(0)} y2={sy(0)} stroke="#e2e8f0" />
       {series.map((pts, i) => (
         <g key={i}>
