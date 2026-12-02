@@ -39,7 +39,7 @@ type Period = (typeof PERIODS)[number]['key']
 
 const fmt = (m: Metric, v: number) => (m.lowerIsBetter && m.unit === 's' ? v.toFixed(2) : String(round1(v))) + m.unit
 
-export default function PositionLeaderboard({ myId, myPosition }: { myId: string; myPosition?: string | null }) {
+export default function PositionLeaderboard({ myId, myPosition, onlyIds }: { myId: string; myPosition?: string | null; /** Coaches: limit to a team or class */ onlyIds?: Set<string> | null }) {
   const [group, setGroup] = useState<Group>(myPosition && myPosition !== 'pitcher' ? 'hitters' : 'pitchers')
   const [period, setPeriod] = useState<Period>('all')
   const [metricKey, setMetricKey] = useState<string>(METRICS[group][0].key)
@@ -66,12 +66,12 @@ export default function PositionLeaderboard({ myId, myPosition }: { myId: string
   const boards = useMemo(() => {
     const out = new Map<string, Row[]>()
     for (const m of METRICS[group]) {
-      const list = (rows || []).filter((r) => r.metric === m.key)
+      const list = (rows || []).filter((r) => r.metric === m.key && (!onlyIds || onlyIds.has(r.athlete_id)))
       list.sort((a, b) => (m.lowerIsBetter ? a.value - b.value : b.value - a.value) || a.full_name.localeCompare(b.full_name))
       out.set(m.key, list)
     }
     return out
-  }, [rows, group])
+  }, [rows, group, onlyIds])
 
   const myRanks = METRICS[group]
     .filter((m) => !m.catchersOnly || myPosition === 'catcher')
