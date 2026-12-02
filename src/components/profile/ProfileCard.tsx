@@ -180,14 +180,15 @@ export default function ProfileCard({
 
   const b = bands[kind]
   const ax = AXES[kind]
-  const xMin = kind === 'hitter' ? Math.min(40, Math.floor((Math.min(...dots.map((d) => d.x), 100) - 5) / 10) * 10) : 0
-  const xMax = 100
-  const yMax = kind === 'hitter' ? Math.max(0.35, ...dots.map((d) => d.y * 1.1)) : Math.max(35, ...dots.map((d) => d.y * 1.1))
+  // Axes hug the dots (and the zone cutoffs) so there's little empty space
+  const allPts = [...dots, ...path.map((q) => q.p)]
+  const [xMin, xMax] = fitDomain(allPts.map((d) => d.x), b.xLo, b.xHi, 100)
+  const [yMin, yMax] = fitDomain(allPts.map((d) => d.y), b.yLo, b.yHi)
   const W = 340, H = 250, L = 34, R = 8, T = 8, B = 28
   const sx = (v: number) => L + ((Math.max(xMin, Math.min(xMax, v)) - xMin) / (xMax - xMin)) * (W - L - R)
-  const sy = (v: number) => T + (1 - Math.min(yMax, Math.max(0, v)) / yMax) * (H - T - B)
+  const sy = (v: number) => T + (1 - (Math.min(yMax, Math.max(yMin, v)) - yMin) / (yMax - yMin)) * (H - T - B)
   const xCuts = [xMin, b.xLo, b.xHi, xMax]
-  const yCuts = [0, b.yLo, b.yHi, yMax]
+  const yCuts = [yMin, b.yLo, b.yHi, yMax]
   const LV = ['low', 'avg', 'high'] as const
   const myZone = me ? zoneFor(kind, level(me.x, b.xLo, b.xHi), level(me.y, b.yLo, b.yHi)) : null
   const prevZone = prev ? zoneFor(kind, level(prev.x, b.xLo, b.xHi), level(prev.y, b.yLo, b.yHi)) : null
@@ -242,14 +243,14 @@ export default function ProfileCard({
           )}
           {/* Cutoff lines */}
           {[b.xLo, b.xHi].map((v) => v > xMin && <line key={`x${v}`} x1={sx(v)} x2={sx(v)} y1={T} y2={H - B} stroke="#94a3b8" strokeDasharray="4 3" strokeWidth={1} />)}
-          {[b.yLo, b.yHi].map((v) => v < yMax && <line key={`y${v}`} x1={L} x2={W - R} y1={sy(v)} y2={sy(v)} stroke="#94a3b8" strokeDasharray="4 3" strokeWidth={1} />)}
+          {[b.yLo, b.yHi].map((v) => v < yMax && v > yMin && <line key={`y${v}`} x1={L} x2={W - R} y1={sy(v)} y2={sy(v)} stroke="#94a3b8" strokeDasharray="4 3" strokeWidth={1} />)}
           {/* Axes */}
           <line x1={L} x2={W - R} y1={H - B} y2={H - B} stroke="#cbd5e1" />
           <line x1={L} x2={L} y1={T} y2={H - B} stroke="#cbd5e1" />
-          {[xMin, b.xLo, b.xHi, xMax].map((v) => (
+          {[b.xLo, b.xHi].map((v) => (
             <text key={`tx${v}`} x={sx(v)} y={H - B + 11} textAnchor={v === xMax ? "end" : "middle"} fontSize="8" fill="#64748b">{fmtX(kind, v)}</text>
           ))}
-          {[0, b.yLo, b.yHi].map((v) => (
+          {[b.yLo, b.yHi].map((v) => (
             <text key={`ty${v}`} x={L - 3} y={sy(v) + 3} textAnchor="end" fontSize="8" fill="#64748b">{fmtY(kind, v)}</text>
           ))}
           <text x={(L + W - R) / 2} y={H - 3} textAnchor="middle" fontSize="9" fontWeight="800" fill="#334155">{titles[kind]?.x || `${ax.x} (${ax.xKey})`} →</text>
@@ -499,6 +500,22 @@ const pctOf = (a: string, b: string) => (s: Record<string, unknown>) => {
   return d && v != null ? (100 * v) / d : null
 }
 const roundUp = (v: number, step: number) => Math.ceil(v / step) * step
+/** Axis range hugging the data (and the band cutoffs) with a small margin, never below 0 */
+export function fitDomain(vals: number[], lo: number, hi: number, cap = Infinity): [number, number] {
+  const mn = Math.min(lo, ...vals)
+  const mx = Math.max(hi, ...vals)
+  const pad = (mx - mn || Math.abs(mx) || 1) * 0.08
+  return [Math.max(0, mn - pad), Math.min(cap, mx + pad)]
+}
+/** Round ticks inside a range (about 4–6 of them) */
+export function niceTicks(min: number, max: number, step: number) {
+  let st = step
+  while ((max - min) / st > 6) st *= 2
+  while ((max - min) / st < 3 && st > 1e-6) st /= 2
+  const out: number[] = []
+  for (let v = Math.ceil(min / st - 1e-9) * st; v <= max + 1e-9; v += st) out.push(Math.round(v * 10000) / 10000)
+  return out
+}
 const pctFmt = (v: number) => `${Math.round(v)}%`
 const lvOf = (v: number, [lo, hi]: [number, number]): Lv => (v < lo ? 0 : v < hi ? 1 : 2)
 /** 0 (worst) … 4 (best), same five tones as the profile zones */
@@ -707,11 +724,11 @@ function QuadChart({ spec, lines, meId, showNames, pathLines, onEdit }: { spec: 
     .map((l) => ({ id: String(l.id), name: l.player_name, playerId: l.player_id, x: spec.x(l.stats), y: spec.y(l.stats) }))
     .filter((d): d is { id: string; name: string; playerId: string | null; x: number; y: number } => d.x != null && d.y != null)
   if (dots.length < 2) return null
-  const xMax = spec.xMax(dots.map((d) => d.x))
-  const yMax = spec.yMax(dots.map((d) => d.y))
+  const [xMin, xMax] = fitDomain([...dots.map((d) => d.x), ...(pathLines || []).map((l) => spec.x(l.stats)).filter((v): v is number => v != null)], spec.xBands[0], spec.xBands[1])
+  const [yMin, yMax] = fitDomain([...dots.map((d) => d.y), ...(pathLines || []).map((l) => spec.y(l.stats)).filter((v): v is number => v != null)], spec.yBands[0], spec.yBands[1])
   const W = 340, H = 250, L = 38, R = 8, T = 8, B = 28
-  const sx = (v: number) => L + (Math.min(xMax, Math.max(0, v)) / xMax) * (W - L - R)
-  const sy = (v: number) => T + (1 - Math.min(yMax, Math.max(0, v)) / yMax) * (H - T - B)
+  const sx = (v: number) => L + ((Math.min(xMax, Math.max(xMin, v)) - xMin) / (xMax - xMin)) * (W - L - R)
+  const sy = (v: number) => T + (1 - (Math.min(yMax, Math.max(yMin, v)) - yMin) / (yMax - yMin)) * (H - T - B)
   const me = meId ? dots.find((d) => d.playerId === meId) : undefined
   const sel = dots.find((d) => d.id === (hover ?? picked) && d !== me)
   const lvs = (d: { x: number; y: number }) => [lvOf(d.x, spec.xBands), lvOf(d.y, spec.yBands)] as [Lv, Lv]
@@ -722,7 +739,6 @@ function QuadChart({ spec, lines, meId, showNames, pathLines, onEdit }: { spec: 
     .filter((l) => spec.qualifies(l.stats))
     .map((l) => ({ year: l.season_year, x: spec.x(l.stats), y: spec.y(l.stats) }))
     .filter((q): q is { year: number; x: number; y: number } => q.x != null && q.y != null)
-  const ticks = (max: number, step: number) => Array.from({ length: Math.round(max / step) + 1 }, (_, i) => Math.round(i * step * 1000) / 1000)
   return (
     <div className="pt-3 border-t border-slate-100 space-y-2">
       <div className="flex items-center gap-2 flex-wrap">
@@ -736,8 +752,8 @@ function QuadChart({ spec, lines, meId, showNames, pathLines, onEdit }: { spec: 
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full overflow-visible" role="img" aria-label={spec.title}>
         {([0, 1, 2] as Lv[]).map((xl) =>
           ([0, 1, 2] as Lv[]).map((yl) => {
-            const xs = [0, spec.xBands[0], spec.xBands[1], xMax]
-            const ys = [0, spec.yBands[0], spec.yBands[1], yMax]
+            const xs = [xMin, spec.xBands[0], spec.xBands[1], xMax]
+            const ys = [yMin, spec.yBands[0], spec.yBands[1], yMax]
             const x0 = sx(xs[xl]), x1 = sx(xs[xl + 1]), y0 = sy(ys[yl + 1]), y1 = sy(ys[yl])
             if (x1 <= x0 || y1 <= y0) return null
             const on = focus && lvs(focus)[0] === xl && lvs(focus)[1] === yl
@@ -759,12 +775,12 @@ function QuadChart({ spec, lines, meId, showNames, pathLines, onEdit }: { spec: 
             )
           })
         )}
-        {spec.xBands.map((v) => <line key={`xb${v}`} x1={sx(v)} x2={sx(v)} y1={sy(0)} y2={sy(yMax)} stroke="#94a3b8" strokeDasharray="4 3" />)}
-        {spec.yBands.map((v) => <line key={`yb${v}`} x1={sx(0)} x2={sx(xMax)} y1={sy(v)} y2={sy(v)} stroke="#94a3b8" strokeDasharray="4 3" />)}
-        {ticks(xMax, spec.xStep).map((v) => (
-          <text key={`x${v}`} x={sx(v)} y={H - 14} textAnchor={v >= xMax ? 'end' : v === 0 ? 'start' : 'middle'} fontSize="9" fill="#64748b">{spec.fmtX(v)}</text>
+        {spec.xBands.map((v) => <line key={`xb${v}`} x1={sx(v)} x2={sx(v)} y1={sy(yMin)} y2={sy(yMax)} stroke="#94a3b8" strokeDasharray="4 3" />)}
+        {spec.yBands.map((v) => <line key={`yb${v}`} x1={sx(xMin)} x2={sx(xMax)} y1={sy(v)} y2={sy(v)} stroke="#94a3b8" strokeDasharray="4 3" />)}
+        {niceTicks(xMin, xMax, spec.xStep).map((v) => (
+          <text key={`x${v}`} x={sx(v)} y={H - 14} textAnchor={sx(v) > W - R - 12 ? 'end' : sx(v) < L + 12 ? 'start' : 'middle'} fontSize="9" fill="#64748b">{spec.fmtX(v)}</text>
         ))}
-        {ticks(yMax, spec.yStep).map((v) => (
+        {niceTicks(yMin, yMax, spec.yStep).map((v) => (
           <text key={`y${v}`} x={L - 4} y={sy(v) + 3} textAnchor="end" fontSize="9" fill="#64748b">{spec.fmtY(v)}</text>
         ))}
         <text x={(L + W - R) / 2} y={H - 1} textAnchor="middle" fontSize="10" fontWeight="800" fill="#334155">{spec.xLabel}</text>
