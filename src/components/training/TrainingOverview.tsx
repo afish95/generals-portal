@@ -4,7 +4,7 @@ import CoachEdit from '@/components/CoachEdit'
 import { useAppText } from '@/lib/appText'
 import Txt from '@/components/Txt'
 import { useEffect, useMemo, useState } from 'react'
-import { Activity, Crosshair, Footprints, Gauge, MoveRight, Rocket, Target, Timer, TrendingUp, Zap, type LucideIcon } from 'lucide-react'
+import { Activity, CircleDot, Crosshair, Footprints, Gauge, MoveRight, Rocket, Target, Timer, TrendingUp, Zap, type LucideIcon } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { addDays, localDate, round1 } from '@/lib/training'
 import { ordinal, percentileRank, rankOf } from '@/lib/rank'
@@ -21,6 +21,7 @@ type M = (typeof METRICS)['pitchers'][number]
 const ICONS: Record<string, LucideIcon> = {
   mound_velo: Gauge,
   pulldown_velo: Zap,
+  plyo_velo: CircleDot,
   long_toss: MoveRight,
   strike_pct: Target,
   ahead_pct: TrendingUp,

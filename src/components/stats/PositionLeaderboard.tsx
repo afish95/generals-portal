@@ -15,6 +15,7 @@ export const METRICS: Record<Group, Metric[]> = {
   pitchers: [
     { key: 'mound_velo', label: 'Mound Velo', short: 'Mound', unit: ' mph', howTo: 'Log Mound Velo or a bullpen with velo.' },
     { key: 'pulldown_velo', label: 'Pulldown Velo', short: 'Pulldown', unit: ' mph', howTo: 'Log Pulldown Throws.' },
+    { key: 'plyo_velo', label: 'Plyo Velo (Yellow / 150g)', short: 'Plyo', unit: ' mph', howTo: 'Log Plyo Velo (Yellow / 150g).' },
     { key: 'long_toss', label: 'Long Toss Distance', short: 'Long Toss', unit: ' ft', howTo: 'Log Long Toss.' },
     { key: 'strike_pct', label: 'Strike %', short: 'Strike %', unit: '%', howTo: 'Throw a tracked bullpen (10+ pitches).' },
     { key: 'ahead_pct', label: 'Ahead %', short: 'Ahead %', unit: '%', howTo: 'Throw the Ahead in the Count (2 of 3) bullpen in Training tools.' },
