@@ -165,6 +165,9 @@ function EventSheet({ row, groups, onClose, onSaved }: { row: Row | null; groups
   const [endTime, setEndTime] = useState(to24h(first?.end_time))
   const [location, setLocation] = useState(first?.location || '')
   const [locationUrl, setLocationUrl] = useState(first?.location_url || '')
+  const [arrive, setArrive] = useState(to24h(first?.arrive_time))
+  const [depart, setDepart] = useState(to24h(first?.depart_time))
+  const [uniform, setUniform] = useState(first?.uniform || '')
   const [groupIds, setGroupIds] = useState<number[]>(first?.group_ids || [])
   const [notes, setNotes] = useState(first?.notes || '')
   const [busy, setBusy] = useState(false)
@@ -232,6 +235,9 @@ function EventSheet({ row, groups, onClose, onSaved }: { row: Row | null; groups
     group_ids: groupIds.length ? groupIds : null,
     notes: notes.trim() || null,
     opponent_id: kind === 'game' ? opponentId : null,
+    arrive_time: arrive ? to12h(arrive) : null,
+    depart_time: depart ? to12h(depart) : null,
+    uniform: uniform.trim() || null,
     updated_at: new Date().toISOString(),
   })
 
@@ -446,6 +452,18 @@ function EventSheet({ row, groups, onClose, onSaved }: { row: Row | null; groups
           <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Location (e.g. Beaumont Hardware & Whole Foods)" className={`${inputClass} pl-9`} />
         </div>
         <input value={locationUrl} onChange={(e) => setLocationUrl(e.target.value)} inputMode="url" autoCapitalize="none" placeholder="Map link (optional, paste from Apple or Google Maps)" className={inputClass} />
+        {/* Game day: what players and staff need to know (shows on everyone's calendar) */}
+        <div className="grid grid-cols-2 gap-2">
+          <label className="text-[11px] font-extrabold text-slate-500">
+            Arrive By
+            <input type="time" value={arrive} onChange={(e) => setArrive(e.target.value)} className={`${inputClass} mt-1`} />
+          </label>
+          <label className="text-[11px] font-extrabold text-slate-500">
+            Bus / Leave
+            <input type="time" value={depart} onChange={(e) => setDepart(e.target.value)} className={`${inputClass} mt-1`} />
+          </label>
+        </div>
+        <input value={uniform} onChange={(e) => setUniform(e.target.value)} placeholder="Uniform (e.g. Gray tops, black pants)" className={inputClass} />
         <div className="flex flex-wrap gap-1.5">
           <button type="button" onClick={() => setGroupIds([])} className={`px-3 py-1.5 rounded-full text-[11px] font-extrabold flex items-center gap-1 cursor-pointer ${groupIds.length === 0 ? 'bg-[#1746b8] text-white' : 'bg-slate-100 text-slate-600'}`}>
             <Users className="w-3 h-3" /> Whole Program

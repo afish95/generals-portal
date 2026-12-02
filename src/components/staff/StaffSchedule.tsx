@@ -5,9 +5,11 @@ import { Check, ChevronDown, ChevronLeft, ChevronRight, Clock, FileDown, MapPin,
 import { createClient } from '@/lib/supabase'
 import { useProfile } from '@/components/shell/AppShell'
 import { addDays, localDate, prettyDate } from '@/lib/training'
-import { KIND_STYLE, coachInvited, kindOf, mapLink, mergeTeamLifts, minutesOf, timeRange, type LiftWorkout, type ScheduleEvent } from '@/lib/schedule'
+import { KIND_STYLE, coachInvited, gameDayLine, kindOf, mapLink, mergeTeamLifts, minutesOf, timeRange, type LiftWorkout, type ScheduleEvent } from '@/lib/schedule'
 import { normalizePlan } from '@/lib/practicePlan'
 import PracticePlanView from '@/components/practice/PracticePlanView'
+import PlayerAttendanceSheet from './PlayerAttendanceSheet'
+import { Briefcase, ClipboardCheck, Shirt } from 'lucide-react'
 
 type Rsvp = 'present' | 'absent'
 const keyOf = (e: ScheduleEvent) => (e.id < 0 ? { kind: 'workout' as const, ref: -e.id } : { kind: 'event' as const, ref: e.id })
@@ -22,16 +24,18 @@ export function useStaffSchedule(from: string, to: string) {
   const [events, setEvents] = useState<ScheduleEvent[] | null>(null)
   const [groupNames, setGroupNames] = useState<Map<number, string>>(new Map())
   const [rsvps, setRsvps] = useState<Map<string, Rsvp>>(new Map())
+  const [roles, setRoles] = useState<Map<string, string>>(new Map())
 
   useEffect(() => {
     let cancelled = false
     ;(async () => {
-      const [{ data: gm }, { data: ev }, { data: wk }, { data: rv }, { data: gs }] = await Promise.all([
+      const [{ data: gm }, { data: ev }, { data: wk }, { data: rv }, { data: gs }, { data: rl }] = await Promise.all([
         supabase.from('group_members').select('group_id').eq('athlete_id', profile.id),
         supabase.from('team_schedule').select('*').gte('event_date', from).lte('event_date', to).order('event_date'),
         supabase.from('workouts').select('id, workout_date, group_id, program_kind, start_time, end_time, location, location_url, notes').eq('program_kind', 'lifting').gte('workout_date', from).lte('workout_date', to),
         supabase.from('coach_rsvps').select('kind, ref_id, status').eq('user_id', profile.id),
         supabase.from('team_groups').select('id, name, category'),
+        supabase.from('event_staff_roles').select('kind, ref_id, role').eq('coach_id', profile.id),
       ])
       if (cancelled) return
       const mine = new Set(((gm as { group_id: number }[]) || []).map((g) => g.group_id))
@@ -40,6 +44,7 @@ export function useStaffSchedule(from: string, to: string) {
       all.sort((a, b) => a.event_date.localeCompare(b.event_date) || (minutesOf(a.start_time) ?? 9999) - (minutesOf(b.start_time) ?? 9999))
       setEvents(all)
       setRsvps(new Map(((rv as { kind: string; ref_id: number; status: Rsvp }[]) || []).map((r) => [`${r.kind}:${r.ref_id}`, r.status])))
+      setRoles(new Map(((rl as { kind: string; ref_id: number; role: string }[]) || []).map((r) => [`${r.kind}:${r.ref_id}`, r.role])))
       setGroupNames(new Map(((gs as { id: number; name: string }[]) || []).map((g) => [g.id, g.name])))
     })()
     return () => {
@@ -61,17 +66,23 @@ export function useStaffSchedule(from: string, to: string) {
         return n
       })
   }
-  return { events, groupNames, rsvps, setRsvp }
+  return { events, groupNames, rsvps, setRsvp, roles }
 }
 
-export function EventCard({ e, rsvp, onRsvp, groupNames, showDate = false }: { e: ScheduleEvent; rsvp?: Rsvp; onRsvp: (s: Rsvp) => void; groupNames: Map<number, string>; showDate?: boolean }) {
+export function EventCard({ e, rsvp, onRsvp, groupNames, role, showDate = false }: { e: ScheduleEvent; rsvp?: Rsvp; onRsvp: (s: Rsvp) => void; groupNames: Map<number, string>; role?: string; showDate?: boolean }) {
+  const { profile } = useProfile()
   const [open, setOpen] = useState(false)
+  const [taking, setTaking] = useState(false)
+  // Practice-plan blocks whose "who" names this coach (e.g. "Kabza / Moore")
+  const last = profile.full_name.replace(/^Coach\s+/i, '').split(' ').slice(-1)[0].toLowerCase()
   const kind = kindOf(e.event_type)
   const style = KIND_STYLE[kind]
   const plan = normalizePlan(e.plan)
   const map = mapLink(e)
   const who = e.group_ids?.length ? e.group_ids.map((g) => groupNames.get(g)).filter(Boolean).join(' · ') : 'Whole Program'
   const past = e.event_date < localDate()
+  const myBlocks = plan ? plan.blocks.filter((b) => last.length > 1 && b.who.toLowerCase().includes(last)) : []
+  const gd = gameDayLine(e)
   return (
     <div className={`${card} overflow-hidden ${e.is_cancelled ? 'opacity-60' : ''}`}>
       <div className={`h-1 ${style.bar}`} />
@@ -107,6 +118,27 @@ export function EventCard({ e, rsvp, onRsvp, groupNames, showDate = false }: { e
           </div>
         </div>
 
+        {role && (
+          <div className="flex items-center gap-2 rounded-xl bg-blue-50 px-3 py-2 text-sm font-extrabold text-[#1746b8]">
+            <Briefcase className="w-4 h-4 shrink-0" /> Your Role: {role}
+          </div>
+        )}
+        {gd && (
+          <div className="flex items-start gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700">
+            <Shirt className="w-4 h-4 shrink-0 text-slate-400" /> {gd}
+          </div>
+        )}
+        {myBlocks.length > 0 && (
+          <div className="rounded-xl bg-amber-50 px-3 py-2">
+            <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-700">Your Blocks</div>
+            {myBlocks.map((b, i) => (
+              <div key={i} className="text-xs font-bold text-slate-800">
+                {b.title} <span className="text-slate-500 font-semibold">· {b.minutes} min{b.details ? ` · ${b.details}` : ''}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
         {(plan || e.notes || e.practice_plan) && (
           <div>
             <button type="button" onClick={() => setOpen((o) => !o)} className="flex items-center gap-1 text-xs font-extrabold text-[#1746b8] cursor-pointer">
@@ -125,6 +157,13 @@ export function EventCard({ e, rsvp, onRsvp, groupNames, showDate = false }: { e
             )}
           </div>
         )}
+
+        {kind === 'practice' && !e.is_cancelled && e.id > 0 && e.event_date <= localDate() && (
+          <button type="button" onClick={() => setTaking(true)} className="w-full h-10 rounded-xl bg-slate-900 text-white text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer">
+            <ClipboardCheck className="w-4 h-4" /> Take Player Attendance
+          </button>
+        )}
+        {taking && <PlayerAttendanceSheet e={e} onClose={() => setTaking(false)} />}
 
         {!e.is_cancelled && (
           <div className="grid grid-cols-2 gap-2">
@@ -158,7 +197,7 @@ const dayLabel = (d: string) => {
   return prettyDate(d, { weekday: 'long', month: 'short', day: 'numeric' })
 }
 
-function DayGroups({ events, rsvps, setRsvp, groupNames }: { events: ScheduleEvent[]; rsvps: Map<string, Rsvp>; setRsvp: (e: ScheduleEvent, s: Rsvp) => void; groupNames: Map<number, string> }) {
+function DayGroups({ events, rsvps, setRsvp, groupNames, roles }: { events: ScheduleEvent[]; rsvps: Map<string, Rsvp>; setRsvp: (e: ScheduleEvent, s: Rsvp) => void; groupNames: Map<number, string>; roles: Map<string, string> }) {
   const days = useMemo(() => {
     const m = new Map<string, ScheduleEvent[]>()
     events.forEach((e) => m.set(e.event_date, [...(m.get(e.event_date) || []), e]))
@@ -170,7 +209,7 @@ function DayGroups({ events, rsvps, setRsvp, groupNames }: { events: ScheduleEve
         <section key={d} className="space-y-2">
           <div className={`${h} px-1`}>{dayLabel(d)}</div>
           {es.map((e) => (
-            <EventCard key={rk(e)} e={e} rsvp={rsvps.get(rk(e))} onRsvp={(s) => setRsvp(e, s)} groupNames={groupNames} />
+            <EventCard key={rk(e)} e={e} rsvp={rsvps.get(rk(e))} onRsvp={(s) => setRsvp(e, s)} groupNames={groupNames} role={roles.get(rk(e))} />
           ))}
         </section>
       ))}
@@ -181,7 +220,7 @@ function DayGroups({ events, rsvps, setRsvp, groupNames }: { events: ScheduleEve
 /** Staff coach Home: Next Up, Today, the next 7 days, and how many still need a response. */
 export function StaffHome({ topSlot }: { topSlot?: React.ReactNode }) {
   const { profile } = useProfile()
-  const { events, groupNames, rsvps, setRsvp } = useStaffSchedule(localDate(), addDays(localDate(), 7))
+  const { events, groupNames, rsvps, setRsvp, roles } = useStaffSchedule(localDate(), addDays(localDate(), 7))
   const today = localDate()
   if (!events) return <div className="h-64 rounded-3xl bg-white/60 animate-pulse" />
   const upcoming = events.filter((e) => !e.is_cancelled)
@@ -204,16 +243,16 @@ export function StaffHome({ topSlot }: { topSlot?: React.ReactNode }) {
       {next ? (
         <section className="space-y-2">
           <div className={`${h} px-1`}>Next Up · {dayLabel(next.event_date)}</div>
-          <EventCard e={next} rsvp={rsvps.get(rk(next))} onRsvp={(s) => setRsvp(next, s)} groupNames={groupNames} />
+          <EventCard e={next} rsvp={rsvps.get(rk(next))} onRsvp={(s) => setRsvp(next, s)} groupNames={groupNames} role={roles.get(rk(next))} />
         </section>
       ) : (
         <div className={`${card} p-6 text-center text-sm font-semibold text-slate-500`}>Nothing on your schedule this week.</div>
       )}
-      {todays.length > 0 && <DayGroups events={todays} rsvps={rsvps} setRsvp={setRsvp} groupNames={groupNames} />}
+      {todays.length > 0 && <DayGroups events={todays} rsvps={rsvps} setRsvp={setRsvp} groupNames={groupNames} roles={roles} />}
       {week.length > 0 && (
         <div className="space-y-2">
           <div className="text-sm font-black text-slate-900 px-1 pt-2">This Week</div>
-          <DayGroups events={week} rsvps={rsvps} setRsvp={setRsvp} groupNames={groupNames} />
+          <DayGroups events={week} rsvps={rsvps} setRsvp={setRsvp} groupNames={groupNames} roles={roles} />
         </div>
       )}
     </div>
@@ -244,7 +283,7 @@ export function StaffScheduleList() {
   const gridStart = sunday(monthStart)
   const weekStart = sunday(cursor)
   const [from, to] = view === 'month' ? [gridStart, addDays(gridStart, 41)] : view === 'week' ? [weekStart, addDays(weekStart, 6)] : [today, addDays(today, 90)]
-  const { events, groupNames, rsvps, setRsvp } = useStaffSchedule(from, to)
+  const { events, groupNames, rsvps, setRsvp, roles } = useStaffSchedule(from, to)
 
   const byDay = useMemo(() => {
     const m = new Map<string, ScheduleEvent[]>()
@@ -335,13 +374,13 @@ export function StaffScheduleList() {
         <section className="space-y-2">
           <div className={`${h} px-1`}>{dayLabel(day)}</div>
           {(byDay.get(day) || []).length ? (
-            (byDay.get(day) || []).map((e) => <EventCard key={rk(e)} e={e} rsvp={rsvps.get(rk(e))} onRsvp={(s) => setRsvp(e, s)} groupNames={groupNames} />)
+            (byDay.get(day) || []).map((e) => <EventCard key={rk(e)} e={e} rsvp={rsvps.get(rk(e))} onRsvp={(s) => setRsvp(e, s)} groupNames={groupNames} role={roles.get(rk(e))} />)
           ) : (
             <div className={`${card} p-5 text-center text-sm font-semibold text-slate-500`}>Nothing scheduled.</div>
           )}
         </section>
       ) : view === 'week' ? (
-        (events.length ? <DayGroups events={events} rsvps={rsvps} setRsvp={setRsvp} groupNames={groupNames} /> : <div className={`${card} p-5 text-center text-sm font-semibold text-slate-500`}>Nothing scheduled this week.</div>)
+        (events.length ? <DayGroups events={events} rsvps={rsvps} setRsvp={setRsvp} groupNames={groupNames} roles={roles} /> : <div className={`${card} p-5 text-center text-sm font-semibold text-slate-500`}>Nothing scheduled this week.</div>)
       ) : (
         <>
           <div className="flex p-0.5 rounded-xl bg-white border border-slate-200 w-fit">
@@ -352,7 +391,7 @@ export function StaffScheduleList() {
             ))}
           </div>
           {listEvents.length ? (
-            <DayGroups events={listEvents} rsvps={rsvps} setRsvp={setRsvp} groupNames={groupNames} />
+            <DayGroups events={listEvents} rsvps={rsvps} setRsvp={setRsvp} groupNames={groupNames} roles={roles} />
           ) : (
             <div className={`${card} p-6 text-center text-sm font-semibold text-slate-500`}>{filter === 'open' ? 'You’re all caught up.' : 'Nothing on your schedule.'}</div>
           )}

@@ -14,7 +14,7 @@ import { normalizePlan } from '@/lib/practicePlan'
 import { INTENT_LABEL, INTENT_STYLE, itemLabels, sectionOf } from '@/lib/programs'
 import type { FocusDrill } from '@/lib/focus'
 import { normalizePoints, type DayPoints } from '@/lib/points'
-import { KIND_STYLE, isTeamLiftWorkout, kindOf, mapLink, minutesOf, teamLiftEvent, timeRange, visibleTo, type LiftWorkout } from '@/lib/schedule'
+import { KIND_STYLE, gameDayLine, isTeamLiftWorkout, kindOf, mapLink, minutesOf, teamLiftEvent, timeRange, visibleTo, type LiftWorkout } from '@/lib/schedule'
 import ReadinessCheckIn from '@/components/wellness/ReadinessCheckIn'
 import { useDrillsOfWeek } from '@/components/training/useDrillsOfWeek'
 import DrillOfWeekCard from '@/components/training/DrillOfWeekCard'
@@ -363,6 +363,7 @@ export default function DayPlan({
                       <MapPin className="w-3.5 h-3.5" /> {e.location}
                     </div>
                   )}
+                  {gameDayLine(e) && <div className="text-xs font-extrabold text-slate-700">{gameDayLine(e)}</div>}
                   {(() => {
                     const plan = normalizePlan(e.plan)
                     if (!plan || plan.blocks.length === 0)

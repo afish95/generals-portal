@@ -11,6 +11,7 @@ import ThoughtOfWeek from '@/components/ThoughtOfWeek'
 import SocialLinks from '@/components/SocialLinks'
 import InviteParentCard from '@/components/parent/InviteParentCard'
 import TrainingTools from '@/components/training/TrainingTools'
+import { CalendarSync, MyTeams } from '@/components/staff/StaffExtras'
 import ToolRunnerSheet from '@/components/training/ToolRunnerSheet'
 import { useEffect, useState } from 'react'
 
@@ -49,6 +50,8 @@ export default function OtherPage() {
         </div>
       </section>
       {!isCoach && !isParent && !viewAs.active && <InviteParentCard />}
+      {isStaff && <MyTeams />}
+      {!isParent && !viewAs.active && <CalendarSync />}
       {!isParent && !isStaff && (
       <section className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs space-y-3">
         <div className="flex items-center gap-3">

@@ -15,6 +15,10 @@ export type ScheduleEvent = {
   opponent_id?: number | null
   plan?: unknown
   is_cancelled?: boolean | null
+  /** Game day: when players and coaches arrive, bus / leave time, uniform */
+  arrive_time?: string | null
+  depart_time?: string | null
+  uniform?: string | null
 }
 
 export type EventKind = 'game' | 'practice' | 'lift' | 'program' | 'deadline'
@@ -125,3 +129,7 @@ export function coachInvited(eventGroups: number[] | null | undefined, myGroups:
   if (eventGroups.some((g) => myGroups.has(g) && ['Team', 'Trip'].includes(category.get(g) || ''))) return true
   return eventGroups.every((g) => myGroups.has(g) && category.get(g) === 'Custom')
 }
+
+/** "Arrive 3:00 PM · Bus 2:15 PM · Gray tops" (game-day details), or '' */
+export const gameDayLine = (e: Pick<ScheduleEvent, 'arrive_time' | 'depart_time' | 'uniform'>) =>
+  [e.depart_time ? `Bus / Leave ${e.depart_time}` : '', e.arrive_time ? `Arrive ${e.arrive_time}` : '', e.uniform ? `Uniform: ${e.uniform}` : ''].filter(Boolean).join(' · ')
