@@ -117,10 +117,10 @@ export default function AssignPanel({ progressionId, progressionName }: { progre
     setMsg(`Updated ${data} upcoming sessions with the current drills.`)
   }
   const stop = async (a: Assignment) => {
-    if (!window.confirm(`Stop "${progressionName}" for ${a.target_label}? Sessions after today are removed. Anything already logged is kept.`)) return
+    if (!window.confirm(`Stop "${progressionName}" for ${a.target_label}? The assignment and all its sessions are deleted. Sessions players already logged stay in their history.`)) return
     const { data, error: e } = await createClient().rpc('stop_assignment', { p_assignment: a.id })
     if (e) return setError(e.message)
-    setMsg(`Stopped. Removed ${data} upcoming sessions.`)
+    setMsg(`Deleted. Removed ${data} sessions.`)
     setVersion((v) => v + 1)
   }
 

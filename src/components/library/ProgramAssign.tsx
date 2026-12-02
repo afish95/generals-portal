@@ -101,10 +101,10 @@ export default function ProgramAssign({ programId, programName, programWeeks }: 
     setMsg(`Updated ${data} upcoming days.`)
   }
   const stop = async (a: ProgramAssignment) => {
-    if (!window.confirm(`Stop "${programName}" for ${a.target_label}? Days after today are removed. Anything logged is kept.`)) return
+    if (!window.confirm(`Stop "${programName}" for ${a.target_label}? The assignment and all its days are deleted. Workouts players already logged stay in their history.`)) return
     const { data, error: e } = await createClient().rpc('stop_program_assignment', { p_assignment: a.id })
     if (e) return setError(e.message)
-    setMsg(`Stopped. Removed ${data} upcoming days.`)
+    setMsg(`Deleted. Removed ${data} days.`)
     setVersion((v) => v + 1)
   }
 
