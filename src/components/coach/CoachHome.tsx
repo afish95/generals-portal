@@ -14,6 +14,8 @@ import OpponentBadge from '@/components/OpponentBadge'
 import BaseballIcon from '@/components/BaseballIcon'
 import AthleteSheet from './AthleteSheet'
 import StreakAlerts from './StreakAlerts'
+import ActionSheet from '@/components/library/ActionSheet'
+import { readinessMeta } from '@/lib/wellness'
 
 type Ev = ScheduleEvent & { is_cancelled?: boolean | null }
 type WeekW = { id: number; title: string; workout_date: string; group_id: number | null; intent: Workout['intent']; program_kind?: string | null }
@@ -47,6 +49,8 @@ export default function CoachHome() {
   const [workoutDone, setWorkoutDone] = useState<Map<number, Set<string>>>(new Map())
   const [lift, setLift] = useState<{ done: Set<string>; rest: Set<string> }>({ done: new Set(), rest: new Set() })
   const [perfect, setPerfect] = useState(0)
+  const [pts, setPts] = useState<Map<string, { earned: number; available: number; missed: string[] }>>(new Map())
+  const [glance, setGlance] = useState<'checkin' | 'perfect' | 'look' | null>(null)
   const [week, setWeek] = useState<{ events: Ev[]; workouts: WeekW[] }>({ events: [], workouts: [] })
   const [loaded, setLoaded] = useState(false)
   const [openRow, setOpenRow] = useState<string | null>(null)
@@ -105,7 +109,12 @@ export default function CoachHome() {
       setWorkouts(wl)
       setWorkoutDone(doneMap)
       setLift({ done: new Set(hls.filter((x) => x.status === 'done').map((x) => x.athlete_id)), rest: new Set(hls.filter((x) => x.status === 'rest').map((x) => x.athlete_id)) })
-      setPerfect(((dp.data as { earned: number | null; available: number }[]) || []).filter((r) => r.available > 0 && Number(r.earned ?? 0) === Number(r.available)).length)
+      type DP = { athlete_id: string; earned: number | null; available: number; sleep_ok: boolean; readiness_ok: boolean; attend_avail: boolean; attend_ok: boolean; lift_avail: boolean; lift_ok: boolean; throw_avail: boolean; throw_ok: boolean }
+      const dpRows = (dp.data as DP[]) || []
+      const missedOf = (r: DP) =>
+        [!r.sleep_ok && 'Sleep', r.attend_avail && !r.attend_ok && 'Class', r.lift_avail && !r.lift_ok && 'Lift', r.throw_avail && !r.throw_ok && 'Training', !r.readiness_ok && 'Check-In'].filter(Boolean) as string[]
+      setPerfect(dpRows.filter((r) => r.available > 0 && Number(r.earned ?? 0) === Number(r.available)).length)
+      setPts(new Map(dpRows.map((r) => [r.athlete_id, { earned: Number(r.earned ?? 0), available: Number(r.available), missed: missedOf(r) }])))
       setWeek({ events: mergeTeamLifts(((wev.data as Ev[]) || []).filter((e) => !e.is_cancelled), (ww.data as LiftWorkout[]) || []) as Ev[], workouts: (ww.data as WeekW[]) || [] })
       setLoaded(true)
     })()
@@ -267,18 +276,18 @@ export default function CoachHome() {
             <div className="p-4 space-y-2">
               <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">{dayLabel} at a Glance</div>
               <div className="grid grid-cols-3 gap-2">
-                <div className="rounded-2xl bg-slate-50 p-2.5">
+                <button type="button" onClick={() => setGlance('checkin')} className="rounded-2xl bg-slate-50 p-2.5 text-left cursor-pointer active:scale-[.98] transition">
                   <div className="text-xl font-black text-slate-900">{checkedIn}<span className="text-xs font-extrabold text-slate-400">/{players.length}</span></div>
-                  <div className="text-[10px] font-bold text-slate-500">Checked In</div>
-                </div>
-                <div className="rounded-2xl bg-slate-50 p-2.5">
+                  <div className="text-[10px] font-bold text-slate-500 flex items-center gap-0.5">Checked In <ChevronRight className="w-3 h-3" /></div>
+                </button>
+                <button type="button" onClick={() => setGlance('perfect')} className="rounded-2xl bg-slate-50 p-2.5 text-left cursor-pointer active:scale-[.98] transition">
                   <div className="text-xl font-black text-emerald-600">{perfect}</div>
-                  <div className="text-[10px] font-bold text-slate-500">Perfect Days</div>
-                </div>
-                <div className="rounded-2xl bg-slate-50 p-2.5">
+                  <div className="text-[10px] font-bold text-slate-500 flex items-center gap-0.5">Perfect Days <ChevronRight className="w-3 h-3" /></div>
+                </button>
+                <button type="button" onClick={() => setGlance('look')} className="rounded-2xl bg-slate-50 p-2.5 text-left cursor-pointer active:scale-[.98] transition">
                   <div className={`text-xl font-black ${alerts.length ? 'text-amber-600' : 'text-slate-900'}`}>{alerts.length}</div>
-                  <div className="text-[10px] font-bold text-slate-500">Needs a Look</div>
-                </div>
+                  <div className="text-[10px] font-bold text-slate-500 flex items-center gap-0.5">Needs a Look <ChevronRight className="w-3 h-3" /></div>
+                </button>
               </div>
               {isToday && missing.length > 0 && (
                 <div className="flex items-center gap-2">
@@ -376,7 +385,171 @@ export default function CoachHome() {
         </>
       )}
 
+      {glance && (
+        <ActionSheet title={glance === 'checkin' ? `Check-Ins · ${dayLabel}` : glance === 'perfect' ? `Perfect Days · ${dayLabel}` : `Needs a Look · ${dayLabel}`} onClose={() => setGlance(null)}>
+          <GlanceSummary
+            kind={glance}
+            players={players}
+            checkins={checkins}
+            pts={pts}
+            alerts={alerts}
+            flags={flags}
+            onOpen={(p) => (setGlance(null), setSheet(p))}
+            nudge={isToday && missing.length > 0 && !nudged ? () => (setGlance(null), nudge()) : null}
+          />
+        </ActionSheet>
+      )}
       {sheet && <AthleteSheet athlete={sheet} onClose={() => setSheet(null)} onChanged={refresh} />}
     </div>
+  )
+}
+
+const avg = (xs: (number | null | undefined)[]) => {
+  const v = xs.filter((x): x is number => x != null)
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null
+}
+const fmt = (n: number | null, d = 1) => (n == null ? '–' : n.toFixed(d))
+
+/** Popups behind the At a Glance tiles: who checked in (and how they feel), who had a perfect day, who needs a look. */
+function GlanceSummary({
+  kind,
+  players,
+  checkins,
+  pts,
+  alerts,
+  flags,
+  onOpen,
+  nudge,
+}: {
+  kind: 'checkin' | 'perfect' | 'look'
+  players: Profile[]
+  checkins: Map<string, Checkin>
+  pts: Map<string, { earned: number; available: number; missed: string[] }>
+  alerts: Profile[]
+  flags: Map<string, string | null>
+  onOpen: (p: Profile) => void
+  nudge: (() => void) | null
+}) {
+  const Row = ({ p, right, sub }: { p: Profile; right: ReactNode; sub?: string }) => (
+    <li>
+      <button type="button" onClick={() => onOpen(p)} className="w-full flex items-center gap-2 px-3 py-2 text-left cursor-pointer hover:bg-white">
+        <span className="flex-1 min-w-0">
+          <span className="block text-sm font-bold text-slate-800 truncate">{p.full_name}</span>
+          {sub && <span className="block text-[11px] font-semibold text-slate-500 truncate">{sub}</span>}
+        </span>
+        {right}
+      </button>
+    </li>
+  )
+  const list = 'bg-slate-50 rounded-2xl border border-slate-200 divide-y divide-slate-200 overflow-hidden max-h-[45vh] overflow-y-auto'
+  const stat = (label: string, value: string) => (
+    <div className="rounded-xl bg-slate-50 border border-slate-200 px-2 py-2 text-center">
+      <div className="text-lg font-black text-slate-900 tabular-nums">{value}</div>
+      <div className="text-[10px] font-bold text-slate-500">{label}</div>
+    </div>
+  )
+
+  if (kind === 'checkin') {
+    const inList = players.filter((p) => checkins.has(p.id)).sort((a, b) => (checkins.get(a.id)!.readiness ?? 0) - (checkins.get(b.id)!.readiness ?? 0))
+    const out = players.filter((p) => !checkins.has(p.id))
+    const cs = inList.map((p) => checkins.get(p.id)!)
+    return (
+      <div className="space-y-3">
+        <div className="grid grid-cols-4 gap-1.5">
+          {stat('Readiness', fmt(avg(cs.map((c) => c.readiness)), 0))}
+          {stat('Sleep Hrs', fmt(avg(cs.map((c) => c.sleep_hours))))}
+          {stat('Body Sore', fmt(avg(cs.map((c) => c.soreness))))}
+          {stat('Arm Sore', fmt(avg(cs.map((c) => c.arm_soreness))))}
+        </div>
+        {inList.length > 0 && (
+          <>
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Checked In · {inList.length} (lowest readiness first)</div>
+            <ul className={list}>
+              {inList.map((p) => {
+                const c = checkins.get(p.id)!
+                const m = readinessMeta(c.readiness)
+                return (
+                  <Row
+                    key={p.id}
+                    p={p}
+                    sub={`Sleep ${c.sleep_hours ?? '–'}h · body ${c.soreness ?? '–'}/5 · arm ${c.arm_soreness ?? '–'}/5 · stress ${c.stress ?? '–'}/5`}
+                    right={<span className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold ${m.chip}`}>{c.readiness ?? '–'}</span>}
+                  />
+                )
+              })}
+            </ul>
+          </>
+        )}
+        {out.length > 0 && (
+          <>
+            <div className="flex items-center gap-2">
+              <div className="flex-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Not Yet · {out.length}</div>
+              {nudge && (
+                <button type="button" onClick={nudge} className="px-3 py-1 rounded-xl bg-[#1746b8] text-white text-[11px] font-extrabold flex items-center gap-1 cursor-pointer">
+                  <BellRing className="w-3 h-3" /> Nudge
+                </button>
+              )}
+            </div>
+            <p className="text-xs font-semibold text-slate-600 leading-relaxed">{out.map((p) => p.full_name).join(', ')}</p>
+          </>
+        )}
+      </div>
+    )
+  }
+
+  if (kind === 'perfect') {
+    const rows = players
+      .map((p) => ({ p, v: pts.get(p.id) || { earned: 0, available: 0, missed: [] as string[] } }))
+      .sort((a, b) => b.v.earned / (b.v.available || 1) - a.v.earned / (a.v.available || 1) || a.p.full_name.localeCompare(b.p.full_name))
+    const perfect = rows.filter((r) => r.v.available > 0 && r.v.earned === r.v.available)
+    const totE = rows.reduce((a, r) => a + r.v.earned, 0)
+    const totA = rows.reduce((a, r) => a + r.v.available, 0)
+    return (
+      <div className="space-y-3">
+        <div className="grid grid-cols-3 gap-1.5">
+          {stat('Perfect', String(perfect.length))}
+          {stat('Points', `${totE}/${totA}`)}
+          {stat('Team %', totA ? `${Math.round((100 * totE) / totA)}%` : '–')}
+        </div>
+        <ul className={list}>
+          {rows.map(({ p, v }) => {
+            const full = v.available > 0 && v.earned === v.available
+            return (
+              <Row
+                key={p.id}
+                p={p}
+                sub={!full && v.missed.length ? `Missing: ${v.missed.join(', ')}` : undefined}
+                right={
+                  <span className={`px-2 py-0.5 rounded-full text-[11px] font-extrabold tabular-nums ${full ? 'bg-emerald-100 text-emerald-700' : v.earned === 0 ? 'bg-slate-100 text-slate-400' : 'bg-amber-50 text-amber-700'}`}>
+                    {full ? '✓ ' : ''}
+                    {v.earned}/{v.available}
+                  </span>
+                }
+              />
+            )
+          })}
+        </ul>
+      </div>
+    )
+  }
+
+  return alerts.length ? (
+    <div className="space-y-2">
+      <p className="text-xs font-semibold text-slate-500">Readiness under 50, body or arm soreness 4+, or a coach flag. Tap a player to open their card.</p>
+      <ul className={list}>
+        {alerts.map((p) => {
+          const c = checkins.get(p.id)
+          const why = [
+            c && needsAttention(c) ? `Readiness ${c.readiness} · body ${c.soreness ?? '–'}/5 · arm ${c.arm_soreness ?? '–'}/5` : '',
+            flags.has(p.id) ? `🚩 ${flags.get(p.id) || 'Flagged'}` : '',
+          ]
+            .filter(Boolean)
+            .join(' · ')
+          return <Row key={p.id} p={p} sub={why} right={<ChevronRight className="w-4 h-4 text-slate-300" />} />
+        })}
+      </ul>
+    </div>
+  ) : (
+    <p className="text-sm font-semibold text-slate-500 py-4 text-center">Everyone looks good today.</p>
   )
 }
