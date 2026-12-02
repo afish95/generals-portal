@@ -459,7 +459,7 @@ const QUAD_CHARTS: Record<ProfileKind, QuadSpec[]> = {
       yBetter: 'low',
       xWords: ['Low K', 'Avg K', 'High K'],
       yWords: ['Low BB', 'Avg BB', 'High BB'],
-      corners: { '02': 'Poor', '22': 'Wild With Good Stuff · Be Patient', '00': 'Bad Stuff, In-Zone a Lot · Be Aggressive', '20': 'Great Stuff & Command' },
+      corners: { '02': 'Poor', '22': 'Wild With Good Stuff', '00': 'Bad Stuff, In-Zone a Lot', '20': 'Great Stuff & Command' },
       xMax: (v) => Math.max(40, roundUp(Math.max(...v), 10)),
       yMax: (v) => Math.max(25, roundUp(Math.max(...v), 5)),
       xStep: 10,
