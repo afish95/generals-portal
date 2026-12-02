@@ -71,7 +71,7 @@ export default function ProfileCard({
   // Seasons: the player's own seasons with a dot (newest first), or every season with 3+ dots for the team view
   const seasons = useMemo(() => {
     if (!merged) return []
-    const RANK: Record<string, number> = { Spring: 0, Summer: 1, JV: 2 }
+    const RANK: Record<string, number> = { Spring: 0, Summer: 1, JV: 2, JV2: 3 }
     const keyOf = (l: GcLine) => `${l.season_year}|${l.season_type}`
     const counts = new Map<string, number>()
     merged.filter((l) => l.stat_type === type && point(kind, l.stats)).forEach((l) => counts.set(keyOf(l), (counts.get(keyOf(l)) || 0) + 1))
@@ -260,6 +260,13 @@ export default function ProfileCard({
       {!showNames && dots.length > 1 && <p className="text-[10px] font-semibold text-slate-400">Tap a dot to see a teammate.</p>}
 
       {editBands && <BandsSheet bands={bands} onClose={() => setEditBands(false)} onSaved={(nb) => ((bandsCache = nb), setBands(nb), setEditBands(false))} />}
+      {kind === 'hitter' && season && (
+        <KbbChart
+          lines={merged.filter((l) => l.stat_type === 'batting' && l.season_year === season.year && l.season_type === season.type)}
+          meId={athleteId || null}
+          showNames={showNames}
+        />
+      )}
     </section>
   )
 }
@@ -302,5 +309,96 @@ function BandsSheet({ bands, onClose, onSaved }: { bands: Bands; onClose: () => 
         </div>
       </div>
     </ActionSheet>
+  )
+}
+
+/** K% vs BB% quadrants (hitters): Selective, No Chase · High Whiff, Deep Counts · Swings Early & Often · Free-Swinging & Will Chase. */
+const KBB_QUAD = [
+  { x: 0, y: 1, label: 'Selective, No Chase', fill: '#e8f7ee', text: '#15803d' },
+  { x: 1, y: 1, label: 'High Whiff, Deep Counts', fill: '#fefbe8', text: '#a16207' },
+  { x: 0, y: 0, label: 'Swings Early & Often', fill: '#fefbe8', text: '#a16207' },
+  { x: 1, y: 0, label: 'Free-Swinging & Will Chase', fill: '#fdecec', text: '#b91c1c' },
+] as const
+const K_CUT = 20
+const BB_CUT = 15
+
+function KbbChart({ lines, meId, showNames }: { lines: GcLine[]; meId: string | null; showNames: boolean }) {
+  const [picked, setPicked] = useState<string | null>(null)
+  const n = (v: unknown) => (typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' && !isNaN(Number(v)) ? Number(v) : null)
+  const dots = lines
+    .map((l) => {
+      const pa = n(l.stats.PA)
+      const so = n(l.stats.SO)
+      const bb = n(l.stats.BB)
+      if (!pa || pa < 20 || so == null || bb == null) return null
+      return { id: String(l.id), name: l.player_name, playerId: l.player_id, x: (100 * so) / pa, y: (100 * bb) / pa }
+    })
+    .filter((d): d is NonNullable<typeof d> => !!d)
+  if (dots.length < 2) return null
+  const xMax = Math.max(40, Math.ceil(Math.max(...dots.map((d) => d.x)) / 10) * 10)
+  const yMax = Math.max(30, Math.ceil(Math.max(...dots.map((d) => d.y)) / 5) * 5)
+  const W = 340, H = 250, L = 34, R = 8, T = 8, B = 28
+  const sx = (v: number) => L + (Math.min(xMax, Math.max(0, v)) / xMax) * (W - L - R)
+  const sy = (v: number) => T + (1 - Math.min(yMax, Math.max(0, v)) / yMax) * (H - T - B)
+  const me = meId ? dots.find((d) => d.playerId === meId) : undefined
+  const sel = dots.find((d) => d.id === picked && d !== me)
+  const quadOf = (d: { x: number; y: number }) => KBB_QUAD.find((q) => q.x === (d.x >= K_CUT ? 1 : 0) && q.y === (d.y >= BB_CUT ? 1 : 0))!
+  const focus = me || sel
+  return (
+    <div className="pt-3 border-t border-slate-100 space-y-2">
+      <div className="text-sm font-extrabold text-slate-900">Strikeouts vs Walks</div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full overflow-visible" role="img" aria-label="Batting K% vs BB%">
+        {KBB_QUAD.map((q) => {
+          const x0 = q.x ? sx(K_CUT) : sx(0)
+          const x1 = q.x ? sx(xMax) : sx(K_CUT)
+          const y0 = q.y ? sy(yMax) : sy(BB_CUT)
+          const y1 = q.y ? sy(BB_CUT) : sy(0)
+          const on = focus && quadOf(focus) === q
+          return (
+            <g key={q.label}>
+              <rect x={x0} y={y0} width={x1 - x0} height={y1 - y0} fill={q.fill} stroke={on ? '#1746b8' : 'none'} strokeWidth={on ? 1.5 : 0} />
+              <text x={q.x ? x1 - 4 : x0 + 4} y={q.y ? y0 + 11 : y1 - 5} textAnchor={q.x ? 'end' : 'start'} fontSize="8" fontWeight="900" fill={q.text} opacity="0.85">
+                {q.label.toUpperCase()}
+              </text>
+            </g>
+          )
+        })}
+        <line x1={sx(K_CUT)} x2={sx(K_CUT)} y1={sy(0)} y2={sy(yMax)} stroke="#94a3b8" strokeDasharray="4 3" />
+        <line x1={sx(0)} x2={sx(xMax)} y1={sy(BB_CUT)} y2={sy(BB_CUT)} stroke="#94a3b8" strokeDasharray="4 3" />
+        {Array.from({ length: xMax / 10 + 1 }, (_, i) => i * 10).map((v) => (
+          <text key={`x${v}`} x={sx(v)} y={H - 14} textAnchor={v === xMax ? 'end' : v === 0 ? 'start' : 'middle'} fontSize="9" fill="#64748b">{v}%</text>
+        ))}
+        {Array.from({ length: yMax / 5 + 1 }, (_, i) => i * 5).map((v) => (
+          <text key={`y${v}`} x={L - 4} y={sy(v) + 3} textAnchor="end" fontSize="9" fill="#64748b">{v}%</text>
+        ))}
+        <text x={(L + W - R) / 2} y={H - 1} textAnchor="middle" fontSize="10" fontWeight="800" fill="#334155">Batting K% →</text>
+        <text x={9} y={(T + H - B) / 2} textAnchor="middle" fontSize="10" fontWeight="800" fill="#334155" transform={`rotate(-90 9 ${(T + H - B) / 2})`}>Batting BB% →</text>
+        {dots
+          .filter((d) => d !== me)
+          .map((d) => (
+            <g key={d.id} onClick={() => setPicked(d.id === picked ? null : d.id)} className="cursor-pointer">
+              <circle cx={sx(d.x)} cy={sy(d.y)} r={d === sel ? 6 : 4.5} fill={d === sel ? '#1746b8' : '#94a3b8'} stroke="#fff" strokeWidth="1.5" />
+              {(showNames || d === sel) && (
+                <text x={sx(d.x)} y={sy(d.y) - 7} textAnchor="middle" fontSize="8" fontWeight="700" fill="#334155">{d.name}</text>
+              )}
+            </g>
+          ))}
+        {me && (
+          <g>
+            <circle cx={sx(me.x)} cy={sy(me.y)} r={7} fill="#1746b8" stroke="#fff" strokeWidth="2" />
+            <text x={sx(me.x)} y={sy(me.y) - 10} textAnchor="middle" fontSize="9" fontWeight="900" fill="#1746b8">{me.name}</text>
+          </g>
+        )}
+      </svg>
+      {focus && (
+        <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+          <span className="px-2.5 py-1 rounded-lg bg-blue-50 text-[#1746b8] font-extrabold">{quadOf(focus).label}</span>
+          <span className="text-slate-500 tabular-nums">
+            {focus !== me ? `${focus.name} · ` : ''}K% {focus.x.toFixed(1)}% · BB% {focus.y.toFixed(1)}%
+          </span>
+        </div>
+      )}
+      <p className="text-[10px] font-semibold text-slate-400">Lines at 20% K and 15% BB. Up and to the left is best. 20+ PA. Tap a dot to see who it is.</p>
+    </div>
   )
 }

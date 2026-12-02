@@ -20,7 +20,7 @@ export default function GameStatsHub({ myId, isCoach }: { myId: string; isCoach:
   // Game stats open on the most recent season: the player's newest (Summer after Spring), coaches the newest Spring Varsity
   const recent = useMemo(() => {
     if (!merged) return null
-    const ORDER: Record<string, number> = { Summer: 0, Spring: 1, JV: 2 }
+    const ORDER: Record<string, number> = { Summer: 0, Spring: 1, JV: 2, JV2: 3 }
     const pool = isCoach ? merged.filter((l) => l.season_type === 'Spring') : merged.filter((l) => l.player_id === myId)
     const top = [...(pool.length ? pool : merged)].sort((a, b) => b.season_year - a.season_year || ORDER[a.season_type] - ORDER[b.season_type])[0]
     return top ? { type: top.season_type as SeasonType, year: top.season_year } : null

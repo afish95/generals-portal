@@ -12,7 +12,7 @@ type Gc = { stat_type: string; season_year: number; season_type: string | null; 
 type Log = { exercise_id: number; value: number | null; logged_at: string }
 type Best = { id: number; label: string; unit: string; value: number; date: string }
 const LOWER_BETTER = new Set(['time_to_first', 'pop_time'])
-const SEASON_LABEL: Record<string, string> = { Spring: 'Spring Varsity', JV: 'Spring JV', Summer: 'Summer' }
+const SEASON_LABEL: Record<string, string> = { Spring: 'Spring Varsity', JV: 'Spring JV', JV2: 'Spring JV2', Summer: 'Summer' }
 type Focus = { id: number; title: string; metric_label: string | null; baseline: number | null; goal: number | null; status: string; target_date: string | null }
 
 const BAT: [string, string][] = [['AVG', 'AVG'], ['OBP', 'OBP'], ['OPS', 'OPS'], ['H', 'Hits'], ['RBI', 'RBI'], ['SB', 'SB']]

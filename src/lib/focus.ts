@@ -89,7 +89,7 @@ const T: Record<string, Template> = {
   pop_time: { title: 'Quicker Pop Time', why: 'Faster exchanges and throws shut down the running game.', delta: -0.1, drills: ['Pop Time'], theme: 'speed' },
 }
 
-const TYPE_RANK: Record<SeasonType, number> = { Spring: 0, Summer: 1, JV: 2 }
+const TYPE_RANK: Record<SeasonType, number> = { Spring: 0, Summer: 1, JV: 2, JV2: 3 }
 
 /** The player's most recent game line of a type (Spring Varsity first within a year). */
 export function latestLine(lines: GcLine[], playerId: string, type: 'batting' | 'pitching') {

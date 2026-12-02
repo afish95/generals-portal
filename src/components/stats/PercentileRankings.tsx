@@ -35,7 +35,7 @@ export default function PercentileRankings({ myId, isCoach }: { myId: string; is
   // Open on the player's most recent season (newest year; Summer comes after Spring); coaches on the newest Spring Varsity season
   const recent = useMemo(() => {
     if (!merged) return null
-    const ORDER: Record<string, number> = { Summer: 0, Spring: 1, JV: 2 }
+    const ORDER: Record<string, number> = { Summer: 0, Spring: 1, JV: 2, JV2: 3 }
     const pool = isCoach ? merged.filter((l) => l.season_type === 'Spring') : merged.filter((l) => l.player_id === myId)
     const top = [...pool].sort((a, b) => b.season_year - a.season_year || ORDER[a.season_type] - ORDER[b.season_type])[0]
     return top ? { type: top.season_type as SeasonType, year: top.season_year } : null
