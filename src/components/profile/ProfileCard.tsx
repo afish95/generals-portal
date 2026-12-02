@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { Pencil, Plus } from 'lucide-react'
+import { Plus, SlidersHorizontal } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { applyEarlyAhead, type GcLine, type SeasonType } from '@/lib/gcStats'
 import { useGcData, TYPE_LABEL, type EarlyAheadRow } from '@/components/stats/useGcData'
@@ -62,6 +62,24 @@ export default function ProfileCard({
     }
   })
   const [editQuad, setEditQuad] = useState<string | null>(null)
+  // Profile chart axis titles (coach-edited, everyone sees them)
+  const [titles, setTitles] = useState<AxisTitles>(titlesCache || {})
+  useEffect(() => {
+    if (titlesCache) return
+    createClient()
+      .from('app_text')
+      .select('value')
+      .eq('key', TITLES_KEY)
+      .maybeSingle()
+      .then(({ data: r }) => {
+        try {
+          titlesCache = JSON.parse((r as { value: string } | null)?.value || '{}')
+        } catch {
+          titlesCache = {}
+        }
+        setTitles(titlesCache!)
+      })
+  }, [])
   useEffect(() => {
     if (quadGlobalCache) return
     createClient()
@@ -199,15 +217,9 @@ export default function ProfileCard({
           </select>
         )}
         {coach && (
-          <>
-            {/* Profile chart: metrics are fixed (the Improve plans depend on them); pencils edit the zone cutoffs */}
-            <button type="button" onClick={() => setEditBands(true)} title="Edit X-axis cutoffs" className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 text-[10px] font-extrabold text-slate-600 cursor-pointer">
-              <Pencil className="w-3 h-3" /> X: {ax.xKey}
-            </button>
-            <button type="button" onClick={() => setEditBands(true)} title="Edit Y-axis cutoffs" className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 text-[10px] font-extrabold text-slate-600 cursor-pointer">
-              <Pencil className="w-3 h-3" /> Y: {ax.yKey}
-            </button>
-          </>
+          <button type="button" onClick={() => setEditBands(true)} aria-label="Edit Chart" title="Edit zones and axis titles" className="w-7 h-7 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer">
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+          </button>
         )}
       </div>
 
@@ -239,8 +251,8 @@ export default function ProfileCard({
           {[0, b.yLo, b.yHi].map((v) => (
             <text key={`ty${v}`} x={L - 3} y={sy(v) + 3} textAnchor="end" fontSize="8" fill="#64748b">{fmtY(kind, v)}</text>
           ))}
-          <text x={(L + W - R) / 2} y={H - 3} textAnchor="middle" fontSize="9" fontWeight="800" fill="#334155">{ax.x} ({ax.xKey}) →</text>
-          <text x={9} y={(T + H - B) / 2} textAnchor="middle" fontSize="9" fontWeight="800" fill="#334155" transform={`rotate(-90 9 ${(T + H - B) / 2})`}>{ax.y} ({ax.yKey}) →</text>
+          <text x={(L + W - R) / 2} y={H - 3} textAnchor="middle" fontSize="9" fontWeight="800" fill="#334155">{titles[kind]?.x || `${ax.x} (${ax.xKey})`} →</text>
+          <text x={9} y={(T + H - B) / 2} textAnchor="middle" fontSize="9" fontWeight="800" fill="#334155" transform={`rotate(-90 9 ${(T + H - B) / 2})`}>{titles[kind]?.y || `${ax.y} (${ax.yKey})`} →</text>
           {/* Last season → this season */}
           {me && prev && (
             <>
@@ -329,7 +341,14 @@ export default function ProfileCard({
       {athleteId && season && !me && <p className="text-xs text-slate-500">No dot for this season yet (needs {ax.min}+ {ax.minLabel}).</p>}
       {!showNames && dots.length > 1 && <p className="text-[10px] font-semibold text-slate-400">Tap a dot to see a teammate.</p>}
 
-      {editBands && <BandsSheet bands={bands} onClose={() => setEditBands(false)} onSaved={(nb) => ((bandsCache = nb), setBands(nb), setEditBands(false))} />}
+      {editBands && (
+        <BandsSheet
+          bands={bands}
+          titles={titles}
+          onClose={() => setEditBands(false)}
+          onSaved={(nb, nt) => ((bandsCache = nb), (titlesCache = nt), setBands(nb), setTitles(nt), setEditBands(false))}
+        />
+      )}
       {season &&
         QUAD_DEFAULTS[kind].map((def) => {
           const spec = buildSpec(kind, def, { ...quadGlobal[def.id], ...(coach ? quadMine[def.id] : {}) })
@@ -374,8 +393,24 @@ export default function ProfileCard({
   )
 }
 
-function BandsSheet({ bands, onClose, onSaved }: { bands: Bands; onClose: () => void; onSaved: (b: Bands) => void }) {
+type AxisTitles = Partial<Record<ProfileKind, { x?: string; y?: string }>>
+const TITLES_KEY = 'profile.axisTitles'
+let titlesCache: AxisTitles | null = null
+
+function BandsSheet({ bands, titles, onClose, onSaved }: { bands: Bands; titles: AxisTitles; onClose: () => void; onSaved: (b: Bands, t: AxisTitles) => void }) {
   const [b, setB] = useState<Bands>(bands)
+  const [t, setT] = useState<AxisTitles>(titles)
+  const titleField = (kind: ProfileKind, axis: 'x' | 'y') => (
+    <label className="flex items-center justify-between gap-2 text-xs font-bold text-slate-700">
+      {axis === 'x' ? 'X axis title' : 'Y axis title'}
+      <input
+        value={t[kind]?.[axis] ?? ''}
+        onChange={(e) => setT({ ...t, [kind]: { ...t[kind], [axis]: e.target.value } })}
+        placeholder={axis === 'x' ? `${AXES[kind].x} (${AXES[kind].xKey})` : `${AXES[kind].y} (${AXES[kind].yKey})`}
+        className="w-44 px-2 py-1.5 rounded-lg border border-slate-200 text-right"
+      />
+    </label>
+  )
   const [err, setErr] = useState<string | null>(null)
   const field = (kind: ProfileKind, key: keyof Bands['hitter'], label: string, step: number) => (
     <label className="flex items-center justify-between gap-2 text-xs font-bold text-slate-700">
@@ -384,12 +419,18 @@ function BandsSheet({ bands, onClose, onSaved }: { bands: Bands; onClose: () => 
     </label>
   )
   const save = async () => {
-    const { error } = await createClient().from('app_text').upsert({ key: BANDS_KEY, value: JSON.stringify(b), updated_at: new Date().toISOString() })
+    const now = new Date().toISOString()
+    const { error } = await createClient()
+      .from('app_text')
+      .upsert([
+        { key: BANDS_KEY, value: JSON.stringify(b), updated_at: now },
+        { key: TITLES_KEY, value: JSON.stringify(t), updated_at: now },
+      ])
     if (error) return setErr(error.message)
-    onSaved(b)
+    onSaved(b, t)
   }
   return (
-    <ActionSheet title="Zone Cutoffs" onClose={onClose}>
+    <ActionSheet title="Edit Profile Chart" onClose={onClose}>
       <div className="space-y-3">
         <div className="space-y-2 bg-slate-50 rounded-2xl p-3">
           <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Hitters</div>
@@ -397,6 +438,8 @@ function BandsSheet({ bands, onClose, onSaved }: { bands: Bands; onClose: () => 
           {field('hitter', 'xHi', 'High contact at (C%)', 1)}
           {field('hitter', 'yLo', 'Low damage below (ISO)', 0.005)}
           {field('hitter', 'yHi', 'High damage at (ISO)', 0.005)}
+          {titleField('hitter', 'x')}
+          {titleField('hitter', 'y')}
         </div>
         <div className="space-y-2 bg-slate-50 rounded-2xl p-3">
           <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Pitchers</div>
@@ -404,7 +447,10 @@ function BandsSheet({ bands, onClose, onSaved }: { bands: Bands; onClose: () => 
           {field('pitcher', 'xHi', 'High attack at (E+A%)', 1)}
           {field('pitcher', 'yLo', 'Low stuff below (K%)', 1)}
           {field('pitcher', 'yHi', 'Great stuff at (K%)', 1)}
+          {titleField('pitcher', 'x')}
+          {titleField('pitcher', 'y')}
         </div>
+        <p className="text-[10px] font-semibold text-slate-400">This chart&apos;s metrics stay fixed because the Improve list and plan suggestions are built on them. Swap metrics on the charts below it.</p>
         {err && <p className="text-xs font-bold text-red-600">{err}</p>}
         <div className="flex gap-2">
           <button type="button" onClick={() => setB(parseBands(null))} className="flex-1 py-2.5 rounded-xl bg-slate-100 text-sm font-extrabold text-slate-600 cursor-pointer">Defaults</button>
@@ -504,7 +550,7 @@ const QUAD_DEFAULTS: Record<ProfileKind, QDef[]> = {
     { id: 'p-kbb', title: 'Strikeouts vs Walks', x: 'K%', y: 'BB%', corners: { '02': 'Poor', '22': 'Wild With Good Stuff', '00': 'Bad Stuff, In-Zone a Lot', '20': 'Great Stuff & Command' }, note: 'K% and BB% of batters faced. Down and to the right is best. 20+ batters faced.' },
   ],
 }
-type QOverride = { x?: string; y?: string; xBands?: [number, number]; yBands?: [number, number] }
+type QOverride = { x?: string; y?: string; xBands?: [number, number]; yBands?: [number, number]; xTitle?: string; yTitle?: string }
 const QUADS_KEY = 'profile.quads' // app_text: cutoffs for the default charts (everyone)
 const QUADS_MINE = 'generals.quadView' // this browser: a coach's own metric swaps
 let quadGlobalCache: Record<string, QOverride> | null = null
@@ -523,8 +569,8 @@ function buildSpec(kind: ProfileKind, def: QDef, o?: QOverride): QuadSpec & { id
     yKey,
     isDefault,
     title: isDefault ? def.title : `${X.label} vs ${Y.label}`,
-    xLabel: `${X.label} →`,
-    yLabel: `${Y.label} →`,
+    xLabel: `${o?.xTitle?.trim() || X.label} →`,
+    yLabel: `${o?.yTitle?.trim() || Y.label} →`,
     x: X.get,
     y: Y.get,
     qualifies: (s) => (num(kind === 'hitter' ? s.PA : s.BF) ?? 0) >= 20,
@@ -556,6 +602,8 @@ function QuadEditSheet({ kind, def, spec, onClose, onSaved }: { kind: ProfileKin
   const [y, setY] = useState(spec.yKey)
   const [xb, setXb] = useState<[number, number]>(spec.xBands)
   const [yb, setYb] = useState<[number, number]>(spec.yBands)
+  const [xt, setXt] = useState(spec.xLabel.replace(' →', '') === QMETRICS[kind][spec.xKey].label ? '' : spec.xLabel.replace(' →', ''))
+  const [yt, setYt] = useState(spec.yLabel.replace(' →', '') === QMETRICS[kind][spec.yKey].label ? '' : spec.yLabel.replace(' →', ''))
   const [err, setErr] = useState<string | null>(null)
   const opts = Object.entries(QMETRICS[kind])
   const pick = (axis: 'x' | 'y', k: string) => {
@@ -567,6 +615,8 @@ function QuadEditSheet({ kind, def, spec, onClose, onSaved }: { kind: ProfileKin
     const key = axis === 'x' ? x : y
     const bands = axis === 'x' ? xb : yb
     const set = axis === 'x' ? setXb : setYb
+    const title = axis === 'x' ? xt : yt
+    const setTitle = axis === 'x' ? setXt : setYt
     const m = QMETRICS[kind][key]
     return (
       <div className="space-y-1.5 rounded-2xl bg-slate-50 border border-slate-200 p-3">
@@ -586,6 +636,10 @@ function QuadEditSheet({ kind, def, spec, onClose, onSaved }: { kind: ProfileKin
             </label>
           ))}
         </div>
+        <label className="block text-[11px] font-bold text-slate-600">
+          Axis title
+          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={m.label} className="mt-1 w-full h-10 px-2 rounded-xl border border-slate-300 bg-white text-sm font-bold" />
+        </label>
         <p className="text-[10px] font-semibold text-slate-400">{m.better === 'low' ? 'Lower is better.' : 'Higher is better.'} {key.endsWith('%') ? 'Enter percents (e.g. 15).' : ''}</p>
       </div>
     )
@@ -594,12 +648,12 @@ function QuadEditSheet({ kind, def, spec, onClose, onSaved }: { kind: ProfileKin
   const save = async () => {
     if (!(xb[0] < xb[1]) || !(yb[0] < yb[1])) return setErr('Low must be below High on each axis.')
     if (isDefault) {
-      const all = { ...(quadGlobalCache || {}), [def.id]: { xBands: xb, yBands: yb } }
+      const all = { ...(quadGlobalCache || {}), [def.id]: { xBands: xb, yBands: yb, xTitle: xt, yTitle: yt } }
       const { error } = await createClient().from('app_text').upsert({ key: QUADS_KEY, value: JSON.stringify(all), updated_at: new Date().toISOString() })
       if (error) return setErr(error.message)
       quadGlobalCache = all
-      onSaved('global', { xBands: xb, yBands: yb })
-    } else onSaved('mine', { x, y, xBands: xb, yBands: yb })
+      onSaved('global', { xBands: xb, yBands: yb, xTitle: xt, yTitle: yt })
+    } else onSaved('mine', { x, y, xBands: xb, yBands: yb, xTitle: xt, yTitle: yt })
   }
   return (
     <ActionSheet title={`Edit Chart · ${def.title}`} onClose={onClose}>
@@ -651,14 +705,9 @@ function QuadChart({ spec, lines, meId, showNames, pathLines, onEdit }: { spec: 
       <div className="flex items-center gap-2 flex-wrap">
         <div className="text-sm font-extrabold text-slate-900 mr-auto">{spec.title}</div>
         {onEdit && (
-          <>
-            <button type="button" onClick={onEdit} className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 text-[10px] font-extrabold text-slate-600 cursor-pointer" aria-label="Edit X axis">
-              <Pencil className="w-3 h-3" /> X: {spec.xLabel.replace(' →', '')}
-            </button>
-            <button type="button" onClick={onEdit} className="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 text-[10px] font-extrabold text-slate-600 cursor-pointer" aria-label="Edit Y axis">
-              <Pencil className="w-3 h-3" /> Y: {spec.yLabel.replace(' →', '')}
-            </button>
-          </>
+          <button type="button" onClick={onEdit} aria-label="Edit Chart" title="Edit bands, axis titles and metrics" className="w-7 h-7 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer">
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+          </button>
         )}
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full overflow-visible" role="img" aria-label={spec.title}>
