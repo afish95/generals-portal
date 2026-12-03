@@ -5,15 +5,19 @@
 // (play, pause, seek, speed, drawings), replayed on top of the original video. A few KB of data + ~0.5 MB a minute of voice.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Circle, Mic, MoveUpRight, Pause, Pencil, Play, RotateCcw, Send, Slash, Square, Timer, Trash2, Undo2, Volume2, VolumeX, X } from 'lucide-react'
+import { callApi } from '@/lib/api'
+import CompareVideo, { parseCompareLink, type CompareHandle, type CompareSrc } from './CompareVideo'
+import { ChevronLeft, ChevronRight, Circle, Columns2, Link2, Link2Off, Mic, Rows2, MoveUpRight, Pause, Pencil, Play, RotateCcw, Send, Slash, Square, Timer, Trash2, Undo2, Volume2, VolumeX, X } from 'lucide-react'
 
 export type Pt = [number, number]
 export type Shape = { k: 'pen' | 'line' | 'arrow' | 'circle' | 'angle'; c: string; p: Pt[] }
 export type StopTimer = { a: number | null; b: number | null }
 /** Zoom: scale and the video point (0–1) at the center of the screen */
 export type View = [number, number, number]
-export type Ev = { t: number; e: 'seek' | 'play' | 'pause' | 'rate' | 'shape' | 'undo' | 'clear' | 'timer' | 'view'; v?: number; r?: number; s?: Shape; a?: number | null; b?: number | null; z?: View }
-export type StartSnap = { v: number; r: number; shapes: Shape[]; timer: StopTimer; z?: View }
+/** Compare video: source, sync offset (compare time − main time) when linked, its own time when not, and layout */
+export type Cmp = { src: CompareSrc; o: number; l: boolean; c: number; lay: 'side' | 'stack' }
+export type Ev = { t: number; e: 'seek' | 'play' | 'pause' | 'rate' | 'shape' | 'undo' | 'clear' | 'timer' | 'view' | 'cmp'; v?: number; r?: number; s?: Shape; a?: number | null; b?: number | null; z?: View; k?: Cmp | null }
+export type StartSnap = { v: number; r: number; shapes: Shape[]; timer: StopTimer; z?: View; cmp?: Cmp | null }
 export type BreakdownData = {
   type: 'breakdown'
   video_path: string
@@ -26,6 +30,7 @@ export type BreakdownData = {
   shapes?: Shape[]
   timer?: StopTimer
   view?: View
+  cmp?: Cmp | null
   expired?: boolean
 }
 
@@ -240,6 +245,18 @@ export function BreakdownStudio({
   const touches = useRef(new Map<number, { x: number; y: number }>())
   const gesture = useRef<null | { kind: 'pinch'; s0: number; d0: number; p: Pt } | { kind: 'pan'; x: number; y: number } | { kind: 'wait' }>(null)
   const lastView = useRef(0)
+  // Compare: a second video side by side, synced by an offset
+  const [cmp, setCmpState] = useState<Cmp | null>(null)
+  const cmpRef = useRef<CompareHandle>(null)
+  const cmpLive = useRef<Cmp | null>(null)
+  const [cmpTime, setCmpTime] = useState(0)
+  const [cmpDur, setCmpDur] = useState(0)
+  const [linkOpen, setLinkOpen] = useState(false)
+  const [linkText, setLinkText] = useState('')
+  const [linkBusy, setLinkBusy] = useState(false)
+  const lastCmpSeek = useRef(0)
+  const playingRef = useRef(false)
+  const rateRef = useRef(1)
   const [preview, setPreview] = useState<string | null>(null)
 
   const log = useCallback((ev: Omit<Ev, 't'>) => {
@@ -252,6 +269,16 @@ export function BreakdownStudio({
     const tick = () => {
       const v = video.current
       if (v) setTime(v.currentTime)
+      const k = cmpLive.current,
+        cv = cmpRef.current
+      if (k && cv) {
+        setCmpTime(cv.time())
+        if (k.l && v && playingRef.current && !v.paused) {
+          const want = v.currentTime + k.o
+          if (Math.abs(cv.time() - want) > cv.tolerance) cv.seek(want)
+          if (cv.paused()) cv.play(rateRef.current)
+        }
+      }
       if (recorder.current?.state === 'recording') {
         const ms = performance.now() - t0.current
         setRecMs(ms)
@@ -284,14 +311,26 @@ export function BreakdownStudio({
     v.playbackRate = rate
     v.play().catch(() => {})
     setPlaying(true)
+    playingRef.current = true
     log({ e: 'play', v: v.currentTime, r: rate })
+    const k = cmpLive.current
+    if (k?.l && cmpRef.current) {
+      cmpRef.current.seek(v.currentTime + k.o)
+      cmpRef.current.play(rate)
+    }
   }
   const pause = () => {
     const v = video.current
     if (!v) return
     v.pause()
     setPlaying(false)
+    playingRef.current = false
     log({ e: 'pause', v: v.currentTime })
+    const k = cmpLive.current
+    if (k?.l && cmpRef.current) {
+      cmpRef.current.pause()
+      cmpRef.current.seek(v.currentTime + k.o)
+    }
   }
   const seek = (t: number, force = false) => {
     const v = video.current
@@ -299,6 +338,14 @@ export function BreakdownStudio({
     const to = Math.max(0, Math.min(v.duration || 0, t))
     v.currentTime = to
     setTime(to)
+    const k = cmpLive.current
+    if (k?.l && cmpRef.current) {
+      const n = performance.now()
+      if (force || cmpRef.current.tolerance < 0.2 || n - lastCmpSeek.current > 150) {
+        lastCmpSeek.current = n
+        cmpRef.current.seek(to + k.o)
+      }
+    }
     const now = performance.now()
     if (force || now - lastSeek.current > 60) {
       lastSeek.current = now
@@ -312,8 +359,71 @@ export function BreakdownStudio({
   const cycleRate = () => {
     const r = SPEEDS[(SPEEDS.indexOf(rate) + 1) % SPEEDS.length]
     setRate(r)
+    rateRef.current = r
     if (video.current) video.current.playbackRate = r
+    if (cmpLive.current?.l && playingRef.current) cmpRef.current?.play(r)
     log({ e: 'rate', r, v: video.current?.currentTime })
+  }
+  // ----- compare -----
+  const setCmp = (k: Cmp | null) => {
+    cmpLive.current = k
+    setCmpState(k)
+    log({ e: 'cmp', k })
+  }
+  const addCompare = async () => {
+    const parsed = parseCompareLink(linkText)
+    if (!parsed) return setError('Paste a YouTube or Google Drive video link.')
+    setLinkBusy(true)
+    let src: CompareSrc
+    if (parsed.kind === 'youtube') src = { kind: 'youtube', id: parsed.id, label: 'YouTube' }
+    else if (parsed.kind === 'file') src = { kind: 'video', src: parsed.url, label: 'Video' }
+    else {
+      const res = await callApi<{ src: string }>('/api/compare-sign', { body: { id: parsed.id } })
+      if (!res.ok) {
+        setLinkBusy(false)
+        return setError(res.error)
+      }
+      src = { kind: 'video', src: res.data.src, label: 'Google Drive' }
+    }
+    setLinkBusy(false)
+    setLinkOpen(false)
+    setLinkText('')
+    setError(null)
+    const v = video.current
+    const portrait = v ? v.videoHeight >= v.videoWidth : true
+    setCmp({ src, o: 0, l: false, c: 0, lay: portrait ? 'side' : 'stack' })
+  }
+  const cmpSeek = (t: number, force = false) => {
+    const k = cmpLive.current,
+      cv = cmpRef.current
+    if (!k || !cv) return
+    const to = Math.max(0, Math.min(cmpDur || t, t))
+    const n = performance.now()
+    if (force || cv.tolerance < 0.2 || n - lastCmpSeek.current > 150) {
+      lastCmpSeek.current = n
+      cv.seek(to)
+    }
+    setCmpTime(to)
+    cmpLive.current = { ...k, c: to }
+    if (n - lastSeek.current > 60 || force) {
+      lastSeek.current = n
+      log({ e: 'cmp', k: cmpLive.current })
+    }
+  }
+  const cmpStep = (dir: number) => {
+    cmpRef.current?.pause()
+    cmpSeek((cmpRef.current?.time() || 0) + dir * FRAME, true)
+  }
+  const toggleLink = () => {
+    const k = cmpLive.current
+    if (!k) return
+    if (k.l) setCmp({ ...k, l: false, c: cmpRef.current?.time() ?? k.c })
+    else {
+      if (playing) pause()
+      cmpRef.current?.pause()
+      // Lock the two videos at the moments on screen now (e.g. both at foot strike)
+      setCmp({ ...k, l: true, o: (cmpRef.current?.time() ?? 0) - (video.current?.currentTime ?? 0) })
+    }
   }
   const markTimer = () => {
     const now = video.current?.currentTime || 0
@@ -490,7 +600,7 @@ export function BreakdownStudio({
         setRec('done')
       }
       const v = video.current
-      startSnap.current = { v: v?.currentTime || 0, r: rate, shapes: [...shapes], timer: { ...timer }, z: view.current }
+      startSnap.current = { v: v?.currentTime || 0, r: rate, shapes: [...shapes], timer: { ...timer }, z: view.current, cmp: cmpLive.current ? { ...cmpLive.current, c: cmpRef.current?.time() ?? cmpLive.current.c } : null }
       events.current = []
       if (v && !v.paused) events.current.push({ t: 0, e: 'play', v: v.currentTime, r: rate })
       recorder.current = r
@@ -519,7 +629,7 @@ export function BreakdownStudio({
     const err =
       rec === 'done' && t
         ? await onSend({ type: 'breakdown', video_path: videoPath, mime: t.mime, duration: t.ms, start: t.start, events: t.events }, t.blob)
-        : await onSend({ type: 'breakdown', video_path: videoPath, still: Math.round((video.current?.currentTime || 0) * 1000) / 1000, shapes, timer, view: view.current }, null)
+        : await onSend({ type: 'breakdown', video_path: videoPath, still: Math.round((video.current?.currentTime || 0) * 1000) / 1000, shapes, timer, view: view.current, cmp: cmpLive.current ? { ...cmpLive.current, c: cmpRef.current?.time() ?? cmpLive.current.c } : null }, null)
     setSending(false)
     if (err) setError(err)
   }
@@ -535,7 +645,9 @@ export function BreakdownStudio({
 
   return (
     <div className="fixed inset-0 z-[90] bg-black flex flex-col select-none" role="dialog" aria-modal aria-label="Video Breakdown">
-      <div ref={box} className="relative flex-1 min-h-0 overflow-hidden">
+      <div className="relative flex-1 min-h-0 overflow-hidden">
+       <div className={`absolute inset-0 flex ${cmp?.lay === 'stack' ? 'flex-col' : 'flex-row'}`}>
+       <div ref={box} className="relative flex-1 min-w-0 min-h-0 overflow-hidden">
         <video
           ref={video}
           src={videoSrc}
@@ -562,6 +674,19 @@ export function BreakdownStudio({
           onPointerCancel={onUp}
           onWheel={onWheel}
         />
+       </div>
+       {cmp && (
+         <div className={`relative flex-1 min-w-0 min-h-0 overflow-hidden ${cmp.lay === 'stack' ? 'border-t' : 'border-l'} border-white/25`}>
+           <CompareVideo ref={cmpRef} src={cmp.src} onReady={(d) => setCmpDur(d)} onError={(m) => setError(m)} />
+           <span className="absolute left-2 bottom-2 px-2 py-1 rounded-lg bg-slate-900/80 text-white text-[10px] font-extrabold">{cmp.src.label} · {fmtFine(cmpTime)}</span>
+           {!recording && (
+             <button type="button" onClick={() => setCmp(null)} aria-label="Remove Compare Video" className="absolute right-2 bottom-2 w-8 h-8 rounded-lg bg-slate-900/80 text-white flex items-center justify-center cursor-pointer">
+               <X className="w-4 h-4" />
+             </button>
+           )}
+         </div>
+       )}
+       </div>
         {zoomLabel > 1.01 && (
           <button type="button" onClick={resetZoom} className="absolute left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-full bg-slate-900/85 text-white text-xs font-extrabold cursor-pointer" style={{ top: 'max(0.75rem, env(safe-area-inset-top))' }}>
             {zoomLabel.toFixed(1)}x · Reset
@@ -573,6 +698,12 @@ export function BreakdownStudio({
           <button type="button" onClick={() => (recording ? undefined : onClose())} disabled={recording} aria-label="Close" className={btn}>
             <X className="w-5 h-5" />
           </button>
+          {!cmp && !recording && (
+            <button type="button" onClick={() => setLinkOpen(true)} aria-label="Compare With Another Video" className={`${btn} w-auto px-3 gap-1.5`}>
+              <Columns2 className="w-5 h-5" />
+              <span className="text-xs font-extrabold">Compare</span>
+            </button>
+          )}
           {rec !== 'done' && (
             <button type="button" onClick={recording ? stopRec : startRec} disabled={!ready} aria-label={recording ? 'Stop Recording' : 'Record Voice-Over'} className={`${btn} ${recording ? '!bg-red-600 w-auto px-3 gap-1.5' : 'text-red-500'}`}>
               {recording ? (
@@ -640,6 +771,31 @@ export function BreakdownStudio({
             {fmtFine(time)} / {fmt(dur)}
           </span>
         </div>
+        {cmp && (
+          <div className="flex items-center gap-2 rounded-2xl bg-slate-900 border border-white/10 px-2 py-1.5">
+            <button type="button" onClick={toggleLink} className={`h-9 px-3 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shrink-0 ${cmp.l ? 'bg-emerald-500 text-white' : 'bg-white text-slate-900'}`}>
+              {cmp.l ? <Link2 className="w-4 h-4" /> : <Link2Off className="w-4 h-4" />}
+              {cmp.l ? 'Synced' : 'Sync'}
+            </button>
+            {cmp.l ? (
+              <span className="flex-1 text-[11px] font-bold text-slate-400 leading-tight">Both videos move together ({cmp.o >= 0 ? '+' : ''}{cmp.o.toFixed(2)}s). Tap Synced to adjust.</span>
+            ) : (
+              <>
+                <button type="button" onClick={() => cmpStep(-1)} aria-label="Compare Back One Frame" className="w-9 h-9 rounded-xl bg-slate-800 text-white flex items-center justify-center cursor-pointer shrink-0">
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <button type="button" onClick={() => cmpStep(1)} aria-label="Compare Forward One Frame" className="w-9 h-9 rounded-xl bg-slate-800 text-white flex items-center justify-center cursor-pointer shrink-0">
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+                <input type="range" min={0} max={cmpDur || 0} step={0.001} value={cmpTime} onChange={(e) => cmpSeek(Number(e.target.value))} aria-label="Scrub Compare Video" className="flex-1 min-w-0 accent-white" />
+              </>
+            )}
+            <button type="button" onClick={() => setCmp({ ...cmp, lay: cmp.lay === 'side' ? 'stack' : 'side' })} aria-label="Switch Layout" className="w-9 h-9 rounded-xl bg-slate-800 text-white flex items-center justify-center cursor-pointer shrink-0">
+              {cmp.lay === 'side' ? <Rows2 className="w-4 h-4" /> : <Columns2 className="w-4 h-4" />}
+            </button>
+          </div>
+        )}
+        {cmp && !cmp.l && <p className="text-[11px] font-semibold text-slate-400 -mt-1">Line both videos up on the same moment (like foot strike), then tap Sync.</p>}
         <div className="flex items-center gap-3 rounded-2xl bg-slate-800/85 px-3 py-2">
           <button type="button" onClick={playing ? pause : play} disabled={!ready} aria-label={playing ? 'Pause' : 'Play'} className="w-10 h-10 rounded-full bg-white/90 text-slate-900 flex items-center justify-center cursor-pointer shrink-0">
             {playing ? <Pause className="w-5 h-5 fill-current" /> : <Play className="w-5 h-5 fill-current ml-0.5" />}
@@ -670,6 +826,20 @@ export function BreakdownStudio({
         )}
       </div>
 
+      {linkOpen && (
+        <div className="fixed inset-0 z-[96] bg-black/60 flex items-end sm:items-center justify-center" onClick={() => setLinkOpen(false)}>
+          <div className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 space-y-3" onClick={(e) => e.stopPropagation()} style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}>
+            <div className="text-base font-black text-slate-900">Compare With Another Video</div>
+            <p className="text-xs font-semibold text-slate-500">Paste a YouTube or Google Drive link. Drive videos must be shared “Anyone with the link”.</p>
+            <input autoFocus value={linkText} onChange={(e) => setLinkText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addCompare()} placeholder="https://youtu.be/… or drive.google.com/…" className="w-full h-11 px-3 rounded-xl border border-slate-200 text-sm font-semibold outline-none focus:border-[#1746b8]" />
+            {error && <p className="text-xs font-bold text-red-600">{error}</p>}
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setLinkOpen(false)} className="flex-1 h-11 rounded-2xl bg-slate-100 text-slate-700 text-sm font-extrabold cursor-pointer">Cancel</button>
+              <button type="button" onClick={addCompare} disabled={linkBusy || !linkText.trim()} className="flex-1 h-11 rounded-2xl bg-[#1746b8] text-white text-sm font-extrabold cursor-pointer disabled:opacity-50">{linkBusy ? 'Loading…' : 'Add Video'}</button>
+            </div>
+          </div>
+        </div>
+      )}
       {preview && take.current && (
         <BreakdownPlayer
           videoSrc={videoSrc}
@@ -723,6 +893,16 @@ export function BreakdownPlayer({ videoSrc, audioSrc, data, title, onClose }: { 
   const shapes = useRef<Shape[]>(data.shapes || data.start?.shapes || [])
   const timer = useRef<StopTimer | null>(data.timer || data.start?.timer || null)
   const view = useRef<View>(data.view || data.start?.z || NO_ZOOM)
+  // Compare video follows the main video (offset) or holds its own time
+  const startCmp = data.cmp ?? data.start?.cmp ?? null
+  const cmpK = useRef<Cmp | null>(startCmp)
+  const [cmpShown, setCmpShown] = useState<Cmp | null>(startCmp)
+  const cmpRef = useRef<CompareHandle>(null)
+  const cmpApplied = useRef('')
+  const showCmp = (k: Cmp | null) => {
+    cmpK.current = k
+    setCmpShown((cur) => (JSON.stringify(cur?.src) === JSON.stringify(k?.src) && cur?.lay === k?.lay ? cur : k))
+  }
   const ctrl = useRef({ idx: 0, lastT: -1, playing: false, v0: data.start?.v ?? data.still ?? 0, t0: 0, rate: data.start?.r ?? 1, applied: -1 })
   const [playing, setPlaying] = useState(false)
   const [pos, setPos] = useState(0)
@@ -732,6 +912,8 @@ export function BreakdownPlayer({ videoSrc, audioSrc, data, title, onClose }: { 
     shapes.current = [...(data.start?.shapes || [])]
     timer.current = data.start?.timer || null
     view.current = data.start?.z || NO_ZOOM
+    showCmp(data.start?.cmp ?? null)
+    cmpApplied.current = ''
     ctrl.current = { idx: 0, lastT: -1, playing: false, v0: data.start?.v ?? 0, t0: 0, rate: data.start?.r ?? 1, applied: -1 }
     const v = video.current
     if (v) {
@@ -746,6 +928,13 @@ export function BreakdownPlayer({ videoSrc, audioSrc, data, title, onClose }: { 
     const v = video.current
     if (!v) return
     v.currentTime = still ? data.still ?? 0 : data.start?.v ?? 0
+  }
+
+  // Still frame with a compare video: park it at the matching moment
+  const parkStill = () => {
+    const k = cmpK.current
+    if (!still || !k) return
+    cmpRef.current?.seek(k.l ? (data.still ?? 0) + k.o : k.c)
   }
 
   // Sync loop: apply timeline events up to the voice-over's current time
@@ -777,6 +966,7 @@ export function BreakdownPlayer({ videoSrc, audioSrc, data, title, onClose }: { 
             timer.current = null
           } else if (ev.e === 'timer') timer.current = ev.a == null ? null : { a: ev.a ?? null, b: ev.b ?? null }
           else if (ev.e === 'view' && ev.z) view.current = ev.z
+          else if (ev.e === 'cmp') showCmp(ev.k ?? null)
         }
         c.lastT = t
         const audioOn = !a.paused && !a.ended
@@ -790,6 +980,25 @@ export function BreakdownPlayer({ videoSrc, audioSrc, data, title, onClose }: { 
           if (c.applied !== c.t0 + c.v0) {
             c.applied = c.t0 + c.v0
             if (Math.abs(v.currentTime - c.v0) > 0.01) v.currentTime = c.v0
+          }
+        }
+      }
+      const k = cmpK.current,
+        cv = cmpRef.current
+      if (k && cv && v) {
+        const moving = ctrl.current.playing && !!a && !a.paused && !a.ended
+        if (k.l && moving) {
+          const want = v.currentTime + k.o
+          if (Math.abs(cv.time() - want) > cv.tolerance) cv.seek(want)
+          if (cv.paused()) cv.play(ctrl.current.rate)
+          cmpApplied.current = ''
+        } else {
+          const want = k.l ? v.currentTime + k.o : k.c
+          const key = `${k.l}:${want.toFixed(3)}`
+          if (cmpApplied.current !== key) {
+            cmpApplied.current = key
+            if (!cv.paused()) cv.pause()
+            cv.seek(want)
           }
         }
       }
@@ -826,7 +1035,9 @@ export function BreakdownPlayer({ videoSrc, audioSrc, data, title, onClose }: { 
 
   return (
     <div className="fixed inset-0 z-[95] bg-black flex flex-col" role="dialog" aria-modal aria-label="Video Breakdown">
-      <div ref={box} className="relative flex-1 min-h-0 overflow-hidden">
+      <div className="relative flex-1 min-h-0 overflow-hidden">
+       <div className={`absolute inset-0 flex ${cmpShown?.lay === 'stack' ? 'flex-col' : 'flex-row'}`}>
+       <div ref={box} className="relative flex-1 min-w-0 min-h-0 overflow-hidden">
         {videoSrc ? (
           <video ref={video} src={videoSrc} playsInline muted preload="auto" onLoadedMetadata={onMeta} className="absolute inset-0 w-full h-full object-contain" />
         ) : (
@@ -835,6 +1046,14 @@ export function BreakdownPlayer({ videoSrc, audioSrc, data, title, onClose }: { 
           </div>
         )}
         <canvas ref={canvas} className="absolute inset-0 w-full h-full pointer-events-none" />
+       </div>
+       {cmpShown && (
+         <div className={`relative flex-1 min-w-0 min-h-0 overflow-hidden ${cmpShown.lay === 'stack' ? 'border-t' : 'border-l'} border-white/25`}>
+           <CompareVideo ref={cmpRef} src={cmpShown.src} onReady={() => { cmpApplied.current = ''; parkStill() }} />
+           <span className="absolute left-2 bottom-2 px-2 py-1 rounded-lg bg-slate-900/80 text-white text-[10px] font-extrabold">{cmpShown.src.label}</span>
+         </div>
+       )}
+       </div>
         <div className="absolute left-3 right-3 flex items-center gap-2" style={{ top: 'max(0.75rem, env(safe-area-inset-top))' }}>
           <button type="button" onClick={onClose} aria-label="Close" className={btn}>
             <X className="w-5 h-5" />
