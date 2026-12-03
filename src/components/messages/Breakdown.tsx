@@ -829,21 +829,6 @@ export function BreakdownStudio({
         </div>
         {cmp && (
           <div className="space-y-1.5">
-            {/* Compare video's own track: play, frame by frame, scrub */}
-            <div className="flex items-center gap-2 rounded-2xl bg-slate-900 border border-white/10 px-2 py-1.5">
-              <span className="text-[10px] font-extrabold uppercase tracking-wide text-slate-400 shrink-0 w-[3.25rem]">Compare</span>
-              <button type="button" onClick={toggleCmpPlay} aria-label={cmpPlaying ? 'Pause Compare Video' : 'Play Compare Video'} className="w-9 h-9 rounded-full bg-white/90 text-slate-900 flex items-center justify-center cursor-pointer shrink-0">
-                {cmpPlaying ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current ml-0.5" />}
-              </button>
-              <button type="button" onClick={() => cmpStep(-1)} aria-label="Compare Back One Frame" className="w-9 h-9 rounded-xl bg-slate-800 text-white flex items-center justify-center cursor-pointer shrink-0">
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <button type="button" onClick={() => cmpStep(1)} aria-label="Compare Forward One Frame" className="w-9 h-9 rounded-xl bg-slate-800 text-white flex items-center justify-center cursor-pointer shrink-0">
-                <ChevronRight className="w-4 h-4" />
-              </button>
-              <input type="range" min={0} max={cmpDur || 0} step={0.001} value={cmpTime} onChange={(e) => { if (playing) pause(); cmpRef.current?.pause(); cmpSeek(Number(e.target.value)) }} aria-label="Scrub Compare Video" className="flex-1 min-w-0 accent-white" />
-              <span className="text-[10px] font-bold text-slate-400 tabular-nums shrink-0">{fmtFine(cmpTime)}</span>
-            </div>
             {/* Optional sync, layout, remove */}
             <div className="flex items-center gap-2">
               <button type="button" onClick={toggleLink} className={`h-9 px-3 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shrink-0 ${cmp.l ? 'bg-emerald-500 text-white' : 'bg-white text-slate-900'}`}>
@@ -892,6 +877,25 @@ export function BreakdownStudio({
               </button>
             </div>
           )
+        )}
+        {cmp && (
+          <>
+            {/* Compare video's own track: play, frame by frame, scrub */}
+            <div className="flex items-center gap-2 rounded-2xl bg-slate-900 border border-white/10 px-2 py-1.5">
+              <span className="text-[10px] font-extrabold uppercase tracking-wide text-slate-400 shrink-0 w-[3.25rem]">Compare</span>
+              <button type="button" onClick={toggleCmpPlay} aria-label={cmpPlaying ? 'Pause Compare Video' : 'Play Compare Video'} className="w-9 h-9 rounded-full bg-white/90 text-slate-900 flex items-center justify-center cursor-pointer shrink-0">
+                {cmpPlaying ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current ml-0.5" />}
+              </button>
+              <button type="button" onClick={() => cmpStep(-1)} aria-label="Compare Back One Frame" className="w-9 h-9 rounded-xl bg-slate-800 text-white flex items-center justify-center cursor-pointer shrink-0">
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button type="button" onClick={() => cmpStep(1)} aria-label="Compare Forward One Frame" className="w-9 h-9 rounded-xl bg-slate-800 text-white flex items-center justify-center cursor-pointer shrink-0">
+                <ChevronRight className="w-4 h-4" />
+              </button>
+              <input type="range" min={0} max={cmpDur || 0} step={0.001} value={cmpTime} onChange={(e) => { if (playing) pause(); cmpRef.current?.pause(); cmpSeek(Number(e.target.value)) }} aria-label="Scrub Compare Video" className="flex-1 min-w-0 accent-white" />
+              <span className="text-[10px] font-bold text-slate-400 tabular-nums shrink-0">{fmtFine(cmpTime)}</span>
+            </div>
+          </>
         )}
       </div>
 
