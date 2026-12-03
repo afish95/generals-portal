@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { createClient } from '@/lib/supabase'
+import { clientKey } from '@/lib/offline'
+import { localDate } from '@/lib/training'
 import IntendedZonesBullpen, { INTENDED_ZONES_SCRIPT_ID } from '@/components/bullpen/IntendedZonesBullpen'
 import { Target, CheckCircle2, RotateCcw, Save, Play, ChevronRight, Award } from 'lucide-react'
 
@@ -245,12 +247,13 @@ function ScriptRunner({
     const avgVelo = velos.length ? Number((velos.reduce((a, b) => a + b, 0) / velos.length).toFixed(1)) : null
     const maxVelo = velos.length ? Math.max(...velos) : null
 
-    const { data: sessionRow, error } = await supabase
-      .from('bullpen_sessions')
-      .insert({
+    const { data: sid, error } = await supabase.rpc('save_bullpen', {
+      p_key: clientKey(),
+      p_session: {
         player_id: playerId,
         script_id: selectedScript.id,
         workout_id: workoutId ?? null,
+        session_date: localDate(),
         batters_faced: selectedScript.ab_pitches ? countAheads(pitches).faced : null,
         aheads_count: selectedScript.ab_pitches ? countAheads(pitches).aheads : null,
         session_title: selectedScript.title,
@@ -260,30 +263,27 @@ function ScriptRunner({
         avg_velo: avgVelo,
         max_velo: maxVelo,
         notes: notes || null,
-      })
-      .select()
-      .single()
+      },
+      p_pitches: pitches.map((p) => ({
+        pitch_number: p.pitch_number,
+        pitch_type: p.pitch_type,
+        prompt_label: p.prompt_label,
+        intended_zone: p.intended_zone,
+        actual_zone: p.actual_zone,
+        is_strike: p.is_strike,
+        is_intended_hit: p.is_intended_hit,
+        velocity_mph: p.velocity_mph,
+        at_bat: p.at_bat,
+      })),
+    })
 
-    if (!error && sessionRow) {
-      await supabase.from('bullpen_pitches').insert(
-        pitches.map((p) => ({
-          session_id: sessionRow.id,
-          pitch_number: p.pitch_number,
-          pitch_type: p.pitch_type,
-          prompt_label: p.prompt_label,
-          intended_zone: p.intended_zone,
-          actual_zone: p.actual_zone,
-          is_strike: p.is_strike,
-          is_intended_hit: p.is_intended_hit,
-          velocity_mph: p.velocity_mph,
-          at_bat: p.at_bat,
-        }))
-      )
+    if (!error) {
+      // sid is null when offline: the session waits on this device and uploads automatically
       setSavedBanner(true)
       setSelectedScript(null)
       setPitches([])
       await loadScriptsAndHistory()
-      onSaved?.(sessionRow.id)
+      if (sid != null) onSaved?.(sid as number)
     }
     setSaving(false)
   }

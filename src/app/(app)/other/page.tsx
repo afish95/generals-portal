@@ -10,6 +10,7 @@ import NotificationSetup from '@/components/NotificationSetup'
 import ThoughtOfWeek from '@/components/ThoughtOfWeek'
 import SocialLinks from '@/components/SocialLinks'
 import ChangePassword from '@/components/ChangePassword'
+import { signOutSafely } from '@/components/OfflineStatus'
 import InviteParentCard from '@/components/parent/InviteParentCard'
 import TrainingTools from '@/components/training/TrainingTools'
 import { CalendarSync, MyTeams } from '@/components/staff/StaffExtras'
@@ -37,8 +38,7 @@ export default function OtherPage() {
   const toolPlayerName = players.find((p) => p.id === toolPlayer)?.full_name
 
   const signOut = async () => {
-    await createClient().auth.signOut()
-    router.replace('/login')
+    if (await signOutSafely()) router.replace('/login')
   }
 
   return (

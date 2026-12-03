@@ -5,6 +5,7 @@ import { Gauge, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { STAT_EXERCISES, sidesFor } from '@/lib/trainingMetrics'
 import { celebratePr } from '@/lib/celebrate'
+import { clientKey, pendingRpc } from '@/lib/offline'
 
 type Logged = { id: number; exercise_id: number; value: number }
 
@@ -17,6 +18,12 @@ export default function LogStat({ athleteId, date, interactive, onLogged }: { at
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [version, setVersion] = useState(0)
+  // Reload once offline entries finish uploading
+  useEffect(() => {
+    const f = () => setVersion((n) => n + 1)
+    window.addEventListener('generals-synced', f)
+    return () => window.removeEventListener('generals-synced', f)
+  }, [])
 
   useEffect(() => {
     const sb = createClient()
@@ -48,9 +55,15 @@ export default function LogStat({ athleteId, date, interactive, onLogged }: { at
     setBusy(true)
     setError(null)
     const sb = createClient()
-    const { data: lid, error: e } = await sb.rpc('log_stat', { p_exercise: ex, p_value: v, p_date: date })
+    const { data: lid, error: e } = await sb.rpc('log_stat', { p_exercise: ex, p_value: v, p_date: date, p_key: clientKey() })
     setBusy(false)
     if (e) return setError(e.message)
+    if (lid == null) {
+      // Offline: waiting on this device to upload
+      setValue('')
+      setVersion((n) => n + 1)
+      return
+    }
     // New personal record? The database flags it as the set is saved.
     const { data: pr } = await sb.from('pr_events').select('value, previous_value, pr_type').eq('set_log_id', lid as number).neq('pr_type', 'e1rm').limit(1).maybeSingle()
     if (pr) {
@@ -69,14 +82,25 @@ export default function LogStat({ athleteId, date, interactive, onLogged }: { at
     onLogged?.()
   }
 
-  if (!interactive && !logged.length) return null
+  // Entries logged offline, still waiting to upload
+  const waiting = pendingRpc('log_stat').filter((a) => a.p_date === date)
+  void version
+  if (!interactive && !logged.length && !waiting.length) return null
   return (
     <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 space-y-2">
       <div className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
         <Gauge className="w-3.5 h-3.5" /> Log a Stat
       </div>
-      {logged.length > 0 && (
+      {logged.length + waiting.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
+          {waiting.map((a, i) => {
+            const s = label(Number(a.p_exercise))
+            return (
+              <span key={`w${i}`} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-50 text-[#1746b8] text-[11px] font-extrabold">
+                {s?.label} {String(a.p_value)} {s?.unit} · Waiting to Upload
+              </span>
+            )
+          })}
           {logged.map((l) => {
             const s = label(l.exercise_id)
             return (

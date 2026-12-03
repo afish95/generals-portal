@@ -8,6 +8,8 @@ import { createClient, READ_ONLY_EVENT, setReadOnlyMode } from '@/lib/supabase'
 import type { Profile } from '@/lib/training'
 import { PrCelebrationHost } from '@/components/training/PrCelebration'
 import PullToRefresh from '@/components/PullToRefresh'
+import OfflineStatus, { signOutSafely } from '@/components/OfflineStatus'
+import { isOnline, lastUser, startOffline } from '@/lib/offline'
 
 export type ViewAs = {
   /** True while a coach is previewing the app as a player (read-only) */
@@ -79,15 +81,19 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     const supabase = createClient()
     let cancelled = false
     const load = async () => {
+      startOffline()
       const { data: { user } } = await supabase.auth.getUser()
-      if (!user) {
+      // Offline: the sign-in can't be checked (and an expired token can't refresh), so use the last signed-in person while their session is still stored
+      const stored = typeof document !== 'undefined' && document.cookie.includes('-auth-token')
+      const uid = user?.id ?? (!isOnline() && stored ? lastUser() : null)
+      if (!uid) {
         router.replace('/login')
         return
       }
       const { data } = await supabase
         .from('profiles')
         .select(PROFILE_COLS)
-        .eq('id', user.id)
+        .eq('id', uid)
         .single()
       if (cancelled) return
       if (!data || !data.is_active) {
@@ -106,6 +112,17 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       sub.subscription.unsubscribe()
     }
   }, [router])
+
+  // Offline: once signed in and online, have the service worker save every main screen so the app opens without a connection
+  useEffect(() => {
+    if (status !== 'ready' || !isOnline() || !('serviceWorker' in navigator)) return
+    const t = setTimeout(() => {
+      navigator.serviceWorker.ready
+        .then((reg) => reg.active?.postMessage({ type: 'warm', urls: ['/', '/calendar', '/training', '/stats', '/other', '/messages', '/office', '/benchmark', '/family', '/login'] }))
+        .catch(() => {})
+    }, 4000)
+    return () => clearTimeout(t)
+  }, [status])
 
   // ----- Parent accounts: the players they follow -----
   const realIsParent = profile?.role === 'parent'
@@ -339,8 +356,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             name={profile.full_name}
             onViewAs={() => router.push('/')}
             onSignOut={async () => {
-              await createClient().auth.signOut()
-              router.replace('/login')
+              if (await signOutSafely()) router.replace('/login')
             }}
           />
         )}
@@ -433,7 +449,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           className={deskCoach ? 'max-w-xl mx-auto px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+104px)] lg:max-w-none lg:mx-0 lg:ml-[220px] lg:px-0 lg:pt-0 lg:pb-12' : 'max-w-xl mx-auto px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+104px)]'}
         >
           {deskCoach && <DesktopTopBar pathname={pathname} subnav={subnav} />}
-          <div className={deskCoach ? 'lg:px-8 lg:pt-6' : ''}>{children}</div>
+          <div className={deskCoach ? 'lg:px-8 lg:pt-6' : ''}>
+            <OfflineStatus />
+            {children}
+          </div>
         </main>
 
         {/* Royal blue footer with the segmented navigation */}

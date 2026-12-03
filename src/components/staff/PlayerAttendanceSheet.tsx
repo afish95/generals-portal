@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
+import { lastUser } from '@/lib/offline'
 import { prettyDate } from '@/lib/training'
 import { ATTENDANCE, type AttendanceStatus } from '@/lib/wellness'
 import type { ScheduleEvent } from '@/lib/schedule'
@@ -50,7 +51,7 @@ export default function PlayerAttendanceSheet({ e, onClose }: { e: ScheduleEvent
     } = await supabase.auth.getUser()
     const { error: err } = await supabase
       .from('attendance')
-      .upsert({ attend_date: date, athlete_id: id, status, recorded_by: user?.id, updated_at: new Date().toISOString() }, { onConflict: 'attend_date,athlete_id' })
+      .upsert({ attend_date: date, athlete_id: id, status, recorded_by: user?.id ?? lastUser(), updated_at: new Date().toISOString() }, { onConflict: 'attend_date,athlete_id' })
     if (err) setError('Couldn’t save. Try again.')
   }
 

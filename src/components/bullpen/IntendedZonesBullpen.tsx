@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, Flag, Play, RotateCcw, Save, Undo2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
+import { clientKey } from '@/lib/offline'
 import { localDate, prettyDate } from '@/lib/training'
 import {
   HIT_TARGET_IN,
@@ -67,7 +68,7 @@ export default function IntendedZonesBullpen({
   const [error, setError] = useState<string | null>(null)
 
   // report
-  const [report, setReport] = useState<{ ps: ZPitch[]; title: string; date: string; unsaved?: boolean; id?: number } | null>(null)
+  const [report, setReport] = useState<{ ps: ZPitch[]; title: string; date: string; unsaved?: boolean; queued?: boolean; id?: number } | null>(null)
 
   useEffect(() => {
     supabase
@@ -159,9 +160,11 @@ export default function IntendedZonesBullpen({
     const s = summarize(pitches, 'Total')
     const velos = pitches.map((p) => p.velocity_mph).filter((v): v is number => v != null)
     const title = mode === 'scripted' && script ? `${TITLE} · ${script.title}` : TITLE
-    const { data: row, error: e1 } = await supabase
-      .from('bullpen_sessions')
-      .insert({
+    const date = prettyDate(localDate(), { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
+    // One call saves the session and every pitch; with no connection it waits on this device and uploads later (the key stops double saves)
+    const { data: sid, error: e1 } = await supabase.rpc('save_bullpen', {
+      p_key: clientKey(),
+      p_session: {
         player_id: playerId,
         script_id: INTENDED_ZONES_SCRIPT_ID,
         workout_id: workoutId ?? null,
@@ -177,19 +180,8 @@ export default function IntendedZonesBullpen({
         pitch_types: sessionTypes,
         avg_miss: s.avgMiss == null ? null : Math.round(s.avgMiss * 10) / 10,
         bullpen_score: s.score == null ? null : Math.round(s.score * 10) / 10,
-      })
-      .select('id')
-      .single()
-    if (e1 || !row) {
-      setSaving(false)
-      // Player View is read-only (or the save failed): still show the report, marked as not saved
-      setReport({ ps: pitches, title, date: prettyDate(localDate(), { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }), unsaved: true })
-      setPhase('report')
-      return
-    }
-    const { error: e2 } = await supabase.from('bullpen_pitches').insert(
-      pitches.map((p, i) => ({
-        session_id: row.id,
+      },
+      p_pitches: pitches.map((p, i) => ({
         pitch_number: p.pitch_number,
         pitch_type: p.pitch_type,
         prompt_label: prompts[i]?.target ?? `Target ${p.target_x}, ${p.target_y}`,
@@ -205,13 +197,22 @@ export default function IntendedZonesBullpen({
         miss_in: p.miss_in,
         miss_x: p.miss_x,
         miss_y: p.miss_y,
-      }))
-    )
+      })),
+    })
     setSaving(false)
-    if (e2) {
-      setError('Session saved, but some pitches did not. Try again.')
+    if (e1) {
+      // Player View is read-only (or the save failed): still show the report, marked as not saved
+      setReport({ ps: pitches, title, date, unsaved: true })
+      setPhase('report')
       return
     }
+    if (sid == null) {
+      // Offline: saved on this device, uploads when the connection is back
+      setReport({ ps: pitches, title, date, queued: true })
+      setPhase('report')
+      return
+    }
+    const row = { id: sid as number }
     setReport({ ps: pitches, title, date: prettyDate(localDate(), { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }), id: row.id })
     setPhase('report')
     onSaved?.(row.id)
@@ -232,6 +233,7 @@ export default function IntendedZonesBullpen({
   if (phase === 'report' && report) {
     return (
       <div className="space-y-4">
+        {report.queued && <div className="rounded-2xl bg-blue-50 border border-blue-100 text-[#1746b8] text-xs font-bold px-3 py-2.5">Saved on this device. It uploads to the player&apos;s profile automatically when you&apos;re back online.</div>}
         {report.unsaved && <div className="rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold px-3 py-2.5">Not saved. Player View is read-only, or the connection dropped. Sign in as the player to save sessions.</div>}
         <BullpenReport ps={report.ps} title={report.title} date={report.date} onPrint={report.id ? () => window.open(`/bullpen-print?session=${report.id}`, '_blank') : undefined} />
         <div className="grid grid-cols-2 gap-2">
