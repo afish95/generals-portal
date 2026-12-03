@@ -9,6 +9,7 @@ import { PageTitle } from '@/components/ui'
 import NotificationSetup from '@/components/NotificationSetup'
 import ThoughtOfWeek from '@/components/ThoughtOfWeek'
 import SocialLinks from '@/components/SocialLinks'
+import ChangePassword from '@/components/ChangePassword'
 import InviteParentCard from '@/components/parent/InviteParentCard'
 import TrainingTools from '@/components/training/TrainingTools'
 import { CalendarSync, MyTeams } from '@/components/staff/StaffExtras'
@@ -109,6 +110,7 @@ export default function OtherPage() {
         </button>
       ) : (
       <>
+      <ChangePassword minLength={isParent ? 8 : 6} />
       <NotificationSetup />
       <button
         type="button"
