@@ -6,8 +6,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { callApi } from '@/lib/api'
-import CompareVideo, { parseCompareLink, type CompareHandle, type CompareSrc } from './CompareVideo'
-import { ChevronLeft, ChevronRight, Circle, Columns2, Link2, Link2Off, Mic, Rows2, MoveUpRight, Pause, Pencil, Play, RotateCcw, Send, Slash, Square, Timer, Trash2, Undo2, Volume2, VolumeX, X } from 'lucide-react'
+import CompareVideo, { parseCompareLink, usePaneZoom, PANE_NO_ZOOM, type CompareHandle, type CompareSrc } from './CompareVideo'
+import { ChevronLeft, ChevronRight, Circle, Columns2, Hand, Minus, Plus, Link2, Link2Off, Mic, Rows2, MoveUpRight, Pause, Pencil, Play, RotateCcw, Send, Slash, Square, Timer, Trash2, Undo2, Volume2, VolumeX, X } from 'lucide-react'
 
 export type Pt = [number, number]
 export type Shape = { k: 'pen' | 'line' | 'arrow' | 'circle' | 'angle'; c: string; p: Pt[] }
@@ -15,7 +15,7 @@ export type StopTimer = { a: number | null; b: number | null }
 /** Zoom: scale and the video point (0–1) at the center of the screen */
 export type View = [number, number, number]
 /** Compare video: source, sync offset (compare time − main time) when linked, its own time when not, and layout */
-export type Cmp = { src: CompareSrc; o: number; l: boolean; c: number; lay: 'side' | 'stack' }
+export type Cmp = { src: CompareSrc; o: number; l: boolean; c: number; lay: 'side' | 'stack'; z?: View }
 export type Ev = { t: number; e: 'seek' | 'play' | 'pause' | 'rate' | 'shape' | 'undo' | 'clear' | 'timer' | 'view' | 'cmp'; v?: number; r?: number; s?: Shape; a?: number | null; b?: number | null; z?: View; k?: Cmp | null }
 export type StartSnap = { v: number; r: number; shapes: Shape[]; timer: StopTimer; z?: View; cmp?: Cmp | null }
 export type BreakdownData = {
@@ -257,6 +257,17 @@ export function BreakdownStudio({
   const lastCmpSeek = useRef(0)
   const playingRef = useRef(false)
   const rateRef = useRef(1)
+  const lastCmpZoom = useRef(0)
+  const cz = usePaneZoom((z) => {
+    const k = cmpLive.current
+    if (!k) return
+    cmpLive.current = { ...k, z }
+    const n = performance.now()
+    if (n - lastCmpZoom.current > 120) {
+      lastCmpZoom.current = n
+      log({ e: 'cmp', k: cmpLive.current })
+    }
+  })
   const [preview, setPreview] = useState<string | null>(null)
 
   const log = useCallback((ev: Omit<Ev, 't'>) => {
@@ -391,6 +402,7 @@ export function BreakdownStudio({
     setError(null)
     const v = video.current
     const portrait = v ? v.videoHeight >= v.videoWidth : true
+    cz.show(PANE_NO_ZOOM)
     setCmp({ src, o: 0, l: false, c: 0, lay: portrait ? 'side' : 'stack' })
   }
   const cmpSeek = (t: number, force = false) => {
@@ -567,9 +579,15 @@ export function BreakdownStudio({
   }
   /** Trackpad pinch / ctrl+scroll on a computer */
   const onWheel = (e: React.WheelEvent) => {
-    if (!e.ctrlKey && !e.metaKey) return
     const l = local(e)
-    setViewAt(view.current[0] * Math.exp(-e.deltaY * 0.01), toNorm(l.x, l.y), l.x, l.y)
+    setViewAt(view.current[0] * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002)), toNorm(l.x, l.y), l.x, l.y)
+  }
+  const zoomMainBy = (f: number) => {
+    const b = box.current
+    if (!b) return
+    const x = b.clientWidth / 2,
+      y = b.clientHeight / 2
+    setViewAt(view.current[0] * f, toNorm(x, y), x, y, true)
   }
   const undo = () => {
     if (pendingAngle) return setPendingAngle(null)
@@ -636,6 +654,7 @@ export function BreakdownStudio({
 
   const recording = rec === 'rec'
   const TOOLS: { k: Tool; icon: React.ReactNode; label: string }[] = [
+    { k: null, icon: <Hand className="w-5 h-5" />, label: 'Move' },
     { k: 'pen', icon: <Pencil className="w-5 h-5" />, label: 'Draw' },
     { k: 'line', icon: <Slash className="w-5 h-5" />, label: 'Line' },
     { k: 'arrow', icon: <MoveUpRight className="w-5 h-5" />, label: 'Arrow' },
@@ -674,13 +693,26 @@ export function BreakdownStudio({
           onPointerCancel={onUp}
           onWheel={onWheel}
         />
+        <div className="absolute right-2 bottom-2 flex gap-1.5">
+          <button type="button" onClick={() => zoomMainBy(1 / 1.4)} aria-label="Zoom Out" className="w-8 h-8 rounded-lg bg-slate-900/80 text-white flex items-center justify-center cursor-pointer"><Minus className="w-4 h-4" /></button>
+          <button type="button" onClick={() => zoomMainBy(1.4)} aria-label="Zoom In" className="w-8 h-8 rounded-lg bg-slate-900/80 text-white flex items-center justify-center cursor-pointer"><Plus className="w-4 h-4" /></button>
+        </div>
        </div>
        {cmp && (
-         <div className={`relative flex-1 min-w-0 min-h-0 overflow-hidden ${cmp.lay === 'stack' ? 'border-t' : 'border-l'} border-white/25`}>
-           <CompareVideo ref={cmpRef} src={cmp.src} onReady={(d) => setCmpDur(d)} onError={(m) => setError(m)} />
-           <span className="absolute left-2 bottom-2 px-2 py-1 rounded-lg bg-slate-900/80 text-white text-[10px] font-extrabold">{cmp.src.label} · {fmtFine(cmpTime)}</span>
+         <div ref={cz.box} className={`relative flex-1 min-w-0 min-h-0 overflow-hidden ${cmp.lay === 'stack' ? 'border-t' : 'border-l'} border-white/25`}>
+           <div ref={cz.inner} className="absolute inset-0">
+             <CompareVideo ref={cmpRef} src={cmp.src} onReady={(d) => setCmpDur(d)} onError={(m) => setError(m)} />
+           </div>
+           {/* pinch / drag / wheel to zoom the compare video */}
+           <div className="absolute inset-0 touch-none cursor-grab active:cursor-grabbing" {...cz.handlers} />
+           <span className="absolute left-2 bottom-2 px-2 py-1 rounded-lg bg-slate-900/80 text-white text-[10px] font-extrabold pointer-events-none">{cmp.src.label} · {fmtFine(cmpTime)}{cz.label > 1.01 ? ` · ${cz.label.toFixed(1)}x` : ''}</span>
+           <div className="absolute right-2 bottom-2 flex gap-1.5">
+             {cz.label > 1.01 && <button type="button" onClick={cz.reset} className="h-8 px-2 rounded-lg bg-slate-900/80 text-white text-[10px] font-extrabold cursor-pointer">Reset</button>}
+             <button type="button" onClick={() => cz.zoomBy(1 / 1.4)} aria-label="Zoom Out Compare" className="w-8 h-8 rounded-lg bg-slate-900/80 text-white flex items-center justify-center cursor-pointer"><Minus className="w-4 h-4" /></button>
+             <button type="button" onClick={() => cz.zoomBy(1.4)} aria-label="Zoom In Compare" className="w-8 h-8 rounded-lg bg-slate-900/80 text-white flex items-center justify-center cursor-pointer"><Plus className="w-4 h-4" /></button>
+           </div>
            {!recording && (
-             <button type="button" onClick={() => setCmp(null)} aria-label="Remove Compare Video" className="absolute right-2 bottom-2 w-8 h-8 rounded-lg bg-slate-900/80 text-white flex items-center justify-center cursor-pointer">
+             <button type="button" onClick={() => setCmp(null)} aria-label="Remove Compare Video" className="absolute right-2 top-2 w-8 h-8 rounded-lg bg-slate-900/80 text-white flex items-center justify-center cursor-pointer">
                <X className="w-4 h-4" />
              </button>
            )}
@@ -721,7 +753,7 @@ export function BreakdownStudio({
         {/* right: tools */}
         <div className="absolute right-3 flex flex-col gap-0 rounded-2xl bg-slate-800/85 overflow-hidden" style={{ top: 'max(0.75rem, env(safe-area-inset-top))' }}>
           {TOOLS.map((t) => (
-            <button key={t.label} type="button" onClick={() => { setTool(tool === t.k ? null : t.k); setPendingAngle(null) }} aria-label={t.label} aria-pressed={tool === t.k} className={`w-11 h-11 flex items-center justify-center cursor-pointer border-b border-white/10 ${tool === t.k ? 'bg-white/20' : ''}`} style={{ color: tool === t.k ? color : '#e2e8f0' }}>
+            <button key={t.label} type="button" onClick={() => { setTool(t.k === null || tool === t.k ? null : t.k); setPendingAngle(null) }} aria-label={t.label} aria-pressed={tool === t.k} className={`w-11 h-11 flex items-center justify-center cursor-pointer border-b border-white/10 ${tool === t.k ? 'bg-white/20' : ''}`} style={{ color: tool === t.k ? color : '#e2e8f0' }}>
               {t.icon}
             </button>
           ))}
@@ -790,7 +822,7 @@ export function BreakdownStudio({
                 <input type="range" min={0} max={cmpDur || 0} step={0.001} value={cmpTime} onChange={(e) => cmpSeek(Number(e.target.value))} aria-label="Scrub Compare Video" className="flex-1 min-w-0 accent-white" />
               </>
             )}
-            <button type="button" onClick={() => setCmp({ ...cmp, lay: cmp.lay === 'side' ? 'stack' : 'side' })} aria-label="Switch Layout" className="w-9 h-9 rounded-xl bg-slate-800 text-white flex items-center justify-center cursor-pointer shrink-0">
+            <button type="button" onClick={() => { const k = cmpLive.current ?? cmp; setCmp({ ...k, lay: k.lay === 'side' ? 'stack' : 'side' }); requestAnimationFrame(() => cz.zoomBy(1)) }} aria-label="Switch Layout" className="w-9 h-9 rounded-xl bg-slate-800 text-white flex items-center justify-center cursor-pointer shrink-0">
               {cmp.lay === 'side' ? <Rows2 className="w-4 h-4" /> : <Columns2 className="w-4 h-4" />}
             </button>
           </div>
@@ -899,6 +931,7 @@ export function BreakdownPlayer({ videoSrc, audioSrc, data, title, onClose }: { 
   const [cmpShown, setCmpShown] = useState<Cmp | null>(startCmp)
   const cmpRef = useRef<CompareHandle>(null)
   const cmpApplied = useRef('')
+  const pz = usePaneZoom()
   const showCmp = (k: Cmp | null) => {
     cmpK.current = k
     setCmpShown((cur) => (JSON.stringify(cur?.src) === JSON.stringify(k?.src) && cur?.lay === k?.lay ? cur : k))
@@ -985,6 +1018,7 @@ export function BreakdownPlayer({ videoSrc, audioSrc, data, title, onClose }: { 
       }
       const k = cmpK.current,
         cv = cmpRef.current
+      pz.show(k?.z)
       if (k && cv && v) {
         const moving = ctrl.current.playing && !!a && !a.paused && !a.ended
         if (k.l && moving) {
@@ -1048,8 +1082,10 @@ export function BreakdownPlayer({ videoSrc, audioSrc, data, title, onClose }: { 
         <canvas ref={canvas} className="absolute inset-0 w-full h-full pointer-events-none" />
        </div>
        {cmpShown && (
-         <div className={`relative flex-1 min-w-0 min-h-0 overflow-hidden ${cmpShown.lay === 'stack' ? 'border-t' : 'border-l'} border-white/25`}>
-           <CompareVideo ref={cmpRef} src={cmpShown.src} onReady={() => { cmpApplied.current = ''; parkStill() }} />
+         <div ref={pz.box} className={`relative flex-1 min-w-0 min-h-0 overflow-hidden ${cmpShown.lay === 'stack' ? 'border-t' : 'border-l'} border-white/25`}>
+           <div ref={pz.inner} className="absolute inset-0">
+             <CompareVideo ref={cmpRef} src={cmpShown.src} onReady={() => { cmpApplied.current = ''; parkStill(); pz.show(cmpK.current?.z) }} />
+           </div>
            <span className="absolute left-2 bottom-2 px-2 py-1 rounded-lg bg-slate-900/80 text-white text-[10px] font-extrabold">{cmpShown.src.label}</span>
          </div>
        )}
