@@ -103,6 +103,15 @@ const CompareVideo = forwardRef<CompareHandle, { src: CompareSrc; onReady?: (dur
   useEffect(() => {
     if (src.kind !== 'youtube') return
     let dead = false
+    let primed = false
+    let primeTimer = 0
+    const finish = () => {
+      if (primed || dead) return
+      primed = true
+      window.clearTimeout(primeTimer)
+      setReady(true)
+      onReady?.(yt.current?.getDuration?.() || 0)
+    }
     const el = document.createElement('div')
     host.current?.appendChild(el)
     loadYouTube().then((YT) => {
@@ -115,12 +124,18 @@ const CompareVideo = forwardRef<CompareHandle, { src: CompareSrc; onReady?: (dur
         playerVars: { playsinline: 1, controls: 0, rel: 0, modestbranding: 1, disablekb: 1, fs: 0, iv_load_policy: 3, mute: 1 },
         events: {
           onReady: (e: any) => {
+            // YouTube shows a black frame until a video has actually started playing once,
+            // so start it muted, and pause on the first frame as soon as it's running
             e.target.mute()
-            // Show the first frame
-            e.target.seekTo(0, true)
-            e.target.pauseVideo()
-            setReady(true)
-            onReady?.(e.target.getDuration() || 0)
+            e.target.playVideo()
+            primeTimer = window.setTimeout(finish, 5000)
+          },
+          onStateChange: (e: any) => {
+            if (!primed && e.data === 1) {
+              e.target.pauseVideo()
+              e.target.seekTo(0, true)
+              finish()
+            }
           },
           onError: () => onError?.('YouTube won’t play this video here (it may be private or block embedding).'),
         },
@@ -128,6 +143,7 @@ const CompareVideo = forwardRef<CompareHandle, { src: CompareSrc; onReady?: (dur
     })
     return () => {
       dead = true
+      window.clearTimeout(primeTimer)
       try {
         yt.current?.destroy?.()
       } catch {}
