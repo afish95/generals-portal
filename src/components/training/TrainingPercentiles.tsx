@@ -100,7 +100,7 @@ export default function TrainingPercentiles({ myId, position, onlyIds }: { myId:
               const v = mine[i]
               return (
                 <div key={m.key} className="grid grid-cols-[88px_minmax(0,1fr)_64px] items-center gap-2">
-                  <span className="text-[11px] font-bold text-slate-600 text-right truncate">{m.label.replace(' (Catchers)', '')}</span>
+                  <span className="text-[11px] font-bold text-slate-600 text-right truncate">{(m.mid ?? m.label).replace(' (Catchers)', '')}</span>
                   <div className="relative h-5">
                     <div className="absolute inset-y-1.5 inset-x-0 rounded-full bg-slate-100" />
                     <div className="absolute inset-y-0 left-1/2 w-px bg-slate-300" />

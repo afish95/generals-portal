@@ -8,14 +8,14 @@ import Trend from '@/components/Trend'
 import { useStatTrends } from '@/components/training/useStatTrends'
 
 type Group = 'pitchers' | 'hitters'
-type Metric = { key: string; label: string; short: string; unit: string; lowerIsBetter?: boolean; howTo: string; catchersOnly?: boolean }
+type Metric = { key: string; label: string; short: string; /** Medium name where there's room */ mid?: string; unit: string; lowerIsBetter?: boolean; howTo: string; catchersOnly?: boolean }
 type Row = { athlete_id: string; full_name: string; position_group: string | null; metric: string; value: number; sample: number }
 
 export const METRICS: Record<Group, Metric[]> = {
   pitchers: [
     { key: 'mound_velo', label: 'Mound Velo', short: 'Mound', unit: ' mph', howTo: 'Log Mound Velo or a bullpen with velo.' },
     { key: 'pulldown_velo', label: 'Pulldown Velo', short: 'Pulldown', unit: ' mph', howTo: 'Log Pulldown Throws.' },
-    { key: 'plyo_velo', label: 'Plyo Velo (Yellow / 150g)', short: 'Plyo', unit: ' mph', howTo: 'Log Plyo Velo (Yellow / 150g).' },
+    { key: 'plyo_velo', label: 'Plyo Velo (Yellow / 150g)', short: 'Plyo Velo', mid: 'Plyo Velo (150g)', unit: ' mph', howTo: 'Log Plyo Velo (Yellow / 150g).' },
     { key: 'long_toss', label: 'Long Toss Distance', short: 'Long Toss', unit: ' ft', howTo: 'Log Long Toss.' },
     { key: 'strike_pct', label: 'Strike %', short: 'Strike %', unit: '%', howTo: 'Throw a tracked bullpen (10+ pitches).' },
     { key: 'ahead_pct', label: 'Ahead %', short: 'Ahead %', unit: '%', howTo: 'Throw the Ahead in the Count (2 of 3) bullpen in Training tools.' },

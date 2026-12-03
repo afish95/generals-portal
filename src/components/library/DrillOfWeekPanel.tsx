@@ -95,7 +95,7 @@ export default function DrillOfWeekPanel({ drills }: { drills: Opt[] }) {
             <div className={`text-[10px] font-extrabold uppercase tracking-wider ${g === 'pitchers' ? 'text-sky-700' : 'text-orange-600'}`}>{g === 'pitchers' ? 'Pitching' : 'Hitting'}</div>
             {METRICS[g].map((m) => (
               <div key={m.key} className="grid grid-cols-[7rem_1fr] items-center gap-2">
-                <span className="text-xs font-extrabold text-slate-700">{m.short}</span>
+                <span className="text-xs font-extrabold text-slate-700">{m.mid ?? m.short}</span>
                 <DrillPicker drills={drills} value={per[m.key] ?? null} onChange={(v) => setPer((p) => ({ ...p, [m.key]: v }))} compact />
               </div>
             ))}
