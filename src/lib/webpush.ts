@@ -3,7 +3,7 @@
 import crypto from 'node:crypto'
 
 export type PushSubscriptionRow = { endpoint: string; p256dh: string; auth: string }
-export type PushPayload = { title: string; body?: string; url?: string; tag?: string }
+export type PushPayload = { title: string; body?: string; url?: string; tag?: string; /** Home-screen icon count (unread messages) */ badge?: number }
 
 const b64u = (buf: Buffer) => buf.toString('base64url')
 const fromB64u = (s: string) => Buffer.from(s, 'base64url')

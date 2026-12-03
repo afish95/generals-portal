@@ -132,14 +132,19 @@ self.addEventListener('push', (event) => {
     data = { body: event.data ? event.data.text() : '' }
   }
   const title = data.title || 'Generals Baseball'
+  // Number on the app icon = unread messages (only message pushes carry it)
+  const badge =
+    typeof data.badge === 'number' && self.navigator && 'setAppBadge' in self.navigator
+      ? (data.badge > 0 ? self.navigator.setAppBadge(data.badge) : self.navigator.clearAppBadge()).catch(() => {})
+      : Promise.resolve()
   event.waitUntil(
-    self.registration.showNotification(title, {
+    badge.then(() => self.registration.showNotification(title, {
       body: data.body || '',
       icon: '/icons/icon-192.png',
       badge: '/icons/badge-72.png',
       tag: data.tag || undefined,
       data: { url: data.url || '/' },
-    })
+    }))
   )
 })
 

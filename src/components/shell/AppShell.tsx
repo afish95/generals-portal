@@ -258,16 +258,37 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (status !== 'ready') return
     let cancelled = false
-    const check = () =>
-      (viewing && viewAsId ? createClient().rpc('conversations_for', { p_user: parentPreview ? PREVIEW_PARENT_ID : viewAsId }) : createClient().rpc('my_conversations'))
-        .then(({ data }) => {
-          if (!cancelled) setUnread(((data as { unread: number }[]) || []).reduce((n, c) => n + Number(c.unread || 0), 0))
-        })
+    const check = () => {
+      if (viewing && viewAsId)
+        createClient()
+          .rpc('conversations_for', { p_user: parentPreview ? PREVIEW_PARENT_ID : viewAsId })
+          .then(({ data }) => {
+            if (!cancelled) setUnread(((data as { unread: number }[]) || []).reduce((n, c) => n + Number(c.unread || 0), 0))
+          })
+      else
+        // Chats you're part of (a coach's safeguarding view of other people's DMs doesn't count)
+        createClient()
+          .rpc('my_unread_count')
+          .then(({ data, error }) => {
+            if (cancelled || error) return
+            const n = Number(data) || 0
+            setUnread(n)
+            // Number on the home-screen app icon
+            const nav = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> }
+            if (n > 0) nav.setAppBadge?.(n).catch(() => {})
+            else nav.clearAppBadge?.().catch(() => {})
+          })
+    }
     check()
     const t = setInterval(check, 60000)
+    const onRefresh = () => check()
+    window.addEventListener('generals-unread-refresh', onRefresh)
+    document.addEventListener('visibilitychange', onRefresh)
     return () => {
       cancelled = true
       clearInterval(t)
+      window.removeEventListener('generals-unread-refresh', onRefresh)
+      document.removeEventListener('visibilitychange', onRefresh)
     }
   }, [status, pathname, viewing, viewAsId, parentPreview])
 

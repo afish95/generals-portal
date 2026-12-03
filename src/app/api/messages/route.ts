@@ -77,7 +77,12 @@ export async function POST(req: Request) {
     recipientIds = [...new Set(recipientIds)].filter((id) => id !== user.id)
 
     if (recipientIds.length) {
-      const { data: subs } = await admin.from('push_subscriptions').select('id, endpoint, p256dh, auth').in('profile_id', recipientIds)
+      const [{ data: subs }, { data: counts }] = await Promise.all([
+        admin.from('push_subscriptions').select('id, profile_id, endpoint, p256dh, auth').in('profile_id', recipientIds),
+        admin.rpc('unread_counts', { p_ids: recipientIds }),
+      ])
+      // Each person's unread total, for the number on the app icon
+      const unreadBy = new Map(((counts as { profile_id: string; unread: number }[]) || []).map((c) => [c.profile_id, Number(c.unread) || 0]))
       const title = convo?.kind === 'direct' ? sender?.full_name || 'New message' : `${sender?.full_name || 'Someone'} · ${convo?.title || 'Team chat'}`
       const results = await Promise.allSettled(
         (subs || []).map(async (s) => {
@@ -86,6 +91,7 @@ export async function POST(req: Request) {
             body: body ? (body.length > 160 ? `${body.slice(0, 157)}...` : body) : ATTACH_LABEL[String(attachment?.type)] || 'Sent an attachment',
             url: '/messages',
             tag: `conv-${conversationId}`,
+            badge: unreadBy.get(s.profile_id as string),
           })
           if (status === 404 || status === 410) await admin.from('push_subscriptions').delete().eq('id', s.id)
           if (status >= 400) throw new Error(String(status))
