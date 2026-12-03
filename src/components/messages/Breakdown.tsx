@@ -251,6 +251,8 @@ export function BreakdownStudio({
   const cmpLive = useRef<Cmp | null>(null)
   const [cmpTime, setCmpTime] = useState(0)
   const [cmpDur, setCmpDur] = useState(0)
+  const [cmpPlaying, setCmpPlaying] = useState(false)
+  const cmpPlayingRef = useRef(false)
   const [linkOpen, setLinkOpen] = useState(false)
   const [linkText, setLinkText] = useState('')
   const [linkBusy, setLinkBusy] = useState(false)
@@ -284,6 +286,11 @@ export function BreakdownStudio({
         cv = cmpRef.current
       if (k && cv) {
         setCmpTime(cv.time())
+        const pl = !cv.paused()
+        if (pl !== cmpPlayingRef.current) {
+          cmpPlayingRef.current = pl
+          setCmpPlaying(pl)
+        }
         if (k.l && v && playingRef.current && !v.paused) {
           const want = v.currentTime + k.o
           if (Math.abs(cv.time() - want) > cv.tolerance) cv.seek(want)
@@ -416,15 +423,32 @@ export function BreakdownStudio({
       cv.seek(to)
     }
     setCmpTime(to)
-    cmpLive.current = { ...k, c: to }
+    // Synced: moving the compare video on its own re-lines them up at the new spot
+    const o = k.l ? to - (video.current?.currentTime ?? 0) : k.o
+    cmpLive.current = { ...k, c: to, o }
+    if (k.l) setCmpState(cmpLive.current)
     if (n - lastSeek.current > 60 || force) {
       lastSeek.current = n
       log({ e: 'cmp', k: cmpLive.current })
     }
   }
   const cmpStep = (dir: number) => {
+    if (playing) pause()
     cmpRef.current?.pause()
     cmpSeek((cmpRef.current?.time() || 0) + dir * FRAME, true)
+  }
+  const toggleCmpPlay = () => {
+    const k = cmpLive.current,
+      cv = cmpRef.current
+    if (!k || !cv) return
+    if (k.l) return playing ? pause() : play()
+    if (cv.paused()) {
+      if (cv.time() >= (cmpDur || 0) - 0.05) cv.seek(0)
+      cv.play(rate)
+    } else {
+      cv.pause()
+      cmpSeek(cv.time(), true)
+    }
   }
   const toggleLink = () => {
     const k = cmpLive.current
@@ -712,7 +736,7 @@ export function BreakdownStudio({
              <button type="button" onClick={() => cz.zoomBy(1.4)} aria-label="Zoom In Compare" className="w-8 h-8 rounded-lg bg-slate-900/80 text-white flex items-center justify-center cursor-pointer"><Plus className="w-4 h-4" /></button>
            </div>
            {!recording && (
-             <button type="button" onClick={() => setCmp(null)} aria-label="Remove Compare Video" className="absolute right-2 top-2 w-8 h-8 rounded-lg bg-slate-900/80 text-white flex items-center justify-center cursor-pointer">
+             <button type="button" onClick={() => setCmp(null)} aria-label="Remove Compare Video" className="absolute left-2 top-2 w-8 h-8 rounded-lg bg-slate-900/80 text-white flex items-center justify-center cursor-pointer">
                <X className="w-4 h-4" />
              </button>
            )}
@@ -804,31 +828,44 @@ export function BreakdownStudio({
           </span>
         </div>
         {cmp && (
-          <div className="flex items-center gap-2 rounded-2xl bg-slate-900 border border-white/10 px-2 py-1.5">
-            <button type="button" onClick={toggleLink} className={`h-9 px-3 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shrink-0 ${cmp.l ? 'bg-emerald-500 text-white' : 'bg-white text-slate-900'}`}>
-              {cmp.l ? <Link2 className="w-4 h-4" /> : <Link2Off className="w-4 h-4" />}
-              {cmp.l ? 'Synced' : 'Sync'}
-            </button>
-            {cmp.l ? (
-              <span className="flex-1 text-[11px] font-bold text-slate-400 leading-tight">Both videos move together ({cmp.o >= 0 ? '+' : ''}{cmp.o.toFixed(2)}s). Tap Synced to adjust.</span>
-            ) : (
-              <>
-                <button type="button" onClick={() => cmpStep(-1)} aria-label="Compare Back One Frame" className="w-9 h-9 rounded-xl bg-slate-800 text-white flex items-center justify-center cursor-pointer shrink-0">
-                  <ChevronLeft className="w-4 h-4" />
+          <div className="space-y-1.5">
+            {/* Compare video's own track: play, frame by frame, scrub */}
+            <div className="flex items-center gap-2 rounded-2xl bg-slate-900 border border-white/10 px-2 py-1.5">
+              <span className="text-[10px] font-extrabold uppercase tracking-wide text-slate-400 shrink-0 w-[3.25rem]">Compare</span>
+              <button type="button" onClick={toggleCmpPlay} aria-label={cmpPlaying ? 'Pause Compare Video' : 'Play Compare Video'} className="w-9 h-9 rounded-full bg-white/90 text-slate-900 flex items-center justify-center cursor-pointer shrink-0">
+                {cmpPlaying ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current ml-0.5" />}
+              </button>
+              <button type="button" onClick={() => cmpStep(-1)} aria-label="Compare Back One Frame" className="w-9 h-9 rounded-xl bg-slate-800 text-white flex items-center justify-center cursor-pointer shrink-0">
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button type="button" onClick={() => cmpStep(1)} aria-label="Compare Forward One Frame" className="w-9 h-9 rounded-xl bg-slate-800 text-white flex items-center justify-center cursor-pointer shrink-0">
+                <ChevronRight className="w-4 h-4" />
+              </button>
+              <input type="range" min={0} max={cmpDur || 0} step={0.001} value={cmpTime} onChange={(e) => { if (playing) pause(); cmpRef.current?.pause(); cmpSeek(Number(e.target.value)) }} aria-label="Scrub Compare Video" className="flex-1 min-w-0 accent-white" />
+              <span className="text-[10px] font-bold text-slate-400 tabular-nums shrink-0">{fmtFine(cmpTime)}</span>
+            </div>
+            {/* Optional sync, layout, remove */}
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={toggleLink} className={`h-9 px-3 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shrink-0 ${cmp.l ? 'bg-emerald-500 text-white' : 'bg-white text-slate-900'}`}>
+                {cmp.l ? <Link2 className="w-4 h-4" /> : <Link2Off className="w-4 h-4" />}
+                {cmp.l ? 'Synced' : 'Sync'}
+              </button>
+              <span className="flex-1 min-w-0 text-[11px] font-semibold text-slate-400 leading-tight">
+                {cmp.l ? `Moving together (${cmp.o >= 0 ? '+' : ''}${cmp.o.toFixed(2)}s). Tap Synced to unlink.` : 'Optional: line both up on the same moment, then Sync to move them together.'}
+              </span>
+              <button type="button" onClick={() => { const k = cmpLive.current ?? cmp; setCmp({ ...k, lay: k.lay === 'side' ? 'stack' : 'side' }); requestAnimationFrame(() => cz.zoomBy(1)) }} aria-label="Switch Layout" className="w-9 h-9 rounded-xl bg-slate-800 text-white flex items-center justify-center cursor-pointer shrink-0">
+                {cmp.lay === 'side' ? <Rows2 className="w-4 h-4" /> : <Columns2 className="w-4 h-4" />}
+              </button>
+              {!recording && (
+                <button type="button" onClick={() => setCmp(null)} aria-label="Remove Compare Video" className="w-9 h-9 rounded-xl bg-slate-800 text-white flex items-center justify-center cursor-pointer shrink-0">
+                  <X className="w-4 h-4" />
                 </button>
-                <button type="button" onClick={() => cmpStep(1)} aria-label="Compare Forward One Frame" className="w-9 h-9 rounded-xl bg-slate-800 text-white flex items-center justify-center cursor-pointer shrink-0">
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-                <input type="range" min={0} max={cmpDur || 0} step={0.001} value={cmpTime} onChange={(e) => cmpSeek(Number(e.target.value))} aria-label="Scrub Compare Video" className="flex-1 min-w-0 accent-white" />
-              </>
-            )}
-            <button type="button" onClick={() => { const k = cmpLive.current ?? cmp; setCmp({ ...k, lay: k.lay === 'side' ? 'stack' : 'side' }); requestAnimationFrame(() => cz.zoomBy(1)) }} aria-label="Switch Layout" className="w-9 h-9 rounded-xl bg-slate-800 text-white flex items-center justify-center cursor-pointer shrink-0">
-              {cmp.lay === 'side' ? <Rows2 className="w-4 h-4" /> : <Columns2 className="w-4 h-4" />}
-            </button>
+              )}
+            </div>
           </div>
         )}
-        {cmp && !cmp.l && <p className="text-[11px] font-semibold text-slate-400 -mt-1">Line both videos up on the same moment (like foot strike), then tap Sync.</p>}
         <div className="flex items-center gap-3 rounded-2xl bg-slate-800/85 px-3 py-2">
+          {cmp && <span className="text-[10px] font-extrabold uppercase tracking-wide text-slate-400 shrink-0 w-[3.25rem]">Your Video</span>}
           <button type="button" onClick={playing ? pause : play} disabled={!ready} aria-label={playing ? 'Pause' : 'Play'} className="w-10 h-10 rounded-full bg-white/90 text-slate-900 flex items-center justify-center cursor-pointer shrink-0">
             {playing ? <Pause className="w-5 h-5 fill-current" /> : <Play className="w-5 h-5 fill-current ml-0.5" />}
           </button>
