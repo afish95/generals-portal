@@ -22,6 +22,12 @@ const OFFLINE_HTML = `<!doctype html><html><head><meta name="viewport" content="
 <p style="color:#64748b;font-size:14px;max-width:300px">This screen hasn't been opened on this device yet. Go back Home, or open it once you're online.</p>
 <a href="/" style="display:inline-block;margin-top:12px;background:#1746b8;color:#fff;padding:10px 18px;border-radius:999px;font-weight:800;text-decoration:none;font-size:14px">Go Home</a></div></body></html>`
 
+// A copy without the "redirected" flag (Safari and Chrome refuse redirected responses for page loads)
+async function plain(res) {
+  const body = await res.clone().blob()
+  return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers })
+}
+
 function timeout(ms) {
   return new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))
 }
@@ -30,7 +36,7 @@ async function pageResponse(request) {
   const cache = await caches.open(PAGES)
   try {
     const res = await Promise.race([fetch(request), timeout(6000)])
-    if (res && res.ok && res.type === 'basic') cache.put(new URL(request.url).pathname, res.clone())
+    if (res && res.ok && res.type === 'basic') cache.put(new URL(request.url).pathname, await plain(res))
     return res
   } catch (e) {
     const path = new URL(request.url).pathname
@@ -98,9 +104,9 @@ async function warm(urls) {
   for (const u of urls) {
     try {
       const res = await fetch(u, { credentials: 'same-origin' })
-      if (!res.ok || res.redirected) continue
+      if (!res.ok) continue
       const html = await res.clone().text()
-      await pages.put(u, res)
+      await pages.put(u, await plain(res))
       const assets = new Set(html.match(/\/_next\/static\/[^"'\s)\\]+/g) || [])
       for (const a of assets) {
         if (await statics.match(a)) continue
