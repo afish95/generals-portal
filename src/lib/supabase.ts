@@ -1,4 +1,6 @@
 import { createBrowserClient } from '@supabase/ssr'
+import { READ_RPCS } from './readRpcs'
+import { offlineFetch, setSessionGetter } from './offline'
 
 // ---------------------------------------------------------------------------
 // Read-only mode (coach "view as player"): while on, every client this module
@@ -9,27 +11,6 @@ import { createBrowserClient } from '@supabase/ssr'
 let readOnly = false
 export const READ_ONLY_EVENT = 'generals-read-only-blocked'
 
-/** RPCs that only read data and are safe in player view. Anything else is blocked. */
-const READ_RPCS = new Set([
-  'daily_points',
-  'athlete_points',
-  'class_points',
-  'leaderboard',
-  'position_leaderboard',
-  'progressions',
-  'recap',
-  'exercise_bests',
-  'training_days',
-  'batting_lines',
-  'pitching_lines',
-  'game_seasons',
-  'drill_trends',
-  'drill_ranks',
-  'conversations_for',
-  'conversation_reads',
-  'my_conversations',
-  'benchmark_inputs',
-])
 const WRITES = new Set(['insert', 'update', 'upsert', 'delete'])
 
 function notifyBlocked() {
@@ -78,8 +59,15 @@ export function setReadOnlyMode(on: boolean) {
 export const isReadOnlyMode = () => readOnly
 
 function baseClient() {
-  return createBrowserClient('https://nyttsmwrvnuehqdvtmyj.supabase.co', 'sb_publishable_oZ2LGTvtC4RT0ThclPshKw_cjTdvwwg')
+  // offlineFetch keeps a copy of what screens load and queues everyday logging when there's no connection (src/lib/offline.ts)
+  return createBrowserClient('https://nyttsmwrvnuehqdvtmyj.supabase.co', 'sb_publishable_oZ2LGTvtC4RT0ThclPshKw_cjTdvwwg', { global: { fetch: offlineFetch } })
 }
+
+setSessionGetter(async () => {
+  const { data } = await baseClient().auth.getSession()
+  const s = data.session
+  return s ? { token: s.access_token, user: s.user.id } : null
+})
 
 let roClient: ReturnType<typeof baseClient> | null = null
 

@@ -84,7 +84,11 @@ export default function ReadinessCheckIn({ athleteId, onSaved, embedded = false,
       setBurst(gained)
       setTimeout(() => setBurst(0), 1400)
     }
-    setToday(data as Checkin)
+    const c = data as Checkin
+    // Saved offline: the database works out readiness on upload, so show the same formula now
+    if (c.readiness == null && form.sleep_quality && form.soreness && form.arm_soreness && form.stress)
+      c.readiness = Math.round(((form.sleep_quality - 1) / 4) * 30 + ((5 - form.soreness) / 4) * 25 + ((5 - form.arm_soreness) / 4) * 25 + ((5 - form.stress) / 4) * 20)
+    setToday(c)
     setEditing(false)
     onSaved?.()
   }

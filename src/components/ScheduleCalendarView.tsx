@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { createClient } from '@/lib/supabase'
+import { lastUser } from '@/lib/offline'
 import { ChevronLeft, ChevronRight, ChevronDown, ChevronUp, MapPin, Clock, CheckCircle2 } from 'lucide-react'
 import WeekAgenda, { type AgendaWorkout } from '@/components/calendar/WeekAgenda'
 import { KIND_STYLE, kindOf, mergeTeamLifts, visibleTo, type LiftWorkout, type ScheduleEvent } from '@/lib/schedule'
@@ -69,7 +70,10 @@ export default function ScheduleCalendarView({
     const end = formatDateKey(new Date(y, m + 1, 14))
 
     // Throwing & hitting workouts the signed-in user can see (players: their groups; coaches: all)
-    const { data: { user } } = await supabase.auth.getUser()
+    const { data: { user: authUser } } = await supabase.auth.getUser()
+    // Offline: fall back to the last signed-in person
+    const lu = authUser ? null : lastUser()
+    const user = authUser ?? (lu ? { id: lu } : null)
     // Parents (eventsOnly) only get the lifting program, for Team Lift days
     let wq = supabase
       .from('workouts')

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
+import { lastUser } from '@/lib/offline'
 import { DateStepper, Pill } from '@/components/ui'
 import { localDate, type Group, type Profile } from '@/lib/training'
 import { ATTENDANCE, type AttendanceStatus } from '@/lib/wellness'
@@ -78,7 +79,7 @@ export default function AttendanceTab({ players, groups }: { players: Profile[];
       const { error: e } = await supabase
         .from(table)
         .upsert(
-          { attend_date: date, athlete_id: athleteId, status, note: current?.note ?? null, recorded_by: user?.id, updated_at: new Date().toISOString() },
+          { attend_date: date, athlete_id: athleteId, status, note: current?.note ?? null, recorded_by: user?.id ?? lastUser(), updated_at: new Date().toISOString() },
           { onConflict: 'attend_date,athlete_id' }
         )
       if (e) setError(e.message)
@@ -101,7 +102,7 @@ export default function AttendanceTab({ players, groups }: { players: Profile[];
     const { data: { user } } = await supabase.auth.getUser()
     const { error: e } = await supabase
       .from(table)
-      .insert(unmarked.map((p) => ({ attend_date: date, athlete_id: p.id, status: 'present', recorded_by: user?.id })))
+      .insert(unmarked.map((p) => ({ attend_date: date, athlete_id: p.id, status: 'present', recorded_by: user?.id ?? lastUser() })))
     if (e) return setError(e.message)
     setMarks((m) => {
       const next = new Map(m)

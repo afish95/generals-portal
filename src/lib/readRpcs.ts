@@ -1,0 +1,21 @@
+/** Database functions that only read data: safe in Player View, and cached for offline use. */
+export const READ_RPCS = new Set([
+  'daily_points',
+  'athlete_points',
+  'class_points',
+  'leaderboard',
+  'position_leaderboard',
+  'progressions',
+  'recap',
+  'exercise_bests',
+  'training_days',
+  'batting_lines',
+  'pitching_lines',
+  'game_seasons',
+  'drill_trends',
+  'drill_ranks',
+  'conversations_for',
+  'conversation_reads',
+  'my_conversations',
+  'benchmark_inputs',
+])
