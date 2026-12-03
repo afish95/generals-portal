@@ -316,7 +316,8 @@ export default function GraphicsTab() {
 
   // Game Day: embed the opponent's logo so it survives the PNG export
   const gameOpp = open?.id === 'gameday' && d ? d.games.find((g) => String(g.id) === o.game) : undefined
-  const oppUrl = gameOpp?.opponent_id ? d?.opponents.get(gameOpp.opponent_id)?.logo_url : null
+  // Served through our own /api/opponent-logo so the browser may draw it into the PNG
+  const oppUrl = gameOpp?.opponent_id && d?.opponents.get(gameOpp.opponent_id)?.logo_url ? `/api/opponent-logo?id=${gameOpp.opponent_id}` : null
   useEffect(() => {
     setOppLogo(null)
     if (oppUrl) embedImage(oppUrl).then(setOppLogo)
