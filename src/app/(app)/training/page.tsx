@@ -8,6 +8,7 @@ import DayPlan from '@/components/DayPlan'
 import LoggedWorkout from '@/components/training/LoggedWorkout'
 import ProgressTrends from '@/components/training/ProgressTrends'
 import PositionLeaderboard from '@/components/stats/PositionLeaderboard'
+import VideoLibrary from '@/components/training/VideoLibrary'
 import TrainingTools from '@/components/training/TrainingTools'
 import ToolRunnerSheet from '@/components/training/ToolRunnerSheet'
 import MyPlan from '@/components/plan/MyPlan'
@@ -128,7 +129,12 @@ export default function TrainingPage() {
         </>
       )}
 
-      {tab === 'tools' && <TrainingTools athleteId={profile.id} refreshKey={refreshKey} onStart={(scriptId, title) => setRunning({ scriptId, title })} />}
+      {tab === 'tools' && (
+        <div className="space-y-4">
+          <TrainingTools athleteId={profile.id} refreshKey={refreshKey} onStart={(scriptId, title) => setRunning({ scriptId, title })} />
+          <VideoLibrary />
+        </div>
+      )}
 
       {running && (
         <ToolRunnerSheet
