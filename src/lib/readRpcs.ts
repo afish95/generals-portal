@@ -17,5 +17,6 @@ export const READ_RPCS = new Set([
   'conversations_for',
   'conversation_reads',
   'my_conversations',
+  'my_unread_count',
   'benchmark_inputs',
 ])

@@ -135,6 +135,8 @@ export default function ChatThread({
     await supabase
       .from('message_reads')
       .upsert({ conversation_id: conversationId, profile_id: myId, last_read_at: new Date().toISOString() }, { onConflict: 'conversation_id,profile_id' })
+    // Update the Messages badge and the app-icon number right away
+    window.dispatchEvent(new CustomEvent('generals-unread-refresh'))
   }, [conversationId, myId, readOnly])
 
   useEffect(() => {
