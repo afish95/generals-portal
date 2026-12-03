@@ -103,6 +103,15 @@ const CompareVideo = forwardRef<CompareHandle, { src: CompareSrc; onReady?: (dur
   useEffect(() => {
     if (src.kind !== 'youtube') return
     let dead = false
+    let primed = false
+    let primeTimer = 0
+    const finish = () => {
+      if (primed || dead) return
+      primed = true
+      window.clearTimeout(primeTimer)
+      setReady(true)
+      onReady?.(yt.current?.getDuration?.() || 0)
+    }
     const el = document.createElement('div')
     host.current?.appendChild(el)
     loadYouTube().then((YT) => {
@@ -115,12 +124,18 @@ const CompareVideo = forwardRef<CompareHandle, { src: CompareSrc; onReady?: (dur
         playerVars: { playsinline: 1, controls: 0, rel: 0, modestbranding: 1, disablekb: 1, fs: 0, iv_load_policy: 3, mute: 1 },
         events: {
           onReady: (e: any) => {
+            // YouTube shows a black frame until a video has actually started playing once,
+            // so start it muted, and pause on the first frame as soon as it's running
             e.target.mute()
-            // Show the first frame
-            e.target.seekTo(0, true)
-            e.target.pauseVideo()
-            setReady(true)
-            onReady?.(e.target.getDuration() || 0)
+            e.target.playVideo()
+            primeTimer = window.setTimeout(finish, 5000)
+          },
+          onStateChange: (e: any) => {
+            if (!primed && e.data === 1) {
+              e.target.pauseVideo()
+              e.target.seekTo(0, true)
+              finish()
+            }
           },
           onError: () => onError?.('YouTube won’t play this video here (it may be private or block embedding).'),
         },
@@ -128,6 +143,7 @@ const CompareVideo = forwardRef<CompareHandle, { src: CompareSrc; onReady?: (dur
     })
     return () => {
       dead = true
+      window.clearTimeout(primeTimer)
       try {
         yt.current?.destroy?.()
       } catch {}
@@ -140,7 +156,8 @@ const CompareVideo = forwardRef<CompareHandle, { src: CompareSrc; onReady?: (dur
   if (src.kind === 'youtube')
     return (
       <div className="absolute inset-0 bg-black">
-        <div ref={host} className="absolute inset-0 pointer-events-none [&_iframe]:w-full [&_iframe]:h-full" />
+        {/* Taller than the pane and cropped, so YouTube's title bar (top) and control bar (bottom) sit off-screen */}
+        <div ref={host} className="absolute inset-x-0 -top-[70px] -bottom-[70px] pointer-events-none [&_iframe]:w-full [&_iframe]:h-full" />
         {!ready && <div className="absolute inset-0 flex items-center justify-center text-xs font-bold text-slate-400">Loading YouTube…</div>}
       </div>
     )
@@ -162,3 +179,128 @@ const CompareVideo = forwardRef<CompareHandle, { src: CompareSrc; onReady?: (dur
 })
 
 export default CompareVideo
+
+// ---------------------------------------------------------------------------
+// Pinch / wheel / drag zoom for a pane (used for the Compare video)
+// view = [scale, centerX, centerY], center in 0–1 of the pane
+// ---------------------------------------------------------------------------
+export type PaneView = [number, number, number]
+export const PANE_NO_ZOOM: PaneView = [1, 0.5, 0.5]
+const clampPane = (z: PaneView): PaneView => {
+  const s = Math.max(1, Math.min(6, z[0]))
+  const h = 1 / (2 * s)
+  return [s, Math.max(h, Math.min(1 - h, z[1])), Math.max(h, Math.min(1 - h, z[2]))]
+}
+export function usePaneZoom(onChange?: (z: PaneView) => void) {
+  const box = useRef<HTMLDivElement>(null)
+  const inner = useRef<HTMLDivElement>(null)
+  const view = useRef<PaneView>(PANE_NO_ZOOM)
+  const [label, setLabel] = useState(1)
+  const pts = useRef(new Map<number, { x: number; y: number }>())
+  const g = useRef<null | { kind: 'pinch'; s0: number; d0: number; ux: number; uy: number } | { kind: 'pan'; x: number; y: number }>(null)
+  const changed = useRef(onChange)
+  changed.current = onChange
+
+  const apply = () => {
+    const b = box.current,
+      i = inner.current
+    if (!b || !i) return
+    const W = b.clientWidth,
+      H = b.clientHeight
+    const [s, cx, cy] = view.current
+    i.style.transformOrigin = '0 0'
+    i.style.transform = s === 1 ? '' : `translate(${W / 2 - cx * W * s}px, ${H / 2 - cy * H * s}px) scale(${s})`
+    setLabel(Math.round(s * 10) / 10)
+  }
+  const set = (z: PaneView, notify = true) => {
+    view.current = clampPane(z)
+    apply()
+    if (notify) changed.current?.(view.current)
+  }
+  /** The pane point (0–1 of the unzoomed content) under screen point (px, py) */
+  const under = (px: number, py: number) => {
+    const b = box.current!
+    const W = b.clientWidth,
+      H = b.clientHeight
+    const [s, cx, cy] = view.current
+    return { ux: (px - (W / 2 - cx * W * s)) / (W * s), uy: (py - (H / 2 - cy * H * s)) / (H * s) }
+  }
+  const zoomAt = (s: number, px: number, py: number, ux?: number, uy?: number) => {
+    const b = box.current
+    if (!b) return
+    const W = b.clientWidth,
+      H = b.clientHeight
+    const u = ux != null && uy != null ? { ux, uy } : under(px, py)
+    const s1 = Math.max(1, Math.min(6, s))
+    set([s1, u.ux + (W / 2 - px) / (W * s1), u.uy + (H / 2 - py) / (H * s1)])
+  }
+  const local = (e: { clientX: number; clientY: number }) => {
+    const r = box.current!.getBoundingClientRect()
+    return { x: e.clientX - r.left, y: e.clientY - r.top }
+  }
+  const handlers = {
+    onPointerDown: (e: React.PointerEvent) => {
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId)
+      } catch {}
+      pts.current.set(e.pointerId, local(e))
+      if (pts.current.size === 2) {
+        const [a, b] = [...pts.current.values()]
+        const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+        g.current = { kind: 'pinch', s0: view.current[0], d0: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), ...under(m.x, m.y) }
+      } else if (pts.current.size === 1) g.current = { kind: 'pan', ...local(e) }
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      if (!pts.current.has(e.pointerId)) return
+      pts.current.set(e.pointerId, local(e))
+      const gg = g.current
+      if (gg?.kind === 'pinch' && pts.current.size >= 2) {
+        const [a, b] = [...pts.current.values()]
+        zoomAt((gg.s0 * Math.hypot(a.x - b.x, a.y - b.y)) / gg.d0, (a.x + b.x) / 2, (a.y + b.y) / 2, gg.ux, gg.uy)
+      } else if (gg?.kind === 'pan' && view.current[0] > 1) {
+        const l = local(e)
+        const bx = box.current!
+        const [s, cx, cy] = view.current
+        set([s, cx - (l.x - gg.x) / (bx.clientWidth * s), cy - (l.y - gg.y) / (bx.clientHeight * s)])
+        g.current = { kind: 'pan', ...l }
+      }
+    },
+    onPointerUp: (e: React.PointerEvent) => {
+      pts.current.delete(e.pointerId)
+      g.current = pts.current.size === 1 ? { kind: 'pan', ...[...pts.current.values()][0] } : null
+    },
+    onPointerCancel: (e: React.PointerEvent) => {
+      pts.current.delete(e.pointerId)
+      g.current = null
+    },
+    onWheel: (e: React.WheelEvent) => {
+      const l = local(e)
+      zoomAt(view.current[0] * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002)), l.x, l.y)
+    },
+  }
+  useEffect(() => {
+    const onResize = () => apply()
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  return {
+    box,
+    inner,
+    label,
+    handlers,
+    zoomBy: (f: number) => {
+      const b = box.current
+      if (b) zoomAt(view.current[0] * f, b.clientWidth / 2, b.clientHeight / 2)
+    },
+    reset: () => set(PANE_NO_ZOOM),
+    /** Apply a recorded view (no change event) */
+    show: (z: PaneView | undefined | null) => {
+      const next = clampPane(z || PANE_NO_ZOOM)
+      if (next.join() !== view.current.join()) {
+        view.current = next
+        apply()
+      }
+    },
+  }
+}
