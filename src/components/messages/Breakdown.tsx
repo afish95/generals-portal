@@ -10,8 +10,10 @@ import { ChevronLeft, ChevronRight, Circle, Mic, MoveUpRight, Pause, Pencil, Pla
 export type Pt = [number, number]
 export type Shape = { k: 'pen' | 'line' | 'arrow' | 'circle' | 'angle'; c: string; p: Pt[] }
 export type StopTimer = { a: number | null; b: number | null }
-export type Ev = { t: number; e: 'seek' | 'play' | 'pause' | 'rate' | 'shape' | 'undo' | 'clear' | 'timer'; v?: number; r?: number; s?: Shape; a?: number | null; b?: number | null }
-export type StartSnap = { v: number; r: number; shapes: Shape[]; timer: StopTimer }
+/** Zoom: scale and the video point (0–1) at the center of the screen */
+export type View = [number, number, number]
+export type Ev = { t: number; e: 'seek' | 'play' | 'pause' | 'rate' | 'shape' | 'undo' | 'clear' | 'timer' | 'view'; v?: number; r?: number; s?: Shape; a?: number | null; b?: number | null; z?: View }
+export type StartSnap = { v: number; r: number; shapes: Shape[]; timer: StopTimer; z?: View }
 export type BreakdownData = {
   type: 'breakdown'
   video_path: string
@@ -23,6 +25,7 @@ export type BreakdownData = {
   still?: number
   shapes?: Shape[]
   timer?: StopTimer
+  view?: View
   expired?: boolean
 }
 
@@ -45,11 +48,38 @@ function contentRect(video: HTMLVideoElement | null, box: HTMLElement | null): R
   return { x: (bw - w) / 2, y: (bh - h) / 2, w, h }
 }
 const toPx = (r: Rect, p: Pt): Pt => [r.x + p[0] * r.w, r.y + p[1] * r.h]
+export const NO_ZOOM: View = [1, 0.5, 0.5]
+const MAX_ZOOM = 6
+/** The video's on-screen rectangle at a zoom, plus the CSS translate for the <video> element */
+function zoomed(r: Rect, W: number, H: number, z: View) {
+  const [s, cx, cy] = z
+  const tx = W / 2 - (r.x + cx * r.w) * s
+  const ty = H / 2 - (r.y + cy * r.h) * s
+  return { R: { x: tx + r.x * s, y: ty + r.y * s, w: r.w * s, h: r.h * s }, tx, ty }
+}
+/** Keep the zoomed video covering the screen (no panning off into black) */
+function clampView(z: View, r: Rect, W: number, H: number): View {
+  const s = Math.max(1, Math.min(MAX_ZOOM, z[0]))
+  const hw = W / (2 * s * r.w),
+    hh = H / (2 * s * r.h)
+  const cx = hw >= 0.5 ? 0.5 : Math.max(hw, Math.min(1 - hw, z[1]))
+  const cy = hh >= 0.5 ? 0.5 : Math.max(hh, Math.min(1 - hh, z[2]))
+  return [s, cx, cy]
+}
+function applyVideoZoom(video: HTMLVideoElement | null, r: Rect, W: number, H: number, z: View) {
+  if (!video) return
+  const { tx, ty } = zoomed(r, W, H, z)
+  const t = z[0] === 1 ? '' : `translate(${tx}px, ${ty}px) scale(${z[0]})`
+  if (video.style.transform !== t) {
+    video.style.transformOrigin = '0 0'
+    video.style.transform = t
+  }
+}
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 const fmtFine = (s: number) => `${s.toFixed(2)}s`
 
-function drawShapes(ctx: CanvasRenderingContext2D, r: Rect, shapes: Shape[], timer: StopTimer | null) {
-  const lw = Math.max(3, r.w * 0.008)
+function drawShapes(ctx: CanvasRenderingContext2D, r: Rect, shapes: Shape[], timer: StopTimer | null, base?: Rect) {
+  const lw = Math.max(3, (base ?? r).w * 0.008)
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
   for (const s of shapes) {
@@ -110,7 +140,8 @@ function drawShapes(ctx: CanvasRenderingContext2D, r: Rect, shapes: Shape[], tim
   }
   if (timer && timer.a != null) {
     const t = timer.b != null ? `⏱ ${fmtFine(Math.abs(timer.b - timer.a))}` : `⏱ Start ${fmtFine(timer.a)}`
-    label(ctx, t, r.x + r.w / 2, r.y + 26, '#facc15')
+    const b = base ?? r
+    label(ctx, t, b.x + b.w / 2, Math.max(b.y, 0) + 26, '#facc15')
   }
 }
 function label(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, color: string) {
@@ -128,7 +159,7 @@ function label(ctx: CanvasRenderingContext2D, text: string, x: number, y: number
 }
 
 /** Canvas sized to its box (retina-sharp), redrawn every frame by `paint`. */
-function useOverlay(paint: (ctx: CanvasRenderingContext2D, r: Rect) => void, video: React.RefObject<HTMLVideoElement | null>, box: React.RefObject<HTMLDivElement | null>) {
+function useOverlay(paint: (ctx: CanvasRenderingContext2D, r: Rect, W: number, H: number) => void, video: React.RefObject<HTMLVideoElement | null>, box: React.RefObject<HTMLDivElement | null>) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const paintRef = useRef(paint)
   paintRef.current = paint
@@ -149,7 +180,7 @@ function useOverlay(paint: (ctx: CanvasRenderingContext2D, r: Rect) => void, vid
         if (ctx) {
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
           ctx.clearRect(0, 0, W, H)
-          paintRef.current(ctx, contentRect(video.current, b))
+          paintRef.current(ctx, contentRect(video.current, b), W, H)
         }
       }
       raf = requestAnimationFrame(loop)
@@ -203,6 +234,12 @@ export function BreakdownStudio({
   const startSnap = useRef<StartSnap | null>(null)
   const take = useRef<{ blob: Blob; mime: string; ms: number; start: StartSnap; events: Ev[] } | null>(null)
   const lastSeek = useRef(0)
+  // Pinch to zoom: drawings live in video coordinates, so they stay on the player at any zoom
+  const view = useRef<View>(NO_ZOOM)
+  const [zoomLabel, setZoomLabel] = useState(1)
+  const touches = useRef(new Map<number, { x: number; y: number }>())
+  const gesture = useRef<null | { kind: 'pinch'; s0: number; d0: number; p: Pt } | { kind: 'pan'; x: number; y: number } | { kind: 'wait' }>(null)
+  const lastView = useRef(0)
   const [preview, setPreview] = useState<string | null>(null)
 
   const log = useCallback((ev: Omit<Ev, 't'>) => {
@@ -228,9 +265,12 @@ export function BreakdownStudio({
   }, [])
 
   const canvas = useOverlay(
-    (ctx, r) => {
+    (ctx, r, W, H) => {
+      const z = clampView(view.current, r, W, H)
+      view.current = z
+      applyVideoZoom(video.current, r, W, H, z)
       const list = [...shapes, ...(pendingAngle ? [pendingAngle] : []), ...(draft.current ? [draft.current] : [])]
-      drawShapes(ctx, r, list, timer)
+      drawShapes(ctx, zoomed(r, W, H, z).R, list, timer, r)
     },
     video,
     box
@@ -287,18 +327,72 @@ export function BreakdownStudio({
   }
 
   // ----- drawing -----
-  const ptFromEvent = (e: React.PointerEvent): Pt => {
+  const geom = () => {
+    const bx = box.current!
+    const W = bx.clientWidth,
+      H = bx.clientHeight
+    const r = contentRect(video.current, bx)
+    return { W, H, r, R: zoomed(r, W, H, view.current).R, rect: bx.getBoundingClientRect() }
+  }
+  const local = (e: { clientX: number; clientY: number }) => {
     const b = box.current!.getBoundingClientRect()
-    const r = contentRect(video.current, box.current)
-    return [(e.clientX - b.left - r.x) / r.w, (e.clientY - b.top - r.y) / r.h]
+    return { x: e.clientX - b.left, y: e.clientY - b.top }
+  }
+  const toNorm = (x: number, y: number): Pt => {
+    const { R } = geom()
+    return [(x - R.x) / R.w, (y - R.y) / R.h]
+  }
+  const ptFromEvent = (e: React.PointerEvent): Pt => {
+    const l = local(e)
+    return toNorm(l.x, l.y)
+  }
+  /** Zoom so that video point p sits under screen point (mx, my) */
+  const setViewAt = (s: number, p: Pt, mx: number, my: number, record = false) => {
+    const { W, H, r } = geom()
+    const sc = Math.max(1, Math.min(MAX_ZOOM, s))
+    const tx = mx - (r.x + p[0] * r.w) * sc
+    const ty = my - (r.y + p[1] * r.h) * sc
+    const cx = ((W / 2 - tx) / sc - r.x) / r.w
+    const cy = ((H / 2 - ty) / sc - r.y) / r.h
+    view.current = clampView([sc, cx, cy], r, W, H)
+    setZoomLabel(Math.round(view.current[0] * 10) / 10)
+    const now = performance.now()
+    if (record || now - lastView.current > 120) {
+      lastView.current = now
+      log({ e: 'view', z: view.current.map((n) => Math.round(n * 1000) / 1000) as View })
+    }
+  }
+  const resetZoom = () => {
+    view.current = NO_ZOOM
+    setZoomLabel(1)
+    log({ e: 'view', z: NO_ZOOM })
   }
   const commit = (s: Shape) => {
     setShapes((l) => [...l, s])
     log({ e: 'shape', s })
   }
+  const startPinch = () => {
+    const [a, b] = [...touches.current.values()]
+    const mx = (a.x + b.x) / 2,
+      my = (a.y + b.y) / 2
+    gesture.current = { kind: 'pinch', s0: view.current[0], d0: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), p: toNorm(mx, my) }
+  }
   const onDown = (e: React.PointerEvent) => {
-    if (!tool) return
-    e.currentTarget.setPointerCapture(e.pointerId)
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch {}
+    touches.current.set(e.pointerId, local(e))
+    if (touches.current.size === 2) {
+      // Second finger: this is a pinch, not a drawing
+      draft.current = null
+      startPinch()
+      return
+    }
+    if (touches.current.size > 2 || gesture.current) return
+    if (!tool) {
+      if (view.current[0] > 1) gesture.current = { kind: 'pan', ...local(e) }
+      return
+    }
     const p = ptFromEvent(e)
     if (tool === 'angle' && pendingAngle) {
       draft.current = { ...pendingAngle, p: [...pendingAngle.p.slice(0, 2), p] }
@@ -308,13 +402,44 @@ export function BreakdownStudio({
     draft.current = { k: tool, c: color, p: tool === 'pen' ? [p] : [p, p] }
   }
   const onMove = (e: React.PointerEvent) => {
-    const d = draft.current
-    if (!d) return
+    if (touches.current.has(e.pointerId)) touches.current.set(e.pointerId, local(e))
+    const g = gesture.current
+    if (g?.kind === 'pinch' && touches.current.size >= 2) {
+      const [a, b] = [...touches.current.values()]
+      const d = Math.hypot(a.x - b.x, a.y - b.y)
+      setViewAt((g.s0 * d) / g.d0, g.p, (a.x + b.x) / 2, (a.y + b.y) / 2)
+      return
+    }
+    if (g?.kind === 'pan') {
+      const l = local(e)
+      const { r } = geom()
+      const [s0, cx, cy] = view.current
+      const { W, H } = geom()
+      view.current = clampView([s0, cx - (l.x - g.x) / (s0 * r.w), cy - (l.y - g.y) / (s0 * r.h)], r, W, H)
+      gesture.current = { kind: 'pan', ...l }
+      const now = performance.now()
+      if (now - lastView.current > 120) {
+        lastView.current = now
+        log({ e: 'view', z: view.current })
+      }
+      return
+    }
+    if (g) return
+    const dr = draft.current
+    if (!dr) return
     const p = ptFromEvent(e)
-    if (d.k === 'pen') d.p.push(p)
-    else d.p[d.p.length - 1] = p
+    if (dr.k === 'pen') dr.p.push(p)
+    else dr.p[dr.p.length - 1] = p
   }
-  const onUp = () => {
+  const onUp = (e: React.PointerEvent) => {
+    touches.current.delete(e.pointerId)
+    const g = gesture.current
+    if (g) {
+      if (g.kind === 'pinch' || g.kind === 'pan') log({ e: 'view', z: view.current })
+      // After a pinch, wait for every finger to lift before drawing again
+      gesture.current = touches.current.size ? { kind: 'wait' } : null
+      return
+    }
     const d = draft.current
     draft.current = null
     if (!d) return
@@ -329,6 +454,12 @@ export function BreakdownStudio({
       return
     }
     if (!tiny || d.k === 'angle') commit(d)
+  }
+  /** Trackpad pinch / ctrl+scroll on a computer */
+  const onWheel = (e: React.WheelEvent) => {
+    if (!e.ctrlKey && !e.metaKey) return
+    const l = local(e)
+    setViewAt(view.current[0] * Math.exp(-e.deltaY * 0.01), toNorm(l.x, l.y), l.x, l.y)
   }
   const undo = () => {
     if (pendingAngle) return setPendingAngle(null)
@@ -359,7 +490,7 @@ export function BreakdownStudio({
         setRec('done')
       }
       const v = video.current
-      startSnap.current = { v: v?.currentTime || 0, r: rate, shapes: [...shapes], timer: { ...timer } }
+      startSnap.current = { v: v?.currentTime || 0, r: rate, shapes: [...shapes], timer: { ...timer }, z: view.current }
       events.current = []
       if (v && !v.paused) events.current.push({ t: 0, e: 'play', v: v.currentTime, r: rate })
       recorder.current = r
@@ -388,7 +519,7 @@ export function BreakdownStudio({
     const err =
       rec === 'done' && t
         ? await onSend({ type: 'breakdown', video_path: videoPath, mime: t.mime, duration: t.ms, start: t.start, events: t.events }, t.blob)
-        : await onSend({ type: 'breakdown', video_path: videoPath, still: Math.round((video.current?.currentTime || 0) * 1000) / 1000, shapes, timer }, null)
+        : await onSend({ type: 'breakdown', video_path: videoPath, still: Math.round((video.current?.currentTime || 0) * 1000) / 1000, shapes, timer, view: view.current }, null)
     setSending(false)
     if (err) setError(err)
   }
@@ -429,7 +560,13 @@ export function BreakdownStudio({
           onPointerMove={onMove}
           onPointerUp={onUp}
           onPointerCancel={onUp}
+          onWheel={onWheel}
         />
+        {zoomLabel > 1.01 && (
+          <button type="button" onClick={resetZoom} className="absolute left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-full bg-slate-900/85 text-white text-xs font-extrabold cursor-pointer" style={{ top: 'max(0.75rem, env(safe-area-inset-top))' }}>
+            {zoomLabel.toFixed(1)}x · Reset
+          </button>
+        )}
 
         {/* top left: close + record */}
         <div className="absolute left-3 flex gap-2" style={{ top: 'max(0.75rem, env(safe-area-inset-top))' }}>
@@ -585,6 +722,7 @@ export function BreakdownPlayer({ videoSrc, audioSrc, data, title, onClose }: { 
   const still = data.still != null || !data.events
   const shapes = useRef<Shape[]>(data.shapes || data.start?.shapes || [])
   const timer = useRef<StopTimer | null>(data.timer || data.start?.timer || null)
+  const view = useRef<View>(data.view || data.start?.z || NO_ZOOM)
   const ctrl = useRef({ idx: 0, lastT: -1, playing: false, v0: data.start?.v ?? data.still ?? 0, t0: 0, rate: data.start?.r ?? 1, applied: -1 })
   const [playing, setPlaying] = useState(false)
   const [pos, setPos] = useState(0)
@@ -593,6 +731,7 @@ export function BreakdownPlayer({ videoSrc, audioSrc, data, title, onClose }: { 
   const reset = useCallback(() => {
     shapes.current = [...(data.start?.shapes || [])]
     timer.current = data.start?.timer || null
+    view.current = data.start?.z || NO_ZOOM
     ctrl.current = { idx: 0, lastT: -1, playing: false, v0: data.start?.v ?? 0, t0: 0, rate: data.start?.r ?? 1, applied: -1 }
     const v = video.current
     if (v) {
@@ -637,6 +776,7 @@ export function BreakdownPlayer({ videoSrc, audioSrc, data, title, onClose }: { 
             shapes.current = []
             timer.current = null
           } else if (ev.e === 'timer') timer.current = ev.a == null ? null : { a: ev.a ?? null, b: ev.b ?? null }
+          else if (ev.e === 'view' && ev.z) view.current = ev.z
         }
         c.lastT = t
         const audioOn = !a.paused && !a.ended
@@ -659,7 +799,15 @@ export function BreakdownPlayer({ videoSrc, audioSrc, data, title, onClose }: { 
     return () => cancelAnimationFrame(raf)
   }, [data, still, reset])
 
-  const canvas = useOverlay((ctx, r) => drawShapes(ctx, r, shapes.current, timer.current), video, box)
+  const canvas = useOverlay(
+    (ctx, r, W, H) => {
+      const z = clampView(view.current, r, W, H)
+      applyVideoZoom(video.current, r, W, H, z)
+      drawShapes(ctx, zoomed(r, W, H, z).R, shapes.current, timer.current, r)
+    },
+    video,
+    box
+  )
 
   const toggle = () => {
     const a = audio.current
