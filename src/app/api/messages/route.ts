@@ -33,7 +33,7 @@ export async function POST(req: Request) {
       // Coach's Video Breakdown: points at a video in this chat, plus an optional voice-over and the drawing timeline
       const okPath = (p: unknown) => typeof p === 'string' && p.startsWith(`${conversationId}/`) && !p.includes('..')
       if (!okPath(a.video_path) || (a.audio_path != null && !okPath(a.audio_path))) return Response.json({ error: 'Invalid breakdown' }, { status: 400 })
-      const pick = ['video_path', 'audio_path', 'mime', 'duration', 'start', 'events', 'still', 'shapes', 'timer', 'view']
+      const pick = ['video_path', 'audio_path', 'mime', 'duration', 'start', 'events', 'still', 'shapes', 'timer', 'view', 'cmp']
       const bd: Record<string, unknown> = { type }
       pick.forEach((k) => a[k] !== undefined && (bd[k] = a[k]))
       if (JSON.stringify(bd).length > 400_000) return Response.json({ error: 'Breakdown is too long. Try a shorter recording.' }, { status: 400 })

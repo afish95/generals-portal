@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { SUPABASE_URL } from '@/lib/server-auth'
+import { driveSig } from '@/lib/driveSign'
 
 // GET /api/drive-video?id=<Google Drive file id>
 // Streams a drill's Google Drive video so the phone's own video player can play it
@@ -24,9 +25,13 @@ async function isLinked(id: string) {
 }
 
 export async function GET(req: Request) {
-  const id = new URL(req.url).searchParams.get('id') || ''
+  const params = new URL(req.url).searchParams
+  const id = params.get('id') || ''
   if (!/^[\w-]{20,80}$/.test(id)) return new Response('Bad id', { status: 400 })
-  if (!(await isLinked(id))) return new Response('Not found', { status: 404 })
+  // A coach's Compare video carries a signature; everything else must be a linked drill or announcement video
+  const sig = params.get('sig')
+  const signed = !!sig && sig === driveSig(id)
+  if (!signed && !(await isLinked(id))) return new Response('Not found', { status: 404 })
 
   const range = req.headers.get('range')
   const upstream = await fetch(`https://drive.usercontent.google.com/download?id=${id}&export=download&confirm=t`, {
