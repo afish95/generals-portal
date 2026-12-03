@@ -5,6 +5,13 @@ import { BALL_R, ZONE_HALF_H, ZONE_HALF_W, pitchColor, type ZPitch } from '@/lib
 
 type Pt = { x: number; y: number }
 
+/** Tap area reaches 2 ft past the zone on every side (in the dirt below, over the head above). */
+const REACH = 25
+const MAX_X = ZONE_HALF_W + REACH // 33.5
+const MAX_Y = ZONE_HALF_H + REACH // 37
+const GROUND = -(ZONE_HALF_H + 18) // front of the plate, about knee height below the zone
+const VB = { x: -MAX_X - 0.5, y: -MAX_Y - 0.5, w: 2 * MAX_X + 1, h: 2 * MAX_Y + 1 }
+
 /** Catcher's mitt (Coach's artwork), 10" across, centered on the target. */
 export const MITT_W = 10
 const MITT_H = (10 * 234) / 279
@@ -62,15 +69,15 @@ export default function ZoneCanvas({
     pt.x = e.clientX
     pt.y = e.clientY
     const p = pt.matrixTransform(ctm.inverse())
-    return { x: Math.max(-20.5, Math.min(20.5, p.x)), y: Math.max(-21.5, Math.min(21.5, -p.y)) }
+    return { x: Math.max(-MAX_X, Math.min(MAX_X, p.x)), y: Math.max(-MAX_Y, Math.min(MAX_Y, -p.y)) }
   }
   const third = { w: (2 * ZONE_HALF_W) / 3, h: (2 * ZONE_HALF_H) / 3 }
   return (
     <svg
       ref={ref}
-      viewBox="-21 -22 42 51"
-      style={{ maxHeight: 'calc(100dvh - 440px)', minHeight: 230 }}
-      className={`w-full max-w-[420px] mx-auto block select-none touch-manipulation ${onTap ? 'cursor-crosshair' : ''}`}
+      viewBox={`${VB.x} ${VB.y} ${VB.w} ${VB.h}`}
+      style={{ maxHeight: 'calc(100dvh - 420px)', minHeight: 260 }}
+      className={`w-full max-w-[460px] mx-auto block select-none touch-manipulation ${onTap ? 'cursor-crosshair' : ''}`}
       role="img"
       aria-label="Strike zone, catcher's view"
       onPointerUp={(e) => {
@@ -79,7 +86,16 @@ export default function ZoneCanvas({
         if (p) onTap(p)
       }}
     >
-      <rect x="-21" y="-22" width="42" height="51" rx="2" fill="#0f172a" />
+      <rect x={VB.x} y={VB.y} width={VB.w} height={VB.h} rx="2" fill="#0f172a" />
+      {/* dirt below the front of the plate, so bounced pitches can be marked */}
+      <rect x={VB.x} y={-GROUND} width={VB.w} height={VB.y + VB.h + GROUND} fill="#3b2a1e" opacity="0.55" pointerEvents="none" />
+      {/* 1 ft and 2 ft guides */}
+      {[12, 24].map((d) => (
+        <g key={d} pointerEvents="none">
+          <rect x={-ZONE_HALF_W - d} y={-ZONE_HALF_H - d} width={2 * (ZONE_HALF_W + d)} height={2 * (ZONE_HALF_H + d)} rx="1" fill="none" stroke="#334155" strokeWidth="0.2" strokeDasharray="1 1" />
+          <text x={ZONE_HALF_W + d - 0.6} y={-ZONE_HALF_H - d + 2.4} textAnchor="end" fontSize="1.9" fontWeight="800" fill="#475569">{d / 12} ft</text>
+        </g>
+      ))}
       {hintZone != null && (() => {
         const c = { x: [1, 4, 7].includes(hintZone) ? -5.7 : [3, 6, 9].includes(hintZone) ? 5.7 : hintZone === 12 ? -11.3 : hintZone === 13 ? 11.3 : 0, y: [1, 2, 3].includes(hintZone) ? 8 : [7, 8, 9].includes(hintZone) ? -8 : hintZone === 10 ? 16 : hintZone === 11 ? -16 : 0 }
         return <rect x={c.x - 2.85} y={-c.y - 4} width={5.7} height={8} rx="0.8" fill="#3b82f6" opacity="0.35" pointerEvents="none" />
@@ -100,7 +116,7 @@ export default function ZoneCanvas({
         </text>
       ))}
       {/* home plate */}
-      <path d="M -8.5 24.5 L 8.5 24.5 L 8.5 26.2 L 0 28 L -8.5 26.2 Z" fill="none" stroke="#cbd5e1" strokeWidth="0.4" />
+      <path d={`M -8.5 ${-GROUND} L 8.5 ${-GROUND} L 8.5 ${-GROUND + 1.7} L 0 ${-GROUND + 3.5} L -8.5 ${-GROUND + 1.7} Z`} fill="#e2e8f0" fillOpacity="0.15" stroke="#cbd5e1" strokeWidth="0.4" pointerEvents="none" />
       {showHistory &&
         history.map((p) => <circle key={p.pitch_number} cx={p.actual_x} cy={-p.actual_y} r={0.9} fill={pitchColor(p.pitch_type)} opacity={0.45} pointerEvents="none" />)}
       {target && (
