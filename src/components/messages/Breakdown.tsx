@@ -1,0 +1,723 @@
+'use client'
+
+// Video Breakdown: a coach draws on a player's chat video, steps frame by frame, records a voice-over and sends it back.
+// Nothing is re-encoded. A breakdown is the coach's voice (a small audio file) plus a timeline of what they did
+// (play, pause, seek, speed, drawings), replayed on top of the original video. A few KB of data + ~0.5 MB a minute of voice.
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight, Circle, Mic, MoveUpRight, Pause, Pencil, Play, RotateCcw, Send, Slash, Square, Timer, Trash2, Undo2, Volume2, VolumeX, X } from 'lucide-react'
+
+export type Pt = [number, number]
+export type Shape = { k: 'pen' | 'line' | 'arrow' | 'circle' | 'angle'; c: string; p: Pt[] }
+export type StopTimer = { a: number | null; b: number | null }
+export type Ev = { t: number; e: 'seek' | 'play' | 'pause' | 'rate' | 'shape' | 'undo' | 'clear' | 'timer'; v?: number; r?: number; s?: Shape; a?: number | null; b?: number | null }
+export type StartSnap = { v: number; r: number; shapes: Shape[]; timer: StopTimer }
+export type BreakdownData = {
+  type: 'breakdown'
+  video_path: string
+  audio_path?: string
+  mime?: string
+  duration?: number
+  start?: StartSnap
+  events?: Ev[]
+  still?: number
+  shapes?: Shape[]
+  timer?: StopTimer
+  expired?: boolean
+}
+
+const COLORS = ['#ef4444', '#facc15', '#3b82f6', '#22c55e', '#ffffff']
+const FRAME = 1 / 30
+const SPEEDS = [1, 0.5, 0.25]
+const MAX_REC_MS = 5 * 60 * 1000
+type Tool = Shape['k'] | null
+
+// ----- geometry -----
+type Rect = { x: number; y: number; w: number; h: number }
+function contentRect(video: HTMLVideoElement | null, box: HTMLElement | null): Rect {
+  const bw = box?.clientWidth || 1,
+    bh = box?.clientHeight || 1
+  const vw = video?.videoWidth || 9,
+    vh = video?.videoHeight || 16
+  const s = Math.min(bw / vw, bh / vh)
+  const w = vw * s,
+    h = vh * s
+  return { x: (bw - w) / 2, y: (bh - h) / 2, w, h }
+}
+const toPx = (r: Rect, p: Pt): Pt => [r.x + p[0] * r.w, r.y + p[1] * r.h]
+const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+const fmtFine = (s: number) => `${s.toFixed(2)}s`
+
+function drawShapes(ctx: CanvasRenderingContext2D, r: Rect, shapes: Shape[], timer: StopTimer | null) {
+  const lw = Math.max(3, r.w * 0.008)
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  for (const s of shapes) {
+    const pts = s.p.map((p) => toPx(r, p))
+    ctx.strokeStyle = s.c
+    ctx.fillStyle = s.c
+    ctx.lineWidth = lw
+    ctx.shadowColor = 'rgba(0,0,0,0.45)'
+    ctx.shadowBlur = 3
+    ctx.beginPath()
+    if (s.k === 'pen') {
+      pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)))
+      ctx.stroke()
+    } else if (s.k === 'line' || s.k === 'arrow') {
+      const [[x1, y1], [x2, y2]] = [pts[0], pts[1] ?? pts[0]]
+      ctx.moveTo(x1, y1)
+      ctx.lineTo(x2, y2)
+      ctx.stroke()
+      if (s.k === 'arrow') {
+        const ang = Math.atan2(y2 - y1, x2 - x1),
+          L = lw * 5
+        ctx.beginPath()
+        ctx.moveTo(x2, y2)
+        ctx.lineTo(x2 - L * Math.cos(ang - 0.45), y2 - L * Math.sin(ang - 0.45))
+        ctx.lineTo(x2 - L * Math.cos(ang + 0.45), y2 - L * Math.sin(ang + 0.45))
+        ctx.closePath()
+        ctx.fill()
+      }
+    } else if (s.k === 'circle') {
+      const [[cx, cy], [ex, ey]] = [pts[0], pts[1] ?? pts[0]]
+      ctx.arc(cx, cy, Math.hypot(ex - cx, ey - cy), 0, Math.PI * 2)
+      ctx.stroke()
+    } else if (s.k === 'angle') {
+      const [v, a, b] = pts
+      ctx.moveTo(a[0], a[1])
+      ctx.lineTo(v[0], v[1])
+      if (b) ctx.lineTo(b[0], b[1])
+      ctx.stroke()
+      if (b) {
+        const a1 = Math.atan2(a[1] - v[1], a[0] - v[0]),
+          a2 = Math.atan2(b[1] - v[1], b[0] - v[0])
+        let d = a2 - a1
+        while (d > Math.PI) d -= 2 * Math.PI
+        while (d < -Math.PI) d += 2 * Math.PI
+        const rad = Math.max(18, lw * 6)
+        ctx.beginPath()
+        ctx.lineWidth = lw * 0.6
+        ctx.arc(v[0], v[1], rad, a1, a1 + d, d < 0)
+        ctx.stroke()
+        const deg = Math.round((Math.abs(d) * 180) / Math.PI)
+        const mid = a1 + d / 2
+        const tx = v[0] + Math.cos(mid) * (rad + 22),
+          ty = v[1] + Math.sin(mid) * (rad + 22)
+        label(ctx, `${deg}°`, tx, ty, s.c)
+      }
+    }
+    ctx.shadowBlur = 0
+  }
+  if (timer && timer.a != null) {
+    const t = timer.b != null ? `⏱ ${fmtFine(Math.abs(timer.b - timer.a))}` : `⏱ Start ${fmtFine(timer.a)}`
+    label(ctx, t, r.x + r.w / 2, r.y + 26, '#facc15')
+  }
+}
+function label(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, color: string) {
+  ctx.font = '800 15px -apple-system, system-ui, sans-serif'
+  const w = ctx.measureText(text).width + 14
+  ctx.fillStyle = 'rgba(15,23,42,0.85)'
+  ctx.beginPath()
+  ctx.roundRect?.(x - w / 2, y - 13, w, 26, 13)
+  if (!ctx.roundRect) ctx.rect(x - w / 2, y - 13, w, 26)
+  ctx.fill()
+  ctx.fillStyle = color
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(text, x, y + 1)
+}
+
+/** Canvas sized to its box (retina-sharp), redrawn every frame by `paint`. */
+function useOverlay(paint: (ctx: CanvasRenderingContext2D, r: Rect) => void, video: React.RefObject<HTMLVideoElement | null>, box: React.RefObject<HTMLDivElement | null>) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const paintRef = useRef(paint)
+  paintRef.current = paint
+  useEffect(() => {
+    let raf = 0
+    const loop = () => {
+      const c = canvas.current,
+        b = box.current
+      if (c && b) {
+        const dpr = window.devicePixelRatio || 1
+        const W = b.clientWidth,
+          H = b.clientHeight
+        if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) {
+          c.width = Math.round(W * dpr)
+          c.height = Math.round(H * dpr)
+        }
+        const ctx = c.getContext('2d')
+        if (ctx) {
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+          ctx.clearRect(0, 0, W, H)
+          paintRef.current(ctx, contentRect(video.current, b))
+        }
+      }
+      raf = requestAnimationFrame(loop)
+    }
+    raf = requestAnimationFrame(loop)
+    return () => cancelAnimationFrame(raf)
+  }, [video, box])
+  return canvas
+}
+
+const btn = 'w-11 h-11 rounded-xl bg-slate-800/85 text-white flex items-center justify-center cursor-pointer active:scale-95 transition disabled:opacity-40'
+
+// =====================================================================
+// Studio (coaches): draw, step, record, send
+// =====================================================================
+export function BreakdownStudio({
+  videoSrc,
+  videoPath,
+  onClose,
+  onSend,
+}: {
+  videoSrc: string
+  videoPath: string
+  onClose: () => void
+  /** Upload the voice (if any) and post the breakdown message. Resolves to an error message or null. */
+  onSend: (data: Omit<BreakdownData, 'audio_path'>, audio: Blob | null) => Promise<string | null>
+}) {
+  const video = useRef<HTMLVideoElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const [tool, setTool] = useState<Tool>('pen')
+  const [color, setColor] = useState(COLORS[0])
+  const [shapes, setShapes] = useState<Shape[]>([])
+  const draft = useRef<Shape | null>(null)
+  const [pendingAngle, setPendingAngle] = useState<Shape | null>(null)
+  const [timer, setTimer] = useState<StopTimer>({ a: null, b: null })
+  const [playing, setPlaying] = useState(false)
+  const [rate, setRate] = useState(1)
+  const [muted, setMuted] = useState(true)
+  const [time, setTime] = useState(0)
+  const [dur, setDur] = useState(0)
+  const [ready, setReady] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [sending, setSending] = useState(false)
+  // Recording
+  const [rec, setRec] = useState<'idle' | 'rec' | 'done'>('idle')
+  const [recMs, setRecMs] = useState(0)
+  const recorder = useRef<MediaRecorder | null>(null)
+  const chunks = useRef<Blob[]>([])
+  const t0 = useRef(0)
+  const events = useRef<Ev[]>([])
+  const startSnap = useRef<StartSnap | null>(null)
+  const take = useRef<{ blob: Blob; mime: string; ms: number; start: StartSnap; events: Ev[] } | null>(null)
+  const lastSeek = useRef(0)
+  const [preview, setPreview] = useState<string | null>(null)
+
+  const log = useCallback((ev: Omit<Ev, 't'>) => {
+    if (recorder.current?.state === 'recording') events.current.push({ t: Math.round(performance.now() - t0.current), ...ev })
+  }, [])
+
+  // Keep time display current
+  useEffect(() => {
+    let raf = 0
+    const tick = () => {
+      const v = video.current
+      if (v) setTime(v.currentTime)
+      if (recorder.current?.state === 'recording') {
+        const ms = performance.now() - t0.current
+        setRecMs(ms)
+        if (ms > MAX_REC_MS) stopRec()
+      }
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const canvas = useOverlay(
+    (ctx, r) => {
+      const list = [...shapes, ...(pendingAngle ? [pendingAngle] : []), ...(draft.current ? [draft.current] : [])]
+      drawShapes(ctx, r, list, timer)
+    },
+    video,
+    box
+  )
+
+  // ----- playback controls (logged while recording) -----
+  const play = () => {
+    const v = video.current
+    if (!v) return
+    if (v.ended || v.currentTime >= (v.duration || 0) - 0.05) v.currentTime = 0
+    v.playbackRate = rate
+    v.play().catch(() => {})
+    setPlaying(true)
+    log({ e: 'play', v: v.currentTime, r: rate })
+  }
+  const pause = () => {
+    const v = video.current
+    if (!v) return
+    v.pause()
+    setPlaying(false)
+    log({ e: 'pause', v: v.currentTime })
+  }
+  const seek = (t: number, force = false) => {
+    const v = video.current
+    if (!v) return
+    const to = Math.max(0, Math.min(v.duration || 0, t))
+    v.currentTime = to
+    setTime(to)
+    const now = performance.now()
+    if (force || now - lastSeek.current > 60) {
+      lastSeek.current = now
+      log({ e: 'seek', v: to })
+    }
+  }
+  const step = (dir: number) => {
+    if (playing) pause()
+    seek((video.current?.currentTime || 0) + dir * FRAME, true)
+  }
+  const cycleRate = () => {
+    const r = SPEEDS[(SPEEDS.indexOf(rate) + 1) % SPEEDS.length]
+    setRate(r)
+    if (video.current) video.current.playbackRate = r
+    log({ e: 'rate', r, v: video.current?.currentTime })
+  }
+  const markTimer = () => {
+    const now = video.current?.currentTime || 0
+    const next: StopTimer = timer.a == null || timer.b != null ? { a: now, b: null } : { a: timer.a, b: now }
+    setTimer(next)
+    log({ e: 'timer', a: next.a, b: next.b })
+  }
+  const clearTimer = () => {
+    setTimer({ a: null, b: null })
+    log({ e: 'timer', a: null, b: null })
+  }
+
+  // ----- drawing -----
+  const ptFromEvent = (e: React.PointerEvent): Pt => {
+    const b = box.current!.getBoundingClientRect()
+    const r = contentRect(video.current, box.current)
+    return [(e.clientX - b.left - r.x) / r.w, (e.clientY - b.top - r.y) / r.h]
+  }
+  const commit = (s: Shape) => {
+    setShapes((l) => [...l, s])
+    log({ e: 'shape', s })
+  }
+  const onDown = (e: React.PointerEvent) => {
+    if (!tool) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    const p = ptFromEvent(e)
+    if (tool === 'angle' && pendingAngle) {
+      draft.current = { ...pendingAngle, p: [...pendingAngle.p.slice(0, 2), p] }
+      setPendingAngle(null)
+      return
+    }
+    draft.current = { k: tool, c: color, p: tool === 'pen' ? [p] : [p, p] }
+  }
+  const onMove = (e: React.PointerEvent) => {
+    const d = draft.current
+    if (!d) return
+    const p = ptFromEvent(e)
+    if (d.k === 'pen') d.p.push(p)
+    else d.p[d.p.length - 1] = p
+  }
+  const onUp = () => {
+    const d = draft.current
+    draft.current = null
+    if (!d) return
+    const [a, b] = [d.p[0], d.p[d.p.length - 1]]
+    const tiny = Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.01
+    if (d.k === 'pen') {
+      if (d.p.length > 1) commit({ ...d, p: thin(d.p) })
+      return
+    }
+    if (d.k === 'angle' && d.p.length === 2) {
+      if (!tiny) setPendingAngle(d) // first ray drawn: next drag sets the second ray
+      return
+    }
+    if (!tiny || d.k === 'angle') commit(d)
+  }
+  const undo = () => {
+    if (pendingAngle) return setPendingAngle(null)
+    if (!shapes.length) return
+    setShapes((l) => l.slice(0, -1))
+    log({ e: 'undo' })
+  }
+  const clearAll = () => {
+    setShapes([])
+    setPendingAngle(null)
+    setTimer({ a: null, b: null })
+    log({ e: 'clear' })
+  }
+
+  // ----- recording -----
+  const startRec = async () => {
+    setError(null)
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
+      const mime = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find((m) => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m)) || ''
+      const r = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 48000 } : undefined)
+      chunks.current = []
+      r.ondataavailable = (ev) => ev.data.size && chunks.current.push(ev.data)
+      r.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop())
+        const type = r.mimeType || mime || 'audio/mp4'
+        take.current = { blob: new Blob(chunks.current, { type }), mime: type, ms: Math.round(performance.now() - t0.current), start: startSnap.current!, events: events.current }
+        setRec('done')
+      }
+      const v = video.current
+      startSnap.current = { v: v?.currentTime || 0, r: rate, shapes: [...shapes], timer: { ...timer } }
+      events.current = []
+      if (v && !v.paused) events.current.push({ t: 0, e: 'play', v: v.currentTime, r: rate })
+      recorder.current = r
+      t0.current = performance.now()
+      r.start(1000)
+      setRec('rec')
+    } catch {
+      setError('Allow microphone access to record a voice-over.')
+    }
+  }
+  const stopRec = () => {
+    if (recorder.current?.state === 'recording') recorder.current.stop()
+    video.current?.pause()
+    setPlaying(false)
+  }
+  const discard = () => {
+    take.current = null
+    setRec('idle')
+    setRecMs(0)
+  }
+
+  const send = async () => {
+    setSending(true)
+    setError(null)
+    const t = take.current
+    const err =
+      rec === 'done' && t
+        ? await onSend({ type: 'breakdown', video_path: videoPath, mime: t.mime, duration: t.ms, start: t.start, events: t.events }, t.blob)
+        : await onSend({ type: 'breakdown', video_path: videoPath, still: Math.round((video.current?.currentTime || 0) * 1000) / 1000, shapes, timer }, null)
+    setSending(false)
+    if (err) setError(err)
+  }
+
+  const recording = rec === 'rec'
+  const TOOLS: { k: Tool; icon: React.ReactNode; label: string }[] = [
+    { k: 'pen', icon: <Pencil className="w-5 h-5" />, label: 'Draw' },
+    { k: 'line', icon: <Slash className="w-5 h-5" />, label: 'Line' },
+    { k: 'arrow', icon: <MoveUpRight className="w-5 h-5" />, label: 'Arrow' },
+    { k: 'circle', icon: <Circle className="w-5 h-5" />, label: 'Circle' },
+    { k: 'angle', icon: <span className="text-lg font-black leading-none">∠</span>, label: 'Angle' },
+  ]
+
+  return (
+    <div className="fixed inset-0 z-[90] bg-black flex flex-col select-none" role="dialog" aria-modal aria-label="Video Breakdown">
+      <div ref={box} className="relative flex-1 min-h-0 overflow-hidden">
+        <video
+          ref={video}
+          src={videoSrc}
+          playsInline
+          muted={muted}
+          preload="auto"
+          className="absolute inset-0 w-full h-full object-contain"
+          onLoadedMetadata={(e) => {
+            setDur(e.currentTarget.duration || 0)
+            setReady(true)
+          }}
+          onEnded={() => {
+            setPlaying(false)
+            log({ e: 'pause', v: video.current?.currentTime || 0 })
+          }}
+          onError={() => setError('This video can’t be played on this device.')}
+        />
+        <canvas
+          ref={canvas}
+          className={`absolute inset-0 w-full h-full touch-none ${tool ? 'cursor-crosshair' : ''}`}
+          onPointerDown={onDown}
+          onPointerMove={onMove}
+          onPointerUp={onUp}
+          onPointerCancel={onUp}
+        />
+
+        {/* top left: close + record */}
+        <div className="absolute left-3 flex gap-2" style={{ top: 'max(0.75rem, env(safe-area-inset-top))' }}>
+          <button type="button" onClick={() => (recording ? undefined : onClose())} disabled={recording} aria-label="Close" className={btn}>
+            <X className="w-5 h-5" />
+          </button>
+          {rec !== 'done' && (
+            <button type="button" onClick={recording ? stopRec : startRec} disabled={!ready} aria-label={recording ? 'Stop Recording' : 'Record Voice-Over'} className={`${btn} ${recording ? '!bg-red-600 w-auto px-3 gap-1.5' : 'text-red-500'}`}>
+              {recording ? (
+                <>
+                  <Square className="w-4 h-4 fill-current" />
+                  <span className="text-xs font-extrabold tabular-nums">{fmt(recMs / 1000)}</span>
+                </>
+              ) : (
+                <Mic className="w-5 h-5" />
+              )}
+            </button>
+          )}
+        </div>
+
+        {/* right: tools */}
+        <div className="absolute right-3 flex flex-col gap-0 rounded-2xl bg-slate-800/85 overflow-hidden" style={{ top: 'max(0.75rem, env(safe-area-inset-top))' }}>
+          {TOOLS.map((t) => (
+            <button key={t.label} type="button" onClick={() => { setTool(tool === t.k ? null : t.k); setPendingAngle(null) }} aria-label={t.label} aria-pressed={tool === t.k} className={`w-11 h-11 flex items-center justify-center cursor-pointer border-b border-white/10 ${tool === t.k ? 'bg-white/20' : ''}`} style={{ color: tool === t.k ? color : '#e2e8f0' }}>
+              {t.icon}
+            </button>
+          ))}
+          <button type="button" onClick={undo} aria-label="Undo" className="w-11 h-11 flex items-center justify-center text-slate-200 cursor-pointer border-b border-white/10">
+            <Undo2 className="w-5 h-5" />
+          </button>
+          <button type="button" onClick={clearAll} aria-label="Clear All" className="w-11 h-11 flex items-center justify-center text-red-400 cursor-pointer">
+            <Trash2 className="w-5 h-5" />
+          </button>
+        </div>
+        {/* colors */}
+        <div className="absolute left-3 flex flex-col gap-1.5 p-1.5 rounded-2xl bg-slate-800/85" style={{ top: 'calc(max(0.75rem, env(safe-area-inset-top)) + 3.5rem)' }}>
+          {COLORS.map((c) => (
+            <button key={c} type="button" onClick={() => setColor(c)} aria-label={`Color ${c}`} className={`w-8 h-8 rounded-full cursor-pointer border-2 ${color === c ? 'border-white scale-110' : 'border-transparent'}`} style={{ background: c }} />
+          ))}
+        </div>
+
+        {pendingAngle && <div className="absolute left-1/2 -translate-x-1/2 bottom-3 px-3 py-1.5 rounded-full bg-slate-900/85 text-white text-xs font-bold">Now drag from the corner to set the second side</div>}
+        {error && <div className="absolute left-1/2 -translate-x-1/2 top-20 px-3 py-2 rounded-xl bg-red-600 text-white text-xs font-bold max-w-[80%] text-center">{error}</div>}
+      </div>
+
+      {/* bottom controls */}
+      <div className="bg-black px-3 pt-2 space-y-2" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => setMuted((m) => !m)} aria-label={muted ? 'Turn Video Sound On' : 'Mute Video'} className={btn}>
+            {muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
+          </button>
+          <button type="button" onClick={cycleRate} aria-label="Playback Speed" className={`${btn} text-sm font-extrabold`}>
+            {rate === 1 ? '1x' : rate === 0.5 ? '½x' : '¼x'}
+          </button>
+          <button type="button" onClick={() => step(-1)} aria-label="Back One Frame" className={btn}>
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+          <button type="button" onClick={() => step(1)} aria-label="Forward One Frame" className={btn}>
+            <ChevronRight className="w-5 h-5" />
+          </button>
+          <button type="button" onClick={markTimer} onDoubleClick={clearTimer} aria-label="Stopwatch: Mark Start, Then End" className={`${btn} ${timer.a != null && timer.b == null ? 'text-yellow-300' : ''}`}>
+            <Timer className="w-5 h-5" />
+          </button>
+          {timer.a != null && (
+            <button type="button" onClick={clearTimer} aria-label="Clear Stopwatch" className="text-[11px] font-bold text-slate-400 cursor-pointer">
+              Clear
+            </button>
+          )}
+          <div className="flex-1" />
+          <span className="text-[11px] font-bold text-slate-400 tabular-nums">
+            {fmtFine(time)} / {fmt(dur)}
+          </span>
+        </div>
+        <div className="flex items-center gap-3 rounded-2xl bg-slate-800/85 px-3 py-2">
+          <button type="button" onClick={playing ? pause : play} disabled={!ready} aria-label={playing ? 'Pause' : 'Play'} className="w-10 h-10 rounded-full bg-white/90 text-slate-900 flex items-center justify-center cursor-pointer shrink-0">
+            {playing ? <Pause className="w-5 h-5 fill-current" /> : <Play className="w-5 h-5 fill-current ml-0.5" />}
+          </button>
+          <Scrubber value={time} max={dur} onChange={(t) => { if (playing) pause(); seek(t) }} />
+        </div>
+        {rec === 'done' ? (
+          <div className="flex gap-2">
+            <button type="button" onClick={discard} className="flex-1 h-11 rounded-2xl bg-slate-800 text-white text-sm font-extrabold cursor-pointer flex items-center justify-center gap-1.5">
+              <RotateCcw className="w-4 h-4" /> Re-Record
+            </button>
+            <button type="button" onClick={() => take.current && setPreview(URL.createObjectURL(take.current.blob))} className="flex-1 h-11 rounded-2xl bg-slate-800 text-white text-sm font-extrabold cursor-pointer flex items-center justify-center gap-1.5">
+              <Play className="w-4 h-4" /> Preview
+            </button>
+            <button type="button" onClick={send} disabled={sending} className="flex-1 h-11 rounded-2xl bg-[#1746b8] text-white text-sm font-extrabold cursor-pointer flex items-center justify-center gap-1.5 disabled:opacity-60">
+              <Send className="w-4 h-4" /> {sending ? 'Sending…' : 'Send'}
+            </button>
+          </div>
+        ) : (
+          !recording && (
+            <div className="flex gap-2 items-center">
+              <p className="flex-1 text-[11px] font-semibold text-slate-400">Tap the mic to record a voice-over while you play, pause and draw. Or send this frame as is.</p>
+              <button type="button" onClick={send} disabled={sending || !ready} className="h-10 px-4 rounded-2xl bg-white/15 text-white text-xs font-extrabold cursor-pointer flex items-center gap-1.5 disabled:opacity-50">
+                <Send className="w-4 h-4" /> {sending ? 'Sending…' : 'Send Frame'}
+              </button>
+            </div>
+          )
+        )}
+      </div>
+
+      {preview && take.current && (
+        <BreakdownPlayer
+          videoSrc={videoSrc}
+          audioSrc={preview}
+          data={{ type: 'breakdown', video_path: videoPath, duration: take.current.ms, start: take.current.start, events: take.current.events }}
+          title="Preview"
+          onClose={() => {
+            URL.revokeObjectURL(preview)
+            setPreview(null)
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+/** Fewer points in a freehand line (keeps the saved data small) */
+function thin(p: Pt[]): Pt[] {
+  const out: Pt[] = [p[0]]
+  for (const q of p.slice(1)) {
+    const l = out[out.length - 1]
+    if (Math.hypot(q[0] - l[0], q[1] - l[1]) > 0.004) out.push([Math.round(q[0] * 1000) / 1000, Math.round(q[1] * 1000) / 1000])
+  }
+  if (out.length === 1) out.push(p[p.length - 1])
+  return out
+}
+
+function Scrubber({ value, max, onChange }: { value: number; max: number; onChange: (t: number) => void }) {
+  const ticks = 24
+  return (
+    <div className="relative flex-1 h-10">
+      <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 flex justify-between pointer-events-none">
+        {Array.from({ length: ticks + 1 }, (_, i) => (
+          <span key={i} className={`w-px bg-white/50 ${i % 4 === 0 ? 'h-5' : 'h-2.5'}`} />
+        ))}
+      </div>
+      <div className="absolute top-1/2 -translate-y-1/2 w-1 h-8 rounded-full bg-white pointer-events-none" style={{ left: `calc(${max ? (value / max) * 100 : 0}% - 2px)` }} />
+      <input type="range" min={0} max={max || 0} step={0.001} value={value} onChange={(e) => onChange(Number(e.target.value))} aria-label="Scrub Video" className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+    </div>
+  )
+}
+
+// =====================================================================
+// Player (everyone): replays the coach's voice-over and moves on the original video
+// =====================================================================
+export function BreakdownPlayer({ videoSrc, audioSrc, data, title, onClose }: { videoSrc: string | null; audioSrc?: string | null; data: BreakdownData; title?: string; onClose: () => void }) {
+  const video = useRef<HTMLVideoElement>(null)
+  const audio = useRef<HTMLAudioElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const still = data.still != null || !data.events
+  const shapes = useRef<Shape[]>(data.shapes || data.start?.shapes || [])
+  const timer = useRef<StopTimer | null>(data.timer || data.start?.timer || null)
+  const ctrl = useRef({ idx: 0, lastT: -1, playing: false, v0: data.start?.v ?? data.still ?? 0, t0: 0, rate: data.start?.r ?? 1, applied: -1 })
+  const [playing, setPlaying] = useState(false)
+  const [pos, setPos] = useState(0)
+  const totalMs = data.duration || 0
+
+  const reset = useCallback(() => {
+    shapes.current = [...(data.start?.shapes || [])]
+    timer.current = data.start?.timer || null
+    ctrl.current = { idx: 0, lastT: -1, playing: false, v0: data.start?.v ?? 0, t0: 0, rate: data.start?.r ?? 1, applied: -1 }
+    const v = video.current
+    if (v) {
+      v.pause()
+      v.playbackRate = data.start?.r ?? 1
+      v.currentTime = data.start?.v ?? 0
+    }
+  }, [data])
+
+  // Show the starting (or still) frame once the video loads
+  const onMeta = () => {
+    const v = video.current
+    if (!v) return
+    v.currentTime = still ? data.still ?? 0 : data.start?.v ?? 0
+  }
+
+  // Sync loop: apply timeline events up to the voice-over's current time
+  useEffect(() => {
+    if (still) return
+    let raf = 0
+    const loop = () => {
+      const a = audio.current,
+        v = video.current
+      if (a && v) {
+        const t = a.currentTime * 1000
+        setPos(t)
+        if (t < ctrl.current.lastT - 50) reset() // scrubbed back: rebuild from the start
+        const c = ctrl.current
+        const evs = data.events || []
+        while (c.idx < evs.length && evs[c.idx].t <= t) {
+          const ev = evs[c.idx++]
+          if (ev.e === 'play') Object.assign(c, { playing: true, v0: ev.v ?? v.currentTime, t0: ev.t, rate: ev.r ?? c.rate, applied: -1 })
+          else if (ev.e === 'pause') Object.assign(c, { playing: false, v0: ev.v ?? v.currentTime, t0: ev.t, applied: -1 })
+          else if (ev.e === 'seek') Object.assign(c, { v0: ev.v ?? 0, t0: ev.t, applied: -1 })
+          else if (ev.e === 'rate') {
+            const cur = c.playing ? c.v0 + ((ev.t - c.t0) / 1000) * c.rate : c.v0
+            Object.assign(c, { v0: cur, t0: ev.t, rate: ev.r ?? 1 })
+            v.playbackRate = c.rate
+          } else if (ev.e === 'shape' && ev.s) shapes.current = [...shapes.current, ev.s]
+          else if (ev.e === 'undo') shapes.current = shapes.current.slice(0, -1)
+          else if (ev.e === 'clear') {
+            shapes.current = []
+            timer.current = null
+          } else if (ev.e === 'timer') timer.current = ev.a == null ? null : { a: ev.a ?? null, b: ev.b ?? null }
+        }
+        c.lastT = t
+        const audioOn = !a.paused && !a.ended
+        if (c.playing && audioOn) {
+          const want = c.v0 + ((t - c.t0) / 1000) * c.rate
+          if (Math.abs(v.currentTime - want) > 0.25) v.currentTime = Math.min(want, (v.duration || want) - 0.01)
+          if (v.playbackRate !== c.rate) v.playbackRate = c.rate
+          if (v.paused && !v.ended) v.play().catch(() => {})
+        } else {
+          if (!v.paused) v.pause()
+          if (c.applied !== c.t0 + c.v0) {
+            c.applied = c.t0 + c.v0
+            if (Math.abs(v.currentTime - c.v0) > 0.01) v.currentTime = c.v0
+          }
+        }
+      }
+      raf = requestAnimationFrame(loop)
+    }
+    raf = requestAnimationFrame(loop)
+    return () => cancelAnimationFrame(raf)
+  }, [data, still, reset])
+
+  const canvas = useOverlay((ctx, r) => drawShapes(ctx, r, shapes.current, timer.current), video, box)
+
+  const toggle = () => {
+    const a = audio.current
+    if (!a) return
+    if (a.paused) {
+      if (a.ended || a.currentTime * 1000 >= totalMs - 50) {
+        a.currentTime = 0
+        reset()
+      }
+      a.play().then(() => setPlaying(true)).catch(() => {})
+    } else {
+      a.pause()
+      setPlaying(false)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-[95] bg-black flex flex-col" role="dialog" aria-modal aria-label="Video Breakdown">
+      <div ref={box} className="relative flex-1 min-h-0 overflow-hidden">
+        {videoSrc ? (
+          <video ref={video} src={videoSrc} playsInline muted preload="auto" onLoadedMetadata={onMeta} className="absolute inset-0 w-full h-full object-contain" />
+        ) : (
+          <div className="absolute inset-0 flex items-center justify-center text-center text-slate-400 text-sm font-bold px-8">
+            {data.expired ? 'This video expired (chat videos are kept 90 days). The voice-over still plays.' : 'Loading video…'}
+          </div>
+        )}
+        <canvas ref={canvas} className="absolute inset-0 w-full h-full pointer-events-none" />
+        <div className="absolute left-3 right-3 flex items-center gap-2" style={{ top: 'max(0.75rem, env(safe-area-inset-top))' }}>
+          <button type="button" onClick={onClose} aria-label="Close" className={btn}>
+            <X className="w-5 h-5" />
+          </button>
+          <span className="px-3 py-1.5 rounded-full bg-slate-900/80 text-white text-xs font-extrabold">{title || (still ? 'Annotated Frame' : 'Video Breakdown')}</span>
+        </div>
+      </div>
+      {!still && (
+        <div className="bg-black px-3 pt-2" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
+          {audioSrc && <audio ref={audio} src={audioSrc} preload="auto" onEnded={() => setPlaying(false)} />}
+          <div className="flex items-center gap-3 rounded-2xl bg-slate-800/85 px-3 py-2">
+            <button type="button" onClick={toggle} disabled={!audioSrc} aria-label={playing ? 'Pause' : 'Play'} className="w-11 h-11 rounded-full bg-white/90 text-slate-900 flex items-center justify-center cursor-pointer shrink-0 disabled:opacity-50">
+              {playing ? <Pause className="w-5 h-5 fill-current" /> : <Play className="w-5 h-5 fill-current ml-0.5" />}
+            </button>
+            <input
+              type="range"
+              min={0}
+              max={totalMs || 1}
+              value={pos}
+              onChange={(e) => {
+                if (audio.current) audio.current.currentTime = Number(e.target.value) / 1000
+              }}
+              aria-label="Breakdown Progress"
+              className="flex-1 accent-white"
+            />
+            <span className="text-[11px] font-bold text-slate-400 tabular-nums w-20 text-right">
+              {fmt(pos / 1000)} / {fmt(totalMs / 1000)}
+            </span>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

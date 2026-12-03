@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Linkify from '@/components/Linkify'
-import { ChevronLeft, Download, FileText, ImagePlus, Send, Trash2, X } from 'lucide-react'
+import { ChevronLeft, Clapperboard, Download, FileText, ImagePlus, Play, Send, Trash2, X } from 'lucide-react'
 import GifPicker, { type Gif } from './GifPicker'
 import { createClient } from '@/lib/supabase'
 import { callApi } from '@/lib/api'
+import { BreakdownPlayer, BreakdownStudio, type BreakdownData } from './Breakdown'
 
-type Attachment = { type: 'image' | 'video' | 'file' | 'gif'; path?: string; url?: string; name?: string; mime?: string; w?: number; h?: number }
+type Attachment = { type: 'image' | 'video' | 'file' | 'gif' | 'breakdown'; path?: string; url?: string; name?: string; mime?: string; w?: number; h?: number; expired?: boolean } & Partial<Omit<BreakdownData, 'type'>>
 type Reaction = { profile_id: string; emoji: string }
 type Msg = { id: number; sender_id: string; body: string; created_at: string; attachment: Attachment | null; message_reactions?: Reaction[] }
 const REACTIONS = ['❤️', '👍', '😂', '‼️', '🔥', '⚾']
@@ -71,6 +72,9 @@ export default function ChatThread({
   const [uploading, setUploading] = useState(false)
   const [gifOpen, setGifOpen] = useState(false)
   const [viewing, setViewing] = useState<Msg | null>(null)
+  // Video Breakdown: coach editing a player's video, or anyone watching a breakdown
+  const [studio, setStudio] = useState<{ path: string; src: string } | null>(null)
+  const [watching, setWatching] = useState<Msg | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   // Press and hold (or right-click) a message: reaction bar + actions, like iMessage
   const [menuFor, setMenuFor] = useState<Msg | null>(null)
@@ -112,7 +116,7 @@ export default function ChatThread({
     const list = ((data as Msg[]) || []).reverse()
     setMessages(list)
     // Private files: short-lived signed links for any we haven't fetched yet
-    const paths = list.map((m) => m.attachment?.path).filter((p): p is string => !!p)
+    const paths = list.flatMap((m) => [m.attachment?.path, m.attachment?.video_path, m.attachment?.audio_path]).filter((p): p is string => !!p)
     setMedia((have) => {
       const need = paths.filter((p) => !have.has(p))
       if (need.length)
@@ -170,6 +174,29 @@ export default function ChatThread({
     if (!res.ok) return setError(res.error)
     load()
   }
+  const sendBreakdown = async (data: Omit<BreakdownData, 'audio_path'>, audio: Blob | null): Promise<string | null> => {
+    let audio_path: string | undefined
+    if (audio) {
+      const ext = (audio.type.includes('webm') ? 'webm' : 'm4a')
+      audio_path = `${conversationId}/${myId}-${Date.now()}-voice.${ext}`
+      const { error: ue } = await createClient().storage.from('chat-media').upload(audio_path, audio, { contentType: audio.type || undefined })
+      if (ue) return ue.message
+    }
+    const res = await callApi('/api/messages', { body: { conversation_id: conversationId, body: '', attachment: { ...data, ...(audio_path ? { audio_path } : {}) } } })
+    if (!res.ok) {
+      if (audio_path) createClient().storage.from('chat-media').remove([audio_path])
+      return res.error
+    }
+    setStudio(null)
+    setViewing(null)
+    load()
+    return null
+  }
+  const openStudio = (m: Msg) => {
+    const p = m.attachment?.path
+    const src = p ? media.get(p) : undefined
+    if (p && src) setStudio({ path: p, src })
+  }
   const upload = async (file: File) => {
     if (file.size > MAX_MB * 1024 * 1024) return setError(`Files must be under ${MAX_MB} MB.`)
     setUploading(true)
@@ -189,7 +216,9 @@ export default function ChatThread({
 
   const remove = async (m: Msg) => {
     if (!window.confirm(m.sender_id === myId ? 'Unsend this message? It will be removed for everyone.' : 'Delete this message for everyone?')) return
-    if (m.attachment?.path) await createClient().storage.from('chat-media').remove([m.attachment.path])
+    const files = m.attachment?.type === 'breakdown' ? [m.attachment.audio_path] : [m.attachment?.path]
+    const rm = files.filter((f): f is string => !!f)
+    if (rm.length) await createClient().storage.from('chat-media').remove(rm)
     await createClient().from('messages').delete().eq('id', m.id)
     setViewing(null)
     load()
@@ -257,6 +286,24 @@ export default function ChatThread({
                 {m.attachment && (() => {
                   const a = m.attachment
                   const src = a.type === 'gif' ? a.url : a.path ? media.get(a.path) : undefined
+                  if (a.type === 'breakdown') {
+                    const vsrc = a.video_path ? media.get(a.video_path) : undefined
+                    const at = a.still ?? a.start?.v ?? 0
+                    return (
+                      <button type="button" {...holdProps(m)} onClick={() => !held.current && setWatching(m)} className="relative w-56 max-w-[75%] aspect-[3/4] rounded-2xl overflow-hidden border border-slate-200 bg-slate-900 cursor-pointer select-none [-webkit-touch-callout:none]">
+                        {vsrc && !a.expired && <video src={`${vsrc}#t=${at}`} className="absolute inset-0 w-full h-full object-cover opacity-80" muted playsInline preload="metadata" />}
+                        <span className="absolute inset-0 flex items-center justify-center">
+                          <span className="w-12 h-12 rounded-full bg-white/90 text-slate-900 flex items-center justify-center shadow-lg"><Play className="w-6 h-6 fill-current ml-0.5" /></span>
+                        </span>
+                        <span className="absolute left-2 right-2 bottom-2 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-900/85 text-white text-[11px] font-extrabold">
+                          <Clapperboard className="w-3.5 h-3.5 shrink-0" />
+                          {a.audio_path ? `Video Breakdown · ${Math.floor((a.duration || 0) / 60000)}:${String(Math.floor(((a.duration || 0) % 60000) / 1000)).padStart(2, '0')}` : 'Annotated Frame'}
+                        </span>
+                      </button>
+                    )
+                  }
+                  if (a.type === 'video' && a.expired)
+                    return <div className="max-w-[70%] px-3.5 py-2.5 rounded-2xl bg-slate-100 border border-slate-200 text-xs font-bold text-slate-500">🎬 Video expired (kept 90 days)</div>
                   if (a.type === 'file')
                     return (
                       <a href={src} target="_blank" rel="noreferrer" className={`max-w-[80%] flex items-center gap-2 px-3 py-2.5 rounded-2xl border text-sm font-bold ${mine ? 'bg-[#1746b8] border-[#1746b8] text-white' : 'bg-white border-slate-200 text-slate-900'}`}>
@@ -409,7 +456,7 @@ export default function ChatThread({
             )}
             <div className={`flex ${menuFor.sender_id === myId ? 'justify-end' : 'justify-start'}`}>
               <div className={`max-w-[85%] px-3.5 py-2 rounded-2xl text-sm whitespace-pre-wrap break-words shadow-xl ${menuFor.sender_id === myId ? 'bg-[#1746b8] text-white' : 'bg-white text-slate-900'}`}>
-                {menuFor.body || (menuFor.attachment ? ({ image: '📷 Photo', video: '🎬 Video', gif: 'GIF', file: `📎 ${menuFor.attachment.name || 'File'}` } as Record<string, string>)[menuFor.attachment.type] : '')}
+                {menuFor.body || (menuFor.attachment ? ({ image: '📷 Photo', video: '🎬 Video', gif: 'GIF', breakdown: '🎥 Video Breakdown', file: `📎 ${menuFor.attachment.name || 'File'}` } as Record<string, string>)[menuFor.attachment.type] : '')}
               </div>
             </div>
             <div className="bg-white rounded-2xl shadow-xl overflow-hidden divide-y divide-slate-100">
@@ -423,6 +470,11 @@ export default function ChatThread({
                   className="w-full px-4 py-3 text-left text-sm font-bold text-slate-800 cursor-pointer"
                 >
                   Copy
+                </button>
+              )}
+              {isCoach && !readOnly && menuFor.attachment?.type === 'video' && !menuFor.attachment.expired && (
+                <button type="button" onClick={() => { const m = menuFor; setMenuFor(null); openStudio(m) }} className="w-full px-4 py-3 text-left text-sm font-bold text-[#1746b8] cursor-pointer flex items-center gap-2">
+                  <Clapperboard className="w-4 h-4" /> Break Down
                 </button>
               )}
               {canDelete(menuFor) && (
@@ -443,6 +495,11 @@ export default function ChatThread({
             <div className="flex items-center gap-2 p-3" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
               <button type="button" onClick={() => setViewing(null)} aria-label="Close" className="w-10 h-10 rounded-full bg-white/15 text-white flex items-center justify-center cursor-pointer"><X className="w-5 h-5" /></button>
               <div className="flex-1 min-w-0 text-white text-xs font-bold truncate">{names.get(viewing.sender_id) ?? (viewing.sender_id === myId ? 'You' : '')} · {stamp(viewing.created_at)}</div>
+              {isCoach && !readOnly && a.type === 'video' && a.path && src && (
+                <button type="button" onClick={() => setStudio({ path: a.path!, src })} className="h-10 px-3 rounded-full bg-white text-slate-900 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer">
+                  <Clapperboard className="w-4 h-4" /> Break Down
+                </button>
+              )}
               {src && a.type !== 'gif' && <a href={src} target="_blank" rel="noreferrer" download aria-label="Download" className="w-10 h-10 rounded-full bg-white/15 text-white flex items-center justify-center"><Download className="w-5 h-5" /></a>}
               {canDelete(viewing) && <button type="button" onClick={() => remove(viewing)} aria-label="Delete" className="w-10 h-10 rounded-full bg-white/15 text-red-300 flex items-center justify-center cursor-pointer"><Trash2 className="w-5 h-5" /></button>}
             </div>
@@ -455,6 +512,19 @@ export default function ChatThread({
               )}
             </div>
           </div>
+        )
+      })()}
+      {studio && <BreakdownStudio videoSrc={studio.src} videoPath={studio.path} onClose={() => setStudio(null)} onSend={sendBreakdown} />}
+      {watching?.attachment?.type === 'breakdown' && (() => {
+        const a = watching.attachment
+        return (
+          <BreakdownPlayer
+            videoSrc={!a.expired && a.video_path ? media.get(a.video_path) ?? null : null}
+            audioSrc={a.audio_path ? media.get(a.audio_path) ?? null : null}
+            data={a as BreakdownData}
+            title={`${names.get(watching.sender_id) ?? (watching.sender_id === myId ? 'You' : 'Coach')} · ${a.audio_path ? 'Video Breakdown' : 'Annotated Frame'}`}
+            onClose={() => setWatching(null)}
+          />
         )
       })()}
     </div>
