@@ -10,6 +10,7 @@ import PlayerPlansTab from '@/components/office/plans/PlayerPlansTab'
 import DrillLibrary from '@/components/library/DrillLibrary'
 import AttendanceTab from '@/components/office/AttendanceTab'
 import ThoughtTab from '@/components/office/ThoughtTab'
+import GraphicsTab from '@/components/office/graphics/GraphicsTab'
 import GameStatsImport from '@/components/office/GameStatsImport'
 import PracticePlansTab from '@/components/office/PracticePlansTab'
 import ScheduleTab from '@/components/office/ScheduleTab'
@@ -57,6 +58,7 @@ const SECTIONS = [
     subs: [
       { key: 'dow', label: 'Drill of the Week' },
       { key: 'thought', label: 'Thought of the Week' },
+      { key: 'graphics', label: 'Graphics' },
       { key: 'import', label: 'Videos & Import' },
     ],
   },
@@ -161,6 +163,7 @@ export default function CoachOfficePage() {
       {(tab === 'drills' || tab === 'progressions' || tab === 'programs' || tab === 'dow' || tab === 'import') && <DrillLibrary onChanged={refresh} only={tab} key={`${tab}${deep.program || ''}`} openProgramId={deep.program} />}
       {tab === 'templates' && <TemplatesTab />}
       {tab === 'thought' && <ThoughtTab />}
+      {tab === 'graphics' && <GraphicsTab />}
       {tab === 'gamestats' && <GameStatsImport players={players} />}
     </div>
   )
