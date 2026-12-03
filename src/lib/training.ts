@@ -14,13 +14,14 @@ export type Profile = {
   is_active: boolean
   is_demo?: boolean
   has_login?: boolean
+  password_changed_at?: string | null
   contact_email?: string | null
   top_size?: string | null
   bottom_size?: string | null
   roster_note?: string | null
 }
 
-export const PROFILE_FIELDS = 'id, username, full_name, role, position_group, grad_year, is_active, is_demo, has_login, contact_email, top_size, bottom_size, roster_note, coach_access'
+export const PROFILE_FIELDS = 'id, username, full_name, role, position_group, grad_year, is_active, is_demo, has_login, contact_email, top_size, bottom_size, roster_note, coach_access, password_changed_at'
 
 export type Tracking = 'velocity' | 'distance' | 'accuracy' | 'reps' | 'time' | 'weight_reps'
 export type Discipline = 'throwing' | 'hitting' | 'arm_care' | 'other'

@@ -173,7 +173,7 @@ export async function POST(req: Request) {
     const password = chosen || tempPassword()
     const { error } = await admin.auth.admin.updateUserById(id, { email: `${username}@${EMAIL_DOMAIN}`, email_confirm: true, password })
     if (error) return Response.json({ error: error.message }, { status: 500 })
-    await admin.from('profiles').update({ username, has_login: true }).eq('id', id)
+    await admin.from('profiles').update({ username, has_login: true, password_changed_at: null }).eq('id', id)
     return Response.json({ ok: true, username, password })
   }
 
@@ -184,6 +184,7 @@ export async function POST(req: Request) {
     const password = chosen || tempPassword()
     const { error } = await admin.auth.admin.updateUserById(id, { password })
     if (error) return Response.json({ error: error.message }, { status: 500 })
+    await admin.from('profiles').update({ password_changed_at: null }).eq('id', id)
     return Response.json({ ok: true, password })
   }
 
