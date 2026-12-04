@@ -60,7 +60,7 @@ export default function ArsenalPage() {
           </select>
         )}
       </div>
-      {id ? <ArsenalReport key={id} athleteId={id} name={name} /> : <p className="text-sm text-slate-500">No pitchers have Rapsodo data yet. Import a Rapsodo export in Coach Office → Players → Rapsodo.</p>}
+      {id ? <ArsenalReport key={id} athleteId={id} name={name} canEdit={isCoach && !viewAs.active} /> : <p className="text-sm text-slate-500">No pitchers have Rapsodo data yet. Import a Rapsodo export in Coach Office → Players → Rapsodo.</p>}
     </div>
   )
 }
