@@ -70,7 +70,7 @@ export async function GET(req: Request) {
       if (debug) log.push({ videoStatus: v.status, mp4: mp4 || null, len: html.length })
       if (mp4)
         return Response.json(
-          { mp4, page: page(playId), search, date: x.game_date, desc: x.description?.replace(/_/g, ' '), velo: Number(x.release_speed) || null, batter: x.player_name || null, log: debug ? log : undefined },
+          { mp4, page: page(playId), search, date: x.game_date, desc: x.description?.replace(/_/g, ' '), velo: Number(x.release_speed) || null, log: debug ? log : undefined },
           { headers: { 'Cache-Control': 'public, max-age=3600, s-maxage=604800, stale-while-revalidate=86400' } }
         )
       if (playId) return Response.json({ mp4: null, page: page(playId), search, log: debug ? log : undefined })

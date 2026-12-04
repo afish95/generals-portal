@@ -866,6 +866,7 @@ const loadMlb = () =>
 function MlbComps({ sum, hand }: { sum: TypeSummary[]; hand: 'R' | 'L' }) {
   const [data, setData] = useState<{ year: number; pitches: MlbPitch[] } | null | undefined>(undefined)
   const [pick, setPick] = useState<string | null>(null)
+  const [play, setPlay] = useState<string | null>(null)
   useEffect(() => {
     let live = true
     loadMlb().then((d) => live && setData(d))
@@ -943,7 +944,7 @@ function MlbComps({ sum, hand }: { sum: TypeSummary[]; hand: 'R' | 'L' }) {
       )}
       <div className="flex gap-1.5 overflow-x-auto py-2 -mx-1 px-1">
         {comps.map((x) => (
-          <button key={x.s.type} type="button" onClick={() => setPick(x.s.type)} className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] border cursor-pointer ${x.s.type === c.s.type ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white'}`}>
+          <button key={x.s.type} type="button" onClick={() => (setPick(x.s.type), setPlay(null))} className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] border cursor-pointer ${x.s.type === c.s.type ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white'}`}>
             <span className="inline-block w-2 h-2 rounded-full mr-1" style={{ background: pitchInfo(x.s.type).color }} />
             {pitchInfo(x.s.type).label}
           </button>
@@ -975,14 +976,49 @@ function MlbComps({ sum, hand }: { sum: TypeSummary[]; hand: 'R' | 'L' }) {
               <span>IVB <b className="text-slate-900">{p.ivb.toFixed(1)}</b></span>
               <span>HB <b className="text-slate-900">{p.hb.toFixed(1)}</b></span>
               <span>Arm <b className="text-slate-900">{p.arm == null ? '–' : `${Math.round(p.arm)}°`}</b></span>
-              <a href={watch(p.id, p.pt)} target="_blank" rel="noopener noreferrer" className="ml-auto px-2 py-0.5 rounded-lg bg-[#1746b8] text-white text-[11px] font-extrabold">▶ Watch</a>
+              <button type="button" onClick={() => setPlay(play === `${p.id}-${p.pt}` ? null : `${p.id}-${p.pt}`)} className="ml-auto px-2 py-0.5 rounded-lg bg-[#1746b8] text-white text-[11px] font-extrabold cursor-pointer">
+                {play === `${p.id}-${p.pt}` ? 'Close' : '▶ Watch'}
+              </button>
             </div>
+            {play === `${p.id}-${p.pt}` && <MlbClip id={p.id} pt={p.pt} year={data.year} name={p.name} search={watch(p.id, p.pt)} />}
           </div>
         ))}
       </div>
       <p className="text-[10px] font-semibold text-slate-400 mt-2">
-        Matched on shape (IVB and arm-side HB), arm angle{c.s.type !== myFb?.type ? ' and the speed gap off the fastball' : ''}, not raw velo. Watch opens that pitcher’s {SAVANT_NAME[c.list[0].p.pt] ?? ''} videos on Baseball Savant. Arm angle is estimated from your release point.
+        Matched on shape (IVB and arm-side HB), arm angle{c.s.type !== myFb?.type ? ' and the speed gap off the fastball' : ''}, not raw velo. Watch plays a recent MLB strike or whiff with that pitch. Arm angle is estimated from your release point.
       </p>
     </section>
+  )
+}
+
+type Clip = { mp4: string | null; page: string | null; search: string; date?: string; desc?: string; velo?: number | null }
+const clipCache = new Map<string, Promise<Clip | null>>()
+/** Plays an MLB clip of this pitcher throwing this pitch (from Baseball Savant), right in the app */
+function MlbClip({ id, pt, year, name, search }: { id: number; pt: string; year: number; name: string; search: string }) {
+  const [clip, setClip] = useState<Clip | null | undefined>(undefined)
+  const [broken, setBroken] = useState(false)
+  useEffect(() => {
+    let live = true
+    const k = `${id}-${pt}-${year}`
+    if (!clipCache.has(k)) clipCache.set(k, fetch(`/api/mlb-video?id=${id}&pt=${pt}&year=${year}`).then((r) => (r.ok ? r.json() : null)).catch(() => null))
+    clipCache.get(k)!.then((c) => live && setClip(c))
+    return () => {
+      live = false
+    }
+  }, [id, pt, year])
+  if (clip === undefined) return <div className="mt-2 aspect-video rounded-xl bg-slate-900/90 flex items-center justify-center text-[11px] font-bold text-slate-300 animate-pulse">Finding a clip…</div>
+  const out = clip?.page || clip?.search || search
+  return (
+    <div className="mt-2">
+      {clip?.mp4 && !broken ? (
+        <video src={clip.mp4} controls autoPlay muted playsInline preload="auto" onError={() => setBroken(true)} className="w-full aspect-video rounded-xl bg-black" title={`${name} ${SAVANT_NAME[pt] ?? pt}`} />
+      ) : (
+        <div className="rounded-xl bg-slate-100 px-3 py-3 text-[11px] font-semibold text-slate-600">Couldn’t play this clip in the app.</div>
+      )}
+      <div className="flex items-center justify-between mt-1 text-[10px] font-bold text-slate-400">
+        <span>{clip?.date ? `${prettyDate(clip.date, { month: 'short', day: 'numeric', year: 'numeric' })} · ${clip.desc ?? ''}${clip.velo ? ` · ${clip.velo.toFixed(1)} mph` : ''}` : ''}</span>
+        <a href={out} target="_blank" rel="noopener noreferrer" className="text-[#1746b8]">Open on Savant ↗</a>
+      </div>
+    </div>
   )
 }
