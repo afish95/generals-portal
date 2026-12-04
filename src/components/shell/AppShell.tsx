@@ -30,7 +30,7 @@ type ShellContext = { profile: Profile; isCoach: boolean; isStaff: boolean; isPa
 const KID_KEY = 'generals.child'
 const PARENT_PATHS = ['/calendar', '/family', '/messages', '/other']
 // Staff coaches (everyone but the head coaches) get the schedule, the day plan, their RSVPs and Stats
-const STAFF_PATHS = ['/calendar', '/stats', '/messages', '/other']
+const STAFF_PATHS = ['/calendar', '/stats', '/messages', '/other', '/arsenal']
 const VIEW_KEY = 'generals.viewAs'
 const MODE_KEY = 'generals.viewAsMode'
 /** Stand-in id for the parent preview (owns no data, so Messages shows empty) */

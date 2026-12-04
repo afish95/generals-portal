@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import PositionLeaderboard from '@/components/stats/PositionLeaderboard'
 import TrainingPercentiles from '@/components/training/TrainingPercentiles'
+import TeamArsenal from '@/components/arsenal/TeamArsenal'
 
 type P = { id: string; full_name: string; position_group: string | null; grad_year: number | null }
 type Cohort = { key: string; label: string; ids: Set<string> | null }
@@ -41,6 +42,7 @@ export default function CoachTrainingStats({ myId }: { myId: string }) {
 
   return (
     <div className="space-y-4">
+      <TeamArsenal />
       <section className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs space-y-2.5">
         <div className="flex items-center gap-2">
           <span className="flex-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Filter</span>
