@@ -16,6 +16,7 @@ import {
   insights,
   mean,
   maxOf,
+  PITCH,
   PITCH_COLS,
   pitchInfo,
   sd,
@@ -37,7 +38,7 @@ const card = 'bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs'
 const h2 = 'text-[11px] font-extrabold uppercase tracking-wider text-slate-500'
 const f1 = (v: number | null | undefined, d = 1) => (v == null ? '–' : v.toFixed(d))
 
-export default function ArsenalReport({ athleteId, name }: { athleteId: string; name: string }) {
+export default function ArsenalReport({ athleteId, name, canEdit = false }: { athleteId: string; name: string; canEdit?: boolean }) {
   const [all, setAll] = useState<RPitch[] | null>(null)
   const [team, setTeam] = useState<Team[]>([])
   const [scope, setScope] = useState<Scope>('all')
@@ -166,7 +167,13 @@ export default function ArsenalReport({ athleteId, name }: { athleteId: string; 
           <Insights sum={sum} ps={ps} hand={hand} />
           <MlbComps sum={sum} hand={hand} />
           <Trends all={all} />
-          <BullpenLog all={all} sessions={sessions} pick={sessions.includes(scope) ? scope : sessions[0]} hand={hand} />
+          <BullpenLog
+            all={all}
+            sessions={sessions}
+            pick={sessions.includes(scope) ? scope : sessions[0]}
+            hand={hand}
+            onEdit={canEdit ? (uid, next) => setAll((l) => (l || []).flatMap((x) => (x.unique_id !== uid ? [x] : next ? [next] : []))) : undefined}
+          />
         </>
       )}
     </div>
@@ -735,7 +742,7 @@ function Trends({ all }: { all: RPitch[] }) {
 }
 
 // ---------------------------------------------------------------------------
-function BullpenLog({ all, sessions, pick, hand }: { all: RPitch[]; sessions: string[]; pick: string; hand: 'R' | 'L' }) {
+function BullpenLog({ all, sessions, pick, hand, onEdit }: { all: RPitch[]; sessions: string[]; pick: string; hand: 'R' | 'L'; onEdit?: (uid: string, next: RPitch | null) => void }) {
   const [day, setDay] = useState(pick)
   const [open, setOpen] = useState<string | null>(null)
   useEffect(() => setDay(pick), [pick])
@@ -798,7 +805,7 @@ function BullpenLog({ all, sessions, pick, hand }: { all: RPitch[]; sessions: st
               {open === p.unique_id && (
                 <tr>
                   <td colSpan={9} className="p-0">
-                    <PitchDetail p={p} n={i + 1} session={list} hand={hand} />
+                    <PitchDetail p={p} n={i + 1} session={list} hand={hand} onEdit={onEdit} onGone={() => setOpen(null)} />
                   </td>
                 </tr>
               )}
@@ -812,8 +819,31 @@ function BullpenLog({ all, sessions, pick, hand }: { all: RPitch[]; sessions: st
 }
 
 /** One pitch, opened from the Bullpen Breakdown: its spin, movement and location */
-function PitchDetail({ p, n, session, hand }: { p: RPitch; n: number; session: RPitch[]; hand: 'R' | 'L' }) {
+function PitchDetail({ p, n, session, hand, onEdit, onGone }: { p: RPitch; n: number; session: RPitch[]; hand: 'R' | 'L'; onEdit?: (uid: string, next: RPitch | null) => void; onGone: () => void }) {
   const info = pitchInfo(p.pitch_type)
+  const [busy, setBusy] = useState(false)
+  const [sure, setSure] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const retag = async (t: string) => {
+    if (!onEdit || t === p.pitch_type) return
+    setBusy(true)
+    setErr(null)
+    const { error } = await createClient().from('rapsodo_pitches').update({ pitch_type: t }).eq('unique_id', p.unique_id)
+    setBusy(false)
+    if (error) return setErr(error.message)
+    const next = { ...p, pitch_type: t }
+    onEdit(p.unique_id, { ...next, stuff_plus: stuffOf(next) })
+  }
+  const remove = async () => {
+    if (!onEdit) return
+    setBusy(true)
+    setErr(null)
+    const { error } = await createClient().from('rapsodo_pitches').delete().eq('unique_id', p.unique_id)
+    setBusy(false)
+    if (error) return setErr(error.message)
+    onGone()
+    onEdit(p.unique_id, null)
+  }
   return (
     <div className="sticky left-0 bg-slate-50 border-y border-slate-200 px-3 py-3 space-y-2" style={{ width: 'min(100%, calc(100vw - 3rem))', maxWidth: 560 }}>
       <div className="flex items-center justify-between">
@@ -838,6 +868,26 @@ function PitchDetail({ p, n, session, hand }: { p: RPitch; n: number; session: R
           <div className="text-[10px] font-bold text-slate-500 text-center mt-1">{p.is_strike == null ? 'Location' : p.is_strike ? 'Strike' : 'Ball'}</div>
         </div>
       </div>
+      {onEdit && (
+        <div className="flex items-center gap-2 pt-2 border-t border-slate-200">
+          <label className="text-[10px] font-extrabold uppercase text-slate-400">Pitch Type</label>
+          <select value={p.pitch_type} disabled={busy} onChange={(e) => retag(e.target.value)} className="px-2 py-1 rounded-lg border border-slate-300 bg-white text-[11px] font-extrabold">
+            {[...new Set([p.pitch_type, ...Object.keys(PITCH)])].map((t) => (
+              <option key={t} value={t}>{pitchInfo(t).label}</option>
+            ))}
+          </select>
+          <div className="flex-1" />
+          {sure ? (
+            <>
+              <button type="button" disabled={busy} onClick={() => setSure(false)} className="px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-[11px] font-extrabold cursor-pointer">Keep</button>
+              <button type="button" disabled={busy} onClick={remove} className="px-2.5 py-1 rounded-lg bg-red-600 text-white text-[11px] font-extrabold cursor-pointer">Delete Pitch {n}</button>
+            </>
+          ) : (
+            <button type="button" disabled={busy} onClick={() => setSure(true)} className="px-2.5 py-1 rounded-lg bg-white border border-red-200 text-red-600 text-[11px] font-extrabold cursor-pointer">Delete</button>
+          )}
+        </div>
+      )}
+      {err && <p className="text-[11px] font-bold text-red-600">{err}</p>}
     </div>
   )
 }
