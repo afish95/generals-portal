@@ -19,4 +19,5 @@ export const READ_RPCS = new Set([
   'my_conversations',
   'my_unread_count',
   'benchmark_inputs',
+  'guardian_gc_data',
 ])

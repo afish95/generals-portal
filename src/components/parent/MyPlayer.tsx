@@ -7,17 +7,19 @@ import { useProfile } from '@/components/shell/AppShell'
 import { NoPlayer } from './ParentHome'
 import { STAT_EXERCISES } from '@/lib/trainingMetrics'
 import { POSITION_LABEL } from '@/components/office/roster/shared'
+import { useGcData } from '@/components/stats/useGcData'
+import SeasonFilter, { type Period } from '@/components/stats/SeasonFilter'
+import PercentileRankings from '@/components/stats/PercentileRankings'
+import { applyEarlyAhead, linesFor, type SeasonType } from '@/lib/gcStats'
 
-type Gc = { stat_type: string; season_year: number; season_type: string | null; stats: Record<string, number | string> }
 type Log = { exercise_id: number; value: number | null; logged_at: string }
 type Best = { id: number; label: string; unit: string; value: number; date: string }
 const LOWER_BETTER = new Set(['time_to_first', 'pop_time'])
-const SEASON_LABEL: Record<string, string> = { Spring: 'Spring Varsity', JV: 'Spring JV', JV2: 'Spring JV2', Summer: 'Summer' }
 type Focus = { id: number; title: string; metric_label: string | null; baseline: number | null; goal: number | null; status: string; target_date: string | null }
 
 const BAT: [string, string][] = [['AVG', 'AVG'], ['OBP', 'OBP'], ['OPS', 'OPS'], ['H', 'Hits'], ['RBI', 'RBI'], ['SB', 'SB']]
 const PIT: [string, string][] = [['ERA', 'ERA'], ['IP', 'IP'], ['SO', 'K'], ['WHIP', 'WHIP'], ['W', 'W'], ['BB', 'BB']]
-const fmt = (k: string, v: number | string | undefined) => {
+const fmt = (k: string, v: number | string | null | undefined) => {
   if (v == null || v === '') return '–'
   const n = Number(v)
   if (Number.isNaN(n)) return String(v)
@@ -30,7 +32,22 @@ const fmt = (k: string, v: number | string | undefined) => {
 export default function MyPlayer() {
   const { family } = useProfile()
   const child = family.child
-  const [gc, setGc] = useState<Gc[] | null>(null)
+  // Every season in the database for their player (other players come back anonymous), for stats and percentiles
+  const { lines: rawLines, ea } = useGcData(!child, child?.id)
+  const all = useMemo(() => (rawLines ? applyEarlyAhead(rawLines, ea) : null), [rawLines, ea])
+  const mine = useMemo(() => (all && child ? all.filter((l) => l.player_id === child.id) : []), [all, child])
+  const [typePick, setTypePick] = useState<SeasonType | null>(null)
+  const [periodPick, setPeriodPick] = useState<Period | null>(null)
+  // Open on the most recent spring season (Spring Varsity, then JV, then JV2 within a year); Summer only if there's no spring
+  const recent = useMemo(() => {
+    const ORDER: Record<string, number> = { Spring: 0, JV: 1, JV2: 2, Summer: 3 }
+    const spring = mine.filter((l) => l.season_type !== 'Summer')
+    const pool = spring.length ? spring : mine
+    const top = [...pool].sort((a, b) => b.season_year - a.season_year || ORDER[a.season_type] - ORDER[b.season_type])[0]
+    return top ? { type: top.season_type as SeasonType, year: top.season_year } : null
+  }, [mine])
+  const sType: SeasonType = typePick ?? recent?.type ?? 'Spring'
+  const sPeriod: Period = periodPick ?? (typePick ? Math.max(0, ...mine.filter((l) => l.season_type === typePick).map((l) => l.season_year)) || 'all' : recent?.year ?? 'all')
   const [logs, setLogs] = useState<Log[]>([])
   const [focus, setFocus] = useState<Focus[]>([])
 
@@ -39,12 +56,10 @@ export default function MyPlayer() {
     let cancelled = false
     const sb = createClient()
     Promise.all([
-      sb.from('gc_season_stats').select('stat_type, season_year, season_type, stats').eq('player_id', child.id).order('season_year', { ascending: false }),
       sb.from('set_logs').select('exercise_id, value, logged_at').eq('athlete_id', child.id).in('exercise_id', STAT_EXERCISES.map((x) => x.exerciseId)).not('value', 'is', null).limit(2000),
       sb.from('player_focus').select('id, title, metric_label, baseline, goal, status, target_date').eq('athlete_id', child.id).order('sort_order'),
-    ]).then(([{ data: g }, { data: p }, { data: f }]) => {
+    ]).then(([{ data: p }, { data: f }]) => {
       if (cancelled) return
-      setGc((g as Gc[]) || [])
       setLogs((p as Log[]) || [])
       setFocus((f as Focus[]) || [])
     })
@@ -53,13 +68,13 @@ export default function MyPlayer() {
     }
   }, [child])
 
-  // Newest season first; one best per exercise (latest PR is the current best)
+  // The chosen season's lines (All-time = career totals)
   const season = useMemo(() => {
-    if (!gc?.length) return null
-    const top = gc[0]
-    const rows = gc.filter((r) => r.season_year === top.season_year && r.season_type === top.season_type)
-    return { label: `${SEASON_LABEL[top.season_type || ''] || top.season_type || ''} ${top.season_year}`.trim(), bat: rows.find((r) => r.stat_type === 'batting')?.stats, pit: rows.find((r) => r.stat_type === 'pitching')?.stats }
-  }, [gc])
+    if (!all || !child) return null
+    const name = mine[0]?.player_name
+    const rows = linesFor(all, sType, sPeriod).filter((l) => l.player_id === child.id || (sPeriod === 'all' && l.player_name === name))
+    return { bat: rows.find((r) => r.stat_type === 'batting')?.stats, pit: rows.find((r) => r.stat_type === 'pitching')?.stats }
+  }, [all, child, mine, sType, sPeriod])
   // All-time best per training stat (fastest for times)
   const bests = useMemo(() => {
     const out: Best[] = []
@@ -75,7 +90,7 @@ export default function MyPlayer() {
 
   if (!child) return <NoPlayer />
   const first = child.full_name.split(' ')[0]
-  const statGrid = (title: string, keys: [string, string][], s: Record<string, number | string>) => (
+  const statGrid = (title: string, keys: [string, string][], s: Record<string, number | string | null | undefined>) => (
     <div>
       <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1.5">{title}</div>
       <div className="grid grid-cols-3 gap-1.5">
@@ -100,21 +115,37 @@ export default function MyPlayer() {
       </section>
 
       <section className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-extrabold text-slate-900">Game Stats</h2>
-          {season && <span className="text-[11px] font-bold text-slate-400">{season.label}</span>}
-        </div>
-        {gc === null ? (
+        <h2 className="text-sm font-extrabold text-slate-900">Game Stats</h2>
+        {all === null ? (
           <div className="h-20 rounded-xl bg-slate-50 animate-pulse" />
-        ) : !season || (!season.bat && !season.pit) ? (
+        ) : !mine.length ? (
           <p className="text-xs text-slate-500">Game stats show here once the season starts.</p>
         ) : (
           <>
-            {season.bat && statGrid('Hitting', BAT, season.bat)}
-            {season.pit && statGrid('Pitching', PIT, season.pit)}
+            <SeasonFilter
+              lines={mine}
+              type={sType}
+              period={sPeriod}
+              onType={(t) => {
+                setTypePick(t)
+                setPeriodPick(null)
+              }}
+              onPeriod={setPeriodPick}
+            />
+            {!season?.bat && !season?.pit ? (
+              <p className="text-xs text-slate-500">No stats for {first} this season.</p>
+            ) : (
+              <>
+                {season?.bat && statGrid('Hitting', BAT, season.bat)}
+                {season?.pit && statGrid('Pitching', PIT, season.pit)}
+              </>
+            )}
           </>
         )}
       </section>
+
+      {/* Percentile rankings + hitter/pitcher profile spider chart, ranked against teammates (shown anonymously) */}
+      {mine.length > 0 && <PercentileRankings myId={child.id} isCoach={false} forPlayer={child.id} season={{ type: sType, period: sPeriod }} />}
 
       <section className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs space-y-2">
         <h2 className="text-sm font-extrabold text-slate-900">Working On</h2>

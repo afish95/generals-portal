@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { useGcData } from './useGcData'
+import PlayerPhoto from '@/components/PlayerPhoto'
 import SeasonFilter, { type Period } from './SeasonFilter'
 import {
   HITTER_METRICS,
@@ -23,8 +24,21 @@ import {
 type Kind = 'hitter' | 'pitcher'
 
 /** Baseball Savant-style percentile bars plus a spider chart, ranked against teammates. */
-export default function PercentileRankings({ myId, isCoach }: { myId: string; isCoach: boolean }) {
-  const { lines: all, ea } = useGcData()
+export default function PercentileRankings({
+  myId,
+  isCoach,
+  forPlayer,
+  season,
+}: {
+  myId: string
+  isCoach: boolean
+  /** Parents: load anonymized data for this player and lock the page to them */
+  forPlayer?: string
+  /** Controlled season (hides this page's own season filter) */
+  season?: { type: SeasonType; period: Period }
+}) {
+  const { lines: all, ea } = useGcData(false, forPlayer)
+  const locked = !!forPlayer
   const [typePick, setSeasonType] = useState<SeasonType | null>(null)
   const [period, setPeriod] = useState<Period | null>(null)
   const [kindPick, setKind] = useState<Kind | null>(null)
@@ -40,9 +54,9 @@ export default function PercentileRankings({ myId, isCoach }: { myId: string; is
     const top = [...pool].sort((a, b) => b.season_year - a.season_year || ORDER[a.season_type] - ORDER[b.season_type])[0]
     return top ? { type: top.season_type as SeasonType, year: top.season_year } : null
   }, [merged, isCoach, myId])
-  const seasonType: SeasonType = typePick ?? recent?.type ?? 'Spring'
+  const seasonType: SeasonType = season?.type ?? typePick ?? recent?.type ?? 'Spring'
   const latest = useMemo(() => (merged ? Math.max(0, ...merged.filter((l) => l.season_type === seasonType).map((l) => l.season_year)) : 0), [merged, seasonType])
-  const p: Period = period ?? (!typePick && recent ? recent.year : latest || 'all')
+  const p: Period = season?.period ?? period ?? (!typePick && recent ? recent.year : latest || 'all')
   const scoped = useMemo(() => (merged ? linesFor(merged, seasonType, p) : null), [merged, seasonType, p])
   const lines = scoped
   // Players open on their own pitching card if they only pitch
@@ -59,7 +73,7 @@ export default function PercentileRankings({ myId, isCoach }: { myId: string; is
   )
 
   const myName = pool.find((l) => l.player_id === myId)?.player_name
-  const player = pool.find((l) => l.player_name === who) ?? pool.find((l) => l.player_name === myName) ?? pool[0]
+  const player = locked ? pool.find((l) => l.player_name === myName) : pool.find((l) => l.player_name === who) ?? pool.find((l) => l.player_name === myName) ?? pool[0]
   const other = pool.find((l) => l.player_name === compare && l.player_name !== player?.player_name)
 
   if (!merged || !lines) return <div className="h-64 rounded-3xl bg-white/60 animate-pulse" />
@@ -71,7 +85,7 @@ export default function PercentileRankings({ myId, isCoach }: { myId: string; is
 
   return (
     <div className="space-y-4">
-      <SeasonFilter
+      {!season && <SeasonFilter
         lines={merged}
         type={seasonType}
         period={p}
@@ -80,7 +94,7 @@ export default function PercentileRankings({ myId, isCoach }: { myId: string; is
           setPeriod(null)
         }}
         onPeriod={setPeriod}
-      />
+      />}
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex p-1 rounded-xl bg-white border border-slate-200">
           {(['hitter', 'pitcher'] as const).map((x) => (
@@ -89,22 +103,26 @@ export default function PercentileRankings({ myId, isCoach }: { myId: string; is
             </button>
           ))}
         </div>
-        <select value={player?.player_name ?? ''} onChange={(e) => setWho(e.target.value)} className="flex-1 min-w-[160px] px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm font-extrabold text-slate-900">
+        {!locked && <select value={player?.player_name ?? ''} onChange={(e) => setWho(e.target.value)} className="flex-1 min-w-[160px] px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm font-extrabold text-slate-900">
           {[...pool].sort((x, y) => x.player_name.localeCompare(y.player_name)).map((l) => (
             <option key={l.id} value={l.player_name}>{l.player_name}{l.player_id === myId ? ' (you)' : ''}</option>
           ))}
-        </select>
+        </select>}
       </div>
 
       {!player ? (
-        <section className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs text-sm text-slate-600">No {kind}s in this season.</section>
+        <section className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs text-sm text-slate-600">{locked ? `No ${kind === 'hitter' ? 'hitting' : 'pitching'} stats for this season.` : `No ${kind}s in this season.`}</section>
       ) : (
         <div className="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-6 lg:items-start">
           <section className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs space-y-4">
             <div className="flex items-center justify-between gap-2">
-              {typeof player.stats.photo === 'string' && (
+              {player.player_id ? (
+                <PlayerPhoto id={player.player_id} name={player.player_name} size={56} className="rounded-2xl shrink-0" />
+              ) : typeof player.stats.photo === 'string' ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={player.stats.photo} alt="" className="w-12 h-12 rounded-2xl object-cover bg-slate-100 shrink-0" />
+                <img src={player.stats.photo} alt="" className="w-14 h-14 rounded-2xl object-cover bg-slate-100 shrink-0" />
+              ) : (
+                <PlayerPhoto id={null} name={player.player_name} size={56} className="rounded-2xl shrink-0" />
               )}
               <div className="flex-1 min-w-0">
                 <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Percentile Rankings</div>
@@ -141,10 +159,10 @@ export default function PercentileRankings({ myId, isCoach }: { myId: string; is
           <section className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">{kind === 'hitter' ? 'Hitter' : 'Pitcher'} profile</div>
-              <select value={compare ?? ''} onChange={(e) => setCompare(e.target.value || null)} className="px-2 py-1.5 rounded-lg border border-slate-200 text-[11px] font-bold max-w-[55%]">
+              {!locked && <select value={compare ?? ''} onChange={(e) => setCompare(e.target.value || null)} className="px-2 py-1.5 rounded-lg border border-slate-200 text-[11px] font-bold max-w-[55%]">
                 <option value="">Compare With…</option>
                 {[...pool].sort((x, y) => x.player_name.localeCompare(y.player_name)).filter((l) => l.id !== player.id).map((l) => <option key={l.id} value={l.player_name}>{l.player_name}</option>)}
-              </select>
+              </select>}
             </div>
             <Spider kind={kind} lines={lines} a={player} b={other} eaFor={eaFor} />
             {kind === 'pitcher' && (

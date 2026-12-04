@@ -6,8 +6,9 @@ import type { EarlyAhead, GcLine, SeasonType } from '@/lib/gcStats'
 
 export type EarlyAheadRow = EarlyAhead & { season_year: number; season_type: SeasonType }
 
-/** Loads every GameChanger stat line (all seasons) plus coach-entered Early/Ahead counts. */
-export function useGcData(skip = false) {
+/** Loads every GameChanger stat line (all seasons) plus coach-entered Early/Ahead counts.
+ *  forPlayer (parents): the same data through guardian_gc_data, with every other player anonymous. */
+export function useGcData(skip = false, forPlayer?: string) {
   const [lines, setLines] = useState<GcLine[] | null>(null)
   const [ea, setEa] = useState<EarlyAheadRow[]>([])
   useEffect(() => {
@@ -15,6 +16,14 @@ export function useGcData(skip = false) {
     let cancelled = false
     const supabase = createClient()
     const load = async () => {
+      if (forPlayer) {
+        const { data } = await supabase.rpc('guardian_gc_data', { p_player: forPlayer })
+        if (cancelled) return
+        const d = (data as { lines?: GcLine[]; ea?: EarlyAheadRow[] }) || {}
+        setLines(d.lines || [])
+        setEa(d.ea || [])
+        return
+      }
       const all: GcLine[] = []
       // The API returns at most 1000 rows per request, so read in pages
       for (let from = 0; ; from += 1000) {
@@ -36,7 +45,7 @@ export function useGcData(skip = false) {
     return () => {
       cancelled = true
     }
-  }, [skip])
+  }, [skip, forPlayer])
   return { lines, ea }
 }
 
