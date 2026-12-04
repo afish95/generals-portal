@@ -294,6 +294,14 @@ export function usePaneZoom(onChange?: (z: PaneView) => void) {
       if (b) zoomAt(view.current[0] * f, b.clientWidth / 2, b.clientHeight / 2)
     },
     reset: () => set(PANE_NO_ZOOM),
+    /** Screen point → 0–1 of the unzoomed compare pane (where drawings are stored) */
+    toPane: (clientX: number, clientY: number): [number, number] => {
+      const b = box.current
+      if (!b) return [0.5, 0.5]
+      const r = b.getBoundingClientRect()
+      const u = under(clientX - r.left, clientY - r.top)
+      return [u.ux, u.uy]
+    },
     /** Apply a recorded view (no change event) */
     show: (z: PaneView | undefined | null) => {
       const next = clampPane(z || PANE_NO_ZOOM)
