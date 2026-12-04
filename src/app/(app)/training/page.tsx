@@ -13,6 +13,7 @@ import TrainingTools from '@/components/training/TrainingTools'
 import ToolRunnerSheet from '@/components/training/ToolRunnerSheet'
 import MyPlan from '@/components/plan/MyPlan'
 import ProfileCard from '@/components/profile/ProfileCard'
+import ArsenalCard from '@/components/arsenal/ArsenalCard'
 import TrainingOverview from '@/components/training/TrainingOverview'
 import WeekAtAGlance from '@/components/training/WeekAtAGlance'
 import StatLogCard from '@/components/training/StatLogCard'
@@ -95,6 +96,7 @@ export default function TrainingPage() {
       {tab === 'overview' && (
         <>
           <TrainingOverview athleteId={profile.id} position={profile.position_group} key={`ov-${refreshKey}`} />
+          <ArsenalCard athleteId={profile.id} />
           <ProfileCard athleteId={profile.id} position={profile.position_group} />
           <MyPlan athleteId={profile.id} title={`${profile.full_name.split(' ')[0]}’s Personal Development`} onStartTool={(scriptId, title) => setRunning({ scriptId, title })} />
           <StatLogCard athleteId={profile.id} onLogged={refresh} />

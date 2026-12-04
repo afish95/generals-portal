@@ -12,6 +12,7 @@ import AttendanceTab from '@/components/office/AttendanceTab'
 import ThoughtTab from '@/components/office/ThoughtTab'
 import GraphicsTab from '@/components/office/graphics/GraphicsTab'
 import GameStatsImport from '@/components/office/GameStatsImport'
+import RapsodoImport from '@/components/office/RapsodoImport'
 import PracticePlansTab from '@/components/office/PracticePlansTab'
 import ScheduleTab from '@/components/office/ScheduleTab'
 import PlayerDataTab from '@/components/office/PlayerDataTab'
@@ -50,6 +51,7 @@ const SECTIONS = [
       { key: 'plans', label: 'Player Plans' },
       { key: 'data', label: 'Player Data' },
       { key: 'gamestats', label: 'Game Stats' },
+      { key: 'rapsodo', label: 'Rapsodo' },
     ],
   },
   {
@@ -165,6 +167,7 @@ export default function CoachOfficePage() {
       {tab === 'thought' && <ThoughtTab />}
       {tab === 'graphics' && <GraphicsTab />}
       {tab === 'gamestats' && <GameStatsImport players={players} />}
+      {tab === 'rapsodo' && <RapsodoImport />}
     </div>
   )
 }
