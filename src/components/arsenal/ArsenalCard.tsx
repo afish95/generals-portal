@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
-import { arsenalStuff, pitchInfo, stuffColor, summarize, type RPitch } from '@/lib/rapsodo'
+import { arsenalStuff, pitchInfo, stuffColor, summarize, toHsStuff, type RPitch } from '@/lib/rapsodo'
 
 /** Training → Overview: a pitcher's arsenal at a glance (Rapsodo), opening the full Arsenal Report. Hidden without data. */
 export default function ArsenalCard({ athleteId }: { athleteId: string }) {
@@ -15,7 +15,7 @@ export default function ArsenalCard({ athleteId }: { athleteId: string }) {
       .select('pitch_type, velo, stuff_plus, session_date, ivb, hb')
       .eq('athlete_id', athleteId)
       .limit(5000)
-      .then(({ data }) => setPs(((data as RPitch[]) || []).map((p) => ({ ...p, velo: p.velo == null ? null : Number(p.velo), stuff_plus: p.stuff_plus == null ? null : Number(p.stuff_plus) }))))
+      .then(({ data }) => setPs(((data as RPitch[]) || []).map((p) => ({ ...p, velo: p.velo == null ? null : Number(p.velo), stuff_plus: toHsStuff(p.stuff_plus) }))))
   }, [athleteId])
   if (!ps?.length) return null
   const sum = summarize(ps)

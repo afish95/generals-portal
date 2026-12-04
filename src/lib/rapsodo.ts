@@ -170,7 +170,26 @@ export const arsenalStuff = (s: TypeSummary[]) => {
   const n = w.reduce((a, x) => a + x.n, 0)
   return n ? w.reduce((a, x) => a + (x.stuff as number) * x.n, 0) / n : null
 }
-export const HS_AVG_STUFF = 104
+/** Rapsodo's raw Stuff+ puts the average high school pitcher at 104. We rescale so HS average = 100 (above 100 beats the average HS arm). */
+export const RAPSODO_HS_AVG = 104
+export const toHsStuff = (raw: number | string | null | undefined) => (raw == null || raw === '' || Number(raw) === 0 ? null : (Number(raw) * 100) / RAPSODO_HS_AVG)
+
+// ---------------------------------------------------------------------------
+// Spin → movement estimate (for the Spin Lab "what if" sliders)
+// Induced break ≈ C · effective spin / velo, pointed along the spin direction (clock, pitcher's view).
+// C is calibrated to the pitch's real numbers so the sliders start exactly at the player's actual break.
+// ---------------------------------------------------------------------------
+export const DEFAULT_C = 0.8
+export function calibrate(s: { ivb: number | null; hb: number | null; spin: number | null; eff: number | null; velo: number | null }) {
+  if (s.ivb == null || s.hb == null || !s.spin || !s.eff || !s.velo) return DEFAULT_C
+  const c = (Math.hypot(s.ivb, s.hb) * s.velo) / (s.spin * (s.eff / 100))
+  return Number.isFinite(c) ? Math.max(0.4, Math.min(1.4, c)) : DEFAULT_C
+}
+export function estimateBreak(clock: number, eff: number, spin: number, velo: number, c: number) {
+  const mag = (c * spin * (eff / 100)) / Math.max(40, velo)
+  const a = (clock / 12) * Math.PI * 2
+  return { ivb: mag * Math.cos(a), hb: mag * Math.sin(a), total: mag }
+}
 
 /** Savant-style color for Stuff+ (70 blue → 100 gray → 130 red) */
 export function stuffColor(s: number | null) {

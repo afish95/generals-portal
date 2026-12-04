@@ -2,14 +2,15 @@
 
 // Arsenal Report: a pitcher's Rapsodo bullpens as one report. Inspired by Driveline, Tread, FanGraphs and Baseball Savant.
 
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { prettyDate } from '@/lib/training'
 import SpinBall from './SpinBall'
 import {
   arsenalStuff,
+  calibrate,
+  estimateBreak,
   clockLabel,
-  HS_AVG_STUFF,
   handOf,
   insights,
   mean,
@@ -18,6 +19,7 @@ import {
   pitchInfo,
   sd,
   stuffColor,
+  toHsStuff,
   summarize,
   xrv,
   xrvOf,
@@ -48,6 +50,7 @@ export default function ArsenalReport({ athleteId, name }: { athleteId: string; 
         const rows = ((data as RPitch[]) || []).map((r) => {
           const o = { ...r } as Record<string, unknown>
           for (const k of Object.keys(o)) if (typeof o[k] === 'string' && /^-?\d+(\.\d+)?$/.test(o[k] as string) && !['unique_id', 'spin_dir', 'player_name', 'pitch_type', 'session_date', 'pitched_at'].includes(k)) o[k] = Number(o[k])
+          o.stuff_plus = toHsStuff(o.stuff_plus as number | null)
           return o as RPitch
         })
         out.push(...rows)
@@ -56,7 +59,7 @@ export default function ArsenalReport({ athleteId, name }: { athleteId: string; 
       const { data: t } = await sb.rpc('rapsodo_team', { p_since: '2000-01-01' })
       if (cancelled) return
       setAll(out)
-      setTeam(((t as Team[]) || []).map((x) => ({ ...x, n: Number(x.n), velo: Number(x.velo), ivb: Number(x.ivb), hb: Number(x.hb), rel_side: Number(x.rel_side), stuff: x.stuff == null ? null : Number(x.stuff) })))
+      setTeam(((t as Team[]) || []).map((x) => ({ ...x, n: Number(x.n), velo: Number(x.velo), ivb: Number(x.ivb), hb: Number(x.hb), rel_side: Number(x.rel_side), stuff: toHsStuff(x.stuff) })))
     })()
     return () => {
       cancelled = true
@@ -88,7 +91,7 @@ export default function ArsenalReport({ athleteId, name }: { athleteId: string; 
 
   const stuff = arsenalStuff(sum)
   const fbMax = maxOf(ps.filter((p) => pitchInfo(p.pitch_type).fam === 'fb').map((p) => p.velo))
-  const arm = mean(ps.filter((p) => pitchInfo(p.pitch_type).fam === 'fb').map((p) => p.rel_height)) != null ? sum.find((s) => pitchInfo(s.type).fam === 'fb')?.arm ?? sum[0]?.arm : sum[0]?.arm
+  const best = [...sum].filter((s) => s.stuff != null && s.n >= 3).sort((a, b) => (b.stuff ?? 0) - (a.stuff ?? 0))[0]
   const scopeLabel = scope === 'all' ? 'All-Time' : scope === 'latest' ? `Latest pen · ${prettyDate(sessions[0], { month: 'short', day: 'numeric', year: 'numeric' })}` : scope === '30d' ? 'Last 30 days' : prettyDate(scope, { month: 'short', day: 'numeric', year: 'numeric' })
 
   return (
@@ -107,20 +110,22 @@ export default function ArsenalReport({ athleteId, name }: { athleteId: string; 
             <div className="w-16 h-16 rounded-full border-[6px] flex items-center justify-center text-xl font-black" style={{ borderColor: stuffColor(stuff) }}>
               {stuff == null ? '–' : Math.round(stuff)}
             </div>
-            <div className="text-[10px] font-bold text-blue-100 mt-1">Stuff+ · HS {HS_AVG_STUFF}</div>
+            <div className="text-[10px] font-bold text-blue-100 mt-1">Stuff+ · HS avg 100</div>
           </div>
         </div>
         <div className="grid grid-cols-3 gap-2 mt-4">
-          {[
-            ['FB Max', fbMax == null ? '–' : `${fbMax.toFixed(1)}`],
-            ['Arm Angle', arm == null ? '–' : `${Math.round(arm)}°`],
-            ['Pitches', String(sum.length)],
-          ].map(([k, v]) => (
-            <div key={k} className="rounded-2xl bg-white/10 py-2 text-center">
-              <div className="text-lg font-black leading-none">{v}</div>
-              <div className="text-[10px] font-bold text-blue-100 mt-1">{k}</div>
-            </div>
-          ))}
+          <div className="rounded-2xl bg-white/10 py-2 text-center">
+            <div className="text-lg font-black leading-none">{ps.length}</div>
+            <div className="text-[10px] font-bold text-blue-100 mt-1"># of Pitches</div>
+          </div>
+          <div className="rounded-2xl bg-white/10 py-2 text-center px-1">
+            <div className="text-lg font-black leading-none truncate">{best ? pitchInfo(best.type).label : '–'}</div>
+            <div className="text-[10px] font-bold text-blue-100 mt-1">{best ? `Best Pitch · ${Math.round(best.stuff!)}` : 'Best Pitch'}</div>
+          </div>
+          <div className="rounded-2xl bg-white/10 py-2 text-center">
+            <div className="text-lg font-black leading-none">{fbMax == null ? '–' : fbMax.toFixed(1)}</div>
+            <div className="text-[10px] font-bold text-blue-100 mt-1">Max Velo</div>
+          </div>
         </div>
       </section>
 
@@ -158,7 +163,7 @@ export default function ArsenalReport({ athleteId, name }: { athleteId: string; 
           </div>
           <Insights sum={sum} ps={ps} hand={hand} />
           <Trends all={all} />
-          <BullpenLog all={all} sessions={sessions} pick={sessions.includes(scope) ? scope : sessions[0]} />
+          <BullpenLog all={all} sessions={sessions} pick={sessions.includes(scope) ? scope : sessions[0]} hand={hand} />
         </>
       )}
     </div>
@@ -197,8 +202,8 @@ function ArsenalTable({ sum }: { sum: TypeSummary[] }) {
         <table className="w-full text-xs min-w-[640px]">
           <thead>
             <tr className="text-[10px] font-extrabold uppercase text-slate-400">
-              <th className="text-left py-1.5 sticky left-0 bg-white">Pitch</th>
-              <th className="text-right">#</th>
+              <th className="text-left py-1.5 sticky left-0 bg-white min-w-[92px]">Pitch</th>
+              <th className="text-right pl-2">#</th>
               {cols.map(([k]) => (
                 <th key={k} className="text-right px-1">{k}</th>
               ))}
@@ -208,8 +213,8 @@ function ArsenalTable({ sum }: { sum: TypeSummary[] }) {
           <tbody>
             {sum.map((s) => (
               <tr key={s.type} className="border-t border-slate-100">
-                <td className="py-2 sticky left-0 bg-white pr-2"><Chip type={s.type} /></td>
-                <td className="text-right font-bold text-slate-500">{s.n}</td>
+                <td className="py-2 sticky left-0 bg-white pr-2 min-w-[92px] whitespace-nowrap"><Chip type={s.type} /></td>
+                <td className="text-right font-bold text-slate-500 pl-2">{s.n}</td>
                 {cols.map(([k, fn]) => (
                   <td key={k} className="text-right px-1 font-bold text-slate-800 tabular-nums">{fn(s)}</td>
                 ))}
@@ -221,7 +226,7 @@ function ArsenalTable({ sum }: { sum: TypeSummary[] }) {
           </tbody>
         </table>
       </div>
-      <p className="text-[10px] font-semibold text-slate-400 mt-2">IVB / HB = induced vertical and horizontal break (in), pitcher’s view. Eff = spin efficiency. Axis = spin direction. Stuff+ from Rapsodo: 100 is average.</p>
+      <p className="text-[10px] font-semibold text-slate-400 mt-2">IVB / HB = induced vertical and horizontal break (in), pitcher’s view. Eff = spin efficiency. Axis = spin direction. Stuff+ (Rapsodo, rescaled): 100 = average high school pitcher.</p>
     </section>
   )
 }
@@ -288,6 +293,7 @@ function MovementPlot({ ps, sum, team, hand }: { ps: RPitch[]; sum: TypeSummary[
 }
 
 // ---------------------------------------------------------------------------
+type Adj = { clock: number; eff: number; spin: number; velo: number }
 function SpinLab({ sum }: { sum: TypeSummary[] }) {
   const usable = sum.filter((s) => s.axis != null)
   const [type, setType] = useState(usable[0]?.type ?? '')
@@ -296,11 +302,24 @@ function SpinLab({ sum }: { sum: TypeSummary[] }) {
   const defaultSeams = (t: string) => (['TwoSeamFastball', 'Sinker', 'ChangeUp', 'Splitter'].includes(t) ? '2' : '4')
   const [seams, setSeams] = useState<'4' | '2' | null>(null)
   const [speed, setSpeed] = useState(1 / 40)
+  const [adj, setAdj] = useState<Adj | null>(null)
   if (!s) return null
+  const actual: Adj = { clock: s.axis ?? 12, eff: s.eff ?? 100, spin: s.spin ?? 2000, velo: s.velo ?? 75 }
+  const cur = adj ?? actual
+  const c = calibrate(s)
+  const est = estimateBreak(cur.clock, cur.eff, cur.spin, cur.velo, c)
   const seam = seams ?? defaultSeams(s.type)
-  const gyro = s.eff == null ? null : (Math.acos(Math.min(1, s.eff / 100)) * 180) / Math.PI
+  const gyro = (Math.acos(Math.min(1, cur.eff / 100)) * 180) / Math.PI
   const ssw = s.axis != null && s.moveAxis != null ? Math.abs(((s.axis - s.moveAxis + 18) % 12) - 6) * 30 : null
   const seg = (on: boolean) => `px-2.5 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer ${on ? 'bg-[#1746b8] text-white' : 'text-slate-500'}`
+  const color = pitchInfo(s.type).color
+  const slider = (label: string, k: keyof Adj, min: number, max: number, step: number, show: string) => (
+    <label className="block">
+      <div className="flex justify-between text-[10px] font-extrabold text-slate-500"><span>{label}</span><span className="text-slate-900">{show}</span></div>
+      <input type="range" min={min} max={max} step={step} value={cur[k]} onChange={(e) => setAdj({ ...cur, [k]: Number(e.target.value) })} className="w-full accent-[#1746b8]" />
+    </label>
+  )
+  const d = (v: number, a: number | null) => (a == null ? '' : `${v - a >= 0 ? '+' : ''}${(v - a).toFixed(1)}`)
   return (
     <section className={card}>
       <div className="flex items-center justify-between">
@@ -312,21 +331,21 @@ function SpinLab({ sum }: { sum: TypeSummary[] }) {
       </div>
       <div className="flex gap-1.5 overflow-x-auto py-2 -mx-1 px-1">
         {usable.map((x) => (
-          <button key={x.type} type="button" onClick={() => { setType(x.type); setSeams(null) }} className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] border cursor-pointer ${x.type === s.type ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white'}`}>
+          <button key={x.type} type="button" onClick={() => { setType(x.type); setSeams(null); setAdj(null) }} className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] border cursor-pointer ${x.type === s.type ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white'}`}>
             <span className="inline-block w-2 h-2 rounded-full mr-1" style={{ background: pitchInfo(x.type).color }} />
             {pitchInfo(x.type).label}
           </button>
         ))}
       </div>
-      <SpinBall spin={{ clock: s.axis!, eff: s.eff ?? 100, rpm: s.spin ?? 2000, color: pitchInfo(s.type).color }} view={view} seams={seam} speed={speed} size={240} />
+      <SpinBall spin={{ clock: cur.clock, eff: cur.eff, rpm: cur.spin, color }} view={view} seams={seam} speed={speed} size={230} />
       <div className="grid grid-cols-4 gap-1.5 mt-2 text-center">
         {[
-          ['Spin', s.spin == null ? '–' : `${Math.round(s.spin)}`],
-          ['Axis', clockLabel(s.axis)],
-          ['Eff', s.eff == null ? '–' : `${Math.round(s.eff)}%`],
-          ['Gyro', gyro == null ? '–' : `${Math.round(gyro)}°`],
+          ['Spin', `${Math.round(cur.spin)}`],
+          ['Axis', clockLabel(cur.clock)],
+          ['Eff', `${Math.round(cur.eff)}%`],
+          ['Gyro', `${Math.round(gyro)}°`],
         ].map(([k, v]) => (
-          <div key={k} className="rounded-xl bg-slate-50 py-1.5">
+          <div key={k} className={`rounded-xl py-1.5 ${adj ? 'bg-amber-50' : 'bg-slate-50'}`}>
             <div className="text-sm font-black text-slate-900">{v}</div>
             <div className="text-[10px] font-bold text-slate-500">{k}</div>
           </div>
@@ -342,80 +361,168 @@ function SpinLab({ sum }: { sum: TypeSummary[] }) {
           <input type="range" min={0.005} max={0.08} step={0.005} value={speed} onChange={(e) => setSpeed(Number(e.target.value))} className="flex-1 accent-[#1746b8]" />
         </label>
       </div>
+
+      {/* What-if: change the spin and see the break */}
+      <div className="mt-3 rounded-2xl border border-slate-200 p-3 space-y-2">
+        <div className="flex items-center justify-between">
+          <div className="text-[11px] font-extrabold text-slate-900">What If… <span className="font-semibold text-slate-400">change spin, see the break</span></div>
+          {adj ? (
+            <button type="button" onClick={() => setAdj(null)} className="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-extrabold cursor-pointer">Reset</button>
+          ) : (
+            <button type="button" onClick={() => setAdj({ ...actual })} className="px-2.5 py-1 rounded-lg bg-[#1746b8] text-white text-[11px] font-extrabold cursor-pointer">Adjust</button>
+          )}
+        </div>
+        {adj && (
+          <div className="grid grid-cols-2 gap-x-3 gap-y-1">
+            {slider('Spin Axis', 'clock', 0.25, 12, 0.25, clockLabel(cur.clock))}
+            {slider('Efficiency', 'eff', 0, 100, 1, `${Math.round(cur.eff)}%`)}
+            {slider('Spin Rate', 'spin', 500, 3200, 10, `${Math.round(cur.spin)} rpm`)}
+            {slider('Velo', 'velo', 50, 95, 0.5, `${cur.velo.toFixed(1)} mph`)}
+          </div>
+        )}
+        <div className="flex items-center gap-3">
+          <BreakPlot actual={{ ivb: s.ivb, hb: s.hb }} est={adj ? est : null} color={color} />
+          <div className="flex-1 grid grid-cols-2 gap-1.5 text-center">
+            <div className="rounded-xl bg-slate-50 py-1.5">
+              <div className="text-sm font-black">{adj ? est.ivb.toFixed(1) : f1(s.ivb)}</div>
+              <div className="text-[10px] font-bold text-slate-500">{adj ? 'Est. IVB' : 'IVB'}</div>
+              {adj && <div className="text-[10px] font-black text-amber-600">{d(est.ivb, s.ivb)}</div>}
+            </div>
+            <div className="rounded-xl bg-slate-50 py-1.5">
+              <div className="text-sm font-black">{adj ? est.hb.toFixed(1) : f1(s.hb)}</div>
+              <div className="text-[10px] font-bold text-slate-500">{adj ? 'Est. HB' : 'HB'}</div>
+              {adj && <div className="text-[10px] font-black text-amber-600">{d(est.hb, s.hb)}</div>}
+            </div>
+          </div>
+        </div>
+        {adj && <p className="text-[10px] font-semibold text-slate-400">Estimate: break grows with spin × efficiency and shrinks with velo, pointed along the spin axis (tuned to this pitch’s real numbers). Real pitches can differ (seam effects).</p>}
+      </div>
+
       <p className="text-[10px] font-semibold text-slate-400 mt-2">
-        Slowed way down. Colored line = spin axis; arrow = where spin pushes the ball (spin direction {clockLabel(s.axis)}). Gyro = the bullet-spin part that doesn’t move the ball.
-        {ssw != null && ssw > 25 ? ` Movement runs ${Math.round(ssw)}° off the spin direction, a sign of seam-shifted wake.` : ''}
+        Slowed way down. Colored line = spin axis; arrow = where spin pushes the ball. Gyro = the bullet-spin part that doesn’t move the ball.
+        {ssw != null && ssw > 25 ? ` This pitch moves ${Math.round(ssw)}° off its spin direction, a sign of seam-shifted wake.` : ''}
       </p>
     </section>
   )
 }
 
+/** Small IVB × HB plot: actual (ring) vs what-if estimate (filled) */
+function BreakPlot({ actual, est, color }: { actual: { ivb: number | null; hb: number | null }; est: { ivb: number; hb: number } | null; color: string }) {
+  const S = 110,
+    R = 25
+  const P = (hb: number, ivb: number) => [S / 2 + (hb / R) * (S / 2 - 6), S / 2 - (ivb / R) * (S / 2 - 6)]
+  const a = actual.ivb != null && actual.hb != null ? P(actual.hb, actual.ivb) : null
+  const e = est ? P(est.hb, est.ivb) : null
+  return (
+    <svg viewBox={`0 0 ${S} ${S}`} width={S} height={S} className="shrink-0">
+      <rect x="0.5" y="0.5" width={S - 1} height={S - 1} rx="10" fill="#f8fafc" stroke="#e2e8f0" />
+      <line x1={S / 2} y1="6" x2={S / 2} y2={S - 6} stroke="#cbd5e1" />
+      <line x1="6" y1={S / 2} x2={S - 6} y2={S / 2} stroke="#cbd5e1" />
+      {a && <circle cx={a[0]} cy={a[1]} r="6" fill="none" stroke={color} strokeWidth="2.5" />}
+      {a && e && <line x1={a[0]} y1={a[1]} x2={e[0]} y2={e[1]} stroke="#f59e0b" strokeWidth="1.5" strokeDasharray="3 2" />}
+      {e && <circle cx={e[0]} cy={e[1]} r="6" fill={color} stroke="#0f172a" strokeWidth="1.5" />}
+      <text x={S - 8} y={S - 8} textAnchor="end" fontSize="8" fill="#94a3b8">HB</text>
+      <text x="8" y="14" fontSize="8" fill="#94a3b8">IVB</text>
+    </svg>
+  )
+}
+
 // ---------------------------------------------------------------------------
+/** Release point from behind the pitcher, on the mound (mirrored for lefties) */
 function ReleasePlot({ ps, sum, hand }: { ps: RPitch[]; sum: TypeSummary[]; hand: 'R' | 'L' }) {
-  const W = 300,
-    H = 220
-  const X = (side: number) => W / 2 + (side / 4) * (W / 2 - 14)
-  const Y = (h: number) => H - 14 - ((h - 2) / 6) * (H - 28)
+  const W = 320,
+    H = 250
+  const X = (side: number) => W / 2 + (side / 4.2) * (W / 2 - 8)
+  const Y = (h: number) => H - 22 - (h / 7.2) * (H - 34)
+  const hs = hand === 'R' ? 1 : -1
   const rh = sd(ps.map((p) => p.rel_height)),
     rs = sd(ps.map((p) => p.rel_side))
+  const fb = sum.find((s) => pitchInfo(s.type).fam === 'fb') ?? sum[0]
+  const hand0 = fb?.relS != null && fb?.relH != null ? [fb.relS, fb.relH] : [hs * 2, 5.6]
+  const shoulder = [hs * 0.65, SHOULDER]
+  const ang = Math.round((Math.atan2(hand0[1] - shoulder[1], Math.abs(hand0[0] - shoulder[0])) * 180) / Math.PI)
+  const body = '#c7d2e5'
   return (
     <section className={card}>
       <div className="flex items-center justify-between">
         <div className={h2}>Release Point</div>
-        <div className="text-[10px] font-bold text-slate-400">Pitcher’s view · feet</div>
+        <div className="text-[10px] font-bold text-slate-400">From behind the mound · {hand}HP</div>
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full mt-2">
-        {[3, 4, 5, 6, 7].map((h) => (
+        {[2, 4, 6].map((h) => (
           <g key={h}>
-            <line x1="14" y1={Y(h)} x2={W - 6} y2={Y(h)} stroke="#e2e8f0" />
-            <text x="2" y={Y(h) + 3} fontSize="9" fill="#94a3b8">{h}</text>
+            <line x1="20" y1={Y(h)} x2={W - 6} y2={Y(h)} stroke="#eef2f7" />
+            <text x="4" y={Y(h) + 3} fontSize="9" fill="#94a3b8">{h} ft</text>
           </g>
         ))}
-        {[-3, -2, -1, 0, 1, 2, 3].map((s) => (
-          <text key={s} x={X(s)} y={H - 2} textAnchor="middle" fontSize="9" fill="#94a3b8">{s}</text>
-        ))}
-        <rect x={X(-1)} y={Y(2) - 4} width={X(1) - X(-1)} height="6" rx="2" fill="#cbd5e1" />
-        <line x1={X(0)} y1={Y(SHOULDER)} x2={X(0)} y2={Y(2)} stroke="#cbd5e1" strokeWidth="6" strokeLinecap="round" />
-        <circle cx={X(0)} cy={Y(SHOULDER + 0.75)} r="9" fill="#cbd5e1" />
-        {sum.map((s) =>
-          s.relH == null || s.relS == null ? null : <line key={`a${s.type}`} x1={X(0) + (hand === 'R' ? 4 : -4)} y1={Y(SHOULDER)} x2={X(s.relS)} y2={Y(s.relH)} stroke={pitchInfo(s.type).color} strokeWidth="2" opacity="0.5" />
-        )}
-        {ps.map((p, i) => (p.rel_side == null || p.rel_height == null ? null : <circle key={i} cx={X(p.rel_side)} cy={Y(p.rel_height)} r="3" fill={pitchInfo(p.pitch_type).color} opacity="0.6" />))}
+        {/* mound + rubber */}
+        <path d={`M 0 ${H - 10} Q ${W / 2} ${Y(0.9)} ${W} ${H - 10} L ${W} ${H} L 0 ${H} Z`} fill="#c98b5a" />
+        <path d={`M 0 ${H - 10} Q ${W / 2} ${Y(0.9)} ${W} ${H - 10}`} fill="none" stroke="#a9693b" strokeWidth="2" />
+        <rect x={X(-1)} y={Y(0.62)} width={X(1) - X(-1)} height="6" rx="1.5" fill="#ffffff" stroke="#cbd5e1" />
+        {/* pitcher silhouette (from behind) */}
+        <g fill={body} opacity="0.9">
+          <path d={`M ${X(-0.55)} ${Y(0.6)} L ${X(-0.25)} ${Y(2.9)} L ${X(0.25)} ${Y(2.9)} L ${X(0.55)} ${Y(0.6)} L ${X(0.3)} ${Y(0.6)} L ${X(0)} ${Y(2.2)} L ${X(-0.3)} ${Y(0.6)} Z`} />
+          <rect x={X(-0.62)} y={Y(SHOULDER + 0.05)} width={X(0.62) - X(-0.62)} height={Y(2.75) - Y(SHOULDER + 0.05)} rx="12" />
+          <circle cx={X(0)} cy={Y(SHOULDER + 0.62)} r={(X(0.36) - X(0))} />
+          {/* glove arm */}
+          <line x1={X(-hs * 0.6)} y1={Y(SHOULDER - 0.1)} x2={X(-hs * 1.05)} y2={Y(3.6)} stroke={body} strokeWidth="11" strokeLinecap="round" />
+          <circle cx={X(-hs * 1.1)} cy={Y(3.5)} r="9" fill="#9fb0cc" />
+        </g>
+        {/* throwing arm to the average release */}
+        <line x1={X(shoulder[0])} y1={Y(shoulder[1])} x2={X(hand0[0])} y2={Y(hand0[1])} stroke="#94a3b8" strokeWidth="12" strokeLinecap="round" opacity="0.85" />
+        <path d={`M ${X(shoulder[0]) + hs * 26} ${Y(shoulder[1])} A 26 26 0 0 ${hs > 0 ? 0 : 1} ${X(shoulder[0]) + hs * 26 * Math.cos((ang * Math.PI) / 180)} ${Y(shoulder[1]) - 26 * Math.sin((ang * Math.PI) / 180)}`} fill="none" stroke="#64748b" strokeWidth="1.5" />
+        <text x={X(shoulder[0]) + hs * 34} y={Y(shoulder[1]) + 12} textAnchor="middle" fontSize="10" fontWeight="800" fill="#64748b">{ang}°</text>
+        {ps.map((p, i) => (p.rel_side == null || p.rel_height == null ? null : <circle key={i} cx={X(p.rel_side)} cy={Y(p.rel_height)} r="3.2" fill={pitchInfo(p.pitch_type).color} stroke="#0f172a" strokeWidth="0.6" opacity="0.8" />))}
       </svg>
       <div className="grid grid-cols-3 gap-1.5 text-center mt-1">
         <div className="rounded-xl bg-slate-50 py-1.5"><div className="text-sm font-black">{f1(mean(ps.map((p) => p.rel_height)), 2)}</div><div className="text-[10px] font-bold text-slate-500">Height (ft)</div></div>
-        <div className="rounded-xl bg-slate-50 py-1.5"><div className="text-sm font-black">{f1(mean(ps.map((p) => p.extension)), 2)}</div><div className="text-[10px] font-bold text-slate-500">Extension (ft)</div></div>
+        <div className="rounded-xl bg-slate-50 py-1.5"><div className="text-sm font-black">{f1(mean(ps.map((p) => p.rel_side)), 2)}</div><div className="text-[10px] font-bold text-slate-500">Side (ft)</div></div>
         <div className="rounded-xl bg-slate-50 py-1.5"><div className="text-sm font-black">{rh == null || rs == null ? '–' : `±${((rh + rs) * 6).toFixed(1)}″`}</div><div className="text-[10px] font-bold text-slate-500">Consistency</div></div>
       </div>
-      <p className="text-[10px] font-semibold text-slate-400 mt-2">Arm angle is estimated from release height and side (shoulder ~{SHOULDER} ft). Tight dots = a repeatable release, which hides pitches better.</p>
+      <p className="text-[10px] font-semibold text-slate-400 mt-2">Dots are where each pitch left the hand, behind the pitcher on the rubber. Arm angle ({ang}°) is estimated with a ~{SHOULDER} ft shoulder. Tight dots = a repeatable release.</p>
     </section>
   )
 }
 const SHOULDER = 4.7
 
 // ---------------------------------------------------------------------------
-function LocationMap({ ps, sum, hand }: { ps: RPitch[]; sum: TypeSummary[]; hand: 'R' | 'L' }) {
-  const [type, setType] = useState<string>(sum[0]?.type ?? '')
-  const s = sum.find((x) => x.type === type) ?? sum[0]
-  const fam = pitchInfo(s?.type ?? 'Fastball').fam
+/** Strike zone from the pitcher's view with home plate, estimated xRV colors and pitch dots */
+function ZonePlot({ pitches, fam, hand, highlight, width = 260 }: { pitches: RPitch[]; fam: 'fb' | 'brk' | 'off'; hand: 'R' | 'L'; highlight?: RPitch | null; width?: number }) {
   const W = 260,
-    H = 300
-  // inches: side −18..18, height 6..54 (pitcher's view, as Rapsodo reports)
+    H = 330
+  // inches: side −18..18, height 0..54
   const X = (x: number) => ((x + 18) / 36) * W
-  const Y = (y: number) => H - ((y - 6) / 48) * H
-  const cells: { x0: number; x1: number; y0: number; y1: number; v: number }[] = []
+  const Y = (y: number) => H - 6 - (y / 54) * (H - 12)
   const xs = [-18, -13.5, -ZONE.half, -ZONE.half / 3, ZONE.half / 3, ZONE.half, 13.5, 18]
   const ys = [6, 11, ZONE.bottom, 26, 34, ZONE.top, 49, 54]
-  for (let i = 0; i < xs.length - 1; i++)
-    for (let j = 0; j < ys.length - 1; j++) {
-      const cx = (xs[i] + xs[i + 1]) / 2,
-        cy = (ys[j] + ys[j + 1]) / 2
-      cells.push({ x0: xs[i], x1: xs[i + 1], y0: ys[j], y1: ys[j + 1], v: xrv(fam, cx, cy, hand) })
-    }
   const col = (v: number) => {
     const t = Math.max(-1, Math.min(1, v / 1.6))
     return t >= 0 ? `rgba(210,45,73,${0.15 + 0.6 * t})` : `rgba(54,97,173,${0.15 + 0.6 * -t})`
   }
+  const dot = (p: RPitch, big: boolean) => (
+    <circle cx={X(Math.max(-17.5, Math.min(17.5, p.zone_side!)))} cy={Y(Math.max(6.5, Math.min(53.5, p.zone_height!)))} r={big ? 7 : 4} fill={pitchInfo(p.pitch_type).color} stroke="#0f172a" strokeWidth={big ? 2.5 : 1} opacity={highlight && !big ? 0.35 : 0.9} />
+  )
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} style={{ width, maxWidth: '100%' }} className="mx-auto block">
+      {xs.slice(0, -1).map((x0, i) =>
+        ys.slice(0, -1).map((y0, j) => (
+          <rect key={`${i}-${j}`} x={X(x0)} y={Y(ys[j + 1])} width={X(xs[i + 1]) - X(x0)} height={Y(y0) - Y(ys[j + 1])} fill={col(xrv(fam, (x0 + xs[i + 1]) / 2, (y0 + ys[j + 1]) / 2, hand))} stroke="#ffffff" strokeWidth="1" />
+        ))
+      )}
+      <rect x={X(-ZONE.half)} y={Y(ZONE.top)} width={X(ZONE.half) - X(-ZONE.half)} height={Y(ZONE.bottom) - Y(ZONE.top)} fill="none" stroke="#0f172a" strokeWidth="2" />
+      {/* dirt + home plate */}
+      <rect x="0" y={Y(5.2)} width={W} height={H - Y(5.2)} fill="#c98b5a" opacity="0.35" />
+      <polygon points={`${X(-8.5)},${Y(3.8)} ${X(8.5)},${Y(3.8)} ${X(8.5)},${Y(2.2)} ${X(0)},${Y(0.6)} ${X(-8.5)},${Y(2.2)}`} fill="#ffffff" stroke="#94a3b8" strokeWidth="1.5" strokeLinejoin="round" />
+      {pitches.filter((p) => p !== highlight && p.zone_side != null && p.zone_height != null).map((p, i) => <g key={i}>{dot(p, false)}</g>)}
+      {highlight && highlight.zone_side != null && highlight.zone_height != null && dot(highlight, true)}
+    </svg>
+  )
+}
+
+function LocationMap({ ps, sum, hand }: { ps: RPitch[]; sum: TypeSummary[]; hand: 'R' | 'L' }) {
+  const [type, setType] = useState<string>(sum[0]?.type ?? '')
+  const s = sum.find((x) => x.type === type) ?? sum[0]
+  const fam = pitchInfo(s?.type ?? 'Fastball').fam
   const mine = ps.filter((p) => p.pitch_type === s?.type && p.zone_side != null && p.zone_height != null)
   const vals = mine.map((p) => xrvOf(p, hand)).filter((v): v is number => v != null)
   const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null
@@ -434,23 +541,39 @@ function LocationMap({ ps, sum, hand }: { ps: RPitch[]; sum: TypeSummary[]; hand
           </button>
         ))}
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full max-w-[260px] mx-auto block">
-        {cells.map((c, i) => (
-          <rect key={i} x={X(c.x0)} y={Y(c.y1)} width={X(c.x1) - X(c.x0)} height={Y(c.y0) - Y(c.y1)} fill={col(c.v)} stroke="#ffffff" strokeWidth="1" />
-        ))}
-        <rect x={X(-ZONE.half)} y={Y(ZONE.top)} width={X(ZONE.half) - X(-ZONE.half)} height={Y(ZONE.bottom) - Y(ZONE.top)} fill="none" stroke="#0f172a" strokeWidth="2" />
-        {mine.map((p, i) => (
-          <circle key={i} cx={X(Math.max(-17.5, Math.min(17.5, p.zone_side!)))} cy={Y(Math.max(6.5, Math.min(53.5, p.zone_height!)))} r="4" fill={pitchInfo(p.pitch_type).color} stroke="#0f172a" strokeWidth="1" opacity="0.85" />
-        ))}
-        <polygon points={`${X(-ZONE.half)},${H - 4} ${X(ZONE.half)},${H - 4} ${X(0)},${H}`} fill="#94a3b8" />
-      </svg>
+      <ZonePlot pitches={mine} fam={fam} hand={hand} />
       <div className="grid grid-cols-3 gap-1.5 text-center mt-2">
-        <div className="rounded-xl bg-slate-50 py-1.5"><div className="text-sm font-black">{avg == null ? '–' : `${avg >= 0 ? '+' : ''}${(avg * 100 / 100).toFixed(2)}`}</div><div className="text-[10px] font-bold text-slate-500">xRV / pitch</div></div>
+        <div className="rounded-xl bg-slate-50 py-1.5"><div className="text-sm font-black">{avg == null ? '–' : `${avg >= 0 ? '+' : ''}${avg.toFixed(2)}`}</div><div className="text-[10px] font-bold text-slate-500">xRV / pitch</div></div>
         <div className="rounded-xl bg-slate-50 py-1.5"><div className="text-sm font-black">{mine.length ? `${Math.round((inZone / mine.length) * 100)}%` : '–'}</div><div className="text-[10px] font-bold text-slate-500">Zone %</div></div>
         <div className="rounded-xl bg-slate-50 py-1.5"><div className="text-sm font-black">{s?.strike == null ? '–' : `${Math.round(s.strike * 100)}%`}</div><div className="text-[10px] font-bold text-slate-500">Strike %</div></div>
       </div>
-      <p className="text-[10px] font-semibold text-slate-400 mt-2">Pitcher’s view. Colors show where this pitch type usually wins or loses (an estimate we’ll tune); dots are your pitches.</p>
+      <p className="text-[10px] font-semibold text-slate-400 mt-2">Pitcher’s view, looking in at home plate. Colors show where this pitch type usually wins or loses (an estimate we’ll tune); dots are your pitches.</p>
     </section>
+  )
+}
+
+/** Small movement plot: a bullpen's pitches faded, one pitch highlighted */
+function MiniMovement({ pitches, highlight }: { pitches: RPitch[]; highlight: RPitch }) {
+  const S = 150,
+    R = 26
+  const P = (hb: number, ivb: number) => [S / 2 + (hb / R) * (S / 2 - 6), S / 2 - (ivb / R) * (S / 2 - 6)]
+  return (
+    <svg viewBox={`0 0 ${S} ${S}`} className="w-full max-w-[160px] mx-auto block">
+      <rect x="0.5" y="0.5" width={S - 1} height={S - 1} rx="10" fill="#f8fafc" stroke="#e2e8f0" />
+      <line x1={S / 2} y1="6" x2={S / 2} y2={S - 6} stroke="#cbd5e1" />
+      <line x1="6" y1={S / 2} x2={S - 6} y2={S / 2} stroke="#cbd5e1" />
+      {pitches.map((p, i) => {
+        if (p.ivb == null || p.hb == null || p === highlight) return null
+        const [x, y] = P(p.hb, p.ivb)
+        return <circle key={i} cx={x} cy={y} r="3" fill={pitchInfo(p.pitch_type).color} opacity="0.3" />
+      })}
+      {highlight.ivb != null && highlight.hb != null && (() => {
+        const [x, y] = P(highlight.hb, highlight.ivb)
+        return <circle cx={x} cy={y} r="7" fill={pitchInfo(highlight.pitch_type).color} stroke="#0f172a" strokeWidth="2.5" />
+      })()}
+      <text x={S - 8} y={S - 8} textAnchor="end" fontSize="9" fill="#94a3b8">HB</text>
+      <text x="8" y="15" fontSize="9" fill="#94a3b8">IVB</text>
+    </svg>
   )
 }
 
@@ -520,6 +643,11 @@ function Trends({ all }: { all: RPitch[] }) {
           <button key={t.k} type="button" onClick={() => setK(t.k)} className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-extrabold border cursor-pointer ${k === t.k ? 'bg-[#1746b8] border-[#1746b8] text-white' : 'bg-white border-slate-200 text-slate-600'}`}>{t.label}</button>
         ))}
       </div>
+      <div className="flex flex-wrap gap-x-3 gap-y-1 mb-1">
+        {types.map((t) => (
+          <span key={t} className="text-[11px]"><Chip type={t} /></span>
+        ))}
+      </div>
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full">
         {[0, 0.5, 1].map((f) => {
           const v = lo - pad + f * (hi - lo + 2 * pad)
@@ -550,8 +678,9 @@ function Trends({ all }: { all: RPitch[] }) {
 }
 
 // ---------------------------------------------------------------------------
-function BullpenLog({ all, sessions, pick }: { all: RPitch[]; sessions: string[]; pick: string }) {
+function BullpenLog({ all, sessions, pick, hand }: { all: RPitch[]; sessions: string[]; pick: string; hand: 'R' | 'L' }) {
   const [day, setDay] = useState(pick)
+  const [open, setOpen] = useState<string | null>(null)
   useEffect(() => setDay(pick), [pick])
   const list = all.filter((p) => p.session_date === day)
   const fb = list.filter((p) => pitchInfo(p.pitch_type).fam === 'fb' && p.velo != null)
@@ -564,7 +693,7 @@ function BullpenLog({ all, sessions, pick }: { all: RPitch[]; sessions: string[]
     <section className={card}>
       <div className="flex items-center justify-between gap-2">
         <div className={h2}>Bullpen Breakdown</div>
-        <select value={day} onChange={(e) => setDay(e.target.value)} className="px-2 py-1 rounded-lg border border-slate-200 text-[11px] font-bold">
+        <select value={day} onChange={(e) => { setDay(e.target.value); setOpen(null) }} className="px-2 py-1 rounded-lg border border-slate-200 text-[11px] font-bold">
           {sessions.map((s) => (
             <option key={s} value={s}>{prettyDate(s, { month: 'short', day: 'numeric', year: 'numeric' })}</option>
           ))}
@@ -572,7 +701,7 @@ function BullpenLog({ all, sessions, pick }: { all: RPitch[]; sessions: string[]
       </div>
       {fb.length >= 3 && (
         <div className="mt-2">
-          <div className="text-[10px] font-bold text-slate-400">Fastball velo by pitch (fatigue check)</div>
+          <div className="text-[10px] font-bold text-slate-400">Fastball velo by pitch (fatigue check) · tap a pitch below to see it</div>
           <svg viewBox={`0 0 ${W} ${H}`} className="w-full">
             <polyline points={fb.map((p, i) => `${10 + (i / Math.max(1, fb.length - 1)) * (W - 20)},${8 + (1 - ((p.velo as number) - lo) / (hi - lo)) * (H - 16)}`).join(' ')} fill="none" stroke="#d22d49" strokeWidth="2" />
             <text x="10" y="10" fontSize="9" fill="#94a3b8">{hi.toFixed(0)}</text>
@@ -593,7 +722,8 @@ function BullpenLog({ all, sessions, pick }: { all: RPitch[]; sessions: string[]
           </thead>
           <tbody>
             {list.map((p, i) => (
-              <tr key={p.unique_id} className="border-t border-slate-100">
+              <Fragment key={p.unique_id}>
+              <tr onClick={() => setOpen(open === p.unique_id ? null : p.unique_id)} className={`border-t border-slate-100 cursor-pointer ${open === p.unique_id ? 'bg-blue-50' : 'hover:bg-slate-50'}`}>
                 <td className="py-1.5 font-bold text-slate-400">{i + 1}</td>
                 <td><Chip type={p.pitch_type} /></td>
                 <td className="text-right px-1 font-bold tabular-nums">{f1(p.velo)}</td>
@@ -607,10 +737,49 @@ function BullpenLog({ all, sessions, pick }: { all: RPitch[]; sessions: string[]
                   {p.stuff_plus == null ? '–' : <span className="inline-block min-w-8 px-1 rounded text-white font-black text-center" style={{ background: stuffColor(p.stuff_plus) }}>{Math.round(p.stuff_plus)}</span>}
                 </td>
               </tr>
+              {open === p.unique_id && (
+                <tr>
+                  <td colSpan={10} className="p-0">
+                    <PitchDetail p={p} n={i + 1} session={list} hand={hand} />
+                  </td>
+                </tr>
+              )}
+              </Fragment>
             ))}
           </tbody>
         </table>
       </div>
     </section>
+  )
+}
+
+/** One pitch, opened from the Bullpen Breakdown: its spin, movement and location */
+function PitchDetail({ p, n, session, hand }: { p: RPitch; n: number; session: RPitch[]; hand: 'R' | 'L' }) {
+  const info = pitchInfo(p.pitch_type)
+  return (
+    <div className="sticky left-0 bg-slate-50 border-y border-slate-200 px-3 py-3 space-y-2" style={{ width: 'min(100%, calc(100vw - 3rem))', maxWidth: 560 }}>
+      <div className="flex items-center justify-between">
+        <div className="text-xs font-black text-slate-900">Pitch {n} · <Chip type={p.pitch_type} /> · {f1(p.velo)} mph</div>
+        <div className="text-[10px] font-bold text-slate-500">{p.total_spin == null ? '' : `${Math.round(p.total_spin)} rpm`} · {p.spin_dir || clockLabel(p.spin_axis)} · {p.spin_eff == null ? '' : `${Math.round(p.spin_eff)}%`}</div>
+      </div>
+      <div className="grid grid-cols-3 gap-2 items-center">
+        <div>
+          {p.spin_axis != null ? (
+            <SpinBall spin={{ clock: p.spin_axis, eff: p.spin_eff ?? 100, rpm: p.total_spin ?? 2000, color: info.color }} view="pitcher" seams={['TwoSeamFastball', 'Sinker', 'ChangeUp', 'Splitter'].includes(p.pitch_type) ? '2' : '4'} speed={1 / 40} size={104} />
+          ) : (
+            <div className="text-[10px] text-slate-400 text-center">No spin data</div>
+          )}
+          <div className="text-[10px] font-bold text-slate-500 text-center mt-1">Spin</div>
+        </div>
+        <div>
+          <MiniMovement pitches={session} highlight={p} />
+          <div className="text-[10px] font-bold text-slate-500 text-center mt-1">IVB {f1(p.ivb)} · HB {f1(p.hb)}</div>
+        </div>
+        <div>
+          <ZonePlot pitches={session} fam={info.fam} hand={hand} highlight={p} width={104} />
+          <div className="text-[10px] font-bold text-slate-500 text-center mt-1">{p.is_strike == null ? 'Location' : p.is_strike ? 'Strike' : 'Ball'}</div>
+        </div>
+      </div>
+    </div>
   )
 }
