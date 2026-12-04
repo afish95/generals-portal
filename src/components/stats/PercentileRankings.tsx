@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { useGcData } from './useGcData'
+import PlayerPhoto from '@/components/PlayerPhoto'
 import SeasonFilter, { type Period } from './SeasonFilter'
 import {
   HITTER_METRICS,
@@ -115,9 +116,13 @@ export default function PercentileRankings({
         <div className="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-6 lg:items-start">
           <section className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs space-y-4">
             <div className="flex items-center justify-between gap-2">
-              {typeof player.stats.photo === 'string' && (
+              {player.player_id ? (
+                <PlayerPhoto id={player.player_id} name={player.player_name} size={56} className="rounded-2xl shrink-0" />
+              ) : typeof player.stats.photo === 'string' ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={player.stats.photo} alt="" className="w-12 h-12 rounded-2xl object-cover bg-slate-100 shrink-0" />
+                <img src={player.stats.photo} alt="" className="w-14 h-14 rounded-2xl object-cover bg-slate-100 shrink-0" />
+              ) : (
+                <PlayerPhoto id={null} name={player.player_name} size={56} className="rounded-2xl shrink-0" />
               )}
               <div className="flex-1 min-w-0">
                 <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Percentile Rankings</div>
