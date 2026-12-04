@@ -19,7 +19,8 @@ import {
   pitchInfo,
   sd,
   stuffColor,
-  toHsStuff,
+  stuffOf,
+  stuffPlus,
   summarize,
   xrv,
   xrvOf,
@@ -50,7 +51,7 @@ export default function ArsenalReport({ athleteId, name }: { athleteId: string; 
         const rows = ((data as RPitch[]) || []).map((r) => {
           const o = { ...r } as Record<string, unknown>
           for (const k of Object.keys(o)) if (typeof o[k] === 'string' && /^-?\d+(\.\d+)?$/.test(o[k] as string) && !['unique_id', 'spin_dir', 'player_name', 'pitch_type', 'session_date', 'pitched_at'].includes(k)) o[k] = Number(o[k])
-          o.stuff_plus = toHsStuff(o.stuff_plus as number | null)
+          o.stuff_plus = stuffOf(o as RPitch)
           return o as RPitch
         })
         out.push(...rows)
@@ -59,7 +60,7 @@ export default function ArsenalReport({ athleteId, name }: { athleteId: string; 
       const { data: t } = await sb.rpc('rapsodo_team', { p_since: '2000-01-01' })
       if (cancelled) return
       setAll(out)
-      setTeam(((t as Team[]) || []).map((x) => ({ ...x, n: Number(x.n), velo: Number(x.velo), ivb: Number(x.ivb), hb: Number(x.hb), rel_side: Number(x.rel_side), stuff: toHsStuff(x.stuff) })))
+      setTeam(((t as Team[]) || []).map((x) => ({ ...x, n: Number(x.n), velo: Number(x.velo), ivb: Number(x.ivb), hb: Number(x.hb), rel_side: Number(x.rel_side), stuff: x.stuff == null ? null : Number(x.stuff) })))
     })()
     return () => {
       cancelled = true
@@ -158,7 +159,7 @@ export default function ArsenalReport({ athleteId, name }: { athleteId: string; 
           <div className="grid gap-4 md:grid-cols-2">
             <MovementPlot ps={ps} sum={sum} team={team} hand={hand} />
             <SpinLab sum={sum} />
-            <ReleasePlot ps={ps} sum={sum} hand={hand} />
+            <ReleasePlot ps={ps} hand={hand} />
             <LocationMap ps={ps} sum={sum} hand={hand} />
           </div>
           <Insights sum={sum} ps={ps} hand={hand} />
@@ -308,6 +309,11 @@ function SpinLab({ sum }: { sum: TypeSummary[] }) {
   const cur = adj ?? actual
   const c = calibrate(s)
   const est = estimateBreak(cur.clock, cur.eff, cur.spin, cur.velo, c)
+  const stuffNow = s.stuff
+  const stuffEst = stuffPlus(s.type, cur.velo, est.ivb, est.hb, s.ext, s.relH, cur.eff)
+  // shift by the model's gap on the real pitch so Reset-state numbers line up with the table
+  const stuffBase = stuffPlus(s.type, actual.velo, estimateBreak(actual.clock, actual.eff, actual.spin, actual.velo, c).ivb, estimateBreak(actual.clock, actual.eff, actual.spin, actual.velo, c).hb, s.ext, s.relH, actual.eff)
+  const stuffWhatIf = stuffEst == null ? null : stuffNow != null && stuffBase != null ? Math.max(0, Math.min(200, stuffNow + (stuffEst - stuffBase))) : stuffEst
   const seam = seams ?? defaultSeams(s.type)
   const gyro = (Math.acos(Math.min(1, cur.eff / 100)) * 180) / Math.PI
   const ssw = s.axis != null && s.moveAxis != null ? Math.abs(((s.axis - s.moveAxis + 18) % 12) - 6) * 30 : null
@@ -383,6 +389,10 @@ function SpinLab({ sum }: { sum: TypeSummary[] }) {
         <div className="flex items-center gap-3">
           <BreakPlot actual={{ ivb: s.ivb, hb: s.hb }} est={adj ? est : null} color={color} />
           <div className="flex-1 grid grid-cols-2 gap-1.5 text-center">
+            <div className="col-span-2 rounded-xl py-1.5 text-white" style={{ background: stuffColor(adj ? stuffWhatIf : stuffNow) }}>
+              <div className="text-base font-black leading-tight">{(adj ? stuffWhatIf : stuffNow) == null ? '–' : Math.round((adj ? stuffWhatIf : stuffNow) as number)}</div>
+              <div className="text-[10px] font-bold opacity-90">{adj ? 'Est. Stuff+' : 'Stuff+'}{adj && stuffWhatIf != null && stuffNow != null ? ` · ${stuffWhatIf - stuffNow >= 0 ? '+' : ''}${Math.round(stuffWhatIf - stuffNow)}` : ''}</div>
+            </div>
             <div className="rounded-xl bg-slate-50 py-1.5">
               <div className="text-sm font-black">{adj ? est.ivb.toFixed(1) : f1(s.ivb)}</div>
               <div className="text-[10px] font-bold text-slate-500">{adj ? 'Est. IVB' : 'IVB'}</div>
@@ -428,25 +438,32 @@ function BreakPlot({ actual, est, color }: { actual: { ivb: number | null; hb: n
 }
 
 // ---------------------------------------------------------------------------
-/** Release point from behind the pitcher, on the mound (mirrored for lefties) */
-function ReleasePlot({ ps, sum, hand }: { ps: RPitch[]; sum: TypeSummary[]; hand: 'R' | 'L' }) {
+type View = 'pitcher' | 'catcher'
+function ViewToggle({ view, setView }: { view: View; setView: (v: View) => void }) {
+  const seg = (on: boolean) => `px-2.5 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer ${on ? 'bg-[#1746b8] text-white' : 'text-slate-500'}`
+  return (
+    <div className="flex p-0.5 rounded-xl bg-slate-100">
+      <button type="button" onClick={() => setView('pitcher')} className={seg(view === 'pitcher')}>Pitcher</button>
+      <button type="button" onClick={() => setView('catcher')} className={seg(view === 'catcher')}>Catcher</button>
+    </div>
+  )
+}
+
+/** Release point on the mound, from the pitcher's or catcher's view */
+function ReleasePlot({ ps, hand }: { ps: RPitch[]; hand: 'R' | 'L' }) {
+  const [view, setView] = useState<View>('pitcher')
   const W = 320,
     H = 250
-  const X = (side: number) => W / 2 + (side / 4.2) * (W / 2 - 8)
+  const m = view === 'catcher' ? -1 : 1
+  const X = (side: number) => W / 2 + ((m * side) / 4.2) * (W / 2 - 8)
   const Y = (h: number) => H - 22 - (h / 7.2) * (H - 34)
-  const hs = hand === 'R' ? 1 : -1
   const rh = sd(ps.map((p) => p.rel_height)),
     rs = sd(ps.map((p) => p.rel_side))
-  const fb = sum.find((s) => pitchInfo(s.type).fam === 'fb') ?? sum[0]
-  const hand0 = fb?.relS != null && fb?.relH != null ? [fb.relS, fb.relH] : [hs * 2, 5.6]
-  const shoulder = [hs * 0.65, SHOULDER]
-  const ang = Math.round((Math.atan2(hand0[1] - shoulder[1], Math.abs(hand0[0] - shoulder[0])) * 180) / Math.PI)
-  const body = '#c7d2e5'
   return (
     <section className={card}>
       <div className="flex items-center justify-between">
         <div className={h2}>Release Point</div>
-        <div className="text-[10px] font-bold text-slate-400">From behind the mound · {hand}HP</div>
+        <ViewToggle view={view} setView={setView} />
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full mt-2">
         {[2, 4, 6].map((h) => (
@@ -455,43 +472,36 @@ function ReleasePlot({ ps, sum, hand }: { ps: RPitch[]; sum: TypeSummary[]; hand
             <text x="4" y={Y(h) + 3} fontSize="9" fill="#94a3b8">{h} ft</text>
           </g>
         ))}
+        {[-3, -2, -1, 1, 2, 3].map((x) => (
+          <text key={x} x={X(x)} y={H - 2} textAnchor="middle" fontSize="8" fill="#ffffff" opacity="0.85">{Math.abs(x)} ft</text>
+        ))}
         {/* mound + rubber */}
         <path d={`M 0 ${H - 10} Q ${W / 2} ${Y(0.9)} ${W} ${H - 10} L ${W} ${H} L 0 ${H} Z`} fill="#c98b5a" />
         <path d={`M 0 ${H - 10} Q ${W / 2} ${Y(0.9)} ${W} ${H - 10}`} fill="none" stroke="#a9693b" strokeWidth="2" />
-        <rect x={X(-1)} y={Y(0.62)} width={X(1) - X(-1)} height="6" rx="1.5" fill="#ffffff" stroke="#cbd5e1" />
-        {/* pitcher silhouette (from behind) */}
-        <g fill={body} opacity="0.9">
-          <path d={`M ${X(-0.55)} ${Y(0.6)} L ${X(-0.25)} ${Y(2.9)} L ${X(0.25)} ${Y(2.9)} L ${X(0.55)} ${Y(0.6)} L ${X(0.3)} ${Y(0.6)} L ${X(0)} ${Y(2.2)} L ${X(-0.3)} ${Y(0.6)} Z`} />
-          <rect x={X(-0.62)} y={Y(SHOULDER + 0.05)} width={X(0.62) - X(-0.62)} height={Y(2.75) - Y(SHOULDER + 0.05)} rx="12" />
-          <circle cx={X(0)} cy={Y(SHOULDER + 0.62)} r={(X(0.36) - X(0))} />
-          {/* glove arm */}
-          <line x1={X(-hs * 0.6)} y1={Y(SHOULDER - 0.1)} x2={X(-hs * 1.05)} y2={Y(3.6)} stroke={body} strokeWidth="11" strokeLinecap="round" />
-          <circle cx={X(-hs * 1.1)} cy={Y(3.5)} r="9" fill="#9fb0cc" />
-        </g>
-        {/* throwing arm to the average release */}
-        <line x1={X(shoulder[0])} y1={Y(shoulder[1])} x2={X(hand0[0])} y2={Y(hand0[1])} stroke="#94a3b8" strokeWidth="12" strokeLinecap="round" opacity="0.85" />
-        <path d={`M ${X(shoulder[0]) + hs * 26} ${Y(shoulder[1])} A 26 26 0 0 ${hs > 0 ? 0 : 1} ${X(shoulder[0]) + hs * 26 * Math.cos((ang * Math.PI) / 180)} ${Y(shoulder[1]) - 26 * Math.sin((ang * Math.PI) / 180)}`} fill="none" stroke="#64748b" strokeWidth="1.5" />
-        <text x={X(shoulder[0]) + hs * 34} y={Y(shoulder[1]) + 12} textAnchor="middle" fontSize="10" fontWeight="800" fill="#64748b">{ang}°</text>
-        {ps.map((p, i) => (p.rel_side == null || p.rel_height == null ? null : <circle key={i} cx={X(p.rel_side)} cy={Y(p.rel_height)} r="3.2" fill={pitchInfo(p.pitch_type).color} stroke="#0f172a" strokeWidth="0.6" opacity="0.8" />))}
+        <rect x={X(-1) < X(1) ? X(-1) : X(1)} y={Y(0.62)} width={Math.abs(X(1) - X(-1))} height="6" rx="1.5" fill="#ffffff" stroke="#cbd5e1" />
+        {/* center of the rubber, straight up */}
+        <line x1={X(0)} y1={Y(0.62)} x2={X(0)} y2={10} stroke="#64748b" strokeWidth="1.5" strokeDasharray="4 4" />
+        <text x={X(hand === 'R' ? 3.6 : -3.6)} y="16" textAnchor="middle" fontSize="9" fontWeight="800" fill="#94a3b8">Arm side</text>
+        {ps.map((p, i) => (p.rel_side == null || p.rel_height == null ? null : <circle key={i} cx={X(p.rel_side)} cy={Y(p.rel_height)} r="3.4" fill={pitchInfo(p.pitch_type).color} stroke="#0f172a" strokeWidth="0.6" opacity="0.85" />))}
       </svg>
       <div className="grid grid-cols-3 gap-1.5 text-center mt-1">
         <div className="rounded-xl bg-slate-50 py-1.5"><div className="text-sm font-black">{f1(mean(ps.map((p) => p.rel_height)), 2)}</div><div className="text-[10px] font-bold text-slate-500">Height (ft)</div></div>
         <div className="rounded-xl bg-slate-50 py-1.5"><div className="text-sm font-black">{f1(mean(ps.map((p) => p.rel_side)), 2)}</div><div className="text-[10px] font-bold text-slate-500">Side (ft)</div></div>
         <div className="rounded-xl bg-slate-50 py-1.5"><div className="text-sm font-black">{rh == null || rs == null ? '–' : `±${((rh + rs) * 6).toFixed(1)}″`}</div><div className="text-[10px] font-bold text-slate-500">Consistency</div></div>
       </div>
-      <p className="text-[10px] font-semibold text-slate-400 mt-2">Dots are where each pitch left the hand, behind the pitcher on the rubber. Arm angle ({ang}°) is estimated with a ~{SHOULDER} ft shoulder. Tight dots = a repeatable release.</p>
+      <p className="text-[10px] font-semibold text-slate-400 mt-2">{view === 'pitcher' ? 'Standing behind the pitcher.' : 'Looking out from behind the plate.'} Dashed line = center of the rubber. Tight dots = a repeatable release.</p>
     </section>
   )
 }
-const SHOULDER = 4.7
 
 // ---------------------------------------------------------------------------
 /** Strike zone from the pitcher's view with home plate, estimated xRV colors and pitch dots */
-function ZonePlot({ pitches, fam, hand, highlight, width = 260 }: { pitches: RPitch[]; fam: 'fb' | 'brk' | 'off'; hand: 'R' | 'L'; highlight?: RPitch | null; width?: number }) {
+function ZonePlot({ pitches, fam, hand, highlight, width = 260, view = 'pitcher' }: { pitches: RPitch[]; fam: 'fb' | 'brk' | 'off'; hand: 'R' | 'L'; highlight?: RPitch | null; width?: number; view?: View }) {
   const W = 260,
     H = 330
   // inches: side −18..18, height 0..54
-  const X = (x: number) => ((x + 18) / 36) * W
+  const m = view === 'catcher' ? -1 : 1
+  const X = (x: number) => ((m * x + 18) / 36) * W
   const Y = (y: number) => H - 6 - (y / 54) * (H - 12)
   const xs = [-18, -13.5, -ZONE.half, -ZONE.half / 3, ZONE.half / 3, ZONE.half, 13.5, 18]
   const ys = [6, 11, ZONE.bottom, 26, 34, ZONE.top, 49, 54]
@@ -506,13 +516,13 @@ function ZonePlot({ pitches, fam, hand, highlight, width = 260 }: { pitches: RPi
     <svg viewBox={`0 0 ${W} ${H}`} style={{ width, maxWidth: '100%' }} className="mx-auto block">
       {xs.slice(0, -1).map((x0, i) =>
         ys.slice(0, -1).map((y0, j) => (
-          <rect key={`${i}-${j}`} x={X(x0)} y={Y(ys[j + 1])} width={X(xs[i + 1]) - X(x0)} height={Y(y0) - Y(ys[j + 1])} fill={col(xrv(fam, (x0 + xs[i + 1]) / 2, (y0 + ys[j + 1]) / 2, hand))} stroke="#ffffff" strokeWidth="1" />
+          <rect key={`${i}-${j}`} x={Math.min(X(x0), X(xs[i + 1]))} y={Y(ys[j + 1])} width={Math.abs(X(xs[i + 1]) - X(x0))} height={Y(y0) - Y(ys[j + 1])} fill={col(xrv(fam, (x0 + xs[i + 1]) / 2, (y0 + ys[j + 1]) / 2, hand))} stroke="#ffffff" strokeWidth="1" />
         ))
       )}
-      <rect x={X(-ZONE.half)} y={Y(ZONE.top)} width={X(ZONE.half) - X(-ZONE.half)} height={Y(ZONE.bottom) - Y(ZONE.top)} fill="none" stroke="#0f172a" strokeWidth="2" />
+      <rect x={Math.min(X(-ZONE.half), X(ZONE.half))} y={Y(ZONE.top)} width={Math.abs(X(ZONE.half) - X(-ZONE.half))} height={Y(ZONE.bottom) - Y(ZONE.top)} fill="none" stroke="#0f172a" strokeWidth="2" />
       {/* dirt + home plate */}
       <rect x="0" y={Y(5.2)} width={W} height={H - Y(5.2)} fill="#c98b5a" opacity="0.35" />
-      <polygon points={`${X(-8.5)},${Y(3.8)} ${X(8.5)},${Y(3.8)} ${X(8.5)},${Y(2.2)} ${X(0)},${Y(0.6)} ${X(-8.5)},${Y(2.2)}`} fill="#ffffff" stroke="#94a3b8" strokeWidth="1.5" strokeLinejoin="round" />
+      <polygon points={view === 'catcher' ? `${X(-8.5)},${Y(3.8)} ${X(8.5)},${Y(3.8)} ${X(8.5)},${Y(2.2)} ${X(0)},${Y(0.6)} ${X(-8.5)},${Y(2.2)}` : `${X(-8.5)},${Y(0.6)} ${X(8.5)},${Y(0.6)} ${X(8.5)},${Y(2.2)} ${X(0)},${Y(3.8)} ${X(-8.5)},${Y(2.2)}`} fill="#ffffff" stroke="#94a3b8" strokeWidth="1.5" strokeLinejoin="round" />
       {pitches.filter((p) => p !== highlight && p.zone_side != null && p.zone_height != null).map((p, i) => <g key={i}>{dot(p, false)}</g>)}
       {highlight && highlight.zone_side != null && highlight.zone_height != null && dot(highlight, true)}
     </svg>
@@ -521,6 +531,7 @@ function ZonePlot({ pitches, fam, hand, highlight, width = 260 }: { pitches: RPi
 
 function LocationMap({ ps, sum, hand }: { ps: RPitch[]; sum: TypeSummary[]; hand: 'R' | 'L' }) {
   const [type, setType] = useState<string>(sum[0]?.type ?? '')
+  const [view, setView] = useState<View>('pitcher')
   const s = sum.find((x) => x.type === type) ?? sum[0]
   const fam = pitchInfo(s?.type ?? 'Fastball').fam
   const mine = ps.filter((p) => p.pitch_type === s?.type && p.zone_side != null && p.zone_height != null)
@@ -531,7 +542,7 @@ function LocationMap({ ps, sum, hand }: { ps: RPitch[]; sum: TypeSummary[]; hand
     <section className={card}>
       <div className="flex items-center justify-between">
         <div className={h2}>Location · xRV</div>
-        <div className="text-[10px] font-bold text-slate-400">Estimated · red = good for you</div>
+        <ViewToggle view={view} setView={setView} />
       </div>
       <div className="flex gap-1.5 overflow-x-auto py-2 -mx-1 px-1">
         {sum.map((x) => (
@@ -541,13 +552,13 @@ function LocationMap({ ps, sum, hand }: { ps: RPitch[]; sum: TypeSummary[]; hand
           </button>
         ))}
       </div>
-      <ZonePlot pitches={mine} fam={fam} hand={hand} />
+      <ZonePlot pitches={mine} fam={fam} hand={hand} view={view} />
       <div className="grid grid-cols-3 gap-1.5 text-center mt-2">
         <div className="rounded-xl bg-slate-50 py-1.5"><div className="text-sm font-black">{avg == null ? '–' : `${avg >= 0 ? '+' : ''}${avg.toFixed(2)}`}</div><div className="text-[10px] font-bold text-slate-500">xRV / pitch</div></div>
         <div className="rounded-xl bg-slate-50 py-1.5"><div className="text-sm font-black">{mine.length ? `${Math.round((inZone / mine.length) * 100)}%` : '–'}</div><div className="text-[10px] font-bold text-slate-500">Zone %</div></div>
         <div className="rounded-xl bg-slate-50 py-1.5"><div className="text-sm font-black">{s?.strike == null ? '–' : `${Math.round(s.strike * 100)}%`}</div><div className="text-[10px] font-bold text-slate-500">Strike %</div></div>
       </div>
-      <p className="text-[10px] font-semibold text-slate-400 mt-2">Pitcher’s view, looking in at home plate. Colors show where this pitch type usually wins or loses (an estimate we’ll tune); dots are your pitches.</p>
+      <p className="text-[10px] font-semibold text-slate-400 mt-2">{view === 'pitcher' ? 'Pitcher’s view, looking in at home plate.' : 'Catcher’s view, looking out at the pitcher.'} Red = good for the pitcher. Colors show where this pitch type usually wins or loses (an estimate we’ll tune); dots are your pitches.</p>
     </section>
   )
 }

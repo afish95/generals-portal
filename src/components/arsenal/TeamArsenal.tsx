@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
-import { arsenalStuff, maxOf, mean, pitchInfo, stuffColor, summarize, toHsStuff, type RPitch } from '@/lib/rapsodo'
+import { arsenalStuff, maxOf, mean, pitchInfo, stuffColor, summarize, stuffOf, type RPitch } from '@/lib/rapsodo'
 
 /** Stats → Training (coaches): every pitcher's Rapsodo arsenal in one table; tap for their Arsenal Report. */
 export default function TeamArsenal() {
@@ -16,8 +16,8 @@ export default function TeamArsenal() {
     ;(async () => {
       const out: RPitch[] = []
       for (let from = 0; ; from += 1000) {
-        const { data } = await sb.from('rapsodo_pitches').select('athlete_id, player_name, pitch_type, velo, stuff_plus, session_date, ivb, hb').order('id').range(from, from + 999)
-        out.push(...(((data as RPitch[]) || []).map((p) => ({ ...p, velo: p.velo == null ? null : Number(p.velo), stuff_plus: toHsStuff(p.stuff_plus) }))))
+        const { data } = await sb.from('rapsodo_pitches').select('athlete_id, player_name, pitch_type, velo, stuff_plus, session_date, ivb, hb, vb_spin, hb_spin, extension, rel_height, spin_eff').order('id').range(from, from + 999)
+        out.push(...(((data as RPitch[]) || []).map((p) => ({ ...p, velo: p.velo == null ? null : Number(p.velo), stuff_plus: stuffOf(p) }))))
         if (!data || data.length < 1000) break
       }
       const ids = [...new Set(out.map((p) => p.athlete_id).filter((x): x is string => !!x))]

@@ -22,6 +22,8 @@ export type RPitch = {
   extension: number | null
   ivb: number | null
   hb: number | null
+  vb_spin?: number | null
+  hb_spin?: number | null
   rel_height: number | null
   rel_side: number | null
   gyro: number | null
@@ -31,7 +33,7 @@ export type RPitch = {
 }
 
 export const PITCH_COLS =
-  'id, unique_id, athlete_id, player_name, pitched_at, session_date, pitch_type, is_strike, zone_side, zone_height, velo, total_spin, spin_eff, spin_dir, spin_axis, extension, ivb, hb, rel_height, rel_side, gyro, bauer, stuff_plus, video_url'
+  'id, unique_id, athlete_id, player_name, pitched_at, session_date, pitch_type, is_strike, zone_side, zone_height, velo, total_spin, spin_eff, spin_dir, spin_axis, extension, ivb, hb, vb_spin, hb_spin, rel_height, rel_side, gyro, bauer, stuff_plus, video_url'
 
 type Fam = 'fb' | 'brk' | 'off'
 /** Baseball Savant pitch colors and short names */
@@ -171,8 +173,41 @@ export const arsenalStuff = (s: TypeSummary[]) => {
   return n ? w.reduce((a, x) => a + (x.stuff as number) * x.n, 0) / n : null
 }
 /** Rapsodo's raw Stuff+ puts the average high school pitcher at 104. We rescale so HS average = 100 (above 100 beats the average HS arm). */
-export const RAPSODO_HS_AVG = 104
-export const toHsStuff = (raw: number | string | null | undefined) => (raw == null || raw === '' || Number(raw) === 0 ? null : (Number(raw) * 100) / RAPSODO_HS_AVG)
+/**
+ * Coach Fisher's Stuff+ (100 = average high school pitch, 0–200).
+ * velo mph, ivb/hb in inches (spin-based), ext ft, relH ft, eff %.
+ * Extension only counts on a real reading (4–8.5 ft): the older Rapsodo unit reported ~1.8 ft.
+ * Curveball depth counts downward break only.
+ */
+export function stuffPlus(type: string, velo: number | null | undefined, ivb: number | null | undefined, hb: number | null | undefined, ext?: number | null, relH?: number | null, eff?: number | null): number | null {
+  if (velo == null || ivb == null || hb == null) return null
+  const k = velo, t = ivb, u = Math.abs(hb)
+  const e = ext != null && ext >= 4 && ext <= 8.5 ? (ext - 5.8) / 0.5 : 0
+  let v: number
+  switch (type) {
+    case 'Fastball': case 'FourSeamFastball':
+      v = 100 + ((k - 82) / 3.5) * 25 + ((t - 16) / 3) * 15 + ((u - 4) / 3) * 5 + e * 10 + (relH == null ? 0 : ((5.8 - relH) / 0.5) * 5); break
+    case 'TwoSeamFastball': case 'Sinker':
+      v = 100 + ((k - 80) / 3.5) * 25 + ((10 - t) / 3) * 15 + ((u - 12) / 3) * 15 + e * 10; break
+    case 'Cutter':
+      v = 100 + ((k - 78) / 3.5) * 25 + ((12 - t) / 3) * 15 + ((u - 3) / 3) * 15 + e * 10; break
+    case 'Slider':
+      v = 100 + ((k - 72) / 3) * 20 + ((u - 5) / 3) * 20 + ((2 - t) / 3) * 15 + e * 5; break
+    case 'CurveBall':
+      v = 100 + ((k - 70) / 3) * 20 + ((Math.max(0, -t) - 9) / 3) * 20 + ((u - 5) / 3) * 10 + e * 5; break
+    case 'ChangeUp':
+      v = 100 + ((74 - k) / 3) * 10 + ((u - 13) / 3) * 20 + ((9 - t) / 3) * 15 + e * 5 + (eff == null ? 0 : ((eff - 90) / 5) * 5); break
+    case 'Splitter':
+      v = 100 + ((78 - k) / 3) * 10 + ((6 - t) / 3) * 25 + e * 5 + (eff == null ? 0 : ((40 - eff) / 10) * 10); break
+    default:
+      return null
+  }
+  return Math.max(0, Math.min(200, v))
+}
+const nz = (v: unknown) => (v == null || v === '' ? null : Number(v))
+/** Stuff+ for a stored pitch (spin-based break when we have it) */
+export const stuffOf = (p: Partial<RPitch> & { pitch_type: string }) =>
+  stuffPlus(p.pitch_type, nz(p.velo), nz(p.vb_spin ?? p.ivb), nz(p.hb_spin ?? p.hb), nz(p.extension), nz(p.rel_height), nz(p.spin_eff))
 
 // ---------------------------------------------------------------------------
 // Spin → movement estimate (for the Spin Lab "what if" sliders)
