@@ -10,6 +10,7 @@ import { arsenalStuff, maxOf, mean, pitchInfo, stuffColor, summarize, stuffOf, t
 export default function TeamArsenal() {
   const [rows, setRows] = useState<RPitch[] | null>(null)
   const [names, setNames] = useState<Map<string, string>>(new Map())
+  const [open, setOpen] = useState(false)
   const [showAll, setShowAll] = useState(false)
   useEffect(() => {
     const sb = createClient()
@@ -42,12 +43,12 @@ export default function TeamArsenal() {
       })
       .sort((a, b) => (a.id ? 0 : 1) - (b.id ? 0 : 1) || b.last.localeCompare(a.last))
   }, [rows, names])
-  if (!rows) return <div className="h-32 rounded-3xl bg-white/60 animate-pulse" />
+  if (!rows) return <div className="h-24 rounded-3xl bg-white/60 animate-pulse" />
   const shown = showAll ? pitchers : pitchers.filter((p) => p.id)
   return (
     <section className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs space-y-2">
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-black text-slate-900">Pitching Arsenals · Rapsodo</h2>
+        <h2 className="text-sm font-black text-slate-900">Pitching Arsenals <span className="text-[10px] font-bold text-slate-400">Stuff+ · FB Avg / Max</span></h2>
         <label className="text-[11px] font-bold text-slate-500 flex items-center gap-1.5">
           <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Include graduates
         </label>
@@ -55,28 +56,29 @@ export default function TeamArsenal() {
       {shown.length === 0 ? (
         <p className="text-xs text-slate-500">No Rapsodo data for current players yet. Import it in Coach Office → Players → Rapsodo.</p>
       ) : (
-        <div className="divide-y divide-slate-100">
-          {shown.map((p) => {
-            const inner = (
-              <div className="flex items-center gap-3 py-2.5">
-                <div className="w-11 h-11 rounded-full border-[4px] flex items-center justify-center text-xs font-black shrink-0" style={{ borderColor: stuffColor(p.stuff) }}>{p.stuff == null ? '–' : Math.round(p.stuff)}</div>
-                <div className="flex-1 min-w-0">
-                  <div className="text-sm font-extrabold text-slate-900 truncate">{p.name}{!p.id && <span className="ml-1.5 text-[10px] font-bold text-slate-400">not on roster</span>}</div>
-                  <div className="text-[11px] text-slate-500 font-semibold">
-                    {p.n} pitches · FB {p.fbAvg == null ? '–' : p.fbAvg.toFixed(1)} (max {p.fbMax == null ? '–' : p.fbMax.toFixed(1)}){p.best ? ` · best ${pitchInfo(p.best.type).label} ${Math.round(p.best.stuff!)}` : ''}
+        <>
+          <div className="divide-y divide-slate-100">
+            {(open ? shown : shown.slice(0, 5)).map((p) => {
+              const inner = (
+                <div className="flex items-center gap-2.5 py-1.5">
+                  <div className="w-8 h-8 rounded-full border-[3px] flex items-center justify-center text-[11px] font-black shrink-0" style={{ borderColor: stuffColor(p.stuff) }}>{p.stuff == null ? '–' : Math.round(p.stuff)}</div>
+                  <div className="flex-1 min-w-0 text-sm font-extrabold text-slate-900 truncate">{p.name}{!p.id && <span className="ml-1.5 text-[10px] font-bold text-slate-400">not on roster</span>}</div>
+                  <div className="text-[11px] text-slate-500 font-semibold whitespace-nowrap">
+                    FB {p.fbAvg == null ? '–' : p.fbAvg.toFixed(1)} / {p.fbMax == null ? '–' : p.fbMax.toFixed(1)}
+                    {p.best && <span className="ml-1.5 inline-block w-2 h-2 rounded-full align-middle" title={`Best: ${pitchInfo(p.best.type).label}`} style={{ background: pitchInfo(p.best.type).color }} />}
                   </div>
-                  <div className="flex gap-1 mt-1">
-                    {p.types.map((s) => (
-                      <span key={s.type} className="w-2.5 h-2.5 rounded-full" title={pitchInfo(s.type).label} style={{ background: pitchInfo(s.type).color }} />
-                    ))}
-                  </div>
+                  {p.id && <ChevronRight className="w-4 h-4 text-slate-300 shrink-0" />}
                 </div>
-                {p.id && <ChevronRight className="w-4 h-4 text-slate-300" />}
-              </div>
-            )
-            return p.id ? <Link key={p.id} href={`/arsenal?player=${p.id}`} className="block">{inner}</Link> : <div key={p.name} className="opacity-70">{inner}</div>
-          })}
-        </div>
+              )
+              return p.id ? <Link key={p.id} href={`/arsenal?player=${p.id}`} className="block">{inner}</Link> : <div key={p.name} className="opacity-70">{inner}</div>
+            })}
+          </div>
+          {shown.length > 5 && (
+            <button type="button" onClick={() => setOpen(!open)} className="w-full pt-1 text-[11px] font-extrabold text-[#1746b8] cursor-pointer">
+              {open ? 'Show Less' : `Show All ${shown.length}`}
+            </button>
+          )}
+        </>
       )}
     </section>
   )
