@@ -43,6 +43,7 @@ export default function CoachTrainingStats({ myId }: { myId: string }) {
   return (
     <div className="space-y-4">
       <TeamArsenal />
+      <h2 className="pt-2 px-1 text-lg font-black text-slate-900">Training Leaderboards</h2>
       <section className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs space-y-2.5">
         <div className="flex items-center gap-2">
           <span className="flex-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Filter</span>

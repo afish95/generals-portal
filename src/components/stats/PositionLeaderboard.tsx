@@ -171,13 +171,10 @@ export default function PositionLeaderboard({ myId, myPosition, onlyIds }: { myI
                 {board.map((r) => {
                   const rank = rankOf(board.map((b) => b.value), r.value, !metric.lowerIsBetter)
                   return (
-                    <li key={r.athlete_id} className={`flex items-center gap-3 px-4 py-3 ${r.athlete_id === myId ? 'bg-blue-50' : ''}`}>
-                      <span className="w-7 text-center text-sm font-black text-slate-400">{rank <= 3 ? medal[rank - 1] : rank}</span>
+                    <li key={r.athlete_id} className={`flex items-center gap-3 px-4 py-1.5 ${r.athlete_id === myId ? 'bg-blue-50' : ''}`}>
+                      <span className="w-6 text-center text-xs font-black text-slate-400">{rank <= 3 ? medal[rank - 1] : rank}</span>
                       <span className={`flex-1 text-sm truncate ${r.athlete_id === myId ? 'font-black text-[#1746b8]' : 'font-bold text-slate-800'}`}>{r.full_name}</span>
-                      <span className="text-right">
-                        <span className="text-base font-black text-slate-900">{fmt(metric, r.value)}</span>
-                        <span className="block text-[10px] font-bold text-slate-400">{ordinal(percentileRank(rank, board.length))} %ile</span>
-                      </span>
+                      <span className="text-sm font-black text-slate-900">{fmt(metric, r.value)}</span>
                     </li>
                   )
                 })}
