@@ -766,11 +766,11 @@ function BullpenLog({ all, sessions, pick, hand }: { all: RPitch[]; sessions: st
           </svg>
         </div>
       )}
-      <div className="overflow-x-auto -mx-4 px-4 mt-1">
-        <table className="w-full text-[11px] min-w-[520px]">
+      <div className="overflow-x-auto -mx-4 pr-4 mt-1">
+        <table className="w-full text-[11px] min-w-[536px]">
           <thead>
             <tr className="text-[10px] font-extrabold uppercase text-slate-400">
-              <th className="text-left py-1 pr-2 sticky left-0 z-10 bg-white">Pitch</th>
+              <th className="text-left py-1 pl-4 pr-2 sticky left-0 z-10 bg-white">Pitch</th>
               {['Velo', 'Spin', 'Eff', 'IVB', 'HB', 'Axis', 'Strike', 'Stuff+'].map((h) => (
                 <th key={h} className="text-right px-1">{h}</th>
               ))}
@@ -780,7 +780,7 @@ function BullpenLog({ all, sessions, pick, hand }: { all: RPitch[]; sessions: st
             {list.map((p, i) => (
               <Fragment key={p.unique_id}>
               <tr onClick={() => setOpen(open === p.unique_id ? null : p.unique_id)} className={`border-t border-slate-100 cursor-pointer ${open === p.unique_id ? 'bg-blue-50' : 'hover:bg-slate-50'}`}>
-                <td className={`py-1.5 pr-2 sticky left-0 z-10 whitespace-nowrap shadow-[1px_0_0_#f1f5f9] ${open === p.unique_id ? 'bg-blue-50' : 'bg-white'}`}>
+                <td className={`py-1.5 pl-4 pr-2 sticky left-0 z-10 whitespace-nowrap shadow-[1px_0_0_#f1f5f9] ${open === p.unique_id ? 'bg-blue-50' : 'bg-white'}`}>
                   <span className="inline-block w-5 font-bold text-slate-400">{i + 1}</span>
                   <Chip type={p.pitch_type} />
                 </td>
