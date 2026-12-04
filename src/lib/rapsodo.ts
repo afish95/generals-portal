@@ -186,7 +186,7 @@ export function stuffColor(s: number | null) {
 // by pitch family. Strike zone: ±8.5 in side, 18–42 in high (Rapsodo zone side/height in inches).
 // ---------------------------------------------------------------------------
 export const ZONE = { half: 8.5, bottom: 18, top: 42 }
-export function xrv(fam: Fam, x: number, y: number, hand: 'R' | 'L') {
+export function xrv(fam: Fam, x: number, y: number, hand: 'R' | 'L'): number {
   const inX = Math.abs(x) <= ZONE.half,
     inY = y >= ZONE.bottom && y <= ZONE.top
   const heart = Math.abs(x) <= 4.25 && y >= 24 && y <= 36
@@ -207,7 +207,7 @@ export function xrv(fam: Fam, x: number, y: number, hand: 'R' | 'L') {
   }
   return -0.8
 }
-export const xrvOf = (p: RPitch, hand: 'R' | 'L') => (p.zone_side == null || p.zone_height == null ? null : xrv(pitchInfo(p.pitch_type).fam, p.zone_side, p.zone_height, hand))
+export const xrvOf = (p: RPitch, hand: 'R' | 'L'): number | null => (p.zone_side == null || p.zone_height == null ? null : xrv(pitchInfo(p.pitch_type).fam, p.zone_side, p.zone_height, hand))
 
 // ---------------------------------------------------------------------------
 // Insights: short, plain-language takeaways (Driveline / Tread style)
