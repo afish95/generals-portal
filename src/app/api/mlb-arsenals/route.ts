@@ -1,7 +1,5 @@
 // MLB pitch shapes from Baseball Savant (pitch movement + arm angle leaderboards), cached for a day.
 // Returns a compact list the Arsenal report uses to find MLB comps.
-export const runtime = 'nodejs'
-export const revalidate = 86400
 
 const TYPES = ['FF', 'SI', 'FC', 'SL', 'ST', 'CU', 'KC', 'CH', 'FS']
 const UA = { 'User-Agent': 'Mozilla/5.0 (GeneralsBaseball app)', Accept: 'text/csv,*/*' }
@@ -31,7 +29,7 @@ function parseCsv(text: string): Record<string, string>[] {
 }
 
 async function csv(url: string) {
-  const r = await fetch(url, { headers: UA, next: { revalidate: 86400 } })
+  const r = await fetch(url, { headers: UA, cache: 'no-store' })
   if (!r.ok) throw new Error(`Savant ${r.status}`)
   return parseCsv(await r.text())
 }
