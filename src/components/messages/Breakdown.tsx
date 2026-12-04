@@ -10,7 +10,8 @@ import CompareVideo, { parseCompareLink, usePaneZoom, PANE_NO_ZOOM, type Compare
 import { ChevronLeft, ChevronRight, Circle, Columns2, Hand, Minus, Plus, Link2, Link2Off, Mic, Rows2, MoveUpRight, Pause, Pencil, Play, RotateCcw, Send, Slash, Square, Timer, Trash2, Undo2, Volume2, VolumeX, X } from 'lucide-react'
 
 export type Pt = [number, number]
-export type Shape = { k: 'pen' | 'line' | 'arrow' | 'circle' | 'angle'; c: string; p: Pt[] }
+/** w: 1 = drawn on the Compare video (points in 0–1 of the compare pane); otherwise the main video */
+export type Shape = { k: 'pen' | 'line' | 'arrow' | 'circle' | 'angle'; c: string; p: Pt[]; w?: 1 }
 export type StopTimer = { a: number | null; b: number | null }
 /** Zoom: scale and the video point (0–1) at the center of the screen */
 export type View = [number, number, number]
@@ -83,7 +84,8 @@ function applyVideoZoom(video: HTMLVideoElement | null, r: Rect, W: number, H: n
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 const fmtFine = (s: number) => `${s.toFixed(2)}s`
 
-function drawShapes(ctx: CanvasRenderingContext2D, r: Rect, shapes: Shape[], timer: StopTimer | null, base?: Rect) {
+function drawShapes(ctx: CanvasRenderingContext2D, r: Rect, all: Shape[], timer: StopTimer | null, base?: Rect, pane: 0 | 1 = 0) {
+  const shapes = all.filter((s) => (s.w ?? 0) === pane)
   const lw = Math.max(3, (base ?? r).w * 0.008)
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
@@ -271,6 +273,18 @@ export function BreakdownStudio({
     }
   })
   const [preview, setPreview] = useState<string | null>(null)
+  // Drawing on the Compare video: shapes marked w: 1, in 0–1 of the compare pane (they zoom with it)
+  const noVideo = useRef<HTMLVideoElement>(null)
+  const cmpCanvas = useOverlay(
+    (ctx, _r, W, H) => {
+      const list = [...shapes, ...(pendingAngle ? [pendingAngle] : []), ...(draft.current ? [draft.current] : [])]
+      drawShapes(ctx, { x: 0, y: 0, w: W, h: H }, list, null, undefined, 1)
+    },
+    noVideo,
+    cz.box
+  )
+  const cmode = useRef<null | 'draw' | 'zoom'>(null)
+  const cptrs = useRef(new Map<number, { clientX: number; clientY: number }>())
 
   const log = useCallback((ev: Omit<Ev, 't'>) => {
     if (recorder.current?.state === 'recording') events.current.push({ t: Math.round(performance.now() - t0.current), ...ev })
@@ -540,7 +554,8 @@ export function BreakdownStudio({
       return
     }
     const p = ptFromEvent(e)
-    if (tool === 'angle' && pendingAngle) {
+    if (pendingAngle?.w) setPendingAngle(null)
+    if (tool === 'angle' && pendingAngle && !pendingAngle.w) {
       draft.current = { ...pendingAngle, p: [...pendingAngle.p.slice(0, 2), p] }
       setPendingAngle(null)
       return
@@ -588,7 +603,9 @@ export function BreakdownStudio({
     }
     const d = draft.current
     draft.current = null
-    if (!d) return
+    if (d) finishDraft(d)
+  }
+  const finishDraft = (d: Shape) => {
     const [a, b] = [d.p[0], d.p[d.p.length - 1]]
     const tiny = Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.01
     if (d.k === 'pen') {
@@ -600,6 +617,57 @@ export function BreakdownStudio({
       return
     }
     if (!tiny || d.k === 'angle') commit(d)
+  }
+  // ----- drawing on the Compare video (one finger draws when a tool is on; two fingers zoom) -----
+  const fake = (id: number, pt: { clientX: number; clientY: number }, e: React.PointerEvent) => ({ pointerId: id, clientX: pt.clientX, clientY: pt.clientY, currentTarget: e.currentTarget }) as unknown as React.PointerEvent
+  const onCDown = (e: React.PointerEvent) => {
+    cptrs.current.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY })
+    if (!tool || cmode.current === 'zoom') {
+      cmode.current = 'zoom'
+      return cz.handlers.onPointerDown(e)
+    }
+    if (cptrs.current.size === 2) {
+      // second finger: pinch the compare video instead of drawing
+      draft.current = null
+      cmode.current = 'zoom'
+      const [id0, p0] = [...cptrs.current.entries()].find(([id]) => id !== e.pointerId)!
+      cz.handlers.onPointerDown(fake(id0, p0, e))
+      return cz.handlers.onPointerDown(e)
+    }
+    if (cptrs.current.size > 2) return
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch {}
+    cmode.current = 'draw'
+    const p = cz.toPane(e.clientX, e.clientY)
+    if (pendingAngle && !pendingAngle.w) setPendingAngle(null)
+    if (tool === 'angle' && pendingAngle?.w) {
+      draft.current = { ...pendingAngle, p: [...pendingAngle.p.slice(0, 2), p] }
+      setPendingAngle(null)
+      return
+    }
+    draft.current = { k: tool, c: color, p: tool === 'pen' ? [p] : [p, p], w: 1 }
+  }
+  const onCMove = (e: React.PointerEvent) => {
+    if (cptrs.current.has(e.pointerId)) cptrs.current.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY })
+    if (cmode.current === 'zoom') return cz.handlers.onPointerMove(e)
+    const dr = draft.current
+    if (cmode.current !== 'draw' || !dr || !dr.w) return
+    const p = cz.toPane(e.clientX, e.clientY)
+    if (dr.k === 'pen') dr.p.push(p)
+    else dr.p[dr.p.length - 1] = p
+  }
+  const onCUp = (e: React.PointerEvent) => {
+    cptrs.current.delete(e.pointerId)
+    if (cmode.current === 'zoom') {
+      cz.handlers.onPointerUp(e)
+      if (!cptrs.current.size) cmode.current = null
+      return
+    }
+    cmode.current = cptrs.current.size ? cmode.current : null
+    const d = draft.current
+    draft.current = null
+    if (d?.w) finishDraft(d)
   }
   /** Trackpad pinch / ctrl+scroll on a computer */
   const onWheel = (e: React.WheelEvent) => {
@@ -726,9 +794,17 @@ export function BreakdownStudio({
          <div ref={cz.box} className={`relative flex-1 min-w-0 min-h-0 overflow-hidden ${cmp.lay === 'stack' ? 'border-t' : 'border-l'} border-white/25`}>
            <div ref={cz.inner} className="absolute inset-0">
              <CompareVideo ref={cmpRef} src={cmp.src} onReady={(d) => setCmpDur(d)} onError={(m) => setError(m)} />
+             <canvas ref={cmpCanvas} className="absolute inset-0 w-full h-full pointer-events-none" />
            </div>
-           {/* pinch / drag / wheel to zoom the compare video */}
-           <div className="absolute inset-0 touch-none cursor-grab active:cursor-grabbing" {...cz.handlers} />
+           {/* a drawing tool draws here; no tool = drag to move; two fingers / wheel zoom */}
+           <div
+             className={`absolute inset-0 touch-none ${tool ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'}`}
+             onPointerDown={onCDown}
+             onPointerMove={onCMove}
+             onPointerUp={onCUp}
+             onPointerCancel={onCUp}
+             onWheel={cz.handlers.onWheel}
+           />
            <span className="absolute left-2 bottom-2 px-2 py-1 rounded-lg bg-slate-900/80 text-white text-[10px] font-extrabold pointer-events-none">{cmp.src.label} · {fmtFine(cmpTime)}{cz.label > 1.01 ? ` · ${cz.label.toFixed(1)}x` : ''}</span>
            <div className="absolute right-2 bottom-2 flex gap-1.5">
              {cz.label > 1.01 && <button type="button" onClick={cz.reset} className="h-8 px-2 rounded-lg bg-slate-900/80 text-white text-[10px] font-extrabold cursor-pointer">Reset</button>}
@@ -973,6 +1049,8 @@ export function BreakdownPlayer({ videoSrc, audioSrc, data, title, onClose }: { 
   const cmpRef = useRef<CompareHandle>(null)
   const cmpApplied = useRef('')
   const pz = usePaneZoom()
+  const noVideo = useRef<HTMLVideoElement>(null)
+  const cmpCanvas = useOverlay((ctx, _r, W, H) => drawShapes(ctx, { x: 0, y: 0, w: W, h: H }, shapes.current, null, undefined, 1), noVideo, pz.box)
   const showCmp = (k: Cmp | null) => {
     cmpK.current = k
     setCmpShown((cur) => (JSON.stringify(cur?.src) === JSON.stringify(k?.src) && cur?.lay === k?.lay ? cur : k))
@@ -1126,6 +1204,7 @@ export function BreakdownPlayer({ videoSrc, audioSrc, data, title, onClose }: { 
          <div ref={pz.box} className={`relative flex-1 min-w-0 min-h-0 overflow-hidden ${cmpShown.lay === 'stack' ? 'border-t' : 'border-l'} border-white/25`}>
            <div ref={pz.inner} className="absolute inset-0">
              <CompareVideo ref={cmpRef} src={cmpShown.src} onReady={() => { cmpApplied.current = ''; parkStill(); pz.show(cmpK.current?.z) }} />
+             <canvas ref={cmpCanvas} className="absolute inset-0 w-full h-full pointer-events-none" />
            </div>
            <span className="absolute left-2 bottom-2 px-2 py-1 rounded-lg bg-slate-900/80 text-white text-[10px] font-extrabold">{cmpShown.src.label}</span>
          </div>
