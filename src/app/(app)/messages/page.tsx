@@ -94,7 +94,7 @@ export default function MessagesPage() {
   }
   const memberCount = (c: Convo) => (c.kind === 'group' ? members.filter((m) => m.group_id === c.group_id).length : null)
   const subtitleOf = (c: Convo) => {
-    if (c.kind === 'direct') return 'Direct message · coaches can see all DMs'
+    if (c.kind === 'direct') return 'Direct message · head coaches can see all DMs'
     if (c.kind === 'team') return 'The whole program'
     const n = memberCount(c)
     return n !== null && coachTools ? `${n} members · coaches can see every channel` : 'Channel'
@@ -105,7 +105,8 @@ export default function MessagesPage() {
   const channels = visible
     .filter((c) => c.kind !== 'direct' && match(c))
     .sort((a, b) => (a.kind === 'team' ? -1 : b.kind === 'team' ? 1 : (groupById.get(a.group_id || 0)?.sort_order ?? 99) - (groupById.get(b.group_id || 0)?.sort_order ?? 99)))
-  const dms = visible.filter((c) => c.kind === 'direct' && match(c))
+  // A DM someone opened but never wrote in stays hidden (except the one you just opened)
+  const dms = visible.filter((c) => c.kind === 'direct' && (c.last_sender || c.id === openId) && match(c))
 
   // Desktop: always show a conversation in the right pane
   useEffect(() => {
