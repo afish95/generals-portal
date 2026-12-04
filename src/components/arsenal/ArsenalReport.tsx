@@ -991,34 +991,52 @@ function MlbComps({ sum, hand }: { sum: TypeSummary[]; hand: 'R' | 'L' }) {
   )
 }
 
-type Clip = { mp4: string | null; page: string | null; search: string; date?: string; desc?: string; velo?: number | null }
+type Clip = { mp4: string | null; page: string | null; search: string; date?: string; desc?: string; velo?: number | null; more?: boolean }
 const clipCache = new Map<string, Promise<Clip | null>>()
 /** Plays an MLB clip of this pitcher throwing this pitch (from Baseball Savant), right in the app */
 function MlbClip({ id, pt, year, name, search }: { id: number; pt: string; year: number; name: string; search: string }) {
+  const [n, setN] = useState(0)
   const [clip, setClip] = useState<Clip | null | undefined>(undefined)
   const [broken, setBroken] = useState(false)
   useEffect(() => {
     let live = true
-    const k = `${id}-${pt}-${year}`
-    if (!clipCache.has(k)) clipCache.set(k, fetch(`/api/mlb-video?id=${id}&pt=${pt}&year=${year}`).then((r) => (r.ok ? r.json() : null)).catch(() => null))
+    setClip(undefined)
+    setBroken(false)
+    const k = `${id}-${pt}-${year}-${n}`
+    if (!clipCache.has(k)) clipCache.set(k, fetch(`/api/mlb-video?id=${id}&pt=${pt}&year=${year}&n=${n}`).then((r) => (r.ok ? r.json() : null)).catch(() => null))
     clipCache.get(k)!.then((c) => live && setClip(c))
     return () => {
       live = false
     }
-  }, [id, pt, year])
-  if (clip === undefined) return <div className="mt-2 aspect-video rounded-xl bg-slate-900/90 flex items-center justify-center text-[11px] font-bold text-slate-300 animate-pulse">Finding a clip…</div>
+  }, [id, pt, year, n])
+  const btn = 'px-2 py-1 rounded-lg bg-slate-100 text-[11px] font-extrabold text-slate-700 cursor-pointer disabled:opacity-40'
+  const nav = (
+    <div className="flex items-center gap-1.5 mt-1.5">
+      <button type="button" disabled={n === 0 || clip === undefined} onClick={() => setN(n - 1)} className={btn}>‹ Previous</button>
+      <span className="text-[10px] font-bold text-slate-400">Clip {n + 1}</span>
+      <button type="button" disabled={clip === undefined || (clip != null && !clip.mp4)} onClick={() => setN(n + 1)} className={btn}>Another Clip ›</button>
+    </div>
+  )
+  if (clip === undefined)
+    return (
+      <div className="mt-2">
+        <div className="aspect-video rounded-xl bg-slate-900/90 flex items-center justify-center text-[11px] font-bold text-slate-300 animate-pulse">Finding a clip…</div>
+        {nav}
+      </div>
+    )
   const out = clip?.page || clip?.search || search
   return (
     <div className="mt-2">
       {clip?.mp4 && !broken ? (
-        <video src={clip.mp4} controls autoPlay muted playsInline preload="auto" onError={() => setBroken(true)} className="w-full aspect-video rounded-xl bg-black" title={`${name} ${SAVANT_NAME[pt] ?? pt}`} />
+        <video key={clip.mp4} src={clip.mp4} controls autoPlay muted playsInline preload="auto" onError={() => setBroken(true)} className="w-full aspect-video rounded-xl bg-black" title={`${name} ${SAVANT_NAME[pt] ?? pt}`} />
       ) : (
-        <div className="rounded-xl bg-slate-100 px-3 py-3 text-[11px] font-semibold text-slate-600">Couldn’t play this clip in the app.</div>
+        <div className="rounded-xl bg-slate-100 px-3 py-3 text-[11px] font-semibold text-slate-600">{clip && !clip.mp4 && n > 0 ? 'No more clips found for this pitch.' : 'Couldn’t play this clip in the app.'}</div>
       )}
       <div className="flex items-center justify-between mt-1 text-[10px] font-bold text-slate-400">
         <span>{clip?.date ? `${prettyDate(clip.date, { month: 'short', day: 'numeric', year: 'numeric' })} · ${clip.desc ?? ''}${clip.velo ? ` · ${clip.velo.toFixed(1)} mph` : ''}` : ''}</span>
         <a href={out} target="_blank" rel="noopener noreferrer" className="text-[#1746b8]">Open on Savant ↗</a>
       </div>
+      {nav}
     </div>
   )
 }

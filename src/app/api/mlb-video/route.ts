@@ -34,6 +34,7 @@ export async function GET(req: Request) {
   const pt = (u.searchParams.get('pt') || '').replace(/[^A-Z]/g, '')
   const year = Number(u.searchParams.get('year')) || new Date().getUTCFullYear()
   const debug = u.searchParams.get('debug') === '1'
+  const want = Math.max(0, Math.min(25, Number(u.searchParams.get('n')) || 0))
   const page = (playId: string) => `https://baseballsavant.mlb.com/sporty-videos?playId=${playId}`
   const search = `https://baseballsavant.mlb.com/statcast_search?hfPT=${pt}%7C&hfSea=${year}%7C&player_type=pitcher&pitchers_lookup%5B%5D=${id}&type=details&min_pitches=0&min_results=0#results`
   const log: unknown[] = []
@@ -48,9 +49,16 @@ export async function GET(req: Request) {
     if (debug) log.push({ csvStatus: r.status, rows: rows.length, cols: Object.keys(rows[0] || {}), head: text.slice(0, 200) })
     // Prefer recent strikes/whiffs (the pitch at its best), then anything recent
     const sorted = [...rows].sort((a, b) => (b.game_date || '').localeCompare(a.game_date || ''))
-    const picks = [...sorted.filter((x) => GOOD.includes(x.description)), ...sorted].slice(0, 6)
+    const seen = new Set<string>()
+    const picks = [...sorted.filter((x) => GOOD.includes(x.description)), ...sorted].filter((x) => {
+      const k = `${x.game_pk}-${x.at_bat_number}-${x.pitch_number}`
+      return seen.has(k) ? false : (seen.add(k), true)
+    })
+    let found = 0,
+      tries = 0
     const feeds = new Map<string, unknown>()
     for (const x of picks) {
+      if (++tries > want + 8) break
       let playId = x.play_id || x.sv_id_play || ''
       if (!playId) {
         const gp = x.game_pk
@@ -68,12 +76,12 @@ export async function GET(req: Request) {
       const html = v.ok ? await v.text() : ''
       const mp4 = html.match(/https:\/\/sporty-clips\.mlb\.com\/[^"'\s<>]+?\.mp4/)?.[0]
       if (debug) log.push({ videoStatus: v.status, mp4: mp4 || null, len: html.length })
+      if (mp4 && found++ < want) continue
       if (mp4)
         return Response.json(
-          { mp4, page: page(playId), search, date: x.game_date, desc: x.description?.replace(/_/g, ' '), velo: Number(x.release_speed) || null, log: debug ? log : undefined },
+          { mp4, page: page(playId), search, date: x.game_date, desc: x.description?.replace(/_/g, ' '), velo: Number(x.release_speed) || null, n: want, more: picks.length > tries, log: debug ? log : undefined },
           { headers: { 'Cache-Control': 'public, max-age=3600, s-maxage=604800, stale-while-revalidate=86400' } }
         )
-      if (playId) return Response.json({ mp4: null, page: page(playId), search, log: debug ? log : undefined })
     }
     return Response.json({ mp4: null, page: null, search, log: debug ? log : undefined })
   } catch (e) {
