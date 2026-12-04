@@ -895,7 +895,7 @@ function MlbComps({ sum, hand }: { sum: TypeSummary[]; hand: 'R' | 'L' }) {
             const d2 =
               ((p.ivb - s.ivb!) / 2) ** 2 +
               ((p.hb - hbArm) / 2) ** 2 +
-              (myArm != null && p.arm != null ? ((p.arm - myArm) / 7) ** 2 : 0.5) +
+              (myArm != null && p.arm != null ? ((p.arm - myArm) / 7) ** 2 : 1.5) +
               (gap != null && g != null ? ((g - gap) / 2.5) ** 2 : 0)
             return { p, d2, match: Math.round(100 * Math.exp(-d2 / 8)) }
           })

@@ -41,7 +41,7 @@ async function season(year: number) {
     )
   )
   const arms = await csv(
-    `https://baseballsavant.mlb.com/leaderboard/pitcher-arm-angles?batSide=&dateStart=&dateEnd=&gameType=R&groupBy=&min=q&perspective=back&pitchHand=&pitchType=&season=${year}&size=small&sort=ascending&team=&csv=true`
+    `https://baseballsavant.mlb.com/leaderboard/pitcher-arm-angles?batSide=&dateStart=&dateEnd=&gameType=R&groupBy=&min=100&perspective=back&pitchHand=&pitchType=&season=${year}&size=small&sort=ascending&team=&csv=true`
   ).catch(() => [] as Record<string, string>[])
   return { move, arms }
 }
@@ -55,13 +55,8 @@ export async function GET() {
     ;({ move, arms } = await season(year))
   }
   const arm = new Map(arms.map((a) => [a.pitcher, Number(a.ball_angle)]))
-  // Horizontal break: make arm side positive for both hands (sign taken from each hand's 4-seams)
-  const ff = move[0] || []
-  const med = (h: string) => {
-    const v = ff.filter((r) => r.pitch_hand === h).map((r) => Number(r.pitcher_break_x)).filter(Number.isFinite).sort((a, b) => a - b)
-    return v.length ? (v[Math.floor(v.length / 2)] >= 0 ? 1 : -1) : 1
-  }
-  const sign: Record<string, number> = { R: med('R'), L: med('L') }
+  // Savant's horizontal break is a size; arm side + for fastballs, sinkers, changeups, splitters; glove side − for the rest
+  const GLOVE = new Set(['FC', 'SL', 'ST', 'CU', 'KC'])
   const pitches = move.flatMap((rows, i) =>
     rows
       .map((r) => ({
@@ -72,7 +67,7 @@ export async function GET() {
         pt: TYPES[i],
         velo: Number(r.avg_speed),
         ivb: Number(r.pitcher_break_z_induced),
-        hb: Number(r.pitcher_break_x) * (sign[r.pitch_hand] ?? 1),
+        hb: Math.abs(Number(r.pitcher_break_x)) * (GLOVE.has(TYPES[i]) ? -1 : 1),
         n: Number(r.pitches_thrown),
         arm: arm.get(r.pitcher_id) ?? null,
       }))
