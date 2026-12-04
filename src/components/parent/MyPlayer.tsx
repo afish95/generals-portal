@@ -19,7 +19,7 @@ type Focus = { id: number; title: string; metric_label: string | null; baseline:
 
 const BAT: [string, string][] = [['AVG', 'AVG'], ['OBP', 'OBP'], ['OPS', 'OPS'], ['H', 'Hits'], ['RBI', 'RBI'], ['SB', 'SB']]
 const PIT: [string, string][] = [['ERA', 'ERA'], ['IP', 'IP'], ['SO', 'K'], ['WHIP', 'WHIP'], ['W', 'W'], ['BB', 'BB']]
-const fmt = (k: string, v: number | string | undefined) => {
+const fmt = (k: string, v: number | string | null | undefined) => {
   if (v == null || v === '') return '–'
   const n = Number(v)
   if (Number.isNaN(n)) return String(v)
@@ -90,7 +90,7 @@ export default function MyPlayer() {
 
   if (!child) return <NoPlayer />
   const first = child.full_name.split(' ')[0]
-  const statGrid = (title: string, keys: [string, string][], s: Record<string, number | string>) => (
+  const statGrid = (title: string, keys: [string, string][], s: Record<string, number | string | null | undefined>) => (
     <div>
       <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1.5">{title}</div>
       <div className="grid grid-cols-3 gap-1.5">
