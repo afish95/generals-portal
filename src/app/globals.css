@@ -163,3 +163,17 @@ label > select {
 @media print {
   .print-avoid { break-inside: avoid; }
 }
+
+/* Sticky page tabs (Stats, Training): on phones, as the header collapses they shrink and tuck in at the top,
+   level with the floating Messages button (which ends ~40px wide at the right edge). Follows --p like the header. */
+@media (max-width: 1023px) {
+  .gen-tabs {
+    top: calc(env(safe-area-inset-top) + 3.5rem - var(--p, 0) * 52px) !important;
+    margin-right: calc(var(--p, 0) * 48px);
+    padding: calc(4px - var(--p, 0) * 2px) !important;
+  }
+  .gen-tabs > button {
+    padding-top: calc(8px - var(--p, 0) * 2px) !important;
+    padding-bottom: calc(8px - var(--p, 0) * 2px) !important;
+  }
+}

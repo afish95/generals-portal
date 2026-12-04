@@ -303,6 +303,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       frame = 0
       const p = Math.min(1, Math.max(0, window.scrollY / 90))
       headerRef.current?.style.setProperty('--p', p.toFixed(3))
+      // Page tab bars (Stats, Training) read it too, to tuck in beside Messages
+      document.documentElement.style.setProperty('--p', p.toFixed(3))
       setCompact((c) => (c ? p > 0.4 : p > 0.6))
     }
     const on = () => {
