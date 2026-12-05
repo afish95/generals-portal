@@ -13,6 +13,7 @@ export const READ_RPCS = new Set([
   'pitching_lines',
   'game_seasons',
   'drill_trends',
+  'training_marks',
   'drill_ranks',
   'conversations_for',
   'conversation_reads',

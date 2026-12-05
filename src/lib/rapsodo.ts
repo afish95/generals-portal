@@ -107,7 +107,10 @@ export const handOf = (ps: RPitch[]): 'R' | 'L' => {
 }
 /** Approximate arm angle from release height and side (shoulder height ~4.7 ft): 0° sidearm, 90° straight over the top */
 export const SHOULDER_FT = 4.7
-export const armAngle = (relH: number | null, relS: number | null) => (relH == null || relS == null ? null : (Math.atan2(relH - SHOULDER_FT, Math.abs(relS)) * 180) / Math.PI)
+/** Estimated throwing shoulder: Rapsodo doesn't measure it, so ~4.7 ft up and ~0.25 ft to the arm side of center */
+export const SHOULDER_X_FT = 0.25
+export const armAngle = (relH: number | null, relS: number | null) =>
+  relH == null || relS == null ? null : (Math.atan2(relH - SHOULDER_FT, Math.abs(relS) - SHOULDER_X_FT) * 180) / Math.PI
 
 export type TypeSummary = {
   type: string
