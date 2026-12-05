@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
-import { armAngle, mean, pitchInfo, type RPitch } from '@/lib/rapsodo'
+import { armAngle, mean, pitchInfo, SHOULDER_FT, SHOULDER_X_FT, type RPitch } from '@/lib/rapsodo'
 import { useStaffPitches } from '@/components/arsenal/staffData'
 
 type Arm = { type: string; n: number; velo: number | null; ivb: number; hb: number; stuff: number | null }
@@ -76,9 +76,9 @@ export default function StaffCompare() {
 
   // ---- release map (from behind, lefties mirrored) ----
   const RW = 340,
-    RH = 230
-  const RX = (v: number) => 34 + ((v + 0.4) / 3.4) * (RW - 46)
-  const RY = (h: number) => RH - 22 - ((h - 4.4) / 2.5) * (RH - 34)
+    RH = 300
+  const RX = (v: number) => 28 + ((v + 4) / 8) * (RW - 34)
+  const RY = (h: number) => RH - 14 - (h / 7.6) * (RH - 22)
   // ---- movement map (arm side right) ----
   const MW = 340,
     MH = 320
@@ -117,41 +117,75 @@ export default function StaffCompare() {
       ) : (
         <>
           <div>
-            <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Release Point · Arm Angle</div>
-            <svg viewBox={`0 0 ${RW} ${RH}`} className="w-full mt-1">
-              <rect x="0" y={RH - 16} width={RW} height="16" fill="#c98b5a" opacity="0.35" />
-              {[5, 5.5, 6, 6.5].map((h) => (
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Shoulder and Ball at Release · Arm Angle</div>
+            <svg viewBox={`0 0 ${RW} ${RH}`} className="w-full mt-1 rounded-2xl" style={{ background: '#eef6f8' }}>
+              {[1, 2, 3, 4, 5, 6, 7].map((h) => (
                 <g key={h}>
-                  <line x1="30" x2={RW - 4} y1={RY(h)} y2={RY(h)} stroke="#eef2f7" />
-                  <text x="2" y={RY(h) + 3} fontSize="9" fill="#94a3b8">{h} ft</text>
+                  <line x1="26" x2={RW - 4} y1={RY(h)} y2={RY(h)} stroke="#dbe7ec" />
+                  <text x="22" y={RY(h) + 3} fontSize="8" fill="#64748b" textAnchor="end">{h}</text>
                 </g>
               ))}
-              {[0, 1, 2, 3].map((v) => (
-                <text key={v} x={RX(v)} y={RH - 4} fontSize="9" fill="#64748b" textAnchor="middle">{v} ft</text>
+              {[-3, -2, -1, 1, 2, 3].map((v) => (
+                <g key={v}>
+                  <line x1={RX(v)} x2={RX(v)} y1="6" y2={RY(0)} stroke="#dbe7ec" />
+                  <text x={RX(v)} y={RH - 3} fontSize="8" fill="#64748b" textAnchor="middle">{Math.abs(v)}</text>
+                </g>
               ))}
-              <line x1={RX(0)} x2={RX(0)} y1={RY(4.45)} y2="8" stroke="#94a3b8" strokeDasharray="4 4" />
-              <text x={RW - 4} y="12" fontSize="9" fontWeight="800" fill="#94a3b8" textAnchor="end">Arm side →</text>
-              {pitchers.map((p) => {
-                const on = sel === p.key
-                return <line key={`l${p.key}`} x1={RX(0.65)} y1={RY(4.7)} x2={RX(Math.abs(p.rs))} y2={RY(p.rh)} stroke={p.hand === 'L' ? '#7c3aed' : '#1746b8'} strokeWidth={on ? 2.5 : 1} opacity={sel && !on ? 0.12 : 0.4} />
-              })}
-              <circle cx={RX(0.65)} cy={RY(4.7)} r="3" fill="#94a3b8" />
-              {pitchers.map((p) => {
+              {/* mound, then the center line */}
+              <path d={`M ${RX(-4)} ${RY(0)} Q ${RX(0)} ${RY(0.55)} ${RX(4)} ${RY(0)} Z`} fill="#e2e8f0" />
+              <text x={RX(0)} y={RY(0.12)} fontSize="7" fontWeight="700" fill="#94a3b8" textAnchor="middle">PITCHER PERSPECTIVE</text>
+              <line x1={RX(0)} x2={RX(0)} y1="6" y2={RY(0.3)} stroke="#ffffff" strokeWidth="3" />
+              <text x={RX(-3.9)} y="14" fontSize="8" fontWeight="800" fill="#7c3aed">LHP ←</text>
+              <text x={RX(3.9)} y="14" fontSize="8" fontWeight="800" fill="#f08a24" textAnchor="end">→ RHP</text>
+              {[...pitchers].sort((a, b) => (sel === a.key ? 1 : sel === b.key ? -1 : 0)).map((p) => {
                 const on = sel === p.key,
-                  x = RX(Math.abs(p.rs)),
-                  y = RY(p.rh)
+                  dim = !!sel && !on
+                const sgn = p.hand === 'R' ? 1 : -1
+                const sx = RX(sgn * SHOULDER_X_FT),
+                  sy = RY(SHOULDER_FT),
+                  bx = RX(p.rs),
+                  by = RY(p.rh)
+                const last = p.name.split(' ').slice(-1)[0].toUpperCase()
                 return (
-                  <g key={p.key} onClick={() => tap(p.key)} className="cursor-pointer">
-                    <circle cx={x} cy={y} r="11" fill="transparent" />
-                    <circle cx={x} cy={y} r={on ? 6.5 : 4.5} fill={p.hand === 'L' ? '#7c3aed' : '#1746b8'} stroke="#fff" strokeWidth="1.5" opacity={sel && !on ? 0.3 : 1} />
+                  <g key={p.key} onClick={() => tap(p.key)} className="cursor-pointer" opacity={dim ? 0.22 : 1}>
+                    <line x1={sx} y1={sy} x2={bx} y2={by} stroke={on ? '#475569' : '#94a3b8'} strokeWidth={on ? 6 : 3.5} strokeLinecap="round" opacity={on ? 0.95 : 0.55} />
+                    <rect x={sx - 4.5} y={sy - 4.5} width="9" height="9" transform={`rotate(${sgn * 20} ${sx} ${sy})`} fill="#3f8f99" stroke="#fff" strokeWidth="1" />
+                    <circle cx={bx} cy={by} r="12" fill="transparent" />
+                    <circle cx={bx} cy={by} r={on ? 6.5 : 5} fill={p.hand === 'L' ? '#a78bfa' : '#fdba74'} stroke={p.hand === 'L' ? '#7c3aed' : '#f08a24'} strokeWidth="1.5" />
                     {(on || !sel) && (
-                      <text x={x + 6} y={y - 5} fontSize="9" fontWeight="700" fill="#334155">{short(p.name)} {p.arm == null ? '' : `${Math.round(p.arm)}°`}</text>
+                      <text x={bx + sgn * 8} y={by - 6} fontSize="8.5" fontWeight="900" fill="#1e3a8a" textAnchor={p.hand === 'L' ? 'end' : 'start'}>
+                        {last}
+                        {on && p.arm != null ? ` ${Math.round(p.arm)}°` : ''}
+                      </text>
                     )}
                   </g>
                 )
               })}
+              <text x="6" y={RY(3.5)} fontSize="7" fontWeight="800" fill="#64748b" transform={`rotate(-90 6 ${RY(3.5)})`} textAnchor="middle">FEET FROM GROUND</text>
             </svg>
-            <p className="text-[10px] font-semibold text-slate-400">Behind the mound; lefties (violet) mirrored so arm side is right. Line runs from the shoulder to the release = arm angle (estimated).</p>
+            {/* arm angle cards, highest slot first */}
+            <div className="flex gap-2 overflow-x-auto no-scrollbar mt-2 pb-1">
+              {pitchers.map((p) => {
+                const on = sel === p.key
+                const a = ((p.arm ?? 0) * Math.PI) / 180
+                const sgn = p.hand === 'R' ? 1 : -1
+                return (
+                  <button key={p.key} type="button" onClick={() => tap(p.key)} className={`shrink-0 w-[88px] rounded-2xl border px-2 pt-1.5 pb-2 text-center cursor-pointer ${on ? 'border-[#1746b8] bg-blue-50' : 'border-amber-200 bg-white'}`}>
+                    <div className="text-[11px] font-black text-slate-900 truncate">{short(p.name)}</div>
+                    <div className="text-[9px] font-bold text-slate-400">{p.hand}HP</div>
+                    <svg viewBox="0 0 60 40" className="w-full h-9">
+                      <line x1="10" x2="50" y1="30" y2="30" stroke="#e2e8f0" />
+                      <line x1="30" y1="30" x2={30 + sgn * Math.cos(a) * 22} y2={30 - Math.sin(a) * 22} stroke="#0f172a" strokeWidth="3" strokeLinecap="round" />
+                      <rect x="27" y="27" width="6" height="6" fill="#3f8f99" />
+                      <circle cx={30 + sgn * Math.cos(a) * 22} cy={30 - Math.sin(a) * 22} r="3" fill="#fff" stroke="#0f172a" strokeWidth="1.5" />
+                    </svg>
+                    <div className="text-[9px] font-bold text-slate-400 leading-none">ARM ANGLE</div>
+                    <div className="text-base font-black text-slate-900 leading-tight">{p.arm == null ? '–' : `${Math.round(p.arm)}°`}</div>
+                  </button>
+                )
+              })}
+            </div>
+            <p className="text-[10px] font-semibold text-slate-400">Pitcher’s view: righties release to the right of center, lefties to the left. Ball = average release point from Rapsodo; shoulder is estimated (about 4.7 ft up, a few inches to the arm side), so arm angles are estimates.</p>
           </div>
 
           <div>
