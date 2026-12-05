@@ -391,10 +391,23 @@ function SpinLab({ sum }: { sum: TypeSummary[] }) {
         </div>
         {adj && (
           <div className="grid grid-cols-2 gap-x-3 gap-y-1">
+            {slider('Efficiency', 'eff', 0, 100, 0.1, `${Math.round(cur.eff)}%`)}
+            {/* Gyro degree is the other side of efficiency: efficiency ≈ cos(gyro). Moving either moves both. */}
+            <label className="block">
+              <div className="flex justify-between text-[10px] font-extrabold text-slate-500"><span>Gyro Degree</span><span className="text-slate-900">{Math.round(gyro)}°</span></div>
+              <input
+                type="range"
+                min={0}
+                max={90}
+                step={1}
+                value={Math.round(gyro)}
+                onChange={(e) => setAdj({ ...cur, eff: Math.round(Math.cos((Number(e.target.value) * Math.PI) / 180) * 1000) / 10 })}
+                className="w-full accent-[#1746b8]"
+              />
+            </label>
             {slider('Spin Axis', 'clock', 0.25, 12, 0.25, clockLabel(cur.clock))}
-            {slider('Efficiency', 'eff', 0, 100, 1, `${Math.round(cur.eff)}%`)}
             {slider('Spin Rate', 'spin', 500, 3200, 10, `${Math.round(cur.spin)} rpm`)}
-            {slider('Velo', 'velo', 50, 95, 0.5, `${cur.velo.toFixed(1)} mph`)}
+            <div className="col-span-2">{slider('Velo', 'velo', 50, 95, 0.5, `${cur.velo.toFixed(1)} mph`)}</div>
           </div>
         )}
         <div className="flex items-center gap-3">
@@ -416,7 +429,7 @@ function SpinLab({ sum }: { sum: TypeSummary[] }) {
             </div>
           </div>
         </div>
-        {adj && <p className="text-[10px] font-semibold text-slate-400">Estimate: break grows with spin × efficiency and shrinks with velo, pointed along the spin axis (tuned to this pitch’s real numbers). Real pitches can differ (seam effects).</p>}
+        {adj && <p className="text-[10px] font-semibold text-slate-400">Estimate: break grows with spin × efficiency and shrinks with velo; more gyro = less efficiency = less break. Pointed along the spin axis (tuned to this pitch’s real numbers). Real pitches can differ (seam effects).</p>}
       </div>
 
       <p className="text-[10px] font-semibold text-slate-400 mt-2">
