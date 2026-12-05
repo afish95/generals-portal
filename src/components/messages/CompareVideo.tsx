@@ -15,6 +15,8 @@ export type CompareHandle = {
   paused: () => boolean
   /** How far it may drift before we re-seek (YouTube seeks are slow) */
   tolerance: number
+  /** Loaded (YouTube: primed, so it shows frames). Don't drive it before this. */
+  ready: () => boolean
 }
 
 /** Read a pasted link: YouTube, Google Drive, or a direct video file */
@@ -63,7 +65,12 @@ const CompareVideo = forwardRef<CompareHandle, { src: CompareSrc; onReady?: (dur
   const video = useRef<HTMLVideoElement>(null)
   const host = useRef<HTMLDivElement>(null)
   const yt = useRef<any>(null)
-  const [ready, setReady] = useState(false)
+  const [ready, setReadyState] = useState(false)
+  const readyRef = useRef(false)
+  const setReady = (v: boolean) => {
+    readyRef.current = v
+    setReadyState(v)
+  }
 
   useImperativeHandle(
     ref,
@@ -71,6 +78,7 @@ const CompareVideo = forwardRef<CompareHandle, { src: CompareSrc; onReady?: (dur
       src.kind === 'youtube'
         ? {
             tolerance: 0.35,
+            ready: () => readyRef.current,
             time: () => yt.current?.getCurrentTime?.() ?? 0,
             duration: () => yt.current?.getDuration?.() ?? 0,
             seek: (t) => yt.current?.seekTo?.(Math.max(0, t), true),
@@ -83,6 +91,7 @@ const CompareVideo = forwardRef<CompareHandle, { src: CompareSrc; onReady?: (dur
           }
         : {
             tolerance: 0.12,
+            ready: () => readyRef.current,
             time: () => video.current?.currentTime ?? 0,
             duration: () => video.current?.duration || 0,
             seek: (t) => {

@@ -298,7 +298,7 @@ export function BreakdownStudio({
       if (v) setTime(v.currentTime)
       const k = cmpLive.current,
         cv = cmpRef.current
-      if (k && cv) {
+      if (k && cv && cv.ready()) {
         setCmpTime(cv.time())
         const pl = !cv.paused()
         if (pl !== cmpPlayingRef.current) {
@@ -1138,7 +1138,9 @@ export function BreakdownPlayer({ videoSrc, audioSrc, data, title, onClose }: { 
       const k = cmpK.current,
         cv = cmpRef.current
       pz.show(k?.z)
-      if (k && cv && v) {
+      // Wait until the compare video is ready: YouTube must finish its muted warm-up play,
+      // or it stays black (pausing it mid warm-up is what blanked YouTube compares for players)
+      if (k && cv && v && cv.ready()) {
         const moving = ctrl.current.playing && !!a && !a.paused && !a.ended
         if (k.l && moving) {
           const want = v.currentTime + k.o
