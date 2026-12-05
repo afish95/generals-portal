@@ -305,7 +305,8 @@ function MovementPlot({ ps, sum, team, hand }: { ps: RPitch[]; sum: TypeSummary[
 }
 
 // ---------------------------------------------------------------------------
-type Adj = { clock: number; eff: number; spin: number; velo: number }
+/** gyro: signed degrees (Rapsodo's Gyro Degree); kept in step with efficiency (eff ≈ cos gyro) when either slider moves */
+type Adj = { clock: number; eff: number; spin: number; velo: number; gyro: number }
 function SpinLab({ sum }: { sum: TypeSummary[] }) {
   const usable = sum.filter((s) => s.axis != null)
   const [type, setType] = useState(usable[0]?.type ?? '')
@@ -316,7 +317,8 @@ function SpinLab({ sum }: { sum: TypeSummary[] }) {
   const [speed, setSpeed] = useState(1 / 40)
   const [adj, setAdj] = useState<Adj | null>(null)
   if (!s) return null
-  const actual: Adj = { clock: s.axis ?? 12, eff: s.eff ?? 100, spin: s.spin ?? 2000, velo: s.velo ?? 75 }
+  const effGyro = (e: number) => (Math.acos(Math.max(0, Math.min(1, e / 100))) * 180) / Math.PI
+  const actual: Adj = { clock: s.axis ?? 12, eff: s.eff ?? 100, spin: s.spin ?? 2000, velo: s.velo ?? 75, gyro: s.gyro ?? effGyro(s.eff ?? 100) }
   const cur = adj ?? actual
   const c = calibrate(s)
   const est = estimateBreak(cur.clock, cur.eff, cur.spin, cur.velo, c)
@@ -326,7 +328,8 @@ function SpinLab({ sum }: { sum: TypeSummary[] }) {
   const stuffBase = stuffPlus(s.type, actual.velo, estimateBreak(actual.clock, actual.eff, actual.spin, actual.velo, c).ivb, estimateBreak(actual.clock, actual.eff, actual.spin, actual.velo, c).hb, s.ext, s.relH, actual.eff)
   const stuffWhatIf = stuffEst == null ? null : stuffNow != null && stuffBase != null ? Math.max(0, Math.min(200, stuffNow + (stuffEst - stuffBase))) : stuffEst
   const seam = seams ?? defaultSeams(s.type)
-  const gyro = (Math.acos(Math.min(1, cur.eff / 100)) * 180) / Math.PI
+  const gyro = Math.abs(cur.gyro)
+  const gSign = cur.gyro < 0 ? -1 : 1
   const ssw = s.axis != null && s.moveAxis != null ? Math.abs(((s.axis - s.moveAxis + 18) % 12) - 6) * 30 : null
   const seg = (on: boolean) => `px-2.5 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer ${on ? 'bg-[#1746b8] text-white' : 'text-slate-500'}`
   const color = pitchInfo(s.type).color
@@ -354,13 +357,13 @@ function SpinLab({ sum }: { sum: TypeSummary[] }) {
           </button>
         ))}
       </div>
-      <SpinBall spin={{ clock: cur.clock, eff: cur.eff, rpm: cur.spin, color }} view={view} seams={seam} speed={speed} size={230} />
+      <SpinBall spin={{ clock: cur.clock, eff: cur.eff, rpm: cur.spin, color, gyro: cur.gyro }} view={view} seams={seam} speed={speed} size={230} />
       <div className="grid grid-cols-4 gap-1.5 mt-2 text-center">
         {[
           ['Spin', `${Math.round(cur.spin)}`],
           ['Axis', clockLabel(cur.clock)],
           ['Eff', `${Math.round(cur.eff)}%`],
-          ['Gyro', `${Math.round(gyro)}°`],
+          ['Gyro', `${Math.round(cur.gyro)}°`],
         ].map(([k, v]) => (
           <div key={k} className={`rounded-xl py-1.5 ${adj ? 'bg-amber-50' : 'bg-slate-50'}`}>
             <div className="text-sm font-black text-slate-900">{v}</div>
@@ -391,10 +394,26 @@ function SpinLab({ sum }: { sum: TypeSummary[] }) {
         </div>
         {adj && (
           <div className="grid grid-cols-2 gap-x-3 gap-y-1">
+            <label className="block">
+              <div className="flex justify-between text-[10px] font-extrabold text-slate-500"><span>Efficiency</span><span className="text-slate-900">{Math.round(cur.eff)}%</span></div>
+              <input type="range" min={0} max={100} step={0.1} value={cur.eff} onChange={(e) => { const v = Number(e.target.value); setAdj({ ...cur, eff: v, gyro: gSign * effGyro(v) }) }} className="w-full accent-[#1746b8]" />
+            </label>
+            {/* Gyro degree is the other side of efficiency: efficiency ≈ cos(gyro). Moving either moves both. */}
+            <label className="block">
+              <div className="flex justify-between text-[10px] font-extrabold text-slate-500"><span>Gyro Degree</span><span className="text-slate-900">{Math.round(gyro)}°</span></div>
+              <input
+                type="range"
+                min={0}
+                max={90}
+                step={1}
+                value={Math.round(gyro)}
+                onChange={(e) => { const g = Number(e.target.value); setAdj({ ...cur, gyro: gSign * g, eff: Math.round(Math.cos((g * Math.PI) / 180) * 1000) / 10 }) }}
+                className="w-full accent-[#1746b8]"
+              />
+            </label>
             {slider('Spin Axis', 'clock', 0.25, 12, 0.25, clockLabel(cur.clock))}
-            {slider('Efficiency', 'eff', 0, 100, 1, `${Math.round(cur.eff)}%`)}
             {slider('Spin Rate', 'spin', 500, 3200, 10, `${Math.round(cur.spin)} rpm`)}
-            {slider('Velo', 'velo', 50, 95, 0.5, `${cur.velo.toFixed(1)} mph`)}
+            <div className="col-span-2">{slider('Velo', 'velo', 50, 95, 0.5, `${cur.velo.toFixed(1)} mph`)}</div>
           </div>
         )}
         <div className="flex items-center gap-3">
@@ -416,7 +435,7 @@ function SpinLab({ sum }: { sum: TypeSummary[] }) {
             </div>
           </div>
         </div>
-        {adj && <p className="text-[10px] font-semibold text-slate-400">Estimate: break grows with spin × efficiency and shrinks with velo, pointed along the spin axis (tuned to this pitch’s real numbers). Real pitches can differ (seam effects).</p>}
+        {adj && <p className="text-[10px] font-semibold text-slate-400">Estimate: break grows with spin × efficiency and shrinks with velo; more gyro = less efficiency = less break. Pointed along the spin axis (tuned to this pitch’s real numbers). Real pitches can differ (seam effects).</p>}
       </div>
 
       <p className="text-[10px] font-semibold text-slate-400 mt-2">
@@ -855,7 +874,7 @@ function PitchDetail({ p, n, session, hand, onEdit, onGone }: { p: RPitch; n: nu
       <div className="grid grid-cols-3 gap-2 items-center">
         <div>
           {p.spin_axis != null ? (
-            <SpinBall spin={{ clock: p.spin_axis, eff: p.spin_eff ?? 100, rpm: p.total_spin ?? 2000, color: info.color }} view="pitcher" seams={['TwoSeamFastball', 'Sinker', 'ChangeUp', 'Splitter'].includes(p.pitch_type) ? '2' : '4'} speed={1 / 40} size={104} />
+            <SpinBall spin={{ clock: p.spin_axis, eff: p.spin_eff ?? 100, rpm: p.total_spin ?? 2000, color: info.color, gyro: p.gyro }} view="pitcher" seams={['TwoSeamFastball', 'Sinker', 'ChangeUp', 'Splitter'].includes(p.pitch_type) ? '2' : '4'} speed={1 / 40} size={104} />
           ) : (
             <div className="text-[10px] text-slate-400 text-center">No spin data</div>
           )}
