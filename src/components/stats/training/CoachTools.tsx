@@ -19,6 +19,22 @@ const addDays = (d: string, n: number) => {
 
 /** Stats → Training → Tools (coaches): run any training tool live for a player, or schedule it on a day for them to do on their own */
 export default function CoachTools() {
+  const [mode, setMode] = useState<'player' | 'group'>('player')
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-2 p-1 rounded-2xl bg-white border border-slate-200 shadow-xs">
+        {(['player', 'group'] as const).map((m) => (
+          <button key={m} type="button" onClick={() => setMode(m)} className={`py-2 rounded-xl text-xs font-extrabold cursor-pointer ${mode === m ? 'bg-[#1746b8] text-white' : 'text-slate-500'}`}>
+            {m === 'player' ? 'Player' : 'Group'}
+          </button>
+        ))}
+      </div>
+      {mode === 'player' ? <PlayerTools /> : <GroupTools />}
+    </div>
+  )
+}
+
+function PlayerTools() {
   const { players } = useCohorts()
   const [pid, setPid] = useState('')
   const [running, setRunning] = useState<{ scriptId: number; title: string } | null>(null)
@@ -114,7 +130,8 @@ export default function CoachTools() {
   )
 }
 
-function AssignSheet({ name, title, onClose, onSave }: { name: string; title: string; onClose: () => void; onSave: (date: string, notes: string, notify: boolean) => Promise<string | null> }) {
+function AssignSheet({ name, title, onClose, onSave, groups }: { name: string; title: string; onClose: () => void; onSave: (date: string, notes: string, notify: boolean, groupIds: number[]) => Promise<string | null>; /** Group mode: pick one or more groups */ groups?: Grp[] }) {
+  const [picked, setPicked] = useState<number[]>([])
   const today = localDate()
   const [date, setDate] = useState(addDays(today, 1))
   const [notes, setNotes] = useState('')
@@ -131,11 +148,27 @@ function AssignSheet({ name, title, onClose, onSave }: { name: string; title: st
       <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 pb-[calc(env(safe-area-inset-bottom)+20px)] space-y-3" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start gap-2">
           <div className="flex-1 min-w-0">
-            <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Schedule for {name}</div>
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">{name ? `Schedule for ${name}` : 'Schedule for a Group'}</div>
             <div className="text-base font-black text-slate-900">{title}</div>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center cursor-pointer"><X className="w-4 h-4" /></button>
         </div>
+        {groups && (
+          <div>
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">Groups</div>
+            <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
+              {groups.map((g) => {
+                const on = picked.includes(g.id)
+                return (
+                  <button key={g.id} type="button" onClick={() => setPicked(on ? picked.filter((x) => x !== g.id) : [...picked, g.id])} className={`px-3 py-1.5 rounded-full text-xs font-extrabold cursor-pointer ${on ? 'bg-[#1746b8] text-white' : 'bg-slate-100 text-slate-600'}`}>
+                    {g.name} <span className={on ? 'text-blue-200' : 'text-slate-400'}>{g.n}</span>
+                  </button>
+                )
+              })}
+            </div>
+            {picked.length > 0 && <p className="text-[11px] font-semibold text-slate-500 mt-1">{picked.length === 1 ? 'Follows the group: players added later get it too.' : `${new Set(groups.filter((g) => picked.includes(g.id)).flatMap((g) => g.ids)).size} players, each gets it once.`}</p>}
+          </div>
+        )}
         <div className="flex gap-1.5">
           {quick.map((q) => (
             <button key={q.d} type="button" onClick={() => setDate(q.d)} className={`px-3 py-1.5 rounded-full text-xs font-extrabold cursor-pointer ${date === q.d ? 'bg-[#1746b8] text-white' : 'bg-slate-100 text-slate-600'}`}>{q.label}</button>
@@ -155,19 +188,142 @@ function AssignSheet({ name, title, onClose, onSave }: { name: string; title: st
         {err && <p className="text-xs font-bold text-red-600">{err}</p>}
         <button
           type="button"
-          disabled={busy || !date}
+          disabled={busy || !date || (!!groups && !picked.length)}
           onClick={async () => {
             setBusy(true)
             setErr(null)
-            const e = await onSave(date, notes.trim(), notify)
+            if (groups && !picked.length) return setErr('Pick a group')
+            const e = await onSave(date, notes.trim(), notify, picked)
             setBusy(false)
             if (e) setErr(e)
           }}
           className="w-full h-11 rounded-2xl bg-[#1746b8] text-white text-sm font-extrabold cursor-pointer disabled:opacity-60"
         >
-          {busy ? 'Saving…' : `Schedule for ${pretty(date)}`}
+          {busy ? 'Saving…' : `Schedule for ${pretty(date)}${groups && picked.length ? ` · ${new Set(groups.filter((g) => picked.includes(g.id)).flatMap((g) => g.ids)).size} players` : ''}`}
         </button>
       </div>
+    </div>
+  )
+}
+
+type Grp = { id: number; name: string; category: string; n: number; ids: string[] }
+type TeamSched = { workout_id: number; workout_date: string; title: string; notes: string | null; group_name: string; group_category: string; players: number; done: number }
+type Script = { id: number; title: string; category: string; pitch_count: number; description: string | null }
+const GROUP_CATS = ['Team', 'Position', 'Trip', 'Status', 'Custom']
+/** Workout groups made for one-off picks are named "<tool> · <who> · <time>": show just who */
+const who = (r: TeamSched) => (r.group_category === 'Workout' ? r.group_name.split(' · ')[1] ?? r.group_name : r.group_name)
+
+/** Group mode: schedule a tool for one or more groups, and see everything scheduled with done counts */
+function GroupTools() {
+  const [groups, setGroups] = useState<Grp[] | null>(null)
+  const [scripts, setScripts] = useState<Script[]>([])
+  const [rows, setRows] = useState<TeamSched[] | null>(null)
+  const [assigning, setAssigning] = useState<Script | null>(null)
+  const [key, setKey] = useState(0)
+  useEffect(() => {
+    const sb = createClient()
+    Promise.all([
+      sb.from('team_groups').select('id, name, category, sort_order').in('category', GROUP_CATS).order('sort_order'),
+      sb.from('group_members').select('group_id, athlete_id'),
+      sb.from('profiles').select('id').eq('role', 'player').eq('is_active', true),
+      sb.from('bullpen_scripts').select('id, title, category, pitch_count, description').eq('is_active', true).order('sort_order'),
+    ]).then(([g, m, p, sc]) => {
+      const active = new Set(((p.data as { id: string }[]) || []).map((x) => x.id))
+      const mem = ((m.data as { group_id: number; athlete_id: string }[]) || []).filter((x) => active.has(x.athlete_id))
+      setGroups(
+        ((g.data as { id: number; name: string; category: string }[]) || [])
+          .map((x) => {
+            const ids = mem.filter((y) => y.group_id === x.id).map((y) => y.athlete_id)
+            return { ...x, ids, n: ids.length }
+          })
+          .filter((x) => x.n > 0)
+      )
+      setScripts((sc.data as Script[]) || [])
+    })
+  }, [])
+  useEffect(() => {
+    createClient()
+      .rpc('scheduled_tools')
+      .then(({ data }) => setRows((data as TeamSched[]) || []))
+  }, [key])
+  const today = localDate()
+  const upcoming = (rows || []).filter((r) => r.workout_date >= today)
+  const recent = (rows || []).filter((r) => r.workout_date < today).reverse()
+  const remove = async (id: number) => {
+    await createClient().from('workouts').delete().eq('id', id)
+    setKey((k) => k + 1)
+  }
+  return (
+    <div className="space-y-3">
+      <section className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs space-y-2">
+        <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Schedule a Tool</div>
+        <ul className="space-y-2">
+          {scripts.map((t) => (
+            <li key={t.id} className="rounded-2xl border border-amber-200 bg-amber-50/40 p-3 flex items-center gap-3">
+              <div className="flex-1 min-w-0">
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-700">{t.category} · {t.pitch_count} pitches</div>
+                <div className="text-sm font-extrabold text-slate-900">{t.title}</div>
+              </div>
+              <button type="button" disabled={!groups} onClick={() => setAssigning(t)} className="shrink-0 px-3 py-2 rounded-xl bg-[#1746b8] text-white text-xs font-extrabold cursor-pointer disabled:opacity-60">Schedule</button>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs space-y-2">
+        <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Scheduled Tools</div>
+        {rows === null ? (
+          <div className="h-10 rounded-xl bg-slate-50 animate-pulse" />
+        ) : !upcoming.length && !recent.length ? (
+          <p className="text-xs text-slate-500">Nothing scheduled in the last two weeks or coming up.</p>
+        ) : (
+          <ul className="divide-y divide-slate-100">
+            {[...upcoming, ...recent].map((r) => {
+              const past = r.workout_date < today
+              const all = r.players > 0 && r.done >= r.players
+              return (
+                <li key={r.workout_id} className="py-2 flex items-center gap-2.5">
+                  <div className={`w-9 h-9 rounded-xl flex flex-col items-center justify-center shrink-0 leading-none ${all ? 'bg-emerald-100 text-emerald-700' : past ? 'bg-slate-100 text-slate-500' : 'bg-amber-100 text-amber-700'}`}>
+                    <span className="text-[9px] font-extrabold uppercase">{new Date(`${r.workout_date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short' })}</span>
+                    <span className="text-xs font-black">{Number(r.workout_date.slice(8))}</span>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm font-extrabold text-slate-900 truncate">{r.title}</div>
+                    <div className="text-[11px] font-semibold text-slate-500 truncate">{who(r)}{r.notes ? ` · ${r.notes}` : ''}</div>
+                  </div>
+                  <div className={`shrink-0 text-right text-xs font-black tabular-nums ${all ? 'text-emerald-600' : 'text-slate-700'}`}>
+                    {r.done}/{r.players}
+                    <div className="text-[9px] font-bold text-slate-400">Done</div>
+                  </div>
+                  {!past && r.done === 0 && (
+                    <button type="button" onClick={() => remove(r.workout_id)} aria-label="Remove" className="w-8 h-8 rounded-lg text-slate-400 hover:text-red-600 flex items-center justify-center cursor-pointer">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
+      {assigning && groups && (
+        <AssignSheet
+          name=""
+          title={assigning.title}
+          groups={groups}
+          onClose={() => setAssigning(null)}
+          onSave={async (date, notes, notify, groupIds) => {
+            const { error } = await createClient().rpc('assign_training_tool_groups', { p_groups: groupIds, p_script: assigning.id, p_date: date, p_notes: notes || null })
+            if (error) return error.message
+            if (notify) {
+              const ids = [...new Set(groups.filter((g) => groupIds.includes(g.id)).flatMap((g) => g.ids))]
+              await notifyPlayers({ title: assigning.title, body: `${pretty(date)}${notes ? ` · ${notes}` : ''}`, url: '/training', recipientIds: ids, kind: 'workout' }).catch(() => null)
+            }
+            setAssigning(null)
+            setKey((k) => k + 1)
+            return null
+          }}
+        />
+      )}
     </div>
   )
 }
