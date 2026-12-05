@@ -195,7 +195,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     }
   }, [viewAsId, players])
 
-  const viewing = !!(realIsCoach && profile?.coach_access !== 'staff' && viewAsId && viewed)
+  const viewing = !!(realIsCoach && viewAsId && viewed)
   const parentPreview = viewing && viewMode === 'parent'
   const isParent = realIsParent || parentPreview
   const famKids = parentPreview && viewed ? [viewed] : kids
@@ -209,7 +209,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (isParent && pathname !== '/' && !PARENT_PATHS.some((p) => pathname.startsWith(p))) router.replace('/')
   }, [isParent, pathname, router])
-  const staffOnly = realIsCoach && profile?.coach_access === 'staff'
+  // Staff coaches are limited to their screens, except while previewing a player/parent (read-only)
+  const staffOnly = realIsCoach && profile?.coach_access === 'staff' && !viewing
   useEffect(() => {
     if (staffOnly && pathname !== '/' && !STAFF_PATHS.some((p) => pathname.startsWith(p))) router.replace('/')
   }, [staffOnly, pathname, router])

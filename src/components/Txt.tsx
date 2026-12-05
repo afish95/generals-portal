@@ -9,7 +9,7 @@ export default function Txt({ k, vars }: { k: TextKey; vars?: Record<string, str
   const t = useAppText()
   const { isCoach, viewAs } = useProfile()
   const text = t(k, vars)
-  if (!isCoach && !viewAs.active) return <>{text}</>
+  if ((!isCoach && !viewAs.active) || viewAs.realProfile?.coach_access === 'staff') return <>{text}</>
   const edit = async (e: React.SyntheticEvent) => {
     e.stopPropagation()
     e.preventDefault()
