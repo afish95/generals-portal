@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { Award, ChevronLeft, ChevronRight, Radar, Target, TrendingUp, Trophy } from 'lucide-react'
+import { Award, ChevronLeft, ChevronRight, Crosshair, Radar, Target, TrendingUp, Trophy } from 'lucide-react'
 import PositionLeaderboard from '@/components/stats/PositionLeaderboard'
 import TrainingPercentiles from '@/components/training/TrainingPercentiles'
 import TeamArsenal from '@/components/arsenal/TeamArsenal'
@@ -9,12 +9,13 @@ import { useStaffPitches } from '@/components/arsenal/staffData'
 import StaffCompare from './training/StaffCompare'
 import PrWall from './training/PrWall'
 import ProgramTrends from './training/ProgramTrends'
+import CoachTools from './training/CoachTools'
 import { findPrs, useMarks } from './training/marks'
 import { useCohorts } from './training/useCohorts'
 
-type Tile = 'arsenals' | 'leaders' | 'prs' | 'pct' | 'trends'
+type Tile = 'arsenals' | 'leaders' | 'prs' | 'pct' | 'trends' | 'tools'
 const TILE_KEY = 'generals.trainingTile'
-const TITLES: Record<Tile, string> = { arsenals: 'Pitching Arsenals', leaders: 'Leaderboards', prs: 'PR Wall', pct: 'Percentile Charts', trends: 'Program Trends' }
+const TITLES: Record<Tile, string> = { arsenals: 'Pitching Arsenals', leaders: 'Leaderboards', prs: 'PR Wall', pct: 'Percentile Charts', trends: 'Program Trends', tools: 'Training Tools' }
 
 /** Stats → Training for coaches: a tile home, each tile opening one training view */
 export default function CoachTrainingStats({ myId }: { myId: string }) {
@@ -48,6 +49,7 @@ export default function CoachTrainingStats({ myId }: { myId: string }) {
       {tile === 'prs' && <PrWall />}
       {tile === 'pct' && <Percentiles />}
       {tile === 'trends' && <ProgramTrends />}
+      {tile === 'tools' && <CoachTools />}
     </div>
   )
 }
@@ -95,6 +97,14 @@ function TileHome({ open }: { open: (t: Tile) => void }) {
         <Small t="pct" icon={<Radar className="w-5 h-5 text-violet-600" />} color="bg-violet-50" title="Percentile Charts" line="Any player vs the team" />
         <Small t="trends" icon={<TrendingUp className="w-5 h-5 text-sky-600" />} color="bg-sky-50" title="Program Trends" line="Team averages by month" />
       </div>
+      <button type="button" onClick={() => open('tools')} className={`${card} w-full flex items-center gap-3`}>
+        <div className="w-9 h-9 rounded-2xl flex items-center justify-center bg-rose-50 shrink-0"><Crosshair className="w-5 h-5 text-rose-600" /></div>
+        <div className="flex-1 min-w-0">
+          <div className="text-sm font-black text-slate-900">Training Tools</div>
+          <div className={sub}>Run a bullpen tool live or schedule one for a player</div>
+        </div>
+        <ChevronRight className="w-5 h-5 text-slate-300" />
+      </button>
     </div>
   )
 }
