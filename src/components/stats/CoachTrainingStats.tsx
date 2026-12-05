@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { Award, ChevronLeft, ChevronRight, Crosshair, Radar, Target, TrendingUp, Trophy } from 'lucide-react'
+import { Award, ChevronLeft, Crosshair, Radar, Target, TrendingUp, Trophy } from 'lucide-react'
 import PositionLeaderboard from '@/components/stats/PositionLeaderboard'
 import TrainingPercentiles from '@/components/training/TrainingPercentiles'
 import TeamArsenal from '@/components/arsenal/TeamArsenal'
@@ -79,32 +79,20 @@ function TileHome({ open }: { open: (t: Tile) => void }) {
   )
   return (
     <div className="space-y-3">
-      <button type="button" onClick={() => open('arsenals')} className="w-full text-left rounded-3xl p-4 cursor-pointer text-white active:scale-[0.99] transition" style={{ background: 'linear-gradient(135deg,#1746b8,#0f2f7a)' }}>
-        <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-2xl bg-white/15 flex items-center justify-center"><Target className="w-5 h-5" /></div>
-          <div className="flex-1 min-w-0">
-            <div className="text-base font-black">Pitching Arsenal Reports</div>
-            <div className="text-[11px] font-semibold text-blue-100">
-              {arsenal ? `${arsenal.n} roster pitcher${arsenal.n === 1 ? '' : 's'} · Staff Compare · last pen ${arsenal.last ? new Date(`${arsenal.last}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '–'}` : 'Rapsodo bullpens, release points, arm angles'}
-            </div>
-          </div>
-          <ChevronRight className="w-5 h-5 text-blue-200" />
-        </div>
-      </button>
       <div className="grid grid-cols-2 gap-3">
+        <Small
+          t="arsenals"
+          icon={<Target className="w-5 h-5 text-[#1746b8]" />}
+          color="bg-blue-50"
+          title="Pitching Arsenals"
+          line={arsenal ? `${arsenal.n} pitchers · last pen ${arsenal.last ? new Date(`${arsenal.last}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '–'}` : 'Rapsodo reports'}
+        />
+        <Small t="tools" icon={<Crosshair className="w-5 h-5 text-rose-600" />} color="bg-rose-50" title="Training Tools" line="Run live or schedule" />
         <Small t="leaders" icon={<Trophy className="w-5 h-5 text-amber-600" />} color="bg-amber-50" title="Leaderboards" line="Pitchers and hitters" />
         <Small t="prs" icon={<Award className="w-5 h-5 text-emerald-600" />} color="bg-emerald-50" title="PR Wall" line={prs30 == null ? 'New personal bests' : `${prs30} PR${prs30 === 1 ? '' : 's'} in 30 days`} />
         <Small t="pct" icon={<Radar className="w-5 h-5 text-violet-600" />} color="bg-violet-50" title="Percentile Charts" line="Any player vs the team" />
         <Small t="trends" icon={<TrendingUp className="w-5 h-5 text-sky-600" />} color="bg-sky-50" title="Program Trends" line="Team averages by month" />
       </div>
-      <button type="button" onClick={() => open('tools')} className={`${card} w-full flex items-center gap-3`}>
-        <div className="w-9 h-9 rounded-2xl flex items-center justify-center bg-rose-50 shrink-0"><Crosshair className="w-5 h-5 text-rose-600" /></div>
-        <div className="flex-1 min-w-0">
-          <div className="text-sm font-black text-slate-900">Training Tools</div>
-          <div className={sub}>Run a bullpen tool live or schedule one for a player</div>
-        </div>
-        <ChevronRight className="w-5 h-5 text-slate-300" />
-      </button>
     </div>
   )
 }
