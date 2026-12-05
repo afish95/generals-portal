@@ -158,7 +158,13 @@ export function summarize(ps: RPitch[]): TypeSummary[] {
         eff: mean(l.map((p) => p.spin_eff)),
         axis: meanClock(l.map((p) => p.spin_axis)),
         moveAxis: movementClock(ivb, hb),
-        gyro: mean(l.map((p) => p.gyro)),
+        // Size of the gyro (signs can flip pitch to pitch), pointed the way it usually leans
+        gyro: (() => {
+          const g = l.map((p) => (p.gyro == null ? null : Number(p.gyro))).filter((x): x is number => x != null && Number.isFinite(x))
+          if (!g.length) return null
+          const size = g.reduce((a, b) => a + Math.abs(b), 0) / g.length
+          return g.reduce((a, b) => a + b, 0) < 0 ? -size : size
+        })(),
         relH,
         relS,
         ext: mean(l.map((p) => p.extension)),

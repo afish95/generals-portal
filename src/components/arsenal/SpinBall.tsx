@@ -38,7 +38,8 @@ const SEAM: V[] = Array.from({ length: 360 }, (_, i) => {
   return [(1 - B) * Math.cos(t) + B * Math.cos(3 * t), (1 - B) * Math.sin(t) - B * Math.sin(3 * t), 2 * Math.sqrt(B * (1 - B)) * Math.sin(2 * t)]
 })
 
-export type SpinInput = { clock: number; eff: number; rpm: number; color: string }
+/** gyro: Rapsodo's Gyro Degree (signed). When given it sets the gyro tilt and its direction; otherwise it's worked out from efficiency. */
+export type SpinInput = { clock: number; eff: number; rpm: number; color: string; gyro?: number | null }
 
 export default function SpinBall({ spin, view, seams, speed, size = 260 }: { spin: SpinInput; view: 'pitcher' | 'catcher'; seams: '4' | '2'; speed: number; size?: number }) {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -72,8 +73,9 @@ export default function SpinBall({ spin, view, seams, speed, size = 260 }: { spi
       const flight: V = [0, 0, -1]
       // ω × v points where spin pushes the ball: transverse axis = (my, −mx, 0)
       const transverse: V = norm([move[1], -move[0], 0])
-      const gyro = Math.acos(Math.max(0, Math.min(1, sp.eff / 100)))
-      const axis = norm([transverse[0] * Math.cos(gyro) + flight[0] * Math.sin(gyro), transverse[1] * Math.cos(gyro) + flight[1] * Math.sin(gyro), transverse[2] * Math.cos(gyro) + flight[2] * Math.sin(gyro)])
+      const gyro = sp.gyro != null && Number.isFinite(sp.gyro) ? (Math.min(90, Math.abs(sp.gyro)) * Math.PI) / 180 : Math.acos(Math.max(0, Math.min(1, sp.eff / 100)))
+      const gs = sp.gyro != null && sp.gyro < 0 ? -1 : 1
+      const axis = norm([transverse[0] * Math.cos(gyro) + gs * flight[0] * Math.sin(gyro), transverse[1] * Math.cos(gyro) + gs * flight[1] * Math.sin(gyro), transverse[2] * Math.cos(gyro) + gs * flight[2] * Math.sin(gyro)])
       // 4-seam: the local z axis meets the seam 4 times per turn; 2-seam: the local x axis meets it twice
       const toWorld = align(sm === '4' ? [0, 0, 1] : [1, 0, 0], axis)
       const flip = vw === 'catcher' ? (p: V): V => [-p[0], p[1], -p[2]] : (p: V) => p
