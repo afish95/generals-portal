@@ -8,6 +8,9 @@ import { prettyDate } from '@/lib/training'
 import SpinBall from './SpinBall'
 import {
   arsenalStuff,
+  armSlot,
+  SHOULDER_FT,
+  SHOULDER_X_FT,
   armAngle,
   calibrate,
   estimateBreak,
@@ -164,11 +167,11 @@ export default function ArsenalReport({ athleteId, name, canEdit = false }: { at
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 [&>*]:min-w-0">
             <MovementPlot ps={ps} sum={sum} team={team} hand={hand} />
             <SpinLab sum={sum} />
-            <ReleasePlot ps={ps} hand={hand} />
+            <ReleasePlot ps={ps} sum={sum} hand={hand} />
             <LocationMap ps={ps} sum={sum} hand={hand} />
           </div>
           <Insights sum={sum} ps={ps} hand={hand} />
-          <MlbComps sum={sum} hand={hand} />
+          <MlbComps sum={sum} ps={ps} hand={hand} />
           <Trends all={all} />
           <BullpenLog
             all={all}
@@ -206,13 +209,14 @@ function ArsenalTable({ sum }: { sum: TypeSummary[] }) {
     ['Axis', (s) => clockLabel(s.axis)],
     ['Rel H', (s) => f1(s.relH)],
     ['Ext', (s) => f1(s.ext)],
+    ['Arm', (s) => (s.arm == null ? '–' : `${Math.round(s.arm)}°`)],
     ['Str%', (s) => (s.strike == null ? '–' : `${Math.round(s.strike * 100)}`)],
   ]
   return (
     <section className={card}>
       <div className={h2}>Arsenal</div>
       <div className="overflow-x-auto -mx-4 px-4 mt-2">
-        <table className="w-full text-xs min-w-[640px]">
+        <table className="w-full text-xs min-w-[680px]">
           <thead>
             <tr className="text-[10px] font-extrabold uppercase text-slate-400">
               <th className="text-left py-1.5 sticky left-0 bg-white min-w-[92px]">Pitch</th>
@@ -239,7 +243,7 @@ function ArsenalTable({ sum }: { sum: TypeSummary[] }) {
           </tbody>
         </table>
       </div>
-      <p className="text-[10px] font-semibold text-slate-400 mt-2">IVB / HB = induced vertical and horizontal break (in), pitcher’s view. Eff = spin efficiency. Axis = spin direction. Stuff+ (Rapsodo, rescaled): 100 = average high school pitcher.</p>
+      <p className="text-[10px] font-semibold text-slate-400 mt-2">IVB / HB = induced vertical and horizontal break (in), pitcher’s view. Eff = spin efficiency. Axis = spin direction. Arm = arm angle (estimated from release). Stuff+ (Rapsodo, rescaled): 100 = average high school pitcher.</p>
     </section>
   )
 }
@@ -256,7 +260,7 @@ function MovementPlot({ ps, sum, team, hand }: { ps: RPitch[]; sum: TypeSummary[
     team.forEach((t) => by.set(t.pitch_type, [...(by.get(t.pitch_type) || []), { ivb: t.ivb, arm: t.rel_side < 0 ? -t.hb : t.hb }]))
     return [...by.entries()].map(([type, l]) => ({ type, ivb: mean(l.map((x) => x.ivb)) ?? 0, hb: (hand === 'R' ? 1 : -1) * (mean(l.map((x) => x.arm)) ?? 0) }))
   }, [team, hand])
-  const arm = sum.find((s) => pitchInfo(s.type).fam === 'fb')?.arm ?? null
+  const arm = armSlot(ps)
   const armSide = hand === 'R' ? 1 : -1
   return (
     <section className={card}>
@@ -480,8 +484,12 @@ function ViewToggle({ view, setView }: { view: View; setView: (v: View) => void 
 }
 
 /** Release point on the mound: from behind (pitcher), from the plate (catcher) or from the side (extension) */
-function ReleasePlot({ ps, hand }: { ps: RPitch[]; hand: 'R' | 'L' }) {
+function ReleasePlot({ ps, sum, hand }: { ps: RPitch[]; sum: TypeSummary[]; hand: 'R' | 'L' }) {
   const [view, setView] = useState<View | 'side'>('pitcher')
+  const arm = armSlot(ps)
+  const sgn = hand === 'R' ? 1 : -1
+  const relH = mean(ps.map((p) => p.rel_height)),
+    relS = mean(ps.map((p) => p.rel_side))
   const W = 320,
     H = 250
   const m = view === 'catcher' ? -1 : 1
@@ -543,10 +551,24 @@ function ReleasePlot({ ps, hand }: { ps: RPitch[]; hand: 'R' | 'L' }) {
           {/* center of the rubber, straight up */}
           <line x1={X(0)} y1={Y(0.62)} x2={X(0)} y2={10} stroke="#64748b" strokeWidth="1.5" strokeDasharray="4 4" />
           <text x={X(hand === 'R' ? 3.6 : -3.6)} y="16" textAnchor="middle" fontSize="9" fontWeight="800" fill="#94a3b8">Arm side</text>
+          {/* arm angle, Savant style: estimated shoulder → average release (thick = all pitches, thin = each pitch type) */}
+          {sum.filter((t) => t.n >= 3 && t.relH != null && t.relS != null).map((t) => (
+            <line key={`a${t.type}`} x1={X(sgn * SHOULDER_X_FT)} y1={Y(SHOULDER_FT)} x2={X(t.relS!)} y2={Y(t.relH!)} stroke={pitchInfo(t.type).color} strokeWidth="1.5" opacity="0.7" />
+          ))}
           {ps.map((p, i) => (p.rel_side == null || p.rel_height == null ? null : <circle key={i} cx={X(p.rel_side)} cy={Y(p.rel_height)} r="3.4" fill={pitchInfo(p.pitch_type).color} stroke="#0f172a" strokeWidth="0.6" opacity="0.85" />))}
+          {relH != null && relS != null && (
+            <g>
+              <line x1={X(sgn * SHOULDER_X_FT)} y1={Y(SHOULDER_FT)} x2={X(relS)} y2={Y(relH)} stroke="#475569" strokeWidth="5" strokeLinecap="round" opacity="0.55" />
+              <rect x={X(sgn * SHOULDER_X_FT) - 5} y={Y(SHOULDER_FT) - 5} width="10" height="10" transform={`rotate(${sgn * m * 20} ${X(sgn * SHOULDER_X_FT)} ${Y(SHOULDER_FT)})`} fill="#3f8f99" stroke="#fff" strokeWidth="1" />
+              {arm != null && (
+                <text x={(X(sgn * SHOULDER_X_FT) + X(relS)) / 2 + (sgn * m > 0 ? 6 : -6)} y={(Y(SHOULDER_FT) + Y(relH)) / 2 - 6} fontSize="12" fontWeight="900" fill="#1e3a8a" stroke="#fff" strokeWidth="3" paintOrder="stroke" textAnchor={sgn * m > 0 ? 'start' : 'end'}>{Math.round(arm)}°</text>
+              )}
+            </g>
+          )}
         </svg>
       )}
-      <div className="grid grid-cols-3 gap-1.5 text-center mt-1">
+      <div className="grid grid-cols-4 gap-1.5 text-center mt-1">
+        <div className="rounded-xl bg-slate-50 py-1.5"><div className="text-sm font-black">{arm == null ? '–' : `${Math.round(arm)}°`}</div><div className="text-[10px] font-bold text-slate-500">Arm Angle</div></div>
         <div className="rounded-xl bg-slate-50 py-1.5"><div className="text-sm font-black">{f1(mean(ps.map((p) => p.rel_height)), 2)}</div><div className="text-[10px] font-bold text-slate-500">Height (ft)</div></div>
         {view === 'side' ? (
           <div className="rounded-xl bg-slate-50 py-1.5"><div className="text-sm font-black">{f1(extAvg, 2)}</div><div className="text-[10px] font-bold text-slate-500">Extension (ft)</div></div>
@@ -561,7 +583,7 @@ function ReleasePlot({ ps, hand }: { ps: RPitch[]; hand: 'R' | 'L' }) {
       <p className="text-[10px] font-semibold text-slate-400 mt-2">
         {view === 'side'
           ? 'From the side: how far in front of the rubber each pitch was let go. More extension = the ball gets on the hitter sooner. Older Rapsodo readings (before Nov 2025) have no usable extension.'
-          : `${view === 'pitcher' ? 'Standing behind the pitcher.' : 'Looking out from behind the plate.'} Dashed line = center of the rubber. Tight dots = a repeatable release.`}
+          : `${view === 'pitcher' ? 'Standing behind the pitcher.' : 'Looking out from behind the plate.'} Dashed line = center of the rubber. Square = estimated shoulder; thick line = arm angle for these pitches, thin lines = each pitch type. Tight dots = a repeatable release.`}
       </p>
     </section>
   )
@@ -693,7 +715,7 @@ function Trends({ all }: { all: RPitch[] }) {
   const dates = [...new Set(all.map((p) => p.session_date))].sort()
   const types = summarize(all).map((s) => s.type)
   const val = (l: RPitch[]) =>
-    k === 'velo' ? mean(l.map((p) => p.velo)) : k === 'max' ? maxOf(l.map((p) => p.velo)) : k === 'stuff' ? mean(l.map((p) => p.stuff_plus)) : k === 'ivb' ? mean(l.map((p) => p.ivb)) : k === 'hb' ? mean(l.map((p) => p.hb)) : k === 'arm' ? mean(l.map((p) => armAngle(p.rel_height, p.rel_side))) : mean(l.map((p) => p.total_spin))
+    k === 'velo' ? mean(l.map((p) => p.velo)) : k === 'max' ? maxOf(l.map((p) => p.velo)) : k === 'stuff' ? mean(l.map((p) => p.stuff_plus)) : k === 'ivb' ? mean(l.map((p) => p.ivb)) : k === 'hb' ? mean(l.map((p) => p.hb)) : k === 'arm' ? armSlot(l) : mean(l.map((p) => p.total_spin))
   const series = types.map((t) => ({ t, pts: dates.map((d) => val(all.filter((p) => p.pitch_type === t && p.session_date === d))) }))
   const allV = series.flatMap((s) => s.pts).filter((v): v is number => v != null)
   if (dates.length < 2 || !allV.length)
@@ -934,7 +956,7 @@ const loadMlb = () =>
     .catch(() => null))
 
 /** Closest MLB pitches by shape (IVB, arm-side HB), arm angle and (off-speed) speed gap off the fastball */
-function MlbComps({ sum, hand }: { sum: TypeSummary[]; hand: 'R' | 'L' }) {
+function MlbComps({ sum, ps, hand }: { sum: TypeSummary[]; ps: RPitch[]; hand: 'R' | 'L' }) {
   const [data, setData] = useState<{ year: number; pitches: MlbPitch[] } | null | undefined>(undefined)
   const [pick, setPick] = useState<string | null>(null)
   const [play, setPlay] = useState<string | null>(null)
@@ -946,9 +968,7 @@ function MlbComps({ sum, hand }: { sum: TypeSummary[]; hand: 'R' | 'L' }) {
     }
   }, [])
   const myFb = sum.find((s) => pitchInfo(s.type).fam === 'fb')
-  const relH = mean(sum.map((s) => s.relH)),
-    relS = mean(sum.map((s) => s.relS))
-  const myArm = armAngle(relH, relS)
+  const myArm = armSlot(ps)
   const comps = useMemo(() => {
     if (!data) return []
     const mine = data.pitches.filter((p) => p.hand === hand && p.n >= 100)
