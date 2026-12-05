@@ -175,6 +175,10 @@ export function summarize(ps: RPitch[]): TypeSummary[] {
     })
     .sort((a, b) => pitchInfo(a.type).order - pitchInfo(b.type).order || b.n - a.n)
 }
+/** THE arm angle for a set of pitches: the angle of their average release point (every pitch counts once).
+ *  Use this everywhere (overall, per pitch type, per bullpen) so the numbers agree. */
+export const armSlot = (ps: { rel_height: number | null; rel_side: number | null }[]) =>
+  armAngle(mean(ps.map((p) => p.rel_height)), mean(ps.map((p) => p.rel_side)))
 /** Usage-weighted Stuff+ across the arsenal */
 export const arsenalStuff = (s: TypeSummary[]) => {
   const w = s.filter((x) => x.stuff != null)
