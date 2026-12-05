@@ -10,13 +10,17 @@ import CompareVideo, { parseCompareLink, usePaneZoom, PANE_NO_ZOOM, type Compare
 import { ChevronLeft, ChevronRight, Circle, Columns2, Hand, Minus, Plus, Link2, Link2Off, Mic, Rows2, MoveUpRight, Pause, Pencil, Play, RotateCcw, Send, Slash, Square, Timer, Trash2, Undo2, Volume2, VolumeX, X } from 'lucide-react'
 
 export type Pt = [number, number]
-/** w: 1 = drawn on the Compare video (points in 0–1 of the compare pane); otherwise the main video */
-export type Shape = { k: 'pen' | 'line' | 'arrow' | 'circle' | 'angle'; c: string; p: Pt[]; w?: 1 }
+/** On the Compare video: w 2 = points in 0–1 of the video picture (any screen); w 1 = older, 0–1 of the compare pane. Otherwise the main video. */
+export type Shape = { k: 'pen' | 'line' | 'arrow' | 'circle' | 'angle'; c: string; p: Pt[]; w?: 1 | 2 }
 export type StopTimer = { a: number | null; b: number | null }
 /** Zoom: scale and the video point (0–1) at the center of the screen */
 export type View = [number, number, number]
 /** Compare video: source, sync offset (compare time − main time) when linked, its own time when not, and layout */
-export type Cmp = { src: CompareSrc; o: number; l: boolean; c: number; lay: 'side' | 'stack'; z?: View }
+export type Cmp = { src: CompareSrc; o: number; l: boolean; c: number; lay: 'side' | 'stack'; z?: View; zp?: 1 }
+type PicRect = { x: number; y: number; w: number; h: number }
+/** Compare zoom: pane-relative center ↔ picture-relative center (zp), so it frames the same spot on any screen */
+const zToPicture = (z: View, W: number, H: number, r: PicRect): View => [z[0], (z[1] * W - r.x) / r.w, (z[2] * H - r.y) / r.h]
+const zToPane = (z: View, W: number, H: number, r: PicRect): View => [z[0], (r.x + z[1] * r.w) / W, (r.y + z[2] * r.h) / H]
 export type Ev = { t: number; e: 'seek' | 'play' | 'pause' | 'rate' | 'shape' | 'undo' | 'clear' | 'timer' | 'view' | 'cmp'; v?: number; r?: number; s?: Shape; a?: number | null; b?: number | null; z?: View; k?: Cmp | null }
 export type StartSnap = { v: number; r: number; shapes: Shape[]; timer: StopTimer; z?: View; cmp?: Cmp | null }
 export type BreakdownData = {
@@ -84,7 +88,7 @@ function applyVideoZoom(video: HTMLVideoElement | null, r: Rect, W: number, H: n
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 const fmtFine = (s: number) => `${s.toFixed(2)}s`
 
-function drawShapes(ctx: CanvasRenderingContext2D, r: Rect, all: Shape[], timer: StopTimer | null, base?: Rect, pane: 0 | 1 = 0) {
+function drawShapes(ctx: CanvasRenderingContext2D, r: Rect, all: Shape[], timer: StopTimer | null, base?: Rect, pane: 0 | 1 | 2 = 0) {
   const shapes = all.filter((s) => (s.w ?? 0) === pane)
   const lw = Math.max(3, (base ?? r).w * 0.008)
   ctx.lineCap = 'round'
@@ -265,7 +269,9 @@ export function BreakdownStudio({
   const cz = usePaneZoom((z) => {
     const k = cmpLive.current
     if (!k) return
-    cmpLive.current = { ...k, z }
+    const b = cz.box.current,
+      cv = cmpRef.current
+    cmpLive.current = b && cv ? { ...k, z: zToPicture(z, b.clientWidth, b.clientHeight, cv.picture(b.clientWidth, b.clientHeight)), zp: 1 } : { ...k, z }
     const n = performance.now()
     if (n - lastCmpZoom.current > 120) {
       lastCmpZoom.current = n
@@ -278,7 +284,10 @@ export function BreakdownStudio({
   const cmpCanvas = useOverlay(
     (ctx, _r, W, H) => {
       const list = [...shapes, ...(pendingAngle ? [pendingAngle] : []), ...(draft.current ? [draft.current] : [])]
-      drawShapes(ctx, { x: 0, y: 0, w: W, h: H }, list, null, undefined, 1)
+      const pane = { x: 0, y: 0, w: W, h: H }
+      drawShapes(ctx, pane, list, null, undefined, 1)
+      const cv = cmpRef.current
+      if (cv) drawShapes(ctx, cv.picture(W, H), list, null, pane, 2)
     },
     noVideo,
     cz.box
@@ -620,6 +629,16 @@ export function BreakdownStudio({
   }
   // ----- drawing on the Compare video (one finger draws when a tool is on; two fingers zoom) -----
   const fake = (id: number, pt: { clientX: number; clientY: number }, e: React.PointerEvent) => ({ pointerId: id, clientX: pt.clientX, clientY: pt.clientY, currentTarget: e.currentTarget }) as unknown as React.PointerEvent
+  /** Compare pane point (0–1) → 0–1 of the compare video picture */
+  const toPic = (p: Pt): Pt => {
+    const b = cz.box.current,
+      cv = cmpRef.current
+    if (!b || !cv) return p
+    const W = b.clientWidth,
+      H = b.clientHeight
+    const r = cv.picture(W, H)
+    return [(p[0] * W - r.x) / r.w, (p[1] * H - r.y) / r.h]
+  }
   const onCDown = (e: React.PointerEvent) => {
     cptrs.current.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY })
     if (!tool || cmode.current === 'zoom') {
@@ -639,21 +658,21 @@ export function BreakdownStudio({
       e.currentTarget.setPointerCapture(e.pointerId)
     } catch {}
     cmode.current = 'draw'
-    const p = cz.toPane(e.clientX, e.clientY)
+    const p = toPic(cz.toPane(e.clientX, e.clientY))
     if (pendingAngle && !pendingAngle.w) setPendingAngle(null)
     if (tool === 'angle' && pendingAngle?.w) {
       draft.current = { ...pendingAngle, p: [...pendingAngle.p.slice(0, 2), p] }
       setPendingAngle(null)
       return
     }
-    draft.current = { k: tool, c: color, p: tool === 'pen' ? [p] : [p, p], w: 1 }
+    draft.current = { k: tool, c: color, p: tool === 'pen' ? [p] : [p, p], w: 2 }
   }
   const onCMove = (e: React.PointerEvent) => {
     if (cptrs.current.has(e.pointerId)) cptrs.current.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY })
     if (cmode.current === 'zoom') return cz.handlers.onPointerMove(e)
     const dr = draft.current
     if (cmode.current !== 'draw' || !dr || !dr.w) return
-    const p = cz.toPane(e.clientX, e.clientY)
+    const p = toPic(cz.toPane(e.clientX, e.clientY))
     if (dr.k === 'pen') dr.p.push(p)
     else dr.p[dr.p.length - 1] = p
   }
@@ -1050,7 +1069,24 @@ export function BreakdownPlayer({ videoSrc, audioSrc, data, title, onClose }: { 
   const cmpApplied = useRef('')
   const pz = usePaneZoom()
   const noVideo = useRef<HTMLVideoElement>(null)
-  const cmpCanvas = useOverlay((ctx, _r, W, H) => drawShapes(ctx, { x: 0, y: 0, w: W, h: H }, shapes.current, null, undefined, 1), noVideo, pz.box)
+  const cmpCanvas = useOverlay(
+    (ctx, _r, W, H) => {
+      const pane = { x: 0, y: 0, w: W, h: H }
+      drawShapes(ctx, pane, shapes.current, null, undefined, 1)
+      const cv = cmpRef.current
+      if (cv) drawShapes(ctx, cv.picture(W, H), shapes.current, null, pane, 2)
+    },
+    noVideo,
+    pz.box
+  )
+  /** The recorded compare zoom on this screen (picture-relative zoom → this pane) */
+  const paneZ = (k: Cmp | null | undefined): View | undefined => {
+    if (!k?.z || !k.zp) return k?.z
+    const b = pz.box.current,
+      cv = cmpRef.current
+    if (!b || !cv) return k.z
+    return zToPane(k.z, b.clientWidth, b.clientHeight, cv.picture(b.clientWidth, b.clientHeight))
+  }
   const showCmp = (k: Cmp | null) => {
     cmpK.current = k
     setCmpShown((cur) => (JSON.stringify(cur?.src) === JSON.stringify(k?.src) && cur?.lay === k?.lay ? cur : k))
@@ -1137,7 +1173,7 @@ export function BreakdownPlayer({ videoSrc, audioSrc, data, title, onClose }: { 
       }
       const k = cmpK.current,
         cv = cmpRef.current
-      pz.show(k?.z)
+      pz.show(paneZ(k))
       // Wait until the compare video is ready: YouTube must finish its muted warm-up play,
       // or it stays black (pausing it mid warm-up is what blanked YouTube compares for players)
       if (k && cv && v && cv.ready()) {
@@ -1205,7 +1241,7 @@ export function BreakdownPlayer({ videoSrc, audioSrc, data, title, onClose }: { 
        {cmpShown && (
          <div ref={pz.box} className={`relative flex-1 min-w-0 min-h-0 overflow-hidden ${cmpShown.lay === 'stack' ? 'border-t' : 'border-l'} border-white/25`}>
            <div ref={pz.inner} className="absolute inset-0">
-             <CompareVideo ref={cmpRef} src={cmpShown.src} onReady={() => { cmpApplied.current = ''; parkStill(); pz.show(cmpK.current?.z) }} />
+             <CompareVideo ref={cmpRef} src={cmpShown.src} onReady={() => { cmpApplied.current = ''; parkStill(); pz.show(paneZ(cmpK.current)) }} />
              <canvas ref={cmpCanvas} className="absolute inset-0 w-full h-full pointer-events-none" />
            </div>
            <span className="absolute left-2 bottom-2 px-2 py-1 rounded-lg bg-slate-900/80 text-white text-[10px] font-extrabold">{cmpShown.src.label}</span>

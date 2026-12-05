@@ -17,7 +17,17 @@ export type CompareHandle = {
   tolerance: number
   /** Loaded (YouTube: primed, so it shows frames). Don't drive it before this. */
   ready: () => boolean
+  /** Where the video picture sits inside the W×H compare pane (unzoomed), in pane pixels */
+  picture: (W: number, H: number) => { x: number; y: number; w: number; h: number }
 }
+/** YouTube's iframe is this much taller than the pane at top and bottom (cropped) to hide its bars */
+export const YT_CROP = 70
+const fit = (a: number, W: number, H: number, top = 0) => {
+  const w = W / H > a ? H * a : W,
+    h = W / H > a ? H : W / a
+  return { x: (W - w) / 2, y: top + (H - h) / 2, w, h }
+}
+const ytAspects = new Map<string, Promise<number>>()
 
 /** Read a pasted link: YouTube, Google Drive, or a direct video file */
 export function parseCompareLink(raw: string): { kind: 'youtube'; id: string } | { kind: 'drive'; id: string } | { kind: 'file'; url: string } | null {
@@ -67,6 +77,7 @@ const CompareVideo = forwardRef<CompareHandle, { src: CompareSrc; onReady?: (dur
   const yt = useRef<any>(null)
   const [ready, setReadyState] = useState(false)
   const readyRef = useRef(false)
+  const aspect = useRef(16 / 9)
   const setReady = (v: boolean) => {
     readyRef.current = v
     setReadyState(v)
@@ -79,6 +90,7 @@ const CompareVideo = forwardRef<CompareHandle, { src: CompareSrc; onReady?: (dur
         ? {
             tolerance: 0.35,
             ready: () => readyRef.current,
+            picture: (W, H) => fit(aspect.current, W, H + 2 * YT_CROP, -YT_CROP),
             time: () => yt.current?.getCurrentTime?.() ?? 0,
             duration: () => yt.current?.getDuration?.() ?? 0,
             seek: (t) => yt.current?.seekTo?.(Math.max(0, t), true),
@@ -92,6 +104,7 @@ const CompareVideo = forwardRef<CompareHandle, { src: CompareSrc; onReady?: (dur
         : {
             tolerance: 0.12,
             ready: () => readyRef.current,
+            picture: (W, H) => fit(video.current?.videoWidth && video.current.videoHeight ? video.current.videoWidth / video.current.videoHeight : 16 / 9, W, H),
             time: () => video.current?.currentTime ?? 0,
             duration: () => video.current?.duration || 0,
             seek: (t) => {
@@ -111,6 +124,15 @@ const CompareVideo = forwardRef<CompareHandle, { src: CompareSrc; onReady?: (dur
 
   useEffect(() => {
     if (src.kind !== 'youtube') return
+    if (!ytAspects.has(src.id))
+      ytAspects.set(
+        src.id,
+        fetch(`/api/yt-aspect?id=${src.id}`)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((j) => (j?.aspect > 0 ? j.aspect : 16 / 9))
+          .catch(() => 16 / 9)
+      )
+    ytAspects.get(src.id)!.then((a) => (aspect.current = a))
     let dead = false
     let primed = false
     let primeTimer = 0
