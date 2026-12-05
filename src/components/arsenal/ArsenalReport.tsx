@@ -247,12 +247,11 @@ function MovementPlot({ ps, sum, team, hand }: { ps: RPitch[]; sum: TypeSummary[
     R = 26
   const X = (hb: number) => S / 2 + (hb / R) * (S / 2 - 12)
   const Y = (ivb: number) => S / 2 - (ivb / R) * (S / 2 - 12)
-  // Team average shapes for same-handed pitchers (anonymous)
+  // Staff average shapes (anonymous): every pitcher's break turned to arm side, averaged, then drawn on this pitcher's arm side (mirrored for lefties)
   const ghosts = useMemo(() => {
-    const same = team.filter((t) => (hand === 'R' ? t.rel_side >= 0 : t.rel_side < 0))
-    const by = new Map<string, Team[]>()
-    same.forEach((t) => by.set(t.pitch_type, [...(by.get(t.pitch_type) || []), t]))
-    return [...by.entries()].map(([type, l]) => ({ type, ivb: mean(l.map((x) => x.ivb)) ?? 0, hb: mean(l.map((x) => x.hb)) ?? 0 }))
+    const by = new Map<string, { ivb: number; arm: number }[]>()
+    team.forEach((t) => by.set(t.pitch_type, [...(by.get(t.pitch_type) || []), { ivb: t.ivb, arm: t.rel_side < 0 ? -t.hb : t.hb }]))
+    return [...by.entries()].map(([type, l]) => ({ type, ivb: mean(l.map((x) => x.ivb)) ?? 0, hb: (hand === 'R' ? 1 : -1) * (mean(l.map((x) => x.arm)) ?? 0) }))
   }, [team, hand])
   const arm = sum.find((s) => pitchInfo(s.type).fam === 'fb')?.arm ?? null
   const armSide = hand === 'R' ? 1 : -1
@@ -260,7 +259,7 @@ function MovementPlot({ ps, sum, team, hand }: { ps: RPitch[]; sum: TypeSummary[
     <section className={card}>
       <div className="flex items-center justify-between">
         <div className={h2}>Movement</div>
-        <div className="text-[10px] font-bold text-slate-400">Pitcher’s view · dashed = team avg</div>
+        <div className="text-[10px] font-bold text-slate-400">Pitcher’s view · dashed = staff avg{hand === 'L' ? ' (mirrored)' : ''}</div>
       </div>
       <svg viewBox={`0 0 ${S} ${S}`} className="w-full mt-2">
         {[-20, -10, 10, 20].map((v) => (
@@ -291,7 +290,7 @@ function MovementPlot({ ps, sum, team, hand }: { ps: RPitch[]; sum: TypeSummary[
             </g>
           )
         )}
-        <text x={hand === 'R' ? S - 10 : 10} y={S - 14} textAnchor={hand === 'R' ? 'end' : 'start'} fontSize="10" fontWeight="800" fill="#64748b">Arm side →</text>
+        <text x={hand === 'R' ? S - 10 : 10} y={S - 14} textAnchor={hand === 'R' ? 'end' : 'start'} fontSize="10" fontWeight="800" fill="#64748b">{hand === 'R' ? 'Arm side →' : '← Arm side'}</text>
       </svg>
       <div className="flex flex-wrap gap-x-3 gap-y-1 mt-1">
         {sum.map((s) => (

@@ -43,12 +43,7 @@ export default function CoachTrainingStats({ myId }: { myId: string }) {
         </button>
         <h2 className="text-lg font-black text-slate-900">{TITLES[tile]}</h2>
       </div>
-      {tile === 'arsenals' && (
-        <>
-          <TeamArsenal full />
-          <StaffCompare />
-        </>
-      )}
+      {tile === 'arsenals' && <Arsenals />}
       {tile === 'leaders' && <Leaders myId={myId} />}
       {tile === 'prs' && <PrWall />}
       {tile === 'pct' && <Percentiles />}
@@ -100,6 +95,23 @@ function TileHome({ open }: { open: (t: Tile) => void }) {
         <Small t="pct" icon={<Radar className="w-5 h-5 text-violet-600" />} color="bg-violet-50" title="Percentile Charts" line="Any player vs the team" />
         <Small t="trends" icon={<TrendingUp className="w-5 h-5 text-sky-600" />} color="bg-sky-50" title="Program Trends" line="Team averages by month" />
       </div>
+    </div>
+  )
+}
+
+function Arsenals() {
+  const [who, setWho] = useState<'roster' | 'all'>('roster')
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-2 p-1 rounded-2xl bg-white border border-slate-200 shadow-xs">
+        {(['roster', 'all'] as const).map((w) => (
+          <button key={w} type="button" onClick={() => setWho(w)} className={`py-2 rounded-xl text-xs font-extrabold cursor-pointer ${who === w ? 'bg-[#1746b8] text-white' : 'text-slate-500'}`}>
+            {w === 'roster' ? 'Current Roster' : 'All-Time'}
+          </button>
+        ))}
+      </div>
+      <TeamArsenal full who={who} />
+      <StaffCompare who={who} />
     </div>
   )
 }

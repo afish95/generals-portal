@@ -11,7 +11,7 @@ type Pitcher = { key: string; id: string | null; name: string; hand: 'R' | 'L'; 
 const RANGES = [
   { key: '90', label: '90 Days', days: 90 },
   { key: '365', label: '12 Months', days: 365 },
-  { key: 'all', label: 'All-Time', days: 0 },
+  { key: 'all', label: 'All Dates', days: 0 },
 ] as const
 const TYPES = [
   { key: 'fb', label: '4-Seam', types: ['Fastball', 'FourSeamFastball'] },
@@ -28,12 +28,16 @@ const short = (n: string) => {
 const chip = (on: boolean) => `shrink-0 px-2.5 py-1 rounded-full text-[11px] font-extrabold cursor-pointer ${on ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'}`
 
 /** Stats → Training → Pitching Arsenals: every pitcher's release point, arm angle and pitch shapes on shared charts */
-export default function StaffCompare() {
+export default function StaffCompare({ who }: { /** Current Roster or All-Time (graduates and non-roster names) */ who: 'roster' | 'all' }) {
   const d = useStaffPitches()
-  const [who, setWho] = useState<'roster' | 'all'>('roster')
   const [range, setRange] = useState<(typeof RANGES)[number]['key']>('all')
   const [type, setType] = useState('fb')
   const [sel, setSel] = useState<string | null>(null)
+  const [lastWho, setLastWho] = useState(who)
+  if (lastWho !== who) {
+    setLastWho(who)
+    setSel(null)
+  }
 
   const pitchers: Pitcher[] = useMemo(() => {
     if (!d) return []
@@ -59,7 +63,7 @@ export default function StaffCompare() {
           .map(([t, ps]) => {
             const hb = mean(ps.map((p) => p.hb)),
               ivb = mean(ps.map((p) => p.ivb))
-            return { type: t, n: ps.length, velo: mean(ps.map((p) => p.velo)), ivb: ivb ?? 0, hb: (hand === 'R' ? 1 : -1) * (hb ?? 0), stuff: mean(ps.map((p) => p.stuff_plus)), ok: ivb != null && hb != null }
+            return { type: t, n: ps.length, velo: mean(ps.map((p) => p.velo)), ivb: ivb ?? 0, hb: hb ?? 0, stuff: mean(ps.map((p) => p.stuff_plus)), ok: ivb != null && hb != null }
           })
           .filter((x) => x.ok)
           .sort((a, b) => b.n - a.n)
@@ -99,13 +103,6 @@ export default function StaffCompare() {
     <section className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs space-y-3">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-sm font-black text-slate-900">Staff Compare</h2>
-        <div className="flex p-0.5 rounded-lg bg-slate-100">
-          {(['roster', 'all'] as const).map((w) => (
-            <button key={w} type="button" onClick={() => (setWho(w), setSel(null))} className={`px-2.5 py-1 rounded-md text-[11px] font-extrabold cursor-pointer ${who === w ? 'bg-white shadow-sm text-[#1746b8]' : 'text-slate-500'}`}>
-              {w === 'roster' ? 'Roster' : 'Everyone'}
-            </button>
-          ))}
-        </div>
       </div>
       <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
         {RANGES.map((r) => (
@@ -210,7 +207,8 @@ export default function StaffCompare() {
               ))}
               <line x1={MX(0)} x2={MX(0)} y1="6" y2={MH - 18} stroke="#cbd5e1" />
               <line x1="22" x2={MW - 6} y1={MY(0)} y2={MY(0)} stroke="#cbd5e1" />
-              <text x={MW - 8} y={MY(0) - 5} fontSize="9" fontWeight="800" fill="#94a3b8" textAnchor="end">Arm side →</text>
+              <text x={MW - 8} y={MY(0) - 5} fontSize="9" fontWeight="800" fill="#f08a24" textAnchor="end">RHP arm side →</text>
+              <text x="26" y={MY(0) - 5} fontSize="9" fontWeight="800" fill="#7c3aed">← LHP arm side</text>
               <text x={MX(0) + 5} y="16" fontSize="9" fontWeight="800" fill="#94a3b8">↑ Ride (IVB)</text>
               {dots.map(({ p, x }) => {
                 const on = sel === p.key
@@ -237,7 +235,7 @@ export default function StaffCompare() {
                 ))}
               </div>
             )}
-            <p className="text-[10px] font-semibold text-slate-400 mt-1">Each dot is one pitcher’s average for that pitch (3+ thrown). Tap a dot or name to highlight a pitcher in both charts.</p>
+            <p className="text-[10px] font-semibold text-slate-400 mt-1">Pitcher’s view: lefties’ arm-side pitches break left, righties’ right. Each dot is one pitcher’s average for that pitch (3+ thrown). Tap a dot or name to highlight a pitcher in both charts.</p>
           </div>
 
           {picked ? (
