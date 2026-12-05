@@ -9,6 +9,8 @@ import SpinBall from './SpinBall'
 import {
   arsenalStuff,
   armSlot,
+  fastballSlot,
+  newUnit,
   SHOULDER_FT,
   SHOULDER_X_FT,
   armAngle,
@@ -198,6 +200,7 @@ function Chip({ type }: { type: string }) {
 }
 
 function ArsenalTable({ sum }: { sum: TypeSummary[] }) {
+  const slot = fastballSlot(sum, [])
   const cols: [string, (s: TypeSummary) => string][] = [
     ['Use', (s) => `${Math.round(s.usage * 100)}%`],
     ['Velo', (s) => f1(s.velo)],
@@ -233,7 +236,13 @@ function ArsenalTable({ sum }: { sum: TypeSummary[] }) {
                 <td className="py-2 sticky left-0 bg-white pr-2 min-w-[92px] whitespace-nowrap"><Chip type={s.type} /></td>
                 <td className="text-right font-bold text-slate-500 pl-2">{s.n}</td>
                 {cols.map(([k, fn]) => (
-                  <td key={k} className="text-right px-1 font-bold text-slate-800 tabular-nums">{fn(s)}</td>
+                  <td key={k} className="text-right px-1 font-bold text-slate-800 tabular-nums">
+                    {k === 'Arm' && slot != null && s.arm != null && pitchInfo(s.type).fam !== 'fb' && Math.abs(s.arm - slot) >= 5 ? (
+                      <span className={`px-1 rounded ${Math.abs(s.arm - slot) >= 10 ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'}`} title={`${Math.round(Math.abs(s.arm - slot))}° off the fastball slot`}>{fn(s)}</span>
+                    ) : (
+                      fn(s)
+                    )}
+                  </td>
                 ))}
                 <td className="text-right">
                   <span className="inline-block min-w-9 px-1.5 py-0.5 rounded-lg text-white font-black text-center" style={{ background: stuffColor(s.stuff) }}>{s.stuff == null ? '–' : Math.round(s.stuff)}</span>
@@ -243,7 +252,7 @@ function ArsenalTable({ sum }: { sum: TypeSummary[] }) {
           </tbody>
         </table>
       </div>
-      <p className="text-[10px] font-semibold text-slate-400 mt-2">IVB / HB = induced vertical and horizontal break (in), pitcher’s view. Eff = spin efficiency. Axis = spin direction. Arm = arm angle (estimated from release). Stuff+ (Rapsodo, rescaled): 100 = average high school pitcher.</p>
+      <p className="text-[10px] font-semibold text-slate-400 mt-2">IVB / HB = induced vertical and horizontal break (in), pitcher’s view. Eff = spin efficiency. Axis = spin direction. Arm = arm angle (estimated from release; amber/red = 5°/10°+ off the fastball slot). Stuff+ (Rapsodo, rescaled): 100 = average high school pitcher.</p>
     </section>
   )
 }
@@ -504,8 +513,10 @@ function ReleasePlot({ ps, sum, hand }: { ps: RPitch[]; sum: TypeSummary[]; hand
   const [view, setView] = useState<View | 'side'>('pitcher')
   const arm = armSlot(ps)
   const sgn = hand === 'R' ? 1 : -1
-  const relH = mean(ps.map((p) => p.rel_height)),
-    relS = mean(ps.map((p) => p.rel_side))
+  const nu = ps.filter(newUnit)
+  const base = nu.length >= 10 ? nu : ps
+  const relH = mean(base.map((p) => p.rel_height)),
+    relS = mean(base.map((p) => p.rel_side))
   const W = 320,
     H = 250
   const m = view === 'catcher' ? -1 : 1
@@ -984,7 +995,7 @@ function MlbComps({ sum, ps, hand }: { sum: TypeSummary[]; ps: RPitch[]; hand: '
     }
   }, [])
   const myFb = sum.find((s) => pitchInfo(s.type).fam === 'fb')
-  const myArm = armSlot(ps)
+  const myArm = fastballSlot(sum, ps)
   const comps = useMemo(() => {
     if (!data) return []
     const mine = data.pitches.filter((p) => p.hand === hand && p.n >= 100)
@@ -996,8 +1007,8 @@ function MlbComps({ sum, ps, hand }: { sum: TypeSummary[]; ps: RPitch[]; hand: '
         const isFb = pitchInfo(s.type).fam === 'fb'
         const hbArm = hand === 'R' ? s.hb! : -s.hb!
         const gap = !isFb && myFb?.velo != null && s.velo != null ? myFb.velo - s.velo : null
-        // compare slot on this pitch to their slot on the same pitch
-        const slot = s.arm ?? myArm
+        // Match on the pitcher's slot (fastball arm angle) vs MLB pitchers' overall slot, so comps show this pitch from the slot we want
+        const slot = myArm
         const list = mine
           .filter((p) => SAVANT_TYPES[s.type].includes(p.pt))
           .map((p) => {
@@ -1005,7 +1016,7 @@ function MlbComps({ sum, ps, hand }: { sum: TypeSummary[]; ps: RPitch[]; hand: '
             const d2 =
               ((p.ivb - s.ivb!) / 2) ** 2 +
               ((p.hb - hbArm) / 2) ** 2 +
-              (slot != null && p.arm != null ? ((p.arm - slot) / 7) ** 2 : 1.5) +
+              (slot != null && (p.armAll ?? p.arm) != null ? (((p.armAll ?? p.arm)! - slot) / 7) ** 2 : 1.5) +
               (gap != null && g != null ? ((g - gap) / 2.5) ** 2 : 0)
             return { p, d2, match: Math.round(100 * Math.exp(-d2 / 8)) }
           })
@@ -1064,13 +1075,18 @@ function MlbComps({ sum, ps, hand }: { sum: TypeSummary[]; ps: RPitch[]; hand: '
         <div className="text-[10px] font-extrabold uppercase text-slate-400 text-right">Velo</div>
         <div className="text-[10px] font-extrabold uppercase text-slate-400 text-right">IVB</div>
         <div className="text-[10px] font-extrabold uppercase text-slate-400 text-right">HB</div>
-        <div className="text-[10px] font-extrabold uppercase text-slate-400 text-right">Arm</div>
+        <div className="text-[10px] font-extrabold uppercase text-slate-400 text-right">Slot</div>
         <div className="font-black text-[#1746b8] truncate">You</div>
         <div className="text-right font-black tabular-nums">{f1(c.s.velo)}</div>
         <div className="text-right font-black tabular-nums">{f1(c.s.ivb)}</div>
         <div className="text-right font-black tabular-nums">{f1(c.hbArm)}</div>
-        <div className="text-right font-black tabular-nums">{(c.s.arm ?? myArm) == null ? '–' : `${Math.round((c.s.arm ?? myArm) as number)}°`}</div>
+        <div className="text-right font-black tabular-nums">{myArm == null ? '–' : `${Math.round(myArm)}°`}</div>
       </div>
+      {myArm != null && c.s.arm != null && pitchInfo(c.s.type).fam !== 'fb' && Math.abs(c.s.arm - myArm) >= 5 && (
+        <div className={`mt-2 rounded-xl px-3 py-2 text-[11px] font-bold ${Math.abs(c.s.arm - myArm) >= 10 ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-800'}`}>
+          ⚠ Your {pitchInfo(c.s.type).label.toLowerCase()} comes out at {Math.round(c.s.arm)}°, {Math.round(Math.abs(c.s.arm - myArm))}° {c.s.arm < myArm ? 'below' : 'above'} your fastball slot ({Math.round(myArm)}°). MLB arms stay within about 2°. These comps show it thrown from your fastball slot.
+        </div>
+      )}
       <div className="mt-2 space-y-1.5">
         {c.list.map(({ p, match }) => (
           <div key={`${p.id}-${p.pt}`} className="rounded-2xl border border-slate-200 px-3 py-2">
@@ -1084,7 +1100,7 @@ function MlbComps({ sum, ps, hand }: { sum: TypeSummary[]; ps: RPitch[]; hand: '
               <span><b className="text-slate-900">{p.velo.toFixed(1)}</b> mph</span>
               <span>IVB <b className="text-slate-900">{p.ivb.toFixed(1)}</b></span>
               <span>HB <b className="text-slate-900">{p.hb.toFixed(1)}</b></span>
-              <span>Arm <b className="text-slate-900">{p.arm == null ? '–' : `${Math.round(p.arm)}°`}</b></span>
+              <span>Arm <b className="text-slate-900">{(p.armAll ?? p.arm) == null ? '–' : `${Math.round((p.armAll ?? p.arm)!)}°`}</b></span>
               <button type="button" onClick={() => setPlay(play === `${p.id}-${p.pt}` ? null : `${p.id}-${p.pt}`)} className="ml-auto px-2 py-0.5 rounded-lg bg-[#1746b8] text-white text-[11px] font-extrabold cursor-pointer">
                 {play === `${p.id}-${p.pt}` ? 'Close' : '▶ Watch'}
               </button>
@@ -1094,7 +1110,7 @@ function MlbComps({ sum, ps, hand }: { sum: TypeSummary[]; ps: RPitch[]; hand: '
         ))}
       </div>
       <p className="text-[10px] font-semibold text-slate-400 mt-2">
-        Matched on shape (IVB and arm-side HB), arm angle{c.s.type !== myFb?.type ? ' and the speed gap off the fastball' : ''}, not raw velo. Arm = arm angle on this pitch (yours estimated from your release point; theirs from Savant). Watch plays a recent MLB strike or whiff with that pitch.
+        Matched on shape (IVB and arm-side HB), arm angle{c.s.type !== myFb?.type ? ' and the speed gap off the fastball' : ''}, not raw velo. Arm = slot: your fastball arm angle (estimated from release) vs their overall arm angle (Savant), so these show this pitch thrown from your slot. Watch plays a recent MLB strike or whiff with that pitch.
       </p>
     </section>
   )

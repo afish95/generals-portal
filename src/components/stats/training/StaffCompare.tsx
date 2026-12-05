@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
-import { armAngle, mean, pitchInfo, SHOULDER_FT, SHOULDER_X_FT, type RPitch } from '@/lib/rapsodo'
+import { armSlot, mean, newUnit, pitchInfo, SHOULDER_FT, SHOULDER_X_FT, type RPitch } from '@/lib/rapsodo'
 import { useStaffPitches } from '@/components/arsenal/staffData'
 
 type Arm = { type: string; n: number; velo: number | null; ivb: number; hb: number; stuff: number | null }
@@ -53,8 +53,11 @@ export default function StaffCompare({ who }: { /** Current Roster or All-Time (
     return [...by.entries()]
       .filter(([, l]) => l.length >= 15)
       .map(([k, l]) => {
-        const rh = mean(l.map((p) => p.rel_height)) ?? 0,
-          rs = mean(l.map((p) => p.rel_side)) ?? 0
+        // release + arm angle from the newer Rapsodo unit when there are enough of its pitches (same rule as armSlot)
+        const nu = l.filter(newUnit)
+        const base = nu.length >= 10 ? nu : l
+        const rh = mean(base.map((p) => p.rel_height)) ?? 0,
+          rs = mean(base.map((p) => p.rel_side)) ?? 0
         const hand: 'R' | 'L' = rs >= 0 ? 'R' : 'L'
         const types = new Map<string, RPitch[]>()
         l.forEach((p) => types.set(p.pitch_type, [...(types.get(p.pitch_type) || []), p]))
@@ -68,7 +71,7 @@ export default function StaffCompare({ who }: { /** Current Roster or All-Time (
           .filter((x) => x.ok)
           .sort((a, b) => b.n - a.n)
         const id = k.startsWith('name:') ? null : k
-        return { key: k, id, name: id ? d.names.get(id) ?? l[0].player_name : l[0].player_name, hand, rh, rs, arm: armAngle(rh, rs), n: l.length, pitches }
+        return { key: k, id, name: id ? d.names.get(id) ?? l[0].player_name : l[0].player_name, hand, rh, rs, arm: armSlot(l), n: l.length, pitches }
       })
       .sort((a, b) => (b.arm ?? 0) - (a.arm ?? 0))
   }, [d, who, range])

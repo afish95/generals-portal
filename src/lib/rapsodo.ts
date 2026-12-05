@@ -170,15 +170,27 @@ export function summarize(ps: RPitch[]): TypeSummary[] {
         ext: mean(l.map((p) => p.extension)),
         stuff: mean(l.map((p) => p.stuff_plus)),
         strike: st.length ? st.filter((p) => p.is_strike).length / st.length : null,
-        arm: armAngle(relH, relS),
+        arm: armSlot(l, 3),
       }
     })
     .sort((a, b) => pitchInfo(a.type).order - pitchInfo(b.type).order || b.n - a.n)
 }
 /** THE arm angle for a set of pitches: the angle of their average release point (every pitch counts once).
  *  Use this everywhere (overall, per pitch type, per bullpen) so the numbers agree. */
-export const armSlot = (ps: { rel_height: number | null; rel_side: number | null }[]) =>
-  armAngle(mean(ps.map((p) => p.rel_height)), mean(ps.map((p) => p.rel_side)))
+type RelP = { rel_height: number | null; rel_side: number | null; extension?: number | null }
+/** Pitches from the newer Rapsodo unit (it records real extension, 4–8.5 ft). The older unit reads release points
+ *  differently (arm angles ~10° high), so mixing them blurs slot differences between pitches. */
+export const newUnit = (p: RelP) => p.extension != null && p.extension >= 4 && p.extension <= 8.5
+export const armSlot = (ps: RelP[], minNew = 10) => {
+  const nu = ps.filter(newUnit)
+  const use = nu.length >= minNew ? nu : ps
+  return armAngle(mean(use.map((p) => p.rel_height)), mean(use.map((p) => p.rel_side)))
+}
+/** The pitcher's slot = his fastball's arm angle (falls back to all pitches) */
+export const fastballSlot = (s: TypeSummary[], ps: RelP[]) => {
+  const fb = s.filter((x) => pitchInfo(x.type).fam === 'fb' && x.arm != null).sort((a, b) => b.n - a.n)[0]
+  return fb?.arm ?? armSlot(ps)
+}
 /** Usage-weighted Stuff+ across the arsenal */
 export const arsenalStuff = (s: TypeSummary[]) => {
   const w = s.filter((x) => x.stuff != null)
@@ -307,6 +319,16 @@ export function insights(s: TypeSummary[], ps: RPitch[], hand: 'R' | 'L'): strin
     out.push(
       `${pitchInfo(ch.type).label} is ${gap.toFixed(1)} mph off the fastball${gap < 7 ? ' (aim for 8–12)' : gap > 13 ? ' (a big gap can tip it)' : ''}${sep != null ? ` with ${sep.toFixed(1)} in of movement separation${sep < 10 ? '. Target 12+ in' : ''}` : ''}.`
     )
+  }
+  // Slot consistency: every pitch should come out of the fastball's window
+  const slot = fastballSlot(s, ps)
+  if (slot != null) {
+    const off = s.filter((x) => pitchInfo(x.type).fam !== 'fb' && x.arm != null && x.n >= 3 && Math.abs(x.arm - slot) >= 5)
+    if (off.length)
+      out.push(
+        `Slot check: ${off.map((x) => `${pitchInfo(x.type).label} ${Math.round(x.arm!)}°`).join(', ')} vs fastball ${Math.round(slot)}°. ${off.length === 1 ? 'It comes' : 'They come'} out ${off.some((x) => x.arm! < slot) ? 'lower' : 'higher'} than the fastball, a tell hitters can see. MLB arms stay within about 2°.`
+      )
+    else if (s.filter((x) => x.arm != null && x.n >= 3).length > 1) out.push(`Slot check: every pitch comes out within 5° of the fastball (${Math.round(slot)}°). Good tunneling.`)
   }
   const cb = by('CurveBall')
   if (cb?.eff != null && cb.eff < 55) out.push(`Curveball efficiency is ${Math.round(cb.eff)}%. More true topspin would add depth.`)
