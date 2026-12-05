@@ -9,6 +9,8 @@ export default function CoachEdit({ href, label = 'Edit', className = '' }: { hr
   const { isCoach, viewAs } = useProfile()
   const router = useRouter()
   if (!isCoach && !viewAs.active) return null
+  // Staff coaches can preview but have no Coach Office to edit in
+  if (viewAs.realProfile?.coach_access === 'staff') return null
   const go = (e: React.SyntheticEvent) => {
     e.stopPropagation()
     e.preventDefault()

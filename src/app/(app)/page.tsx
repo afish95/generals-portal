@@ -26,6 +26,7 @@ export default function HomePage() {
   if (isStaff)
     return (
       <div className="space-y-4">
+        <ViewAsPicker />
         <StaffHome topSlot={<AnnouncementsFeed limit={3} dismissible />} />
         <NotificationSetup />
       </div>
