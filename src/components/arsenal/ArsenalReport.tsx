@@ -255,6 +255,19 @@ function MovementPlot({ ps, sum, team, hand }: { ps: RPitch[]; sum: TypeSummary[
   const X = (hb: number) => S / 2 + (hb / R) * (S / 2 - 12)
   const Y = (ivb: number) => S / 2 - (ivb / R) * (S / 2 - 12)
   // Staff average shapes (anonymous): every pitcher's break turned to arm side, averaged, then drawn on this pitcher's arm side (mirrored for lefties)
+  const [showStaff, setShowStaff] = useState(() => {
+    try {
+      return localStorage.getItem('generals.arsenalStaffAvg') !== '0'
+    } catch {
+      return true
+    }
+  })
+  const toggleStaff = (on: boolean) => {
+    setShowStaff(on)
+    try {
+      localStorage.setItem('generals.arsenalStaffAvg', on ? '1' : '0')
+    } catch {}
+  }
   const ghosts = useMemo(() => {
     const by = new Map<string, { ivb: number; arm: number }[]>()
     team.forEach((t) => by.set(t.pitch_type, [...(by.get(t.pitch_type) || []), { ivb: t.ivb, arm: t.rel_side < 0 ? -t.hb : t.hb }]))
@@ -266,7 +279,10 @@ function MovementPlot({ ps, sum, team, hand }: { ps: RPitch[]; sum: TypeSummary[
     <section className={card}>
       <div className="flex items-center justify-between">
         <div className={h2}>Movement</div>
-        <div className="text-[10px] font-bold text-slate-400">Pitcher’s view · dashed = staff avg{hand === 'L' ? ' (mirrored)' : ''}</div>
+        <label className="text-[10px] font-bold text-slate-500 flex items-center gap-1.5 cursor-pointer">
+          <input type="checkbox" checked={showStaff} onChange={(e) => toggleStaff(e.target.checked)} />
+          Staff Avg <span className="text-slate-400">(dashed{hand === 'L' ? ', mirrored' : ''})</span>
+        </label>
       </div>
       <svg viewBox={`0 0 ${S} ${S}`} className="w-full mt-2">
         {[-20, -10, 10, 20].map((v) => (
@@ -285,7 +301,7 @@ function MovementPlot({ ps, sum, team, hand }: { ps: RPitch[]; sum: TypeSummary[
             <text x={S / 2 + armSide * Math.cos((arm * Math.PI) / 180) * 122} y={S / 2 - Math.sin((arm * Math.PI) / 180) * 122 - 6} textAnchor="middle" fontSize="10" fontWeight="800" fill="#64748b">{Math.round(arm)}° arm</text>
           </g>
         )}
-        {ghosts.map((g) => (
+        {showStaff && ghosts.map((g) => (
           <ellipse key={g.type} cx={X(g.hb)} cy={Y(g.ivb)} rx="14" ry="11" fill="none" stroke={pitchInfo(g.type).color} strokeWidth="2" strokeDasharray="4 3" opacity="0.7" />
         ))}
         {ps.map((p, i) => (p.ivb == null || p.hb == null ? null : <circle key={i} cx={X(p.hb)} cy={Y(p.ivb)} r="3" fill={pitchInfo(p.pitch_type).color} opacity="0.55" />))}
