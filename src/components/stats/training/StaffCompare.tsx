@@ -11,7 +11,7 @@ type Pitcher = { key: string; id: string | null; name: string; hand: 'R' | 'L'; 
 const RANGES = [
   { key: '90', label: '90 Days', days: 90 },
   { key: '365', label: '12 Months', days: 365 },
-  { key: 'all', label: 'All Dates', days: 0 },
+  { key: 'all', label: 'All-Time', days: 0 },
 ] as const
 const TYPES = [
   { key: 'fb', label: '4-Seam', types: ['Fastball', 'FourSeamFastball'] },

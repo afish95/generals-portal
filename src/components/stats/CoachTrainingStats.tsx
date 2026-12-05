@@ -113,14 +113,8 @@ function Arsenals() {
   const [who, setWho] = useState<'roster' | 'all'>('roster')
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-2 p-1 rounded-2xl bg-white border border-slate-200 shadow-xs">
-        {(['roster', 'all'] as const).map((w) => (
-          <button key={w} type="button" onClick={() => setWho(w)} className={`py-2 rounded-xl text-xs font-extrabold cursor-pointer ${who === w ? 'bg-[#1746b8] text-white' : 'text-slate-500'}`}>
-            {w === 'roster' ? 'Current Roster' : 'All-Time'}
-          </button>
-        ))}
-      </div>
-      <TeamArsenal full who={who} />
+      {/* "Include graduates" in the list's header drives the whole page (list + Staff Compare) */}
+      <TeamArsenal full who={who} onWho={setWho} />
       <StaffCompare who={who} />
     </div>
   )
