@@ -56,10 +56,10 @@ export default function TeamArsenal({ full = false, who }: { /** Show every pitc
                     FB {p.fbAvg == null ? '–' : p.fbAvg.toFixed(1)} / {p.fbMax == null ? '–' : p.fbMax.toFixed(1)}
                     {p.best && <span className="ml-1.5 inline-block w-2 h-2 rounded-full align-middle" title={`Best: ${pitchInfo(p.best.type).label}`} style={{ background: pitchInfo(p.best.type).color }} />}
                   </div>
-                  {p.id && <ChevronRight className="w-4 h-4 text-slate-300 shrink-0" />}
+                  <ChevronRight className="w-4 h-4 text-slate-300 shrink-0" />
                 </div>
               )
-              return p.id ? <Link key={p.id} href={`/arsenal?player=${p.id}`} className="block">{inner}</Link> : <div key={p.name} className="opacity-70">{inner}</div>
+              return <Link key={p.id ?? p.name} href={`/arsenal?player=${encodeURIComponent(p.id ?? `name:${p.name}`)}`} className={`block ${p.id ? '' : 'opacity-80'}`}>{inner}</Link>
             })}
           </div>
           {!full && shown.length > 5 && (

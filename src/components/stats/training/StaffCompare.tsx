@@ -247,9 +247,7 @@ export default function StaffCompare({ who }: { /** Current Roster or All-Time (
                     {picked.hand}HP · Arm {picked.arm == null ? '–' : `${Math.round(picked.arm)}°`} · Release {picked.rh.toFixed(1)} ft high, {Math.abs(picked.rs).toFixed(1)} ft wide · {picked.n} pitches
                   </div>
                 </div>
-                {picked.id && (
-                  <Link href={`/arsenal?player=${picked.id}`} className="shrink-0 px-2.5 py-1.5 rounded-xl bg-[#1746b8] text-white text-[11px] font-extrabold">Arsenal Report ›</Link>
-                )}
+                <Link href={`/arsenal?player=${encodeURIComponent(picked.id ?? `name:${picked.name}`)}`} className="shrink-0 px-2.5 py-1.5 rounded-xl bg-[#1746b8] text-white text-[11px] font-extrabold">Arsenal Report ›</Link>
               </div>
               <div className="grid grid-cols-[1fr_auto_auto_auto_auto] gap-x-3 gap-y-0.5 text-[11px] tabular-nums">
                 <div className="text-[10px] font-extrabold uppercase text-slate-400">Pitch</div>
