@@ -1,14 +1,14 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Play, Target } from 'lucide-react'
+import { CalendarPlus, Play, Target } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { timeAgo } from '@/lib/training'
 
 type Script = { id: number; title: string; category: string; pitch_count: number; description: string | null; ab_pitches: number | null }
 type Session = { script_id: number | null; total_pitches: number; strikes_count: number; intended_hits_count: number; batters_faced: number | null; aheads_count: number | null; created_at: string }
 
-export default function TrainingTools({ athleteId, refreshKey = 0, onStart }: { athleteId: string; refreshKey?: number; onStart: (scriptId: number, title: string) => void }) {
+export default function TrainingTools({ athleteId, refreshKey = 0, onStart, onAssign, coach = false }: { athleteId: string; refreshKey?: number; onStart: (scriptId: number, title: string) => void; /** Coaches: schedule this tool for the player */ onAssign?: (scriptId: number, title: string) => void; coach?: boolean }) {
   const [scripts, setScripts] = useState<Script[] | null>(null)
   const [sessions, setSessions] = useState<Session[]>([])
 
@@ -33,7 +33,7 @@ export default function TrainingTools({ athleteId, refreshKey = 0, onStart }: { 
   return (
     <section className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs space-y-3">
       <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Training Tools</div>
-      <p className="text-xs text-slate-500 -mt-1">Start a bullpen game or command drill on your own. Your coach can also add these to your day plan.</p>
+      <p className="text-xs text-slate-500 -mt-1">{coach ? 'Run one live for this player now, or schedule it for a day and it shows in their Day Plan.' : 'Start a bullpen game or command drill on your own. Your coach can also add these to your day plan.'}</p>
       <ul className="space-y-2.5">
         {scripts.map((t) => {
           const mine = sessions.filter((s) => s.script_id === t.id)
@@ -56,13 +56,20 @@ export default function TrainingTools({ athleteId, refreshKey = 0, onStart }: { 
                       : 'Not tried yet'}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => onStart(t.id, t.title)}
-                  className="shrink-0 px-3 py-2 rounded-xl bg-[#1746b8] text-white text-xs font-extrabold flex items-center gap-1 cursor-pointer"
-                >
-                  <Play className="w-3.5 h-3.5" /> Start
-                </button>
+                <div className="shrink-0 flex flex-col gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => onStart(t.id, t.title)}
+                    className="px-3 py-2 rounded-xl bg-[#1746b8] text-white text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <Play className="w-3.5 h-3.5" /> {onAssign ? 'Start Live' : 'Start'}
+                  </button>
+                  {onAssign && (
+                    <button type="button" onClick={() => onAssign(t.id, t.title)} className="px-3 py-2 rounded-xl bg-white border border-slate-300 text-slate-700 text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer">
+                      <CalendarPlus className="w-3.5 h-3.5" /> Schedule
+                    </button>
+                  )}
+                </div>
               </div>
             </li>
           )
