@@ -7,7 +7,7 @@ import { useStaffPitches } from './staffData'
 import { arsenalStuff, maxOf, mean, pitchInfo, stuffColor, summarize, type RPitch } from '@/lib/rapsodo'
 
 /** Stats → Training (coaches): every pitcher's Rapsodo arsenal in one table; tap for their Arsenal Report. */
-export default function TeamArsenal({ full = false, who }: { /** Show every pitcher (no Show All) */ full?: boolean; /** Set by the page toggle; hides this card's own checkbox */ who?: 'roster' | 'all' }) {
+export default function TeamArsenal({ full = false, who, onWho }: { /** Show every pitcher (no Show All) */ full?: boolean; /** Controlled by the page: the checkbox sets it for the whole page */ who?: 'roster' | 'all'; onWho?: (w: 'roster' | 'all') => void }) {
   const d = useStaffPitches()
   const rows = d?.rows ?? null
   const names = useMemo(() => d?.names ?? new Map<string, string>(), [d])
@@ -36,11 +36,9 @@ export default function TeamArsenal({ full = false, who }: { /** Show every pitc
     <section className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs space-y-2">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-black text-slate-900">Pitching Arsenals <span className="text-[10px] font-bold text-slate-400">Stuff+ · FB Avg / Max</span></h2>
-        {!who && (
-          <label className="text-[11px] font-bold text-slate-500 flex items-center gap-1.5">
-          <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Include graduates
+        <label className="text-[11px] font-bold text-slate-500 flex items-center gap-1.5">
+          <input type="checkbox" checked={showAll} onChange={(e) => (onWho ? onWho(e.target.checked ? 'all' : 'roster') : setShowAll(e.target.checked))} /> Include Graduates
         </label>
-        )}
       </div>
       {shown.length === 0 ? (
         <p className="text-xs text-slate-500">No Rapsodo data for current players yet. Import it in Coach Office → Players → Rapsodo.</p>
