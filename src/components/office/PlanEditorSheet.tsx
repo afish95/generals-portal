@@ -1,5 +1,7 @@
 'use client'
 
+import { useNotifyDefault } from '@/lib/notifyDefaults'
+
 import { useState } from 'react'
 import { ArrowDown, ArrowUp, Plus, Trash2, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
@@ -42,7 +44,7 @@ export default function PlanEditorSheet({
   const [name, setName] = useState(template?.name ?? '')
   const [ev, setEv] = useState<EventDraft>(() => event ?? { title: 'Team Practice', event_date: '', start_time: '3:45 PM', location: '', plan: null })
   const [saving, setSaving] = useState(false)
-  const [notify, setNotify] = useState(false)
+  const [notify, setNotify] = useNotifyDefault('plans', false)
   const [error, setError] = useState<string | null>(null)
   const [templateName, setTemplateName] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)

@@ -1,5 +1,7 @@
 'use client'
 
+import { useNotifyDefault } from '@/lib/notifyDefaults'
+
 import { useEffect, useState } from 'react'
 import { ArrowDown, ArrowUp, Plus, Trash2, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
@@ -106,7 +108,7 @@ export default function WorkoutEditor({
   const [scripts, setScripts] = useState<{ id: number; title: string; pitch_count: number }[]>([])
   const [origTools, setOrigTools] = useState<DraftTool[]>([])
   const [tools, setTools] = useState<DraftTool[]>([])
-  const [notify, setNotify] = useState(!workout)
+  const [notify, setNotify] = useNotifyDefault(workout ? 'workoutEdits' : 'workouts', !workout)
   const [progs, setProgs] = useState<{ id: number; name: string }[]>([])
   const [progNote, setProgNote] = useState<string | null>(null)
   useEffect(() => {

@@ -9,6 +9,7 @@ import { catOf, TagChip } from '@/components/office/roster/shared'
 import { notifyPlayers } from '@/lib/notify'
 import SendNotification from '@/components/SendNotification'
 import type { ProgramAssignment } from '@/lib/programs'
+import { useNotifyDefault } from '@/lib/notifyDefaults'
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const parse = (s: string) => new Date(`${s}T12:00:00`)
@@ -34,7 +35,7 @@ export default function ProgramAssign({ programId, programName, programWeeks }: 
   const [weeks, setWeeks] = useState(Math.max(programWeeks, 4))
   const [list, setList] = useState<ProgramAssignment[]>([])
   const [busy, setBusy] = useState<string | null>(null)
-  const [notify, setNotify] = useState(true)
+  const [notify, setNotify] = useNotifyDefault('assignments', true)
   const [msg, setMsg] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [version, setVersion] = useState(0)

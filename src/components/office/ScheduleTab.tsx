@@ -13,6 +13,7 @@ import OpponentBadge from '@/components/OpponentBadge'
 import OpponentsSheet from './OpponentsSheet'
 import { opponentFromTitle, useOpponents } from '@/lib/opponents'
 import { EVENT_KINDS, KIND_STYLE, kindOf, timeRange, to12h, to24h, type EventKind, type ScheduleEvent } from '@/lib/schedule'
+import { useNotifyDefault } from '@/lib/notifyDefaults'
 
 type Row = { key: string; first: ScheduleEvent; days: ScheduleEvent[] }
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -172,7 +173,7 @@ function EventSheet({ row, groups, onClose, onSaved }: { row: Row | null; groups
   const [notes, setNotes] = useState(first?.notes || '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [notify, setNotify] = useState(!row)
+  const [notify, setNotify] = useNotifyDefault(row ? 'eventEdits' : 'events', !row)
   const opps = useOpponents()
   const [opponentId, setOpponentId] = useState<number | null>(first?.opponent_id ?? null)
   const [oppTouched, setOppTouched] = useState(!!first?.opponent_id)

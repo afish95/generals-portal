@@ -8,6 +8,7 @@ import { notifyPlayers } from '@/lib/notify'
 import TrainingTools from '@/components/training/TrainingTools'
 import ToolRunnerSheet from '@/components/training/ToolRunnerSheet'
 import { useCohorts } from './useCohorts'
+import { useNotifyDefault } from '@/lib/notifyDefaults'
 
 type Sched = { workout_id: number; workout_date: string; script_id: number; title: string; notes: string | null; done: boolean }
 const pretty = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
@@ -135,7 +136,7 @@ function AssignSheet({ name, title, onClose, onSave, groups }: { name: string; t
   const today = localDate()
   const [date, setDate] = useState(addDays(today, 1))
   const [notes, setNotes] = useState('')
-  const [notify, setNotify] = useState(true)
+  const [notify, setNotify] = useNotifyDefault('tools', true)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const quick = [
