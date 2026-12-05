@@ -43,18 +43,27 @@ async function season(year: number) {
   const arms = await csv(
     `https://baseballsavant.mlb.com/leaderboard/pitcher-arm-angles?batSide=&dateStart=&dateEnd=&gameType=R&groupBy=&min=100&perspective=back&pitchHand=&pitchType=&season=${year}&size=small&sort=ascending&team=&csv=true`
   ).catch(() => [] as Record<string, string>[])
-  return { move, arms }
+  // Arm angle by pitch type (each pitcher's slot on that pitch)
+  const typeArms = await Promise.all(
+    TYPES.map((pt) =>
+      csv(
+        `https://baseballsavant.mlb.com/leaderboard/pitcher-arm-angles?batSide=&dateStart=&dateEnd=&gameType=R&groupBy=&min=25&perspective=back&pitchHand=&pitchType=${pt}&season=${year}&size=small&sort=ascending&team=&csv=true`
+      ).catch(() => [] as Record<string, string>[])
+    )
+  )
+  return { move, arms, typeArms }
 }
 
 export async function GET() {
   const now = new Date()
   let year = now.getUTCMonth() < 4 ? now.getUTCFullYear() - 1 : now.getUTCFullYear()
-  let { move, arms } = await season(year)
+  let { move, arms, typeArms } = await season(year)
   if ((move[0]?.length ?? 0) < 50) {
     year -= 1
-    ;({ move, arms } = await season(year))
+    ;({ move, arms, typeArms } = await season(year))
   }
   const arm = new Map(arms.map((a) => [a.pitcher, Number(a.ball_angle)]))
+  const typeArm = TYPES.map((_, i) => new Map((typeArms[i] || []).map((a) => [a.pitcher, Number(a.ball_angle)])))
   // Savant's horizontal break is a size; arm side + for fastballs, sinkers, changeups, splitters; glove side − for the rest
   const GLOVE = new Set(['FC', 'SL', 'ST', 'CU', 'KC'])
   const pitches = move.flatMap((rows, i) =>
@@ -69,7 +78,9 @@ export async function GET() {
         ivb: Number(r.pitcher_break_z_induced),
         hb: Math.abs(Number(r.pitcher_break_x)) * (GLOVE.has(TYPES[i]) ? -1 : 1),
         n: Number(r.pitches_thrown),
-        arm: arm.get(r.pitcher_id) ?? null,
+        // that pitch's arm angle when Savant has it, else the pitcher's overall
+        arm: typeArm[i].get(r.pitcher_id) ?? arm.get(r.pitcher_id) ?? null,
+        armAll: arm.get(r.pitcher_id) ?? null,
       }))
       .filter((p) => p.id && Number.isFinite(p.velo) && Number.isFinite(p.ivb) && Number.isFinite(p.hb))
   )

@@ -952,7 +952,7 @@ function PitchDetail({ p, n, session, hand, onEdit, onGone }: { p: RPitch; n: nu
 }
 
 // ---------------------------------------------------------------------------
-type MlbPitch = { id: number; name: string; team: string; hand: string; pt: string; velo: number; ivb: number; hb: number; n: number; arm: number | null }
+type MlbPitch = { id: number; name: string; team: string; hand: string; pt: string; velo: number; ivb: number; hb: number; n: number; /** that pitch's arm angle */ arm: number | null; armAll?: number | null }
 const SAVANT_TYPES: Record<string, string[]> = {
   Fastball: ['FF'],
   FourSeamFastball: ['FF'],
@@ -996,6 +996,8 @@ function MlbComps({ sum, ps, hand }: { sum: TypeSummary[]; ps: RPitch[]; hand: '
         const isFb = pitchInfo(s.type).fam === 'fb'
         const hbArm = hand === 'R' ? s.hb! : -s.hb!
         const gap = !isFb && myFb?.velo != null && s.velo != null ? myFb.velo - s.velo : null
+        // compare slot on this pitch to their slot on the same pitch
+        const slot = s.arm ?? myArm
         const list = mine
           .filter((p) => SAVANT_TYPES[s.type].includes(p.pt))
           .map((p) => {
@@ -1003,7 +1005,7 @@ function MlbComps({ sum, ps, hand }: { sum: TypeSummary[]; ps: RPitch[]; hand: '
             const d2 =
               ((p.ivb - s.ivb!) / 2) ** 2 +
               ((p.hb - hbArm) / 2) ** 2 +
-              (myArm != null && p.arm != null ? ((p.arm - myArm) / 7) ** 2 : 1.5) +
+              (slot != null && p.arm != null ? ((p.arm - slot) / 7) ** 2 : 1.5) +
               (gap != null && g != null ? ((g - gap) / 2.5) ** 2 : 0)
             return { p, d2, match: Math.round(100 * Math.exp(-d2 / 8)) }
           })
@@ -1067,7 +1069,7 @@ function MlbComps({ sum, ps, hand }: { sum: TypeSummary[]; ps: RPitch[]; hand: '
         <div className="text-right font-black tabular-nums">{f1(c.s.velo)}</div>
         <div className="text-right font-black tabular-nums">{f1(c.s.ivb)}</div>
         <div className="text-right font-black tabular-nums">{f1(c.hbArm)}</div>
-        <div className="text-right font-black tabular-nums">{myArm == null ? '–' : `${Math.round(myArm)}°`}</div>
+        <div className="text-right font-black tabular-nums">{(c.s.arm ?? myArm) == null ? '–' : `${Math.round((c.s.arm ?? myArm) as number)}°`}</div>
       </div>
       <div className="mt-2 space-y-1.5">
         {c.list.map(({ p, match }) => (
@@ -1092,7 +1094,7 @@ function MlbComps({ sum, ps, hand }: { sum: TypeSummary[]; ps: RPitch[]; hand: '
         ))}
       </div>
       <p className="text-[10px] font-semibold text-slate-400 mt-2">
-        Matched on shape (IVB and arm-side HB), arm angle{c.s.type !== myFb?.type ? ' and the speed gap off the fastball' : ''}, not raw velo. Watch plays a recent MLB strike or whiff with that pitch. Arm angle is estimated from your release point.
+        Matched on shape (IVB and arm-side HB), arm angle{c.s.type !== myFb?.type ? ' and the speed gap off the fastball' : ''}, not raw velo. Arm = arm angle on this pitch (yours estimated from your release point; theirs from Savant). Watch plays a recent MLB strike or whiff with that pitch.
       </p>
     </section>
   )
