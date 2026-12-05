@@ -15,6 +15,7 @@ import { catOf, SheetFrame, TagChip } from '@/components/office/roster/shared'
 import { datesFor, patternText } from '@/components/library/AssignPanel'
 import SendNotification from '@/components/SendNotification'
 import { notifyPlayers } from '@/lib/notify'
+import { useNotifyDefault } from '@/lib/notifyDefaults'
 
 type Pattern = 'daily' | 'every_other' | 'weekdays'
 type Kind = 'program' | 'progression'
@@ -429,7 +430,7 @@ function AssignmentSheet({
   const [pattern, setPattern] = useState<Pattern>(row?.pattern || 'weekdays')
   const [weekdays, setWeekdays] = useState<number[]>(row?.weekdays?.length ? row.weekdays : [1, 3, 5])
   const [end, setEnd] = useState(row?.kind === 'progression' ? row.end : (() => { const d = parse(ymd(nextMon)); d.setDate(d.getDate() + 27); return ymd(d) })())
-  const [notify, setNotify] = useState(!row)
+  const [notify, setNotify] = useNotifyDefault(row ? null : 'assignments', !row)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 

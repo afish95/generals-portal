@@ -9,6 +9,7 @@ import { METRICS } from '@/components/stats/PositionLeaderboard'
 import { sundayOf } from '@/lib/trainingMetrics'
 import { notifyPlayers } from '@/lib/notify'
 import SendNotification from '@/components/SendNotification'
+import { useNotifyDefault } from '@/lib/notifyDefaults'
 
 type Opt = { id: number; name: string }
 type Pick = { exercise_id: number | null; note: string }
@@ -18,7 +19,7 @@ export default function DrillOfWeekPanel({ drills }: { drills: Opt[] }) {
   const [week, setWeek] = useState(sundayOf(localDate()))
   const [team, setTeam] = useState<Pick>({ exercise_id: null, note: '' })
   const [per, setPer] = useState<Record<string, number | null>>({})
-  const [notify, setNotify] = useState(true)
+  const [notify, setNotify] = useNotifyDefault('dow', true)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)

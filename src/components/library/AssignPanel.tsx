@@ -8,6 +8,7 @@ import type { Group, Profile } from '@/lib/training'
 import { catOf, TagChip } from '@/components/office/roster/shared'
 import { notifyPlayers } from '@/lib/notify'
 import SendNotification from '@/components/SendNotification'
+import { useNotifyDefault } from '@/lib/notifyDefaults'
 
 type Pattern = 'daily' | 'every_other' | 'weekdays'
 type Assignment = { id: number; target_label: string; pattern: Pattern; weekdays: number[]; start_date: string; end_date: string; dates: string[]; status: 'active' | 'stopped' }
@@ -45,7 +46,7 @@ export default function AssignPanel({ progressionId, progressionName }: { progre
   const [start, setStart] = useState(ymd(tomorrow))
   const [weeks, setWeeks] = useState(4)
   const [list, setList] = useState<Assignment[]>([])
-  const [notify, setNotify] = useState(true)
+  const [notify, setNotify] = useNotifyDefault('assignments', true)
   const [busy, setBusy] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)

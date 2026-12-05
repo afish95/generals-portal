@@ -20,6 +20,7 @@ import AssignmentsTab from '@/components/office/AssignmentsTab'
 import TemplatesTab from '@/components/library/TemplatesTab'
 import { SubTabs } from '@/components/office/roster/shared'
 import { PROFILE_FIELDS, type Exercise, type Group, type Profile } from '@/lib/training'
+import NotificationsTab from '@/components/office/NotificationsTab'
 
 const SECTIONS = [
   {
@@ -61,6 +62,7 @@ const SECTIONS = [
       { key: 'dow', label: 'Drill of the Week' },
       { key: 'thought', label: 'Thought of the Week' },
       { key: 'graphics', label: 'Graphics' },
+      { key: 'notifications', label: 'Notifications' },
       { key: 'import', label: 'Videos & Import' },
     ],
   },
@@ -159,6 +161,7 @@ export default function CoachOfficePage() {
       {tab === 'workouts' && <WorkoutsTab groups={groups} exercises={exercises} openWorkoutId={deep.workout} openDate={deep.date} key={`w${deep.workout || ''}`} />}
       {tab === 'plans' && <PlayerPlansTab initialPlayer={planPlayer} />}
       {tab === 'practices' && <PracticePlansTab openEventId={openEventId} />}
+      {tab === 'notifications' && <NotificationsTab />}
       {tab === 'attendance' && <AttendanceTab players={players} groups={groups} />}
       {tab === 'roster' && <RosterArea initial={rosterSub} onChanged={refresh} />}
       {tab === 'data' && <PlayerDataTab players={players} initialPlayer={planPlayer} initialSub={deep.sub} key={`p${planPlayer || ''}`} />}
