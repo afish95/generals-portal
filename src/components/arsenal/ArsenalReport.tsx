@@ -49,7 +49,10 @@ export default function ArsenalReport({ athleteId, name, canEdit = false }: { at
     ;(async () => {
       const out: RPitch[] = []
       for (let from = 0; ; from += 1000) {
-        const { data } = await sb.from('rapsodo_pitches').select(PITCH_COLS).eq('athlete_id', athleteId).order('pitched_at').range(from, from + 999)
+        // "name:<Rapsodo name>" = a pitcher not on the roster (no account), matched by name
+        const base = sb.from('rapsodo_pitches').select(PITCH_COLS)
+        const q = athleteId.startsWith('name:') ? base.is('athlete_id', null).ilike('player_name', athleteId.slice(5).replace(/[%_\\]/g, (c) => `\\${c}`)) : base.eq('athlete_id', athleteId)
+        const { data } = await q.order('pitched_at').range(from, from + 999)
         const rows = ((data as RPitch[]) || []).map((r) => {
           const o = { ...r } as Record<string, unknown>
           for (const k of Object.keys(o)) if (typeof o[k] === 'string' && /^-?\d+(\.\d+)?$/.test(o[k] as string) && !['unique_id', 'spin_dir', 'player_name', 'pitch_type', 'session_date', 'pitched_at'].includes(k)) o[k] = Number(o[k])
