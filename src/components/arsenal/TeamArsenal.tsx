@@ -1,32 +1,18 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
-import { createClient } from '@/lib/supabase'
-import { arsenalStuff, maxOf, mean, pitchInfo, stuffColor, summarize, stuffOf, type RPitch } from '@/lib/rapsodo'
+import { useStaffPitches } from './staffData'
+import { arsenalStuff, maxOf, mean, pitchInfo, stuffColor, summarize, type RPitch } from '@/lib/rapsodo'
 
 /** Stats → Training (coaches): every pitcher's Rapsodo arsenal in one table; tap for their Arsenal Report. */
-export default function TeamArsenal() {
-  const [rows, setRows] = useState<RPitch[] | null>(null)
-  const [names, setNames] = useState<Map<string, string>>(new Map())
-  const [open, setOpen] = useState(false)
+export default function TeamArsenal({ full = false }: { /** Show every pitcher (no Show All) */ full?: boolean }) {
+  const d = useStaffPitches()
+  const rows = d?.rows ?? null
+  const names = useMemo(() => d?.names ?? new Map<string, string>(), [d])
+  const [open, setOpen] = useState(full)
   const [showAll, setShowAll] = useState(false)
-  useEffect(() => {
-    const sb = createClient()
-    ;(async () => {
-      const out: RPitch[] = []
-      for (let from = 0; ; from += 1000) {
-        const { data } = await sb.from('rapsodo_pitches').select('athlete_id, player_name, pitch_type, velo, stuff_plus, session_date, ivb, hb, vb_spin, hb_spin, extension, rel_height, spin_eff').order('id').range(from, from + 999)
-        out.push(...(((data as RPitch[]) || []).map((p) => ({ ...p, velo: p.velo == null ? null : Number(p.velo), stuff_plus: stuffOf(p) }))))
-        if (!data || data.length < 1000) break
-      }
-      const ids = [...new Set(out.map((p) => p.athlete_id).filter((x): x is string => !!x))]
-      const { data: ps } = ids.length ? await sb.from('profiles').select('id, full_name').in('id', ids) : { data: [] }
-      setNames(new Map(((ps as { id: string; full_name: string }[]) || []).map((p) => [p.id, p.full_name])))
-      setRows(out)
-    })()
-  }, [])
   const pitchers = useMemo(() => {
     const by = new Map<string, RPitch[]>()
     ;(rows || []).forEach((p) => {
@@ -73,7 +59,7 @@ export default function TeamArsenal() {
               return p.id ? <Link key={p.id} href={`/arsenal?player=${p.id}`} className="block">{inner}</Link> : <div key={p.name} className="opacity-70">{inner}</div>
             })}
           </div>
-          {shown.length > 5 && (
+          {!full && shown.length > 5 && (
             <button type="button" onClick={() => setOpen(!open)} className="w-full pt-1 text-[11px] font-extrabold text-[#1746b8] cursor-pointer">
               {open ? 'Show Less' : `Show All ${shown.length}`}
             </button>

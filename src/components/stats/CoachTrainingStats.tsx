@@ -1,75 +1,130 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { createClient } from '@/lib/supabase'
+import { Award, ChevronLeft, ChevronRight, Radar, Target, TrendingUp, Trophy } from 'lucide-react'
 import PositionLeaderboard from '@/components/stats/PositionLeaderboard'
 import TrainingPercentiles from '@/components/training/TrainingPercentiles'
 import TeamArsenal from '@/components/arsenal/TeamArsenal'
+import { useStaffPitches } from '@/components/arsenal/staffData'
+import StaffCompare from './training/StaffCompare'
+import PrWall from './training/PrWall'
+import ProgramTrends from './training/ProgramTrends'
+import { findPrs, useMarks } from './training/marks'
+import { useCohorts } from './training/useCohorts'
 
-type P = { id: string; full_name: string; position_group: string | null; grad_year: number | null }
-type Cohort = { key: string; label: string; ids: Set<string> | null }
+type Tile = 'arsenals' | 'leaders' | 'prs' | 'pct' | 'trends'
+const TILE_KEY = 'generals.trainingTile'
+const TITLES: Record<Tile, string> = { arsenals: 'Pitching Arsenals', leaders: 'Leaderboards', prs: 'PR Wall', pct: 'Percentile Charts', trends: 'Program Trends' }
 
-/** Stats → Training for coaches: training leaderboards and any player's training percentiles, filtered by team or class. */
+/** Stats → Training for coaches: a tile home, each tile opening one training view */
 export default function CoachTrainingStats({ myId }: { myId: string }) {
-  const [players, setPlayers] = useState<P[]>([])
-  const [teams, setTeams] = useState<{ id: number; name: string; ids: Set<string> }[]>([])
-  const [by, setBy] = useState<'team' | 'class'>('team')
-  const [cohort, setCohort] = useState('all')
-  const [pick, setPick] = useState('')
-
+  const [tile, setTileState] = useState<Tile | null>(null)
   useEffect(() => {
-    const supabase = createClient()
-    Promise.all([
-      supabase.from('profiles').select('id, full_name, position_group, grad_year').eq('role', 'player').eq('is_active', true).order('full_name'),
-      supabase.from('team_groups').select('id, name, sort_order').eq('category', 'Team').order('sort_order'),
-      supabase.from('group_members').select('group_id, athlete_id'),
-    ]).then(([p, g, m]) => {
-      setPlayers((p.data as P[]) || [])
-      const mem = (m.data as { group_id: number; athlete_id: string }[]) || []
-      setTeams(((g.data as { id: number; name: string }[]) || []).map((t) => ({ ...t, ids: new Set(mem.filter((x) => x.group_id === t.id).map((x) => x.athlete_id)) })))
-    })
+    try {
+      const t = sessionStorage.getItem(TILE_KEY) as Tile | null
+      if (t && t in TITLES) setTileState(t)
+    } catch {}
   }, [])
+  const setTile = (t: Tile | null) => {
+    setTileState(t)
+    try {
+      if (t) sessionStorage.setItem(TILE_KEY, t)
+      else sessionStorage.removeItem(TILE_KEY)
+    } catch {}
+    window.scrollTo({ top: 0 })
+  }
 
-  const cohorts: Cohort[] = useMemo(() => {
-    const all: Cohort = { key: 'all', label: 'All', ids: null }
-    if (by === 'team') return [all, ...teams.filter((t) => t.ids.size).map((t) => ({ key: `t${t.id}`, label: t.name, ids: t.ids }))]
-    const years = [...new Set(players.map((p) => p.grad_year).filter((y): y is number => !!y))].sort()
-    return [all, ...years.map((y) => ({ key: `c${y}`, label: `Class of ${y}`, ids: new Set(players.filter((p) => p.grad_year === y).map((p) => p.id)) }))]
-  }, [by, teams, players])
-  const active = cohorts.find((c) => c.key === cohort) || cohorts[0]
+  if (!tile) return <TileHome open={setTile} />
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-2">
+        <button type="button" onClick={() => setTile(null)} className="flex items-center gap-0.5 pl-1 pr-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-extrabold text-[#1746b8] cursor-pointer">
+          <ChevronLeft className="w-4 h-4" /> Training
+        </button>
+        <h2 className="text-lg font-black text-slate-900">{TITLES[tile]}</h2>
+      </div>
+      {tile === 'arsenals' && (
+        <>
+          <TeamArsenal full />
+          <StaffCompare />
+        </>
+      )}
+      {tile === 'leaders' && <Leaders myId={myId} />}
+      {tile === 'prs' && <PrWall />}
+      {tile === 'pct' && <Percentiles />}
+      {tile === 'trends' && <ProgramTrends />}
+    </div>
+  )
+}
+
+function TileHome({ open }: { open: (t: Tile) => void }) {
+  const staff = useStaffPitches()
+  const marks = useMarks()
+  const arsenal = useMemo(() => {
+    if (!staff) return null
+    const ids = new Set(staff.rows.map((p) => p.athlete_id).filter(Boolean))
+    const last = staff.rows.reduce((a, p) => (p.session_date > a ? p.session_date : a), '')
+    return { n: ids.size, last }
+  }, [staff])
+  const prs30 = useMemo(() => {
+    if (!marks) return null
+    const since = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10)
+    return findPrs(marks).filter((p) => p.day >= since).length
+  }, [marks])
+  const card = 'text-left rounded-3xl border border-slate-200/90 bg-white p-4 shadow-xs cursor-pointer active:scale-[0.99] transition'
+  const sub = 'text-[11px] font-semibold text-slate-500 mt-0.5'
+  const Small = ({ t, icon, color, title, line }: { t: Tile; icon: React.ReactNode; color: string; title: string; line: string }) => (
+    <button type="button" onClick={() => open(t)} className={card}>
+      <div className={`w-9 h-9 rounded-2xl flex items-center justify-center ${color}`}>{icon}</div>
+      <div className="text-sm font-black text-slate-900 mt-2.5">{title}</div>
+      <div className={sub}>{line}</div>
+    </button>
+  )
+  return (
+    <div className="space-y-3">
+      <button type="button" onClick={() => open('arsenals')} className="w-full text-left rounded-3xl p-4 cursor-pointer text-white active:scale-[0.99] transition" style={{ background: 'linear-gradient(135deg,#1746b8,#0f2f7a)' }}>
+        <div className="flex items-center gap-3">
+          <div className="w-11 h-11 rounded-2xl bg-white/15 flex items-center justify-center"><Target className="w-5 h-5" /></div>
+          <div className="flex-1 min-w-0">
+            <div className="text-base font-black">Pitching Arsenal Reports</div>
+            <div className="text-[11px] font-semibold text-blue-100">
+              {arsenal ? `${arsenal.n} roster pitcher${arsenal.n === 1 ? '' : 's'} · Staff Compare · last pen ${arsenal.last ? new Date(`${arsenal.last}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '–'}` : 'Rapsodo bullpens, release points, arm angles'}
+            </div>
+          </div>
+          <ChevronRight className="w-5 h-5 text-blue-200" />
+        </div>
+      </button>
+      <div className="grid grid-cols-2 gap-3">
+        <Small t="leaders" icon={<Trophy className="w-5 h-5 text-amber-600" />} color="bg-amber-50" title="Leaderboards" line="Pitchers and hitters" />
+        <Small t="prs" icon={<Award className="w-5 h-5 text-emerald-600" />} color="bg-emerald-50" title="PR Wall" line={prs30 == null ? 'New personal bests' : `${prs30} PR${prs30 === 1 ? '' : 's'} in 30 days`} />
+        <Small t="pct" icon={<Radar className="w-5 h-5 text-violet-600" />} color="bg-violet-50" title="Percentile Charts" line="Any player vs the team" />
+        <Small t="trends" icon={<TrendingUp className="w-5 h-5 text-sky-600" />} color="bg-sky-50" title="Program Trends" line="Team averages by month" />
+      </div>
+    </div>
+  )
+}
+
+function Leaders({ myId }: { myId: string }) {
+  const { active, filter } = useCohorts()
+  return (
+    <div className="space-y-3">
+      {filter}
+      <PositionLeaderboard key={`lb-${active.key}`} myId={myId} onlyIds={active.ids} />
+    </div>
+  )
+}
+
+function Percentiles() {
+  const { active, filter, players } = useCohorts()
+  const [pick, setPick] = useState('')
   const shown = players.filter((p) => !active.ids || active.ids.has(p.id))
   const player = players.find((p) => p.id === pick)
-
   return (
-    <div className="space-y-4">
-      <TeamArsenal />
-      <h2 className="pt-2 px-1 text-lg font-black text-slate-900">Training Leaderboards</h2>
-      <section className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs space-y-2.5">
-        <div className="flex items-center gap-2">
-          <span className="flex-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Filter</span>
-          <div className="flex p-0.5 rounded-lg bg-slate-100">
-            {(['team', 'class'] as const).map((b) => (
-              <button key={b} type="button" onClick={() => (setBy(b), setCohort('all'))} className={`px-3 py-1 rounded-md text-[11px] font-extrabold cursor-pointer ${by === b ? 'bg-white shadow-sm text-[#1746b8]' : 'text-slate-500'}`}>
-                {b === 'team' ? 'Teams' : 'Classes'}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
-          {cohorts.map((c) => (
-            <button key={c.key} type="button" onClick={() => setCohort(c.key)} className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-extrabold cursor-pointer ${active.key === c.key ? 'bg-[#1746b8] text-white' : 'bg-slate-100 text-slate-600'}`}>
-              {c.label}
-              {c.ids && <span className={`ml-1 ${active.key === c.key ? 'text-blue-200' : 'text-slate-400'}`}>{c.ids.size}</span>}
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <PositionLeaderboard key={`lb-${active.key}`} myId={myId} onlyIds={active.ids} />
-
+    <div className="space-y-3">
+      {filter}
       <section className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs space-y-2">
         <label htmlFor="tp-player" className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
-          Player Training Percentiles{active.ids ? ` · vs ${active.label}` : ''}
+          Player{active.ids ? ` · vs ${active.label}` : ''}
         </label>
         <select id="tp-player" value={pick} onChange={(e) => setPick(e.target.value)} className="w-full h-11 px-3 rounded-xl border border-slate-300 text-sm font-bold bg-white">
           <option value="">Choose a player…</option>
