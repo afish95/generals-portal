@@ -161,7 +161,7 @@ export default function ArsenalReport({ athleteId, name, canEdit = false }: { at
       ) : (
         <>
           <ArsenalTable sum={sum} />
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 [&>*]:min-w-0">
             <MovementPlot ps={ps} sum={sum} team={team} hand={hand} />
             <SpinLab sum={sum} />
             <ReleasePlot ps={ps} hand={hand} />

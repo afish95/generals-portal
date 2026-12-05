@@ -403,7 +403,7 @@ export default function GraphicsTab() {
         <button type="button" onClick={() => setOpen(null)} className="inline-flex items-center gap-1 text-sm font-extrabold text-[#1746b8] cursor-pointer">
           <ChevronLeft className="w-4 h-4" /> All Templates
         </button>
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] items-start">
+        <div className="grid grid-cols-1 gap-5 [&>*]:min-w-0 lg:grid-cols-[minmax(0,1fr)_340px] items-start">
           <div ref={art} className="rounded-3xl overflow-hidden shadow-xl bg-slate-950 max-w-[560px] w-full mx-auto [&_svg]:w-full [&_svg]:h-auto [&_svg]:block">
             <open.Art d={d} o={o} extra={{ oppLogo }} />
           </div>
