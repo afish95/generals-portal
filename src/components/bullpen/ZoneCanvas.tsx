@@ -51,6 +51,7 @@ export default function ZoneCanvas({
   history = [],
   showHistory = true,
   hintZone = null,
+  small = false,
 }: {
   target: Pt | null
   landed: Pt | null
@@ -59,6 +60,8 @@ export default function ZoneCanvas({
   showHistory?: boolean
   /** Scripted sessions: highlight the zone the script calls for */
   hintZone?: number | null
+  /** Read-only thumbnail (report rows) */
+  small?: boolean
 }) {
   const ref = useRef<SVGSVGElement>(null)
   const toInches = (e: React.PointerEvent<SVGSVGElement>) => {
@@ -76,8 +79,8 @@ export default function ZoneCanvas({
     <svg
       ref={ref}
       viewBox={`${VB.x} ${VB.y} ${VB.w} ${VB.h}`}
-      style={{ maxHeight: 'calc(100dvh - 420px)', minHeight: 260 }}
-      className={`w-full max-w-[460px] mx-auto block select-none touch-manipulation ${onTap ? 'cursor-crosshair' : ''}`}
+      style={small ? { maxHeight: 260 } : { maxHeight: 'calc(100dvh - 420px)', minHeight: 260 }}
+      className={`w-full ${small ? 'max-w-[240px]' : 'max-w-[460px]'} mx-auto block select-none touch-manipulation ${onTap ? 'cursor-crosshair' : ''}`}
       role="img"
       aria-label="Strike zone, catcher's view"
       onPointerUp={(e) => {

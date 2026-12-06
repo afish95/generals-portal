@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { BellRing, Check, ChevronDown, ChevronRight, Trash2, X } from 'lucide-react'
-import Link from 'next/link'
+import BullpenReportSheet from '@/components/bullpen/BullpenReportSheet'
 import { createClient } from '@/lib/supabase'
 import { localDate } from '@/lib/training'
 import { notifyPlayers } from '@/lib/notify'
@@ -18,7 +18,6 @@ const pct = (n: number, d: number | null | undefined) => (d ? Math.round((100 * 
 /** Headline numbers for a finished bullpen: strike % + hit-zone % (or ahead % for at-bat games). */
 const penLine = (s: Pen) =>
   s.batters_faced ? `${pct(s.aheads_count ?? 0, s.batters_faced)}% Ahead · ${s.total_pitches}P` : `${pct(s.strikes_count, s.total_pitches)}% K · ${pct(s.intended_hits_count, s.total_pitches)}% Zone · ${s.total_pitches}P`
-const reportUrl = (id: number) => `/bullpen-print?session=${id}`
 const pretty = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
 const addDays = (d: string, n: number) => {
   const x = new Date(`${d}T12:00:00`)
@@ -56,6 +55,7 @@ function PlayerTools() {
   const sorted = [...players].sort((a, b) => Number(!['pitcher', 'two_way'].includes(a.position_group ?? '')) - Number(!['pitcher', 'two_way'].includes(b.position_group ?? '')) || a.full_name.localeCompare(b.full_name))
 
   const [pens, setPens] = useState<Map<string, Pen & { id: number }>>(new Map())
+  const [report, setReport] = useState<number | null>(null)
   const load = useCallback(() => {
     if (!pid) return setSched(null)
     const sb = createClient()
@@ -116,9 +116,9 @@ function PlayerTools() {
                     </div>
                   </div>
                   {pen && (
-                    <Link href={reportUrl(pen.id)} className="shrink-0 px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-extrabold flex items-center gap-0.5">
+                    <button type="button" onClick={() => setReport(pen.id)} className="cursor-pointer shrink-0 px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-extrabold flex items-center gap-0.5">
                       Report <ChevronRight className="w-3.5 h-3.5" />
-                    </Link>
+                    </button>
                   )}
                   {!s.done && s.workout_date >= today && (
                     <button type="button" onClick={() => remove(s.workout_id)} aria-label="Remove" className="w-8 h-8 rounded-lg text-slate-400 hover:text-red-600 flex items-center justify-center cursor-pointer">
@@ -135,6 +135,7 @@ function PlayerTools() {
 
       {pid && <TrainingTools key={pid} athleteId={pid} coach refreshKey={key} onStart={(scriptId, title) => setRunning({ scriptId, title: `${title} · ${player?.full_name ?? ''}` })} onAssign={(scriptId, title) => setAssigning({ scriptId, title })} />}
 
+      {report != null && <BullpenReportSheet sessionId={report} onClose={() => setReport(null)} />}
       {running && pid && <ToolRunnerSheet playerId={pid} scriptId={running.scriptId} title={running.title} onClose={() => setRunning(null)} onSaved={() => setKey((k) => k + 1)} />}
       {assigning && player && (
         <AssignSheet
@@ -364,6 +365,7 @@ function GroupTools() {
 function ToolPlayers({ workoutId, title, canNudge }: { workoutId: number; title: string; canNudge: boolean }) {
   const [list, setList] = useState<ToolPlayer[] | null>(null)
   const [sent, setSent] = useState<string | null>(null)
+  const [report, setReport] = useState<number | null>(null)
   useEffect(() => {
     createClient()
       .rpc('scheduled_tool_players', { p_workout: workoutId })
@@ -379,6 +381,7 @@ function ToolPlayers({ workoutId, title, canNudge }: { workoutId: number; title:
   }
   return (
     <div className="mt-2 ml-11 space-y-2.5">
+      {report != null && <BullpenReportSheet sessionId={report} onClose={() => setReport(null)} />}
       <div>
         <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">Done · {done.length}</div>
         {done.length === 0 ? (
@@ -387,11 +390,11 @@ function ToolPlayers({ workoutId, title, canNudge }: { workoutId: number; title:
           <ul className="space-y-1">
             {done.map((p) => (
               <li key={p.athlete_id}>
-                <Link href={reportUrl(p.session_id!)} className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200">
+                <button type="button" onClick={() => setReport(p.session_id!)} className="w-full text-left cursor-pointer flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200">
                   <span className="flex-1 min-w-0 truncate text-xs font-extrabold text-slate-900">{p.full_name}</span>
                   <span className="text-[11px] font-bold text-emerald-700 tabular-nums">{penLine(p)}</span>
                   <ChevronRight className="w-3.5 h-3.5 text-emerald-600" />
-                </Link>
+                </button>
               </li>
             ))}
           </ul>

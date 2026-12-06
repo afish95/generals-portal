@@ -4,13 +4,14 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { ChevronRight, ClipboardList } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
+import BullpenReportSheet from '@/components/bullpen/BullpenReportSheet'
 import { localDate, prettyDate, round1 } from '@/lib/training'
 
 type Ex = { id: number; name: string; tracking: string; unit: string | null; is_demo: boolean | null }
 type Log = { id: number; exercise_id: number; value: number | null; reps: number | null; weight: number | null; attempts: number | null; completed: boolean | null; logged_at: string }
 type Pen = { id: number; session_title: string | null; session_date: string; total_pitches: number; strikes_count: number; intended_hits_count: number; batters_faced: number | null; aheads_count: number | null; bullpen_score: number | null }
 type Rap = { session_date: string; velo: number | null; pitch_type: string | null }
-type Row = { key: string; day: string; title: string; line: string; pr?: boolean; href?: string; sort: number }
+type Row = { key: string; day: string; title: string; line: string; pr?: boolean; href?: string; pen?: number; sort: number }
 
 const STEP = 6
 const pct = (n: number, d: number | null | undefined) => (d ? Math.round((100 * n) / d) : 0)
@@ -20,6 +21,7 @@ const dayOf = (iso: string) => localDate(new Date(iso))
 export default function RecentLogs({ athleteId }: { athleteId: string }) {
   const [rows, setRows] = useState<Row[] | null>(null)
   const [n, setN] = useState(STEP)
+  const [report, setReport] = useState<number | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -66,7 +68,7 @@ export default function RecentLogs({ athleteId }: { athleteId: string }) {
         const line = s.batters_faced
           ? `${s.total_pitches}P · ${pct(s.aheads_count ?? 0, s.batters_faced)}% Ahead`
           : `${s.total_pitches}P · ${pct(s.strikes_count, s.total_pitches)}% K · ${pct(s.intended_hits_count, s.total_pitches)}% Zone${s.bullpen_score != null ? ` · Score ${Number(s.bullpen_score) > 0 ? '+' : ''}${round1(Number(s.bullpen_score))}` : ''}`
-        out.push({ key: `b${s.id}`, day: s.session_date, title: s.session_title || 'Bullpen', line, href: `/bullpen-print?session=${s.id}`, sort: new Date(`${s.session_date}T23:00:00`).getTime() })
+        out.push({ key: `b${s.id}`, day: s.session_date, title: s.session_title || 'Bullpen', line, pen: s.id, sort: new Date(`${s.session_date}T23:00:00`).getTime() })
       }
 
       const raps = new Map<string, Rap[]>()
@@ -92,6 +94,7 @@ export default function RecentLogs({ athleteId }: { athleteId: string }) {
 
   return (
     <section className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs">
+      {report != null && <BullpenReportSheet sessionId={report} onClose={() => setReport(null)} />}
       <div className="flex items-center gap-2 mb-2">
         <ClipboardList className="w-4 h-4 text-[#1746b8]" />
         <span className="flex-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Recent Logs</span>
@@ -115,12 +118,14 @@ export default function RecentLogs({ athleteId }: { athleteId: string }) {
                           <div className="text-xs font-semibold text-slate-500 truncate">{r.line}</div>
                         </div>
                         {r.pr && <span className="shrink-0 px-1.5 py-0.5 rounded-md bg-amber-400 text-white text-[10px] font-black">PR</span>}
-                        {r.href && <ChevronRight className="w-4 h-4 shrink-0 text-slate-300" />}
+                        {(r.href || r.pen) && <ChevronRight className="w-4 h-4 shrink-0 text-slate-300" />}
                       </>
                     )
                     return (
                       <li key={r.key}>
-                        {r.href ? (
+                        {r.pen ? (
+                          <button type="button" onClick={() => setReport(r.pen!)} className="w-full text-left py-2 flex items-center gap-2 cursor-pointer">{body}</button>
+                        ) : r.href ? (
                           <Link href={r.href} className="py-2 flex items-center gap-2">{body}</Link>
                         ) : (
                           <div className="py-2 flex items-center gap-2">{body}</div>

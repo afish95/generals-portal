@@ -254,7 +254,7 @@ export default function IntendedZonesBullpen({
       <div className="space-y-4">
         <div className="px-1">
           <div className="text-lg font-black text-slate-900">{TITLE}</div>
-          <p className="text-xs font-semibold text-slate-500">Set an exact target, mark where it landed, and beat par: a 20″ average miss.</p>
+          <p className="text-xs font-semibold text-slate-500">Set an exact target, mark where it landed, and beat par: a 12″ average miss.</p>
         </div>
 
         <section className={`${card} space-y-2`}>
