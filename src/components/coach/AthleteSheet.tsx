@@ -6,6 +6,7 @@ import { Flag, Trash2, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { inputClass } from '@/components/ui'
 import TeamPrFeed from '@/components/TeamPrFeed'
+import RecentLogs from './RecentLogs'
 import ReadinessRing from '@/components/wellness/ReadinessRing'
 import { WeightSparkline } from '@/components/wellness/BodyWeightCard'
 import { addDays, localDate, prettyDate, round1, timeAgo, type Profile } from '@/lib/training'
@@ -191,7 +192,8 @@ export default function AthleteSheet({ athlete, onClose, onChanged }: { athlete:
           )}
         </section>
 
-        <TeamPrFeed limit={6} athleteId={athlete.id} />
+        <TeamPrFeed limit={6} athleteId={athlete.id} title="PRs" />
+        <RecentLogs athleteId={athlete.id} />
         {error && <p className="text-xs font-bold text-red-600">{error}</p>}
       </div>
     </div>
