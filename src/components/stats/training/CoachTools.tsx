@@ -10,6 +10,7 @@ import TrainingTools from '@/components/training/TrainingTools'
 import ToolRunnerSheet from '@/components/training/ToolRunnerSheet'
 import { useCohorts } from './useCohorts'
 import { useNotifyDefault } from '@/lib/notifyDefaults'
+import { fmtScore, scoreColor } from '@/lib/bullpen'
 
 type Sched = { workout_id: number; workout_date: string; script_id: number; title: string; notes: string | null; done: boolean }
 type Pen = { total_pitches: number; strikes_count: number; intended_hits_count: number; batters_faced: number | null; aheads_count: number | null }
@@ -92,6 +93,8 @@ function PlayerTools() {
         {!pid && <p className="text-xs text-slate-500 mt-1.5">Live sessions save to the player’s profile. Scheduled tools show in their Day Plan and check off when they finish.</p>}
       </section>
 
+      {!pid && <TeamRecentSessions onPlayer={setPid} />}
+
       {pid && (
         <section className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs space-y-2">
           <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Scheduled for {first}</div>
@@ -133,6 +136,7 @@ function PlayerTools() {
         </section>
       )}
 
+      {pid && <TeamRecentSessions key={`rs${pid}${key}`} playerId={pid} />}
       {pid && <TrainingTools key={pid} athleteId={pid} coach refreshKey={key} onStart={(scriptId, title) => setRunning({ scriptId, title: `${title} · ${player?.full_name ?? ''}` })} onAssign={(scriptId, title) => setAssigning({ scriptId, title })} />}
 
       {report != null && <BullpenReportSheet sessionId={report} onClose={() => setReport(null)} />}
@@ -338,6 +342,7 @@ function GroupTools() {
           </ul>
         )}
       </section>
+      <TeamRecentSessions />
       {assigning && groups && (
         <AssignSheet
           name=""
@@ -419,5 +424,68 @@ function ToolPlayers({ workoutId, title, canNudge }: { workoutId: number; title:
         </div>
       )}
     </div>
+  )
+}
+
+type TeamSess = { id: number; player_id: string; script_id: number | null; session_title: string | null; session_date: string; created_at: string; total_pitches: number; strikes_count: number; batters_faced: number | null; aheads_count: number | null; avg_miss: number | null; bullpen_score: number | null }
+
+/** Every player's latest training-tool sessions, newest first; tap for the full report. */
+function TeamRecentSessions({ onPlayer, playerId }: { onPlayer?: (id: string) => void; playerId?: string }) {
+  const [rows, setRows] = useState<(TeamSess & { name: string })[] | null>(null)
+  const [n, setN] = useState(15)
+  const [report, setReport] = useState<number | null>(null)
+  useEffect(() => {
+    const sb = createClient()
+    let q = sb.from('bullpen_sessions')
+      .select('id, player_id, script_id, session_title, session_date, created_at, total_pitches, strikes_count, batters_faced, aheads_count, avg_miss, bullpen_score')
+      .order('created_at', { ascending: false })
+      .limit(100)
+    if (playerId) q = q.eq('player_id', playerId)
+    q.then(async ({ data }) => {
+        const list = (data as TeamSess[]) || []
+        const ids = [...new Set(list.map((x) => x.player_id))]
+        const { data: ps } = ids.length ? await sb.from('profiles').select('id, full_name').in('id', ids) : { data: [] }
+        const names = new Map(((ps as { id: string; full_name: string }[]) || []).map((p) => [p.id, p.full_name]))
+        setRows(list.filter((x) => names.has(x.player_id)).map((x) => ({ ...x, name: names.get(x.player_id)! })))
+      })
+  }, [playerId])
+  if (playerId && rows && rows.length === 0) return null
+  return (
+    <section className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs">
+      {report != null && <BullpenReportSheet sessionId={report} onClose={() => setReport(null)} />}
+      <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">{playerId ? 'Recent Sessions' : 'Recent Sessions · Team'}</div>
+      {rows === null ? (
+        <div className="h-16 rounded-xl bg-slate-50 animate-pulse" />
+      ) : rows.length === 0 ? (
+        <p className="text-xs text-slate-500">No sessions yet.</p>
+      ) : (
+        <>
+          <ul className="divide-y divide-slate-100">
+            {rows.slice(0, n).map((s) => {
+              const score = s.bullpen_score == null ? null : Number(s.bullpen_score)
+              return (
+                <li key={s.id}>
+                  <button type="button" onClick={() => setReport(s.id)} className="w-full flex items-center gap-3 py-2.5 text-left cursor-pointer">
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-extrabold text-slate-900 truncate">{playerId ? s.session_title || 'Bullpen' : s.name}</div>
+                      <div className="text-[11px] font-semibold text-slate-500 truncate tabular-nums">
+                        {pretty(s.session_date)}{playerId ? '' : ` · ${s.session_title || 'Bullpen'}`} · {s.total_pitches}P ·{' '}
+                        {s.batters_faced ? `${pct(s.aheads_count ?? 0, s.batters_faced)}% Ahead` : `${pct(s.strikes_count, s.total_pitches)}% K${s.avg_miss != null ? ` · ${Number(s.avg_miss).toFixed(1)}″ miss` : ''}`}
+                      </div>
+                    </div>
+                    {score != null && <span className={`text-lg font-black tabular-nums ${scoreColor(score)}`}>{fmtScore(score)}</span>}
+                    <ChevronRight className="w-4 h-4 text-slate-300" />
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+          {rows.length > n && (
+            <button type="button" onClick={() => setN(n + 20)} className="w-full mt-1 py-2 rounded-xl bg-slate-50 text-xs font-extrabold text-[#1746b8] cursor-pointer">Show More</button>
+          )}
+          {onPlayer && <p className="text-[10px] text-slate-400 mt-1.5">Pick a player above to run or schedule a tool for him.</p>}
+        </>
+      )}
+    </section>
   )
 }
