@@ -30,7 +30,13 @@ type PlanItem = {
   done: Set<string> | null
   edit: string
   opp?: number | null
+  workoutId?: number
 }
+type Pen = { id: number; total_pitches: number; strikes_count: number; intended_hits_count: number; batters_faced: number | null; aheads_count: number | null; created_at: string }
+const pct = (n: number, d: number | null | undefined) => (d ? Math.round((100 * n) / d) : 0)
+/** Headline line for a finished bullpen: strike % plus hit-zone % (or ahead % for at-bat games). */
+const penLine = (s: Pen) =>
+  s.batters_faced ? `${pct(s.aheads_count ?? 0, s.batters_faced)}% Ahead · ${s.total_pitches}P` : `${pct(s.strikes_count, s.total_pitches)}% K · ${pct(s.intended_hits_count, s.total_pitches)}% Zone · ${s.total_pitches}P`
 
 const weekStartOf = (d: string) => addDays(d, -new Date(`${d}T12:00:00`).getDay())
 const DOW1 = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
@@ -56,6 +62,8 @@ export default function CoachHome() {
   const [openRow, setOpenRow] = useState<string | null>(null)
   const [sheet, setSheet] = useState<Profile | null>(null)
   const [nudged, setNudged] = useState<string | null>(null)
+  const [penMap, setPenMap] = useState<Map<string, Pen>>(new Map())
+  const [rowNudged, setRowNudged] = useState<Map<string, string>>(new Map())
   const [version, setVersion] = useState(0)
   const refresh = useCallback(() => setVersion((v) => v + 1), [])
   const opponents = useOpponents()
@@ -87,9 +95,15 @@ export default function CoachHome() {
       const { data: it } = ids.length ? await sb.from('workout_items').select('id, workout_id').in('workout_id', ids) : { data: [] }
       const items = (it as { id: number; workout_id: number }[]) || []
       const itemIds = items.map((i) => i.id)
-      const { data: logs } = itemIds.length
-        ? await sb.from('set_logs').select('athlete_id, workout_item_id').in('workout_item_id', itemIds).gte('logged_at', dayStart).lt('logged_at', dayEnd)
-        : { data: [] }
+      const [{ data: logs }, { data: bs }, { data: wt }] = await Promise.all([
+        itemIds.length
+          ? sb.from('set_logs').select('athlete_id, workout_item_id').in('workout_item_id', itemIds).gte('logged_at', dayStart).lt('logged_at', dayEnd)
+          : Promise.resolve({ data: [] }),
+        ids.length
+          ? sb.from('bullpen_sessions').select('id, workout_id, script_id, player_id, total_pitches, strikes_count, intended_hits_count, batters_faced, aheads_count, created_at').or(`workout_id.in.(${ids.join(',')}),session_date.eq.${day}`).order('created_at', { ascending: false })
+          : Promise.resolve({ data: [] }),
+        ids.length ? sb.from('workout_tools').select('workout_id, script_id').in('workout_id', ids) : Promise.resolve({ data: [] }),
+      ])
       if (cancelled) return
       const doneMap = new Map<number, Set<string>>()
       const add = (wid: number, a: string) => (doneMap.get(wid) || doneMap.set(wid, new Set()).get(wid)!).add(a)
@@ -99,6 +113,19 @@ export default function CoachHome() {
         if (wid) add(wid, l.athlete_id)
       }
       for (const x of (pc.data as { athlete_id: string; item_id: number }[]) || []) add(x.item_id, x.athlete_id)
+      const pens = new Map<string, Pen>()
+      // A bullpen counts for a workout when it was run from that workout, or it's the same tool on the same day (players often start it from Training Tools).
+      const toolW = new Map<number, number[]>()
+      for (const t of (wt as { workout_id: number; script_id: number }[]) || []) (toolW.get(t.script_id) || toolW.set(t.script_id, []).get(t.script_id)!).push(t.workout_id)
+      for (const x of (bs as (Pen & { workout_id: number | null; script_id: number | null; player_id: string })[]) || []) {
+        const wids = x.workout_id != null && ids.includes(x.workout_id) ? [x.workout_id] : x.script_id != null ? toolW.get(x.script_id) || [] : []
+        for (const wid of wids) {
+          add(wid, x.player_id)
+          const k = `${wid}:${x.player_id}`
+          if (!pens.has(k)) pens.set(k, x)
+        }
+      }
+      setPenMap(pens)
       const hls = (hl.data as { athlete_id: string; status: string }[]) || []
       setPlayers((p.data as Profile[]) || [])
       setGroups((g.data as Group[]) || [])
@@ -187,6 +214,7 @@ export default function CoachHome() {
         expected: w.group_id == null ? players : inGroups([w.group_id]),
         done: workoutDone.get(w.id) || new Set(),
         edit: `/office?tab=workouts&date=${day}&workout=${w.id}`,
+        workoutId: w.id,
       }
       if (w.group_id == null) put('all', 'Everyone', item)
       else put(`g${w.group_id}`, gName(w.group_id), item)
@@ -205,6 +233,12 @@ export default function CoachHome() {
     if (!missing.length || !window.confirm(`Send a check-in reminder to ${missing.length} player${missing.length === 1 ? '' : 's'}?`)) return
     const res = await notifyPlayers({ title: 'Readiness Check-In', body: 'Take 30 seconds to check in for today.', url: '/', recipientIds: missing.map((p) => p.id) })
     setNudged(res.ok ? `Reminder sent to ${missing.length}` : res.error)
+  }
+
+  const nudgeRow = async (r: PlanItem, ids: string[]) => {
+    if (!ids.length || !window.confirm(`Remind ${ids.length} player${ids.length === 1 ? '' : 's'} to finish ${r.title}?`)) return
+    const res = await notifyPlayers({ title: r.title, body: 'Still on your plan for today. Knock it out!', url: '/', recipientIds: ids })
+    setRowNudged((m) => new Map(m).set(r.key, res.ok ? `Reminder sent to ${ids.length}` : res.error || 'Could not send'))
   }
 
   const ws = weekStartOf(day)
@@ -315,6 +349,8 @@ export default function CoachHome() {
                       const opp = r.opp ? opponents.get(r.opp) : null
                       const isOpen = openRow === r.key
                       const notDone = r.done ? exp.filter((p) => !r.done!.has(p.id)) : []
+                      const doneList = r.done ? exp.filter((p) => r.done!.has(p.id)) : []
+                      const hasPens = r.workoutId != null && doneList.some((p) => penMap.has(`${r.workoutId}:${p.id}`))
                       return (
                         <li key={r.key}>
                           <button type="button" onClick={() => setOpenRow(isOpen ? null : r.key)} className="w-full flex items-center gap-3 px-4 py-2.5 text-left cursor-pointer">
@@ -333,9 +369,37 @@ export default function CoachHome() {
                           </button>
                           {isOpen && (
                             <div className="px-4 pb-3 space-y-2">
+                              {r.done && doneList.length > 0 && (
+                                <div>
+                                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">Done</div>
+                                  <div className="flex flex-wrap gap-1">
+                                    {doneList.map((p) => {
+                                      const pen = r.workoutId != null ? penMap.get(`${r.workoutId}:${p.id}`) : undefined
+                                      return pen ? (
+                                        <Link key={p.id} href={`/bullpen-print?session=${pen.id}`} className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-800">
+                                          {p.full_name} <span className="font-extrabold text-emerald-600">· {penLine(pen)} ›</span>
+                                        </Link>
+                                      ) : (
+                                        <button key={p.id} type="button" onClick={() => setSheet(p)} className="px-2 py-0.5 rounded-md bg-emerald-50 text-[11px] font-bold text-emerald-800 cursor-pointer">
+                                          {p.full_name}
+                                        </button>
+                                      )
+                                    })}
+                                  </div>
+                                  {hasPens && <p className="text-[10px] text-slate-400 mt-1">Tap a player to open their bullpen report.</p>}
+                                </div>
+                              )}
                               {r.done && (
                                 <div>
-                                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">Not Done Yet</div>
+                                  <div className="flex items-center gap-2 mb-1">
+                                    <div className="flex-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Not Done Yet</div>
+                                    {isToday && notDone.length > 0 && !rowNudged.has(r.key) && (
+                                      <button type="button" onClick={() => nudgeRow(r, notDone.map((p) => p.id))} className="px-2 py-0.5 rounded-lg bg-[#1746b8] text-white text-[11px] font-extrabold flex items-center gap-1 cursor-pointer">
+                                        <BellRing className="w-3 h-3" /> Nudge
+                                      </button>
+                                    )}
+                                    {rowNudged.has(r.key) && <span className="text-[11px] font-bold text-emerald-700">{rowNudged.get(r.key)}</span>}
+                                  </div>
                                   {notDone.length === 0 ? (
                                     <p className="text-xs font-bold text-emerald-700">Everyone’s done.</p>
                                   ) : (
