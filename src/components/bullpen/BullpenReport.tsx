@@ -1,5 +1,7 @@
 'use client'
 
+import { Fragment, useState } from 'react'
+
 import {
   HIT_TARGET_IN,
   PAR,
@@ -19,12 +21,12 @@ import {
   type Summary,
   type ZPitch,
 } from '@/lib/bullpen'
-import { Mitt } from './ZoneCanvas'
+import ZoneCanvas, { Mitt } from './ZoneCanvas'
 
 const card = 'bg-white rounded-3xl border border-slate-200/90 shadow-xs p-4 print-avoid'
 const h = 'text-[11px] font-extrabold uppercase tracking-wider text-slate-400'
 
-/** Big golf-style score: avg miss vs PAR 20". */
+/** Big golf-style score: avg miss vs PAR (12"). */
 export function ScoreHero({ s, avgMiss, compact = false }: { s: number | null; avgMiss: number | null; compact?: boolean }) {
   return (
     <div className={`${card} flex items-center gap-4`}>
@@ -231,6 +233,7 @@ export function TypeTable({ rows, total }: { rows: Summary[]; total: Summary }) 
 }
 
 export function PitchLog({ ps, compact = false }: { ps: ZPitch[]; compact?: boolean }) {
+  const [open, setOpen] = useState<number | null>(null)
   return (
     <div className="overflow-x-auto -mx-4 px-4">
       <table className={`w-full tabular-nums whitespace-nowrap ${compact ? 'text-[9.5px] [&_td]:!py-0.5' : 'text-xs'}`}>
@@ -248,26 +251,51 @@ export function PitchLog({ ps, compact = false }: { ps: ZPitch[]; compact?: bool
           </tr>
         </thead>
         <tbody>
-          {(compact ? ps : [...ps].reverse()).map((p) => (
-            <tr key={p.pitch_number} className="text-right border-t border-slate-100 font-semibold text-slate-700">
-              <td className="text-left py-2 font-extrabold text-slate-900">{p.pitch_number}</td>
-              <td className="text-left px-2">
-                <span className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full" style={{ background: pitchColor(p.pitch_type) }} />
-                  {pitchCode(p.pitch_type)}
-                </span>
-              </td>
-              <td className="px-2">{p.velocity_mph ?? '–'}</td>
-              <td className="px-2 font-extrabold text-slate-900">{fmt1(p.miss_in, '″')}</td>
-              <td className="px-2">{fmt1(p.miss_x)}</td>
-              <td className="px-2">{fmt1(p.miss_y)}</td>
-              <td className="text-left px-2">{missDir(p.miss_x, p.miss_y)}</td>
-              <td className={`text-left px-2 font-extrabold ${p.is_strike ? 'text-emerald-600' : 'text-slate-400'}`}>{p.is_strike ? 'Strike' : 'Ball'}</td>
-              <td className={`pl-2 font-black ${scoreColor(p.miss_in - PAR)}`}>{fmtScore(p.miss_in - PAR)}</td>
-            </tr>
-          ))}
+          {(compact ? ps : [...ps].reverse()).map((p) => {
+            const isOpen = !compact && open === p.pitch_number
+            return (
+              <Fragment key={p.pitch_number}>
+                <tr
+                  onClick={compact ? undefined : () => setOpen(isOpen ? null : p.pitch_number)}
+                  className={`text-right border-t border-slate-100 font-semibold text-slate-700 ${compact ? '' : 'cursor-pointer'} ${isOpen ? 'bg-blue-50/60' : ''}`}
+                >
+                  <td className="text-left py-2 font-extrabold text-slate-900">{p.pitch_number}</td>
+                  <td className="text-left px-2">
+                    <span className="flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full" style={{ background: pitchColor(p.pitch_type) }} />
+                      {pitchCode(p.pitch_type)}
+                    </span>
+                  </td>
+                  <td className="px-2">{p.velocity_mph ?? '–'}</td>
+                  <td className="px-2 font-extrabold text-slate-900">{fmt1(p.miss_in, '″')}</td>
+                  <td className="px-2">{fmt1(p.miss_x)}</td>
+                  <td className="px-2">{fmt1(p.miss_y)}</td>
+                  <td className="text-left px-2">{missDir(p.miss_x, p.miss_y)}</td>
+                  <td className={`text-left px-2 font-extrabold ${p.is_strike ? 'text-emerald-600' : 'text-slate-400'}`}>{p.is_strike ? 'Strike' : 'Ball'}</td>
+                  <td className={`pl-2 font-black ${scoreColor(p.miss_in - PAR)}`}>{fmtScore(p.miss_in - PAR)}</td>
+                </tr>
+                {isOpen && (
+                  <tr className="bg-blue-50/60">
+                    <td colSpan={9} className="pb-3 pt-1">
+                      <div className="sticky left-0 w-[calc(100vw-3rem)] max-w-[420px] whitespace-normal">
+                        <div className="text-center text-xs font-extrabold text-slate-900 mb-1">
+                          Pitch {p.pitch_number} · {pitchName(p.pitch_type)}{p.velocity_mph ? ` · ${p.velocity_mph} mph` : ''}
+                        </div>
+                        <ZoneCanvas target={{ x: p.target_x, y: p.target_y }} landed={{ x: p.actual_x, y: p.actual_y }} showHistory={false} small />
+                        <div className="text-center text-[11px] font-bold text-slate-600 mt-1">
+                          Missed {fmt1(p.miss_in, '″')} {missDir(p.miss_x, p.miss_y)} · <span className={p.is_strike ? 'text-emerald-600' : 'text-slate-500'}>{p.is_strike ? 'Strike' : 'Ball'}</span> · <span className={scoreColor(p.miss_in - PAR)}>{fmtScore(p.miss_in - PAR)}</span>
+                        </div>
+                        <div className="text-center text-[9px] font-bold text-slate-400">Catcher&apos;s view · mitt = target, ball = result</div>
+                      </div>
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            )
+          })}
         </tbody>
       </table>
+      {!compact && ps.length > 0 && <p className="text-[10px] font-semibold text-slate-400 mt-1">Tap a pitch to see its target and result.</p>}
     </div>
   )
 }
@@ -456,7 +484,7 @@ export default function BullpenReport({ ps, title, date, player, onPrint, print 
       <section className={cardP}>
         <div className={`${h} mb-2`}>By Pitch Type</div>
         <TypeTable rows={rows} total={total} />
-        <p className="text-[10px] font-semibold text-slate-400 mt-2">Horiz + is right, Vert + is up (catcher&apos;s view). Accuracy = within 12″ of the target. Score = avg miss − par 20″.</p>
+        <p className="text-[10px] font-semibold text-slate-400 mt-2">Horiz + is right, Vert + is up (catcher&apos;s view). Accuracy = within 12″ of the target. Score = avg miss − par {PAR}″.</p>
       </section>
 
       <section className={`${cardP} ${print ? 'space-y-2' : 'space-y-4'}`}>

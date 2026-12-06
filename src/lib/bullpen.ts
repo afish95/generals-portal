@@ -7,7 +7,7 @@
 export const ZONE_HALF_W = 8.5
 export const ZONE_HALF_H = 12
 export const BALL_R = 1.45
-export const PAR = 20
+export const PAR = 12
 export const HIT_TARGET_IN = 12
 
 export const PITCH_TYPES = [

@@ -13,6 +13,7 @@ import { notifyPlayers } from '@/lib/notify'
 import OpponentBadge from '@/components/OpponentBadge'
 import BaseballIcon from '@/components/BaseballIcon'
 import AthleteSheet from './AthleteSheet'
+import BullpenReportSheet from '@/components/bullpen/BullpenReportSheet'
 import StreakAlerts from './StreakAlerts'
 import ActionSheet from '@/components/library/ActionSheet'
 import { readinessMeta } from '@/lib/wellness'
@@ -62,6 +63,7 @@ export default function CoachHome() {
   const [openRow, setOpenRow] = useState<string | null>(null)
   const [sheet, setSheet] = useState<Profile | null>(null)
   const [nudged, setNudged] = useState<string | null>(null)
+  const [penReport, setPenReport] = useState<number | null>(null)
   const [penMap, setPenMap] = useState<Map<string, Pen>>(new Map())
   const [rowNudged, setRowNudged] = useState<Map<string, string>>(new Map())
   const [version, setVersion] = useState(0)
@@ -376,9 +378,9 @@ export default function CoachHome() {
                                     {doneList.map((p) => {
                                       const pen = r.workoutId != null ? penMap.get(`${r.workoutId}:${p.id}`) : undefined
                                       return pen ? (
-                                        <Link key={p.id} href={`/bullpen-print?session=${pen.id}`} className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-800">
+                                        <button key={p.id} type="button" onClick={() => setPenReport(pen.id)} className="cursor-pointer px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-800">
                                           {p.full_name} <span className="font-extrabold text-emerald-600">· {penLine(pen)} ›</span>
-                                        </Link>
+                                        </button>
                                       ) : (
                                         <button key={p.id} type="button" onClick={() => setSheet(p)} className="px-2 py-0.5 rounded-md bg-emerald-50 text-[11px] font-bold text-emerald-800 cursor-pointer">
                                           {p.full_name}
