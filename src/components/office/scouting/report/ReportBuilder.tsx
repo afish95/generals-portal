@@ -1,27 +1,29 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, ArrowUpToLine, Copy, LayoutGrid, Maximize2, Minimize2, Plus, Printer, RotateCcw, Save, Trash2, Undo2, Users, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpToLine, BoxSelect, Copy, CopyPlus, LayoutGrid, Maximize2, Minimize2, Plus, Printer, RotateCcw, Save, Trash2, Undo2, Users, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { useOpponents } from '@/lib/opponents'
 import { inputSm } from '@/components/ui'
-import ReportPage from './ReportPage'
-import { ACCENTS, BGS, CATALOG, catalogOf, colKeys, hiddenOf, METRICS, metricOf, pageInches, SIZES, type HeaderStyle, type Page, type PageSize, type ReportDoc, type Widget, type WType } from './widgets'
+import ReportPage, { type DropOut } from './ReportPage'
+import { ACCENTS, BGS, CATALOG, catalogOf, colKeys, GU, hiddenOf, METRICS, metricOf, pageInches, SIZES, type HeaderStyle, type Page, type PageSize, type ReportDoc, type Widget, type WType } from './widgets'
 import { defaultDoc, PRINT_KEY, uid, useFilters, useReportDoc, useWidgetCtx, type ReportKind } from './model'
-import { bottomOf } from './layout'
+import { arrange, bottomOf, placeOn } from './layout'
 
 const h = 'text-[11px] font-extrabold uppercase tracking-wider text-slate-400'
 const btn = 'h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs font-extrabold text-slate-700 flex items-center gap-1.5 cursor-pointer disabled:opacity-40'
 const panel = 'bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs space-y-3'
 const FS_KEY = 'generals.scout.fullscreen'
 
-/** Coach Office → Scouting → a report tab: team/player filters, a multi-page canvas of widgets, Widget + Format panels, Save, Print. */
+/** Coach Office → Scouting → a report tab: team/player filters, a multi-page canvas of charts, Chart + Format panels, Save, Print. */
 export default function ReportBuilder({ kind }: { kind: ReportKind }) {
   const opps = useOpponents()
   const [f, setF] = useFilters(kind)
   const { ctx, hitters, loading } = useWidgetCtx(f)
   const { doc, update, save, state } = useReportDoc(kind)
-  const [sel, setSel] = useState<{ page: string; id: string } | null>(null)
+  const [sel, setSel] = useState<{ page: string; ids: string[] } | null>(null)
+  const [multi, setMulti] = useState(false)
+  const [hoverPage, setHoverPage] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [pickPlayers, setPickPlayers] = useState(false)
   const [history, setHistory] = useState<ReportDoc[]>([])
@@ -90,7 +92,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
     const cols = pageInches(targetPage).w * 4
     const nw: Widget = { id: uid(), type, x: 0, y: bottomOf(targetPage.widgets), w: Math.min(c.w, cols), h: c.h, props: { border: type !== 'title', player: type === 'hittercard' ? ctx.selected[0] ?? '' : '' } }
     change((d) => ({ pages: d.pages.map((p) => (p.id === targetPage.id ? { ...p, widgets: [...p.widgets, nw] } : p)) }))
-    setSel({ page: targetPage.id, id: nw.id })
+    setSel({ page: targetPage.id, ids: [nw.id] })
     setAdding(false)
   }
   const addHitterCards = () => {
@@ -112,21 +114,94 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
   }
 
   const selPage = doc?.pages.find((p) => p.id === sel?.page)
-  const selW = selPage?.widgets.find((w) => w.id === sel?.id)
-  const setProps = (patch: Partial<Widget['props']>) =>
-    selPage && selW && change((d) => ({ pages: d.pages.map((p) => (p.id === selPage.id ? { ...p, widgets: p.widgets.map((x) => (x.id === selW.id ? { ...x, props: { ...x.props, ...patch } } : x)) } : p)) }))
+  const selIds = sel?.ids ?? []
+  const selWs = selPage ? selPage.widgets.filter((w) => selIds.includes(w.id)) : []
+  const selW = selWs.length === 1 ? selWs[0] : undefined
+  const pick = (pageId: string, id: string | null, additive: boolean) => {
+    if (!id) return setSel(null)
+    if (!additive || sel?.page !== pageId) return setSel({ page: pageId, ids: [id] })
+    const ids = selIds.includes(id) ? selIds.filter((x) => x !== id) : [...selIds, id]
+    setSel(ids.length ? { page: pageId, ids } : null)
+  }
+  const setPageW = (pageId: string, fn: (ws: Widget[]) => Widget[]) => change((d) => ({ pages: d.pages.map((p) => (p.id === pageId ? { ...p, widgets: fn(p.widgets) } : p)) }))
+  const setProps = (patch: Partial<Widget['props']>) => selPage && selW && setPageW(selPage.id, (ws) => ws.map((x) => (x.id === selW.id ? { ...x, props: { ...x.props, ...patch } } : x)))
   const removeSel = () => {
-    if (!selPage || !selW) return
-    change((d) => ({ pages: d.pages.map((p) => (p.id === selPage.id ? { ...p, widgets: p.widgets.filter((w) => w.id !== selW.id) } : p)) }))
+    if (!selPage || !selWs.length) return
+    setPageW(selPage.id, (ws) => ws.filter((w) => !selIds.includes(w.id)))
     setSel(null)
   }
+  /** Copy the selected chart(s) and put the copy right below, pushing the rest down. */
   const dupSel = () => {
-    if (!selPage || !selW) return
-    const copy = { ...selW, id: uid(), y: bottomOf(selPage.widgets), props: { ...selW.props } }
-    change((d) => ({ pages: d.pages.map((p) => (p.id === selPage.id ? { ...p, widgets: [...p.widgets, copy] } : p)) }))
-    setSel({ page: selPage.id, id: copy.id })
+    if (!selPage || !selWs.length) return
+    const top = Math.min(...selWs.map((w) => w.y))
+    const bottom = Math.max(...selWs.map((w) => w.y + w.h))
+    const copies = selWs.map((w) => ({ ...w, id: uid(), y: w.y - top + bottom, props: { ...w.props } }))
+    setPageW(selPage.id, (ws) => {
+      let out = [...ws]
+      for (const c of copies) out = arrange([...out, c], c, 'move')
+      return out
+    })
+    setSel({ page: selPage.id, ids: copies.map((c) => c.id) })
   }
-  const frontSel = () => selPage && selW && change((d) => ({ pages: d.pages.map((p) => (p.id === selPage.id ? { ...p, widgets: [...p.widgets.filter((w) => w.id !== selW.id), selW] } : p)) }))
+  const frontSel = () => selPage && selWs.length && setPageW(selPage.id, (ws) => [...ws.filter((w) => !selIds.includes(w.id)), ...selWs])
+  /** The selected group of charts, copied once for every other picked hitter (stacked below, new pages as needed). */
+  const groupPlayer = (() => {
+    const n = new Map<string, number>()
+    for (const w of selWs) if (w.props.player) n.set(w.props.player, (n.get(w.props.player) || 0) + 1)
+    return [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? ''
+  })()
+  const forEveryHitter = () => {
+    if (!doc || !selPage || !selWs.length) return
+    const others = ctx.selected.filter((n) => n !== groupPlayer)
+    if (!others.length) return setPickPlayers(true)
+    if (!window.confirm(`Copy these ${selWs.length} chart${selWs.length === 1 ? '' : 's'} for ${others.length} more hitter${others.length === 1 ? '' : 's'}?`)) return
+    const top = Math.min(...selWs.map((w) => w.y))
+    const blockH = Math.max(...selWs.map((w) => w.y + w.h)) - top + 1
+    const rows = pageInches(selPage).h * 4
+    change((d) => {
+      const pages = d.pages.map((p) => ({ ...p, widgets: [...p.widgets] }))
+      let pi = pages.findIndex((p) => p.id === selPage.id)
+      let y = bottomOf(pages[pi].widgets) + 1
+      for (const name of others) {
+        if (y + blockH - 1 > rows) {
+          const np: Page = { id: uid(), size: selPage.size, landscape: selPage.landscape, widgets: [] }
+          pages.splice(pi + 1, 0, np)
+          pi++
+          y = 0
+        }
+        for (const w of selWs) {
+          const usesPlayer = catalogOf(w.type).perPlayer
+          pages[pi].widgets.push({ ...w, id: uid(), y: w.y - top + y, props: { ...w.props, ...(usesPlayer ? { player: name } : {}) } })
+        }
+        y += blockH
+      }
+      return { pages }
+    })
+    setSel(null)
+  }
+
+  /** Dragged off its page: drop onto whichever page is under the pointer. */
+  const pageAt = (x: number, y: number) => {
+    for (const el of document.elementsFromPoint(x, y)) {
+      const id = (el as HTMLElement).dataset?.pageId
+      if (id) return { id, rect: el.getBoundingClientRect() }
+    }
+    return null
+  }
+  const dropOut = (fromId: string, d: DropOut) => {
+    const t = pageAt(d.clientX, d.clientY)
+    if (!t || t.id === fromId || !doc) return false
+    const target = doc.pages.find((p) => p.id === t.id)
+    if (!target) return false
+    const cols = pageInches(target).w * 4
+    const w = Math.min(d.chart.w, cols)
+    const x = Math.max(0, Math.min(cols - w, Math.floor((d.clientX - t.rect.left) / (GU * scale)) - d.gx))
+    const y = Math.max(0, Math.floor((d.clientY - t.rect.top) / (GU * scale)) - d.gy)
+    const moved = { ...d.chart, x, y, w }
+    update((doc2) => ({ pages: doc2.pages.map((p) => (p.id === fromId ? { ...p, widgets: d.rest } : p.id === t.id ? { ...p, widgets: placeOn(p.widgets, moved) } : p)) }))
+    setSel({ page: t.id, ids: [moved.id] })
+    return true
+  }
 
   const print = () => {
     try {
@@ -165,7 +240,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
           </div>
           <div className="flex items-center gap-1.5 flex-wrap">
             <button type="button" onClick={() => setAdding(!adding)} className={`${btn} !bg-[#1746b8] !text-white !border-[#1746b8]`}>
-              <Plus className="w-3.5 h-3.5" /> Widget
+              <Plus className="w-3.5 h-3.5" /> Chart
             </button>
             <button type="button" onClick={resetDefault} className={btn}>
               <RotateCcw className="w-3.5 h-3.5" /> Reset to Default
@@ -176,6 +251,9 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
             <span className="w-px h-6 bg-slate-200 mx-0.5" />
             <button type="button" onClick={() => setPickPlayers(!pickPlayers)} className={btn} disabled={!f.opp}>
               <Users className="w-3.5 h-3.5" /> Hitters ({ctx.selected.length})
+            </button>
+            <button type="button" onClick={() => setMulti(!multi)} className={`${btn} ${multi ? '!bg-amber-500 !text-white !border-amber-500' : ''}`}>
+              <BoxSelect className="w-3.5 h-3.5" /> {multi ? 'Selecting…' : 'Select Multiple'}
             </button>
             <button type="button" onClick={undo} disabled={!history.length} className={btn}>
               <Undo2 className="w-3.5 h-3.5" /> Undo
@@ -190,7 +268,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
           </div>
           {adding && (
             <div className="rounded-2xl bg-slate-50 border border-slate-200 p-2 space-y-1">
-              <div className="text-[11px] font-bold text-slate-500 px-1">Adds to page {doc.pages.findIndex((p) => p.id === targetPage?.id) + 1} (the selected card’s page, or the last page)</div>
+              <div className="text-[11px] font-bold text-slate-500 px-1">Adds to page {doc.pages.findIndex((p) => p.id === targetPage?.id) + 1} (the selected chart’s page, or the last page)</div>
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-1">
                 {CATALOG.filter((c) => kind === 'offense' || c.type === 'title' || c.type === 'text').map((c) => (
                   <button key={c.type} type="button" onClick={() => addWidget(c.type)} className="text-left rounded-xl px-2.5 py-1.5 bg-white hover:bg-blue-50 border border-slate-100 cursor-pointer">
@@ -266,10 +344,17 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
                   ctx={ctx}
                   scale={scale}
                   editable
-                  selectedId={sel?.page === p.id ? sel.id : null}
-                  onSelect={(id) => setSel(id ? { page: p.id, id } : null)}
+                  selectedIds={sel?.page === p.id ? sel.ids : []}
+                  multi={multi}
+                  highlight={hoverPage === p.id}
+                  onSelect={(id, add) => pick(p.id, id, add)}
                   onChange={(ws) => setPageWidgets(p.id, ws)}
                   onBegin={snap}
+                  onDragAt={(pt) => {
+                    const t = pt ? pageAt(pt.x, pt.y) : null
+                    setHoverPage(t && t.id !== p.id ? t.id : null)
+                  }}
+                  onDropOut={(d) => dropOut(p.id, d)}
                 />
               </div>
             </div>
@@ -286,13 +371,43 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
 
       {/* Side panels */}
       <aside className={`space-y-3 ${full ? 'lg:sticky lg:top-3' : 'lg:sticky lg:top-20'}`}>
-        {selW && selPage && cat ? (
+        {selWs.length > 1 && selPage ? (
+          <section className={`${panel} fixed lg:static left-2 right-2 bottom-24 z-[70]`}>
+            <div className="flex items-center gap-2">
+              <div className="flex-1">
+                <div className={h}>Group</div>
+                <div className="text-sm font-extrabold text-slate-900">{selWs.length} Charts Selected</div>
+                <div className="text-[11px] text-slate-500">{selWs.map((w) => catalogOf(w.type).label).join(', ')}</div>
+              </div>
+              <button type="button" onClick={() => setSel(null)} aria-label="Close" className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <button type="button" onClick={forEveryHitter} className={`${btn} w-full justify-center !bg-[#1746b8] !text-white !border-[#1746b8]`}>
+              <CopyPlus className="w-3.5 h-3.5" /> Copy for Every Picked Hitter
+            </button>
+            <p className="text-[11px] text-slate-500">
+              {groupPlayer ? `Built for ${groupPlayer}. ` : ''}Makes one copy of this group for each of the {Math.max(0, ctx.selected.filter((n) => n !== groupPlayer).length)} other hitters picked in Hitters, swapping in their name. Copies stack below, adding pages as needed.
+            </p>
+            <div className="grid grid-cols-3 gap-1.5">
+              <button type="button" onClick={dupSel} className={btn}>
+                <Copy className="w-3.5 h-3.5" /> Copy
+              </button>
+              <button type="button" onClick={frontSel} className={btn}>
+                <ArrowUpToLine className="w-3.5 h-3.5" /> Front
+              </button>
+              <button type="button" onClick={removeSel} className={`${btn} !text-red-600`}>
+                <Trash2 className="w-3.5 h-3.5" /> Delete
+              </button>
+            </div>
+          </section>
+        ) : selW && selPage && cat ? (
           <div className="space-y-3 fixed lg:static left-2 right-2 bottom-24 z-[70] max-h-[55vh] overflow-y-auto lg:max-h-[calc(100vh-7rem)]">
-            {/* Widget: what's in it */}
+            {/* Chart: what's in it */}
             <section className={panel}>
               <div className="flex items-center gap-2">
                 <div className="flex-1 min-w-0">
-                  <div className={h}>Widget</div>
+                  <div className={h}>Chart</div>
                   <div className="text-sm font-extrabold text-slate-900 truncate">{cat.label}</div>
                   <div className="text-[11px] text-slate-500">{cat.blurb}</div>
                 </div>
@@ -423,13 +538,13 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
                   <Trash2 className="w-3.5 h-3.5" /> Delete
                 </button>
               </div>
-              <p className="text-[10px] text-slate-400">Drag to move, pull a corner to resize. Cards in the way slide down or narrow to make room.</p>
+              <p className="text-[10px] text-slate-400">Drag to move (drop it on another page to move it there). Pull a corner to resize. Charts in the way slide down or narrow to make room. Shift/⌘-click or Select Multiple to pick a group.</p>
             </section>
           </div>
         ) : (
           <section className={`${panel} hidden lg:block`}>
             <div className={h}>How It Works</div>
-            <p className="text-xs text-slate-600">Pick a team and hitters. Tap a card: the Widget panel picks what it shows, the Format panel picks how it looks. Drag to move, pull a corner to resize. Tap Save when you like it; every coach sees the saved layout.</p>
+            <p className="text-xs text-slate-600">Pick a team and hitters. Tap a chart: the Chart panel picks what it shows, the Format panel picks how it looks. Drag to move (even to another page), pull a corner to resize. Select Multiple to copy a group of charts for every hitter. Tap Save when you like it; every coach sees the saved layout.</p>
           </section>
         )}
       </aside>

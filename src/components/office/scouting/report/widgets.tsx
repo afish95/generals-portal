@@ -598,7 +598,7 @@ export function WidgetBody({ w, ctx }: { w: Widget; ctx: WidgetCtx }) {
       return (
         <div className="h-full flex flex-col overflow-hidden" style={{ textAlign: p.align === 'center' ? 'center' : undefined }}>
           {title && <Head look={look}>{title}</Head>}
-          <div className="text-[0.95em] text-slate-800 whitespace-pre-wrap">{p.text || <span className="text-slate-300">Type notes in the Widget panel…</span>}</div>
+          <div className="text-[0.95em] text-slate-800 whitespace-pre-wrap">{p.text || <span className="text-slate-300">Type notes in the Chart panel…</span>}</div>
         </div>
       )
   }

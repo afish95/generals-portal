@@ -51,3 +51,19 @@ export function arrange(start: Widget[], moved: Widget, mode: 'move' | 'nw' | 'n
 
 /** Lowest row used on the page. */
 export const bottomOf = (ws: Widget[]) => ws.reduce((m, w) => Math.max(m, w.y + w.h), 0)
+
+/** Float every chart up to close gaps (keeps their order). */
+export function compact(start: Widget[]): Widget[] {
+  const ws = start.map((w) => ({ ...w }))
+  for (const b of [...ws].sort((a, c) => a.y - c.y || a.x - c.x)) {
+    while (b.y > 0) {
+      const t = { ...b, y: b.y - 1 }
+      if (ws.some((o) => o.id !== b.id && hit(t, o))) break
+      b.y--
+    }
+  }
+  return ws
+}
+
+/** Drop a chart onto a page at its own x/y, making room around it. */
+export const placeOn = (ws: Widget[], chart: Widget) => arrange([...ws, chart], chart, 'move')
