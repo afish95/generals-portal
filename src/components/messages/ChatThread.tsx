@@ -258,7 +258,7 @@ export default function ChatThread({
   }
 
   return (
-    <div className={embedded ? 'h-full bg-[#f3f5f9] flex flex-col rounded-3xl border border-slate-200 overflow-hidden' : 'fixed inset-0 z-50 bg-[#f3f5f9] flex flex-col lg:left-[220px]'}>
+    <div className={embedded ? 'h-full bg-[#f3f5f9] flex flex-col rounded-3xl border border-slate-200 overflow-hidden' : 'fixed inset-0 z-50 bg-[#f3f5f9] flex flex-col lg:left-[var(--side-w,220px)]'}>
       <div className="bg-gradient-to-b from-[#1746b8] to-[#1e54d4] text-white shrink-0" style={embedded ? undefined : { paddingTop: 'env(safe-area-inset-top)' }}>
         <div className={`${embedded ? '' : 'max-w-xl mx-auto'} px-4 py-3 flex items-center gap-3`}>
           {!embedded && (
