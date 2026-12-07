@@ -33,7 +33,7 @@ function Printable({ kind, f }: { kind: ReportKind; f: Filters }) {
     } catch {}
   }, [kind])
   const doc = local ?? saved
-  const { ctx, loading } = useWidgetCtx(f)
+  const { ctx, loading } = useWidgetCtx(f, doc?.rowSort)
   // On screen, shrink wide pages to fit the window (no cut-off sides); printing always uses true size
   const [vw, setVw] = useState(1200)
   useEffect(() => {

@@ -26,11 +26,13 @@ export type WProps = {
   scen?: string[] // scenarios shown (positioning grid)
   dots?: 'traj' | 'result'
   scenario?: string // spray: only balls in this situation
+  link?: string // charts copied across the lineup share a link: format/element changes apply to all of them
 }
 export type Widget = { id: string; type: WType; x: number; y: number; w: number; h: number; props: WProps }
 export type PageSize = 'letter' | 'legal' | 'tabloid' | 'card4x6' | 'card3x5'
 export type Page = { id: string; size: PageSize; landscape: boolean; widgets: Widget[] }
-export type ReportDoc = { pages: Page[] }
+export type RowSort = 'lineup' | 'name' | 'jersey'
+export type ReportDoc = { pages: Page[]; rowSort?: RowSort }
 
 export const GU = 24 // one grid unit = 0.25in at 96 px/in
 export const SIZES: Record<PageSize, { label: string; w: number; h: number }> = {
@@ -49,6 +51,7 @@ export type WidgetCtx = {
   teamName: string
   gamesLabel: string
   selected: string[] // hitters picked for the report, in lineup order
+  rowOrder: string[] // the same hitters in the report's row order (Sort Rows); lineup-spot charts follow this
   lines: Map<string, HitterLine>
   team: HitterLine | null
 }
@@ -511,7 +514,7 @@ export function WidgetBody({ w, ctx }: { w: Widget; ctx: WidgetCtx }) {
   const on = (k: string) => shows(w, k)
   const look: Look = { accent: p.accent || '#1746b8', style: on('header') ? p.headerStyle || 'line' : 'none' }
   const sel = ctx.selected.map((n) => ctx.lines.get(n)).filter((x): x is HitterLine => !!x)
-  const pick = p.player || (p.slot ? ctx.selected[p.slot - 1] : '')
+  const pick = p.player || (p.slot ? ctx.rowOrder[p.slot - 1] : '')
   const one = pick ? ctx.lines.get(pick) ?? null : ctx.team
   const minPa = p.minPa ?? 3
   const many = sel.filter((l) => l.pa >= minPa)
@@ -662,7 +665,7 @@ export function WidgetBody({ w, ctx }: { w: Widget; ctx: WidgetCtx }) {
       )
     }
     case 'hittercard': {
-      const L = p.player ? ctx.lines.get(p.player) : sel[0]
+      const L = pick ? ctx.lines.get(pick) : sel[0]
       if (!L) return <Empty msg="Pick a hitter for this card." />
       const n = p.count || 10
       const splits: [string, number, number | null, number | null][] = [
@@ -723,7 +726,7 @@ export function WidgetBody({ w, ctx }: { w: Widget; ctx: WidgetCtx }) {
       )
     }
     case 'posrow': {
-      const name = p.player || (p.slot ? ctx.selected[p.slot - 1] : '') || ''
+      const name = pick || ''
       const L = name ? ctx.lines.get(name) : undefined
       if (!L) return <Empty msg={p.slot ? `Lineup spot ${p.slot}: pick hitters` : 'Pick a hitter for this row.'} />
       const order = p.scen?.length ? [...p.scen, ...SCENARIOS.map((x) => x.key).filter((k) => !p.scen!.includes(k))] : SCENARIOS.map((x) => x.key)
