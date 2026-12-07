@@ -3,10 +3,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpToLine, BoxSelect, Copy, CopyPlus, LayoutGrid, Maximize2, Minimize2, Plus, Printer, RotateCcw, Save, Trash2, Undo2, Users, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
+import { SCENARIOS } from '@/lib/scoutStats'
 import { useOpponents } from '@/lib/opponents'
 import { inputSm } from '@/components/ui'
 import ReportPage, { type DropOut } from './ReportPage'
-import { ACCENTS, BGS, CATALOG, catalogOf, colKeys, GU, hiddenOf, METRICS, metricOf, pageInches, SIZES, type HeaderStyle, type Page, type PageSize, type ReportDoc, type Widget, type WType } from './widgets'
+import { ACCENTS, BGS, catalogOf, typesFor, colKeys, GU, hiddenOf, METRICS, metricOf, pageInches, SIZES, type HeaderStyle, type Page, type PageSize, type ReportDoc, type Widget, type WType } from './widgets'
 import { defaultDoc, PRINT_KEY, uid, useFilters, useReportDoc, useWidgetCtx, type ReportKind } from './model'
 import { arrange, bottomOf, placeOn } from './layout'
 
@@ -95,18 +96,106 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
     setSel({ page: targetPage.id, ids: [nw.id] })
     setAdding(false)
   }
+  /** One row chart per picked hitter on new pages: hitter cards (offense) or positioning rows (defense). */
   const addHitterCards = () => {
     setAdding(false)
     if (!ctx.selected.length) return setPickPlayers(true)
+    const def = kind === 'defense'
     change((d) => {
       const pages = [...d.pages]
       for (let i = 0; i < ctx.selected.length; i += 4) {
         const chunk = ctx.selected.slice(i, i + 4)
-        pages.push({ id: uid(), size: 'letter', landscape: false, widgets: chunk.map((name, j) => ({ id: uid(), type: 'hittercard' as const, x: 0, y: j * 11, w: 34, h: 10, props: { border: true, player: name } })) })
+        pages.push({
+          id: uid(),
+          size: 'letter',
+          landscape: def,
+          widgets: [
+            ...(def ? [{ id: uid(), type: 'legend' as const, x: 0, y: 0, w: 44, h: 2, props: { border: false } }] : []),
+            ...chunk.map((name, j) =>
+              def
+                ? { id: uid(), type: 'posrow' as const, x: 0, y: 2 + j * 8, w: 44, h: 8, props: { border: true, player: name } }
+                : { id: uid(), type: 'hittercard' as const, x: 0, y: j * 11, w: 34, h: 10, props: { border: true, player: name } }
+            ),
+          ],
+        })
       }
       return { pages }
     })
   }
+  /**
+   * Hitter rows in reading order across pages. A row = every hitter-specific chart on the same page and top line
+   * (a Positioning Row, a Hitter Card, or a split row: Player Box + its sprays).
+   */
+  const ROW_TYPES = new Set(['posrow', 'hittercard', 'playerbox', 'spray', 'scorecards', 'swingmap'])
+  const nameOf = (w: Widget) => w.props.player || (w.props.slot ? ctx.selected[w.props.slot - 1] : '') || (w.type === 'hittercard' ? ctx.selected[0] : '') || ''
+  const rowGroups = (d: ReportDoc) => {
+    const out: { pi: number; y: number; ws: Widget[] }[] = []
+    d.pages.forEach((p, pi) => {
+      for (const w of p.widgets) {
+        if (!ROW_TYPES.has(w.type) || !(w.props.player || w.props.slot || w.type === 'hittercard')) continue
+        const g = out.find((r) => r.pi === pi && r.y === w.y)
+        if (g) g.ws.push(w)
+        else out.push({ pi, y: w.y, ws: [w] })
+      }
+    })
+    return out.sort((a, b) => a.pi - b.pi || a.y - b.y)
+  }
+  const assign = (map: Map<string, string>) =>
+    change((d) => ({ pages: d.pages.map((p) => ({ ...p, widgets: p.widgets.map((w) => (map.has(w.id) ? { ...w, props: { ...w.props, player: map.get(w.id) || '', slot: undefined } } : w)) })) }))
+  /** Re-sort which hitter sits in each row: the rows stay put, the hitters move. */
+  const sortRows = (by: 'lineup' | 'name' | 'jersey') => {
+    if (!doc) return
+    const rows = rowGroups(doc)
+    const names = rows.map((r) => nameOf(r.ws[0]))
+    const key = (n: string) => {
+      const L = ctx.lines.get(n)
+      if (by === 'name') return (n.startsWith('#') ? '~' : '') + (n.split(' ').slice(-1)[0] || '').toLowerCase()
+      if (by === 'jersey') return String(Number(L?.jersey) || 999).padStart(4, '0')
+      const i = ctx.selected.indexOf(n)
+      return String(i < 0 ? 999 : i).padStart(4, '0')
+    }
+    const sorted = [...names].sort((a, b) => (!a ? 1 : !b ? -1 : key(a).localeCompare(key(b))))
+    const map = new Map<string, string>()
+    rows.forEach((r, i) => r.ws.forEach((w) => map.set(w.id, sorted[i])))
+    assign(map)
+  }
+  /** Swap the selected chart's row of hitters with the row above/below. */
+  const moveRow = (dir: -1 | 1) => {
+    if (!doc || !selW) return
+    const rows = rowGroups(doc)
+    const i = rows.findIndex((r) => r.ws.some((w) => w.id === selW.id))
+    const j = i + dir
+    if (i < 0 || j < 0 || j >= rows.length) return
+    const a = nameOf(rows[i].ws[0])
+    const b = nameOf(rows[j].ws[0])
+    const map = new Map<string, string>()
+    rows[i].ws.forEach((w) => map.set(w.id, b))
+    rows[j].ws.forEach((w) => map.set(w.id, a))
+    assign(map)
+    const target = d2page(rows[j].pi)
+    const same = rows[j].ws.find((w) => w.type === selW.type) ?? rows[j].ws[0]
+    if (target) setSel({ page: target, ids: [same.id] })
+  }
+  /** Break a Positioning Row into a Player Box + one Spray Chart per situation, so each can be resized, swapped or deleted. */
+  const splitRow = () => {
+    if (!selPage || !selW || selW.type !== 'posrow') return
+    const p = selW.props
+    const hidden = hiddenOf(selW)
+    const order = p.scen?.length ? [...p.scen, ...SCENARIOS.map((x) => x.key).filter((k) => !p.scen!.includes(k))] : SCENARIOS.map((x) => x.key)
+    const scen = order.filter((k) => !hidden.includes(k))
+    const who = { player: p.player, slot: p.slot }
+    const boxW = hidden.includes('id') ? 0 : hidden.includes('cards') ? 7 : 10
+    const rest = selW.w - boxW
+    const each = Math.max(3, Math.floor(rest / Math.max(1, scen.length)))
+    const parts: Widget[] = []
+    if (boxW) parts.push({ id: uid(), type: 'playerbox', x: selW.x, y: selW.y, w: boxW, h: selW.h, props: { ...who, border: false, accent: p.accent, hide: [hidden.includes('cards') && 'cards', hidden.includes('run') && 'run'].filter(Boolean) as string[] } })
+    scen.forEach((k, i) =>
+      parts.push({ id: uid(), type: 'spray', x: selW.x + boxW + i * each, y: selW.y, w: i === scen.length - 1 ? selW.x + selW.w - (selW.x + boxW + i * each) : each, h: selW.h, props: { ...who, title: SCENARIOS.find((x) => x.key === k)?.label, scenario: k, dots: p.dots || 'result', border: false, headerStyle: 'bar', accent: '#334155', font: 0.8, hide: ['legend', 'bip'] } })
+    )
+    setPageW(selPage.id, (ws) => [...ws.filter((w) => w.id !== selW.id), ...parts])
+    setSel({ page: selPage.id, ids: parts.map((x) => x.id) })
+  }
+  const d2page = (pi: number) => doc?.pages[pi]?.id
   const resetDefault = () => {
     if (!window.confirm('Reset this report to the default layout? Undo brings yours back, and nothing is saved until you tap Save.')) return
     change(() => defaultDoc(kind))
@@ -147,7 +236,10 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
   /** The selected group of charts, copied once for every other picked hitter (stacked below, new pages as needed). */
   const groupPlayer = (() => {
     const n = new Map<string, number>()
-    for (const w of selWs) if (w.props.player) n.set(w.props.player, (n.get(w.props.player) || 0) + 1)
+    for (const w of selWs) {
+      const nm = w.props.player || (w.props.slot ? ctx.selected[w.props.slot - 1] : '')
+      if (nm) n.set(nm, (n.get(nm) || 0) + 1)
+    }
     return [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? ''
   })()
   const forEveryHitter = () => {
@@ -171,7 +263,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
         }
         for (const w of selWs) {
           const usesPlayer = catalogOf(w.type).perPlayer
-          pages[pi].widgets.push({ ...w, id: uid(), y: w.y - top + y, props: { ...w.props, ...(usesPlayer ? { player: name } : {}) } })
+          pages[pi].widgets.push({ ...w, id: uid(), y: w.y - top + y, props: { ...w.props, ...(usesPlayer ? { player: name, slot: undefined } : {}) } })
         }
         y += blockH
       }
@@ -271,6 +363,19 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
             <button type="button" onClick={() => setPickPlayers(!pickPlayers)} className={btn} disabled={!f.opp}>
               <Users className="w-3.5 h-3.5" /> Hitters ({ctx.selected.length})
             </button>
+            {kind !== 'pitching' && (
+              <select
+                value=""
+                onChange={(e) => e.target.value && sortRows(e.target.value as 'lineup' | 'name' | 'jersey')}
+                className="h-9 px-2 rounded-xl border border-slate-200 bg-white text-xs font-extrabold text-slate-700"
+                aria-label="Sort rows"
+              >
+                <option value="">Sort Rows…</option>
+                <option value="lineup">By Lineup Order</option>
+                <option value="name">By Name</option>
+                <option value="jersey">By Jersey #</option>
+              </select>
+            )}
             <button type="button" onClick={() => setMulti(!multi)} className={`${btn} ${multi ? '!bg-amber-500 !text-white !border-amber-500' : ''}`}>
               <BoxSelect className="w-3.5 h-3.5" /> {multi ? 'Selecting…' : 'Select Multiple'}
             </button>
@@ -289,16 +394,16 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
             <div className="rounded-2xl bg-slate-50 border border-slate-200 p-2 space-y-1">
               <div className="text-[11px] font-bold text-slate-500 px-1">Adds to page {doc.pages.findIndex((p) => p.id === targetPage?.id) + 1} (the selected chart’s page, or the last page)</div>
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-1">
-                {CATALOG.filter((c) => kind === 'offense' || c.type === 'title' || c.type === 'text').map((c) => (
+                {typesFor(kind).map((c) => (
                   <button key={c.type} type="button" onClick={() => addWidget(c.type)} className="text-left rounded-xl px-2.5 py-1.5 bg-white hover:bg-blue-50 border border-slate-100 cursor-pointer">
                     <div className="text-xs font-extrabold text-slate-900">{c.label}</div>
                     <div className="text-[11px] text-slate-500">{c.blurb}</div>
                   </button>
                 ))}
-                {kind === 'offense' && (
+                {kind !== 'pitching' && (
                   <button type="button" onClick={addHitterCards} className="text-left rounded-xl px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 cursor-pointer">
-                    <div className="text-xs font-extrabold text-[#1746b8]">Hitter Cards for Every Picked Hitter</div>
-                    <div className="text-[11px] text-slate-500">New pages, one card per hitter, 4 per page</div>
+                    <div className="text-xs font-extrabold text-[#1746b8]">{kind === 'defense' ? 'Positioning Rows' : 'Hitter Cards'} for Every Picked Hitter</div>
+                    <div className="text-[11px] text-slate-500">New pages, one per hitter, 4 per page</div>
                   </button>
                 )}
               </div>
@@ -437,13 +542,121 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
               {cat.perPlayer && (
                 <label className="block">
                   <span className={h}>Hitter</span>
-                  <select value={selW.props.player ?? ''} onChange={(e) => setProps({ player: e.target.value })} className={`${inputSm} mt-1`}>
-                    <option value="">{selW.type === 'hittercard' ? 'First Picked Hitter' : 'Whole Team'}</option>
-                    {hitters.map((x) => (
-                      <option key={x.name} value={x.name}>{x.name} ({x.pa} PA)</option>
+                  <select
+                    value={selW.props.player ? selW.props.player : selW.props.slot ? `slot:${selW.props.slot}` : ''}
+                    onChange={(e) => {
+                      const v = e.target.value
+                      if (v.startsWith('slot:')) setProps({ player: '', slot: Number(v.slice(5)) })
+                      else setProps({ player: v, slot: undefined })
+                    }}
+                    className={`${inputSm} mt-1`}
+                  >
+                    {selW.type !== 'posrow' && <option value="">{selW.type === 'hittercard' ? 'First Picked Hitter' : 'Whole Team'}</option>}
+                    {cat.slot && (
+                      <optgroup label="Lineup Spot (follows the Hitters list)">
+                        {Array.from({ length: 12 }, (_, i) => (
+                          <option key={i} value={`slot:${i + 1}`}>
+                            Spot {i + 1}
+                            {ctx.selected[i] ? ` · ${ctx.selected[i]}` : ''}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    <optgroup label="Hitter">
+                      {hitters.map((x) => (
+                        <option key={x.name} value={x.name}>{x.name} ({x.pa} PA)</option>
+                      ))}
+                    </optgroup>
+                  </select>
+                </label>
+              )}
+              {(selW.type === 'posrow' || selW.type === 'hittercard' || ((selW.type === 'playerbox' || selW.type === 'spray') && (selW.props.player || selW.props.slot))) && (
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button type="button" onClick={() => moveRow(-1)} className={btn}>
+                    <ArrowUp className="w-3.5 h-3.5" /> Row Up
+                  </button>
+                  <button type="button" onClick={() => moveRow(1)} className={btn}>
+                    <ArrowDown className="w-3.5 h-3.5" /> Row Down
+                  </button>
+                </div>
+              )}
+              {cat.scenOne && (
+                <label className="block">
+                  <span className={h}>Situation</span>
+                  <select value={selW.props.scenario || 'all'} onChange={(e) => setProps({ scenario: e.target.value })} className={`${inputSm} mt-1`}>
+                    {SCENARIOS.map((x) => (
+                      <option key={x.key} value={x.key}>{x.label}</option>
                     ))}
                   </select>
                 </label>
+              )}
+              {cat.order && (
+                <div>
+                  <span className={h}>Sprays · Order and On/Off</span>
+                  <ul className="mt-1 divide-y divide-slate-100 rounded-lg border border-slate-200">
+                    {(selW.props.scen?.length ? [...selW.props.scen, ...SCENARIOS.map((x) => x.key).filter((k) => !selW.props.scen!.includes(k))] : SCENARIOS.map((x) => x.key)).map((k, i, arr) => {
+                      const hidden = hiddenOf(selW)
+                      const isOn = !hidden.includes(k)
+                      const mv = (d: -1 | 1) => {
+                        const a = [...arr]
+                        const j = i + d
+                        if (j < 0 || j >= a.length) return
+                        ;[a[i], a[j]] = [a[j], a[i]]
+                        setProps({ scen: a })
+                      }
+                      return (
+                        <li key={k} className="flex items-center gap-1 px-2 py-1">
+                          <button type="button" onClick={() => setProps({ hide: isOn ? [...hidden, k] : hidden.filter((x) => x !== k) })} className={`flex-1 text-left text-xs font-bold cursor-pointer ${isOn ? 'text-slate-800' : 'text-slate-400 line-through'}`}>
+                            {SCENARIOS.find((x) => x.key === k)?.label}
+                          </button>
+                          <button type="button" aria-label="Left" onClick={() => mv(-1)} className="w-6 h-6 rounded text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer">
+                            <ArrowUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button type="button" aria-label="Right" onClick={() => mv(1)} className="w-6 h-6 rounded text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer">
+                            <ArrowDown className="w-3.5 h-3.5" />
+                          </button>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                  <button type="button" onClick={splitRow} className={`${btn} w-full justify-center mt-1.5`}>
+                    <LayoutGrid className="w-3.5 h-3.5" /> Split Into Separate Charts
+                  </button>
+                  <p className="text-[10px] text-slate-400 mt-1">Split turns this row into a Player Box + one spray per situation, so you can drag, resize, swap or delete each one. Then Select Multiple → Copy for Every Picked Hitter to repeat your custom row.</p>
+                </div>
+              )}
+              {cat.dotPick && (
+                <div>
+                  <span className={h}>Dot Colors</span>
+                  <div className="grid grid-cols-2 gap-1 mt-1">
+                    {(['result', 'traj'] as const).map((m) => (
+                      <button key={m} type="button" onClick={() => setProps({ dots: m })} className={`py-1.5 rounded-lg text-xs font-extrabold cursor-pointer ${(selW.props.dots || (selW.type === 'posrow' ? 'result' : 'traj')) === m ? 'bg-[#1746b8] text-white' : 'bg-slate-100 text-slate-600'}`}>
+                        {m === 'result' ? 'By Result' : 'GB / LD / FB'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {cat.scenPick && (
+                <div>
+                  <span className={h}>Situations (Columns per Position)</span>
+                  <div className="flex flex-wrap gap-1 mt-1">
+                    {SCENARIOS.map((x) => {
+                      const cur = selW.props.scen?.length ? selW.props.scen : ['all', 'k2']
+                      const isOn = cur.includes(x.key)
+                      return (
+                        <button
+                          key={x.key}
+                          type="button"
+                          onClick={() => setProps({ scen: SCENARIOS.map((y) => y.key).filter((k) => (k === x.key ? !isOn : cur.includes(k))) })}
+                          className={`px-2 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer ${isOn ? 'bg-[#1746b8] text-white' : 'bg-slate-100 text-slate-500'}`}
+                        >
+                          {x.label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
               )}
               {cat.metricPick && (
                 <div>

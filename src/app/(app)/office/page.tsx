@@ -185,9 +185,8 @@ export default function CoachOfficePage() {
       {tab === 'rapsodo' && <RapsodoImport />}
       {tab === 'scout_data' && <ScoutingData />}
       {tab === 'scout_offense' && <ReportBuilder kind="offense" key="offense" />}
-      {(tab === 'scout_defense' || tab === 'scout_pitching') && (
-        <EmptyState title="Coming next" body="Offensive Scouting is first. Defensive Positioning and Pitching Scouting widgets are next." />
-      )}
+      {tab === 'scout_defense' && <ReportBuilder kind="defense" key="defense" />}
+      {tab === 'scout_pitching' && <EmptyState title="Coming next" body="Pitching Scouting charts are next." />}
     </div>
   )
 }

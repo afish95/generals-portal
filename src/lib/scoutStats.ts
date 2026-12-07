@@ -20,11 +20,50 @@ export type SPa = {
   field: string | null
   hard: boolean
   sequence_status: string | null
+  events?: string | null
+  /** count when the ball was put in play (last pitch), null when GameChanger showed no sequence */
+  cb?: number | null
+  cs?: number | null
 }
 export type SPitch = { game_id: string; pa_number: number; pitch_number: number; balls: number | null; strikes: number | null; result: string | null }
 export type OppPlayer = { name: string; jersey: string | null; bats: string | null; throws: string | null; position: string | null }
-export type ScoutData = { games: SGame[]; pas: SPa[]; pitches: Map<string, SPitch[]>; players: Map<string, OppPlayer>; date: Map<string, string> }
+export type Running = { sb: number; cs: number }
+export type ScoutData = { games: SGame[]; pas: SPa[]; pitches: Map<string, SPitch[]>; players: Map<string, OppPlayer>; date: Map<string, string>; running: Map<string, Running> }
 export type GamesFilter = 'all' | 5 | 10
+
+/** Steals and caught stealing by runner, from the PA event notes ("stolen_base: X steals 2nd", "caught_stealing: X caught stealing 2nd"). */
+export function runningOf(pas: SPa[]) {
+  const names = [...new Set(pas.map((p) => p.batter).filter((x): x is string => !!x))]
+  const jersey = new Map<string, string>()
+  for (const p of pas) if (p.batter && p.batter_jersey) jersey.set(p.batter_jersey, p.batter)
+  const who = (raw: string) => {
+    const r = raw.trim()
+    if (names.includes(r)) return r
+    const num = r.match(/^#(\d+)/)?.[1]
+    if (num && jersey.has(num)) return jersey.get(num)!
+    const last = r.split(' ').slice(-1)[0].toLowerCase()
+    const hits = names.filter((n) => n.split(' ').slice(-1)[0].toLowerCase() === last)
+    return hits.length === 1 ? hits[0] : null
+  }
+  const out = new Map<string, Running>()
+  const bump = (raw: string, k: keyof Running) => {
+    const n = who(raw)
+    if (!n) return
+    const r = out.get(n) || out.set(n, { sb: 0, cs: 0 }).get(n)!
+    r[k]++
+  }
+  for (const p of pas) {
+    for (const part of (p.events || '').split(';')) {
+      const m1 = part.match(/(?:stolen_base:\s*)?([^:;]+?) steals (?:2nd|3rd|home)/i)
+      if (m1) bump(m1[1], 'sb')
+      const m2 = part.match(/([^:;]+?) scores on steal of home/i)
+      if (m2) bump(m2[1], 'sb')
+      const m3 = part.match(/caught_stealing:\s*([^,;]+?) caught stealing/i)
+      if (m3) bump(m3[1], 'cs')
+    }
+  }
+  return out
+}
 
 /**
  * GameChanger names the same opponent hitter differently across games ("#17 (LF)" one day, "F Cunningham" the next).
@@ -75,7 +114,7 @@ export function useScoutData(opponentId: number | null, games: GamesFilter) {
       const [pas, pitches, pl] = await Promise.all([
         ids.length
           ? pageAll<SPa>((a, b) =>
-              sb.from('scout_pas').select('game_id, pa_number, inning, we_batting, batter, batter_jersey, pitcher, outs_before, runners_before, pa_result, trajectory, field, hard, sequence_status').in('game_id', ids).order('game_id').order('pa_number').range(a, b)
+              sb.from('scout_pas').select('game_id, pa_number, inning, we_batting, batter, batter_jersey, pitcher, outs_before, runners_before, pa_result, trajectory, field, hard, sequence_status, events').in('game_id', ids).order('game_id').order('pa_number').range(a, b)
             )
           : Promise.resolve([] as SPa[]),
         ids.length ? pageAll<SPitch>((a, b) => sb.from('scout_pitches').select('game_id, pa_number, pitch_number, balls, strikes, result').in('game_id', ids).order('game_id').order('pa_number').order('pitch_number').range(a, b)) : Promise.resolve([] as SPitch[]),
@@ -86,8 +125,14 @@ export function useScoutData(opponentId: number | null, games: GamesFilter) {
       for (const p of pas) if (!p.we_batting && p.batter && canon.has(p.batter)) p.batter = canon.get(p.batter)!
       const pm = new Map<string, SPitch[]>()
       for (const p of pitches) (pm.get(`${p.game_id}:${p.pa_number}`) || pm.set(`${p.game_id}:${p.pa_number}`, []).get(`${p.game_id}:${p.pa_number}`)!).push(p)
+      for (const p of pas) {
+        const ps = pm.get(`${p.game_id}:${p.pa_number}`)
+        const last = ps?.[ps.length - 1]
+        p.cb = last ? last.balls : null
+        p.cs = last ? last.strikes : null
+      }
       const players = new Map(((pl.data as OppPlayer[]) || []).map((p) => [p.name, p]))
-      setData({ games: list, pas, pitches: pm, players, date: new Map(list.map((x) => [x.id, x.game_date])) })
+      setData({ games: list, pas, pitches: pm, players, date: new Map(list.map((x) => [x.id, x.game_date])), running: runningOf(pas.filter((p) => !p.we_batting)) })
       setLoading(false)
     })()
     return () => {
@@ -148,6 +193,8 @@ export type HitterLine = {
   last: SPa[] // newest first
   risp: { pa: number; ab: number; h: number }
   sb: number
+  cs: number
+  bunts: { att: number; hits: number; sac: number }
   pPerPa: number | null
 }
 
@@ -167,7 +214,7 @@ export function hitterLine(name: string, pas: SPa[], data: ScoutData): HitterLin
     bip: 0, traj: {}, fields: {}, gbPct: null, hard: 0,
     pitches: 0, swings: 0, whiffs: 0, contacts: 0, swingPct: null, contactPct: null, whiffPct: null, firstPitchSwing: null,
     counts: {}, twoK: { pa: 0, h: 0, ab: 0, k: 0, fouls: 0, bip: 0 }, ahead: { pitches: 0, swings: 0, whiffs: 0 },
-    last: [], risp: { pa: 0, ab: 0, h: 0 }, sb: 0, pPerPa: null,
+    last: [], risp: { pa: 0, ab: 0, h: 0 }, sb: data.running.get(name)?.sb ?? 0, cs: data.running.get(name)?.cs ?? 0, bunts: { att: 0, hits: 0, sac: 0 }, pPerPa: null,
   }
   let tb = 0
   let sf = 0
@@ -204,6 +251,11 @@ export function hitterLine(name: string, pas: SPa[], data: ScoutData): HitterLin
       fo.traj[p.trajectory] = (fo.traj[p.trajectory] || 0) + 1
     }
     if (p.hard) L.hard++
+    if (p.trajectory === 'B' || r === 'Sacrifice Bunt') {
+      L.bunts.att++
+      if (hit) L.bunts.hits++
+      if (r === 'Sacrifice Bunt') L.bunts.sac++
+    }
     if (/2B|3B/.test(p.runners_before || '')) {
       L.risp.pa++
       if (isAb) L.risp.ab++
@@ -329,3 +381,77 @@ export function approach(L: HitterLine): string[] {
 
 export const pct = (v: number | null | undefined, d = 0) => (v == null ? '–' : `${(v * 100).toFixed(d)}%`)
 export const avg3 = (v: number | null | undefined) => (v == null ? '–' : v.toFixed(3).replace(/^0/, ''))
+
+// ---------------------------------------------------------------- sprays by scenario (defensive positioning)
+export type SprayData = { bip: number; traj: Record<string, number>; fields: Record<string, { n: number; traj: Record<string, number>; res?: string[] }> }
+export function sprayOf(pas: SPa[]): SprayData {
+  const d: SprayData = { bip: 0, traj: {}, fields: {} }
+  for (const p of pas) {
+    if (!p.trajectory) continue
+    d.bip++
+    d.traj[p.trajectory] = (d.traj[p.trajectory] || 0) + 1
+    const f = (d.fields[p.field || '?'] ||= { n: 0, traj: {}, res: [] })
+    f.n++
+    f.traj[p.trajectory] = (f.traj[p.trajectory] || 0) + 1
+    f.res!.push(p.pa_result || '')
+  }
+  return d
+}
+export const SCENARIOS = [
+  { key: 'all', label: 'All Batted Balls', short: 'O' },
+  { key: 'c00', label: '0-0 Count', short: '0-0' },
+  { key: 'k2', label: '2 Strikes', short: '2K' },
+  { key: 'hits', label: 'Hits', short: 'H' },
+  { key: 'outs', label: 'Outs', short: 'OUT' },
+  { key: 'risp', label: 'With RISP', short: 'RISP' },
+  { key: 'xbh', label: 'Extra-Base Hits', short: 'XBH' },
+] as const
+export type ScenarioKey = (typeof SCENARIOS)[number]['key']
+const OUTS = new Set(['Ground Out', 'Fly Out', 'Line Out', 'Pop Out', 'Double Play', 'Infield Fly', "Fielder's Choice", 'Sacrifice Bunt', 'Sacrifice Fly', 'Batter Out'])
+export function inScenario(p: SPa, k: ScenarioKey) {
+  const r = p.pa_result || ''
+  switch (k) {
+    case 'all': return true
+    case 'c00': return p.cb === 0 && p.cs === 0
+    case 'k2': return p.cs === 2
+    case 'hits': return !!HIT[r]
+    case 'outs': return OUTS.has(r)
+    case 'risp': return /2B|3B/.test(p.runners_before || '')
+    case 'xbh': return (HIT[r] || 0) > 1
+  }
+}
+
+/**
+ * Where to play a hitter, per position, from where his balls in play went.
+ * Infield: pull / straight / oppo from 3B+SS vs 2B+1B grounders and liners. Outfield: same with LF vs RF, plus
+ * + (play deep: lots of extra-base hits to the OF) or − (play in: OF hits are mostly bloops/grounders through).
+ * Without his batting side we can only say which side (3B/1B, LF/RF).
+ */
+export type PosCall = { code: string; tone: 'pull' | 'oppo' | 'str' | 'none'; n: number }
+export function positionCalls(pas: SPa[], bats: string | null): Record<string, PosCall> {
+  const left = bats === 'L' ? 'oppo' : bats === 'R' ? 'pull' : 'left'
+  const IF = pas.filter((p) => p.trajectory && ['3B', 'SS', '2B', '1B'].includes(p.field || ''))
+  const OF = pas.filter((p) => p.trajectory && ['LF', 'CF', 'RF'].includes(p.field || ''))
+  const side = (lCount: number, rCount: number, total: number, ofMode: boolean): PosCall => {
+    if (total < 3) return { code: '–', tone: 'none', n: total }
+    const l = lCount / total
+    const r = rCount / total
+    const leans = ofMode ? (l >= 0.45 && l - r >= 0.2 ? 'L' : r >= 0.45 && r - l >= 0.2 ? 'R' : null) : l >= 0.65 ? 'L' : r >= 0.65 ? 'R' : null
+    if (!leans) return { code: 'STR', tone: 'str', n: total }
+    const isPull = (leans === 'L' && left === 'pull') || (leans === 'R' && left === 'oppo')
+    if (left === 'left') return { code: leans === 'L' ? (ofMode ? 'LF' : '3B SIDE') : ofMode ? 'RF' : '1B SIDE', tone: leans === 'L' ? 'pull' : 'oppo', n: total }
+    return { code: isPull ? 'PULL' : 'OPPO', tone: isPull ? 'pull' : 'oppo', n: total }
+  }
+  const ifc = side(IF.filter((p) => p.field === '3B' || p.field === 'SS').length, IF.filter((p) => p.field === '2B' || p.field === '1B').length, IF.length, false)
+  const ofc = side(OF.filter((p) => p.field === 'LF').length, OF.filter((p) => p.field === 'RF').length, OF.length, true)
+  let depth = ''
+  if (OF.length >= 3) {
+    const xbh = OF.filter((p) => (HIT[p.pa_result || ''] || 0) > 1).length / OF.length
+    const soft = OF.filter((p) => p.pa_result === 'Single' && (p.trajectory === 'PF' || p.trajectory === 'GB')).length / OF.length
+    depth = xbh >= 0.3 ? '+' : soft >= 0.4 ? '−' : ''
+  }
+  const bunts = pas.filter((p) => p.trajectory === 'B').length
+  const corner = (c: PosCall): PosCall => (bunts >= 2 ? { ...c, code: c.code === '–' ? 'IN' : `${c.code} IN`, tone: c.tone === 'none' ? 'str' : c.tone } : c)
+  const of = { ...ofc, code: ofc.code === '–' ? '–' : ofc.code + depth }
+  return { '1B': corner(ifc), '2B': ifc, SS: ifc, '3B': corner(ifc), LF: of, CF: of, RF: of }
+}
