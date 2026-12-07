@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { approach, avg3, contactTag, form, inScenario, pct, positionCalls, RESULT_SHORT, resultTone, SCENARIOS, sprayOf, TRAJ, TRAJ_COLOR, type HitterLine, type ScenarioKey, type SprayData } from '@/lib/scoutStats'
 
 // ================================================================ model
-export type WType = 'title' | 'kpis' | 'lineup' | 'table' | 'spray' | 'last10' | 'swingmap' | 'kbb' | 'contact' | 'twostrike' | 'chase' | 'hittercard' | 'text' | 'posrow' | 'posgrid' | 'shortgame' | 'scorecards' | 'legend'
+export type WType = 'title' | 'kpis' | 'lineup' | 'table' | 'spray' | 'last10' | 'swingmap' | 'kbb' | 'contact' | 'twostrike' | 'chase' | 'hittercard' | 'text' | 'posrow' | 'posgrid' | 'shortgame' | 'scorecards' | 'legend' | 'playerbox'
 export type HeaderStyle = 'line' | 'bar' | 'none'
 export type WProps = {
   title?: string
@@ -25,6 +25,7 @@ export type WProps = {
   slot?: number // lineup spot (1-based) when no specific hitter is chosen
   scen?: string[] // scenarios shown (positioning grid)
   dots?: 'traj' | 'result'
+  scenario?: string // spray: only balls in this situation
 }
 export type Widget = { id: string; type: WType; x: number; y: number; w: number; h: number; props: WProps }
 export type PageSize = 'letter' | 'legal' | 'tabloid' | 'card4x6' | 'card3x5'
@@ -98,7 +99,7 @@ export const metricOf = (k: string) => METRICS.find((m) => m.key === k)
 
 // ================================================================ catalog + editable elements
 type Element = { key: string; label: string; off?: boolean /* hidden by default */ }
-export type CatalogItem = { type: WType; label: string; blurb: string; w: number; h: number; perPlayer?: boolean; elements: Element[]; cols?: string[]; count?: boolean; metricPick?: boolean; minPa?: boolean; text?: boolean; sort?: string /* what Default means */; kinds?: ('offense' | 'defense' | 'pitching')[]; slot?: boolean; scenPick?: boolean; dotPick?: boolean }
+export type CatalogItem = { type: WType; label: string; blurb: string; w: number; h: number; perPlayer?: boolean; elements: Element[]; cols?: string[]; count?: boolean; metricPick?: boolean; minPa?: boolean; text?: boolean; sort?: string /* what Default means */; kinds?: ('offense' | 'defense' | 'pitching')[]; slot?: boolean; scenPick?: boolean; dotPick?: boolean; scenOne?: boolean; order?: boolean }
 const HEADER: Element = { key: 'header', label: 'Title Bar' }
 const FOOT: Element = { key: 'foot', label: 'Footnote' }
 export const CATALOG: CatalogItem[] = [
@@ -106,7 +107,7 @@ export const CATALOG: CatalogItem[] = [
   { type: 'kpis', label: 'Team Stat Tiles', blurb: 'Pick any team stats as tiles', w: 34, h: 3, elements: [HEADER], cols: ['avg', 'obp', 'slg', 'kpct', 'bbpct', 'gbpct', 'fpsw', 'contact'] },
   { type: 'lineup', label: 'Lineup Table', blurb: 'Every picked hitter, heat colors, approach', w: 34, h: 9, sort: 'Lineup Order', elements: [HEADER, { key: 'order', label: 'Order #' }, { key: 'num', label: 'Jersey & B/T' }, { key: 'form', label: 'Hot / Cold' }, { key: 'heat', label: 'Heat Colors' }, { key: 'approach', label: 'Approach' }, FOOT], cols: ['pa', 'avg', 'obp', 'slg', 'kpct', 'bbpct', 'gbpct', 'contact', 'fpsw'] },
   { type: 'table', label: 'Custom Stat Table', blurb: 'Your own columns for the picked hitters', w: 34, h: 9, minPa: true, sort: 'Lineup Order', elements: [HEADER, { key: 'num', label: 'Jersey & B/T' }, { key: 'heat', label: 'Heat Colors' }], cols: ['pa', 'avg', 'ops', 'kpct', 'bbpct'] },
-  { type: 'spray', label: 'Spray Chart', blurb: '643-style zones, dots by GB/LD/FB or result', w: 12, h: 11, perPlayer: true, dotPick: true, slot: true, elements: [HEADER, { key: 'wedges', label: 'Zone Shading' }, { key: 'pcts', label: 'Zone %' }, { key: 'dots', label: 'Ball Dots' }, { key: 'legend', label: 'GB/LD/FB Legend' }, { key: 'bip', label: 'BIP Count' }] },
+  { type: 'spray', label: 'Spray Chart', blurb: '643-style zones, by situation, dots by GB/LD/FB or result', w: 12, h: 11, perPlayer: true, dotPick: true, slot: true, scenOne: true, kinds: ['offense', 'defense'], elements: [HEADER, { key: 'wedges', label: 'Zone Shading' }, { key: 'pcts', label: 'Zone %' }, { key: 'dots', label: 'Ball Dots' }, { key: 'legend', label: 'GB/LD/FB Legend' }, { key: 'bip', label: 'BIP Count' }] },
   { type: 'last10', label: 'Last 10 PA (Hot / Cold)', blurb: 'Result chips and form tag', w: 34, h: 8, count: true, sort: 'Lineup Order', elements: [HEADER, { key: 'form', label: 'Hot / Cold' }, FOOT] },
   { type: 'swingmap', label: 'Swing Map by Count', blurb: 'Swing or whiff % in each count', w: 12, h: 9, perPlayer: true, metricPick: true, elements: [HEADER, { key: 'n', label: 'Pitch Counts' }, { key: 'summary', label: 'Summary Line' }] },
   { type: 'kbb', label: 'Strikeouts vs Walks', blurb: 'K% vs BB% quadrants', w: 17, h: 12, minPa: true, elements: [HEADER, { key: 'zones', label: 'Quadrant Colors' }, { key: 'zlabels', label: 'Quadrant Labels' }, { key: 'names', label: 'Names' }, { key: 'size', label: 'Bubble Size = PA' }] },
@@ -124,6 +125,7 @@ export const CATALOG: CatalogItem[] = [
     perPlayer: true,
     slot: true,
     dotPick: true,
+    order: true,
     kinds: ['defense'],
     elements: [{ key: 'id', label: 'Name Box' }, { key: 'cards', label: 'Approach Scorecards' }, ...SCENARIOS.map((x) => ({ key: x.key, label: x.label })), { key: 'run', label: 'Bunts & Steals' }, { key: 'legend', label: 'Dot Legend', off: true }],
   },
@@ -138,6 +140,7 @@ export const CATALOG: CatalogItem[] = [
     kinds: ['defense'],
     elements: [HEADER, { key: 'num', label: 'Jersey & B/T' }, { key: 'color', label: 'Colors' }, { key: 'legend', label: 'Legend' }],
   },
+  { type: 'playerbox', label: 'Player Box', blurb: 'Number, name, B/T, bunts & steals, scorecards, approach', w: 11, h: 8, perPlayer: true, slot: true, kinds: ['offense', 'defense'], elements: [{ key: 'cards', label: 'Approach Scorecards' }, { key: 'run', label: 'Bunts & Steals' }] },
   { type: 'legend', label: 'Spray Legend', blurb: 'One key for every spray on the page: results or GB/LD/FB', w: 44, h: 2, dotPick: true, kinds: ['offense', 'defense'], elements: [] },
   { type: 'scorecards', label: 'Approach Scorecards', blurb: '0-0 Swing %, K%, BB%, Contact % in color + approach summary', w: 12, h: 7, perPlayer: true, slot: true, kinds: ['offense', 'defense'], elements: [HEADER, { key: 'approach', label: 'Approach Summary' }] },
   { type: 'shortgame', label: 'Bunts & Steals', blurb: 'Bunt attempts, bunt hits, sacs, SB attempts and SB%', w: 22, h: 9, sort: 'Lineup Order', kinds: ['defense'], elements: [HEADER, { key: 'num', label: 'Jersey & B/T' }] },
@@ -478,6 +481,30 @@ function Scorecards({ L, accent, summary, compact = false }: { L: HitterLine; ac
   )
 }
 
+function PlayerBox({ L, accent, cards, run }: { L: HitterLine; accent: string; cards: boolean; run: boolean }) {
+  return (
+    <div className="h-full w-full rounded-[0.4em] border border-slate-300 flex flex-col items-center justify-center text-center p-[0.3em] gap-[0.15em] overflow-hidden">
+      <div className="flex items-baseline gap-[0.3em] justify-center">
+        <span className={`${cards ? 'text-[1.5em]' : 'text-[2em]'} font-black leading-none`} style={{ color: accent }}>{L.jersey ? `#${L.jersey}` : '–'}</span>
+        {cards && <span className="text-[0.95em] font-black text-slate-900 leading-tight truncate">{L.name}</span>}
+      </div>
+      {!cards && <div className="text-[0.95em] font-black text-slate-900 leading-tight">{L.name}</div>}
+      <div className="text-[0.72em] font-bold text-slate-500">B/T: {L.bats ?? '–'}/{L.throws ?? '–'} · {L.pa} PA</div>
+      {run && (
+        <div className="text-[0.66em] font-bold text-slate-600 leading-snug">
+          Bunts {L.bunts.att} · Hits {L.bunts.hits} · Sac {L.bunts.sac} · SB {L.sb}/{L.sb + L.cs}
+          {L.sb + L.cs ? ` · ${Math.round((100 * L.sb) / (L.sb + L.cs))}%` : ''}
+        </div>
+      )}
+      {cards && (
+        <div className="w-full text-left">
+          <Scorecards L={L} accent={accent} summary compact />
+        </div>
+      )}
+    </div>
+  )
+}
+
 // ================================================================ per-widget renderer
 export function WidgetBody({ w, ctx }: { w: Widget; ctx: WidgetCtx }) {
   const p = w.props
@@ -539,14 +566,17 @@ export function WidgetBody({ w, ctx }: { w: Widget; ctx: WidgetCtx }) {
           <StatTable rows={sortRows(many, p.sort)} cols={colsOf(w)} heatOn={on('heat')} num={on('num')} accent={look.accent} />
         </div>
       )
-    case 'spray':
+    case 'spray': {
       if (!one) return <Empty />
+      const sc = SCENARIOS.find((x) => x.key === p.scenario)
+      const data: SprayData = sc && sc.key !== 'all' ? sprayOf(one.last.filter((q) => inScenario(q, sc.key))) : one
       return (
         <div className="h-full flex flex-col">
-          <Head look={look}>{title || (p.player ? `${short(one.name)} Spray` : 'Team Spray')}</Head>
-          <div className="flex-1 min-h-0">{one.bip ? <SprayChart L={one} opts={{ wedges: on('wedges'), pcts: on('pcts'), dots: on('dots'), legend: on('legend'), bip: on('bip'), byResult: p.dots === 'result' }} /> : <Empty msg="No balls in play yet." />}</div>
+          <Head look={look}>{title || `${pick ? short(one.name) : 'Team'} ${sc && sc.key !== 'all' ? `· ${sc.label}` : 'Spray'}`}</Head>
+          <div className="flex-1 min-h-0">{data.bip ? <SprayChart L={data} opts={{ wedges: on('wedges'), pcts: on('pcts'), dots: on('dots'), legend: on('legend'), bip: on('bip'), byResult: p.dots === 'result' }} /> : <Empty msg="No balls in play yet." />}</div>
         </div>
       )
+    }
     case 'swingmap':
       if (!one) return <Empty />
       return (
@@ -696,7 +726,8 @@ export function WidgetBody({ w, ctx }: { w: Widget; ctx: WidgetCtx }) {
       const name = p.player || (p.slot ? ctx.selected[p.slot - 1] : '') || ''
       const L = name ? ctx.lines.get(name) : undefined
       if (!L) return <Empty msg={p.slot ? `Lineup spot ${p.slot}: pick hitters` : 'Pick a hitter for this row.'} />
-      const scen = SCENARIOS.filter((x) => on(x.key))
+      const order = p.scen?.length ? [...p.scen, ...SCENARIOS.map((x) => x.key).filter((k) => !p.scen!.includes(k))] : SCENARIOS.map((x) => x.key)
+      const scen = order.map((k) => SCENARIOS.find((x) => x.key === k)!).filter((x) => x && on(x.key))
       const byResult = (p.dots || 'result') === 'result'
       return (
         <div className="h-full flex gap-[0.4em] overflow-hidden">
@@ -797,6 +828,11 @@ export function WidgetBody({ w, ctx }: { w: Widget; ctx: WidgetCtx }) {
           )}
         </div>
       )
+    }
+    case 'playerbox': {
+      const L = pick ? ctx.lines.get(pick) : undefined
+      if (!L) return <Empty msg={p.slot ? `Lineup spot ${p.slot}: pick hitters` : 'Pick a hitter.'} />
+      return <PlayerBox L={L} accent={look.accent} cards={on('cards')} run={on('run')} />
     }
     case 'legend': {
       const items: [string, string][] = (p.dots || 'result') === 'result' ? RESULT_LEGEND.map(([k, r]) => [k, RESULT_COLOR[r]]) : TRAJ.map((t) => [t, TRAJ_COLOR[t]])

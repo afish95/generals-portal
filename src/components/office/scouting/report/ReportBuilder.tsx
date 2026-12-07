@@ -122,14 +122,31 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
       return { pages }
     })
   }
-  /** Row charts (one hitter each) in reading order across pages. */
-  const rowCharts = (d: ReportDoc) => d.pages.flatMap((p, pi) => p.widgets.filter((w) => w.type === 'posrow' || w.type === 'hittercard').map((w) => ({ pi, w }))).sort((a, b) => a.pi - b.pi || a.w.y - b.w.y || a.w.x - b.w.x)
+  /**
+   * Hitter rows in reading order across pages. A row = every hitter-specific chart on the same page and top line
+   * (a Positioning Row, a Hitter Card, or a split row: Player Box + its sprays).
+   */
+  const ROW_TYPES = new Set(['posrow', 'hittercard', 'playerbox', 'spray', 'scorecards', 'swingmap'])
   const nameOf = (w: Widget) => w.props.player || (w.props.slot ? ctx.selected[w.props.slot - 1] : '') || (w.type === 'hittercard' ? ctx.selected[0] : '') || ''
+  const rowGroups = (d: ReportDoc) => {
+    const out: { pi: number; y: number; ws: Widget[] }[] = []
+    d.pages.forEach((p, pi) => {
+      for (const w of p.widgets) {
+        if (!ROW_TYPES.has(w.type) || !(w.props.player || w.props.slot || w.type === 'hittercard')) continue
+        const g = out.find((r) => r.pi === pi && r.y === w.y)
+        if (g) g.ws.push(w)
+        else out.push({ pi, y: w.y, ws: [w] })
+      }
+    })
+    return out.sort((a, b) => a.pi - b.pi || a.y - b.y)
+  }
+  const assign = (map: Map<string, string>) =>
+    change((d) => ({ pages: d.pages.map((p) => ({ ...p, widgets: p.widgets.map((w) => (map.has(w.id) ? { ...w, props: { ...w.props, player: map.get(w.id) || '', slot: undefined } } : w)) })) }))
   /** Re-sort which hitter sits in each row: the rows stay put, the hitters move. */
   const sortRows = (by: 'lineup' | 'name' | 'jersey') => {
     if (!doc) return
-    const rows = rowCharts(doc)
-    const names = rows.map((r) => nameOf(r.w))
+    const rows = rowGroups(doc)
+    const names = rows.map((r) => nameOf(r.ws[0]))
     const key = (n: string) => {
       const L = ctx.lines.get(n)
       if (by === 'name') return (n.startsWith('#') ? '~' : '') + (n.split(' ').slice(-1)[0] || '').toLowerCase()
@@ -138,23 +155,45 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
       return String(i < 0 ? 999 : i).padStart(4, '0')
     }
     const sorted = [...names].sort((a, b) => (!a ? 1 : !b ? -1 : key(a).localeCompare(key(b))))
-    const byId = new Map(rows.map((r, i) => [r.w.id, sorted[i]]))
-    change((d) => ({ pages: d.pages.map((p) => ({ ...p, widgets: p.widgets.map((w) => (byId.has(w.id) ? { ...w, props: { ...w.props, player: byId.get(w.id) || '', slot: undefined } } : w)) })) }))
+    const map = new Map<string, string>()
+    rows.forEach((r, i) => r.ws.forEach((w) => map.set(w.id, sorted[i])))
+    assign(map)
   }
-  /** Swap the selected row's hitter with the row above/below. */
+  /** Swap the selected chart's row of hitters with the row above/below. */
   const moveRow = (dir: -1 | 1) => {
     if (!doc || !selW) return
-    const rows = rowCharts(doc)
-    const i = rows.findIndex((r) => r.w.id === selW.id)
+    const rows = rowGroups(doc)
+    const i = rows.findIndex((r) => r.ws.some((w) => w.id === selW.id))
     const j = i + dir
     if (i < 0 || j < 0 || j >= rows.length) return
-    const a = nameOf(rows[i].w)
-    const b = nameOf(rows[j].w)
-    const ida = rows[i].w.id
-    const idb = rows[j].w.id
-    change((d) => ({ pages: d.pages.map((p) => ({ ...p, widgets: p.widgets.map((w) => (w.id === ida ? { ...w, props: { ...w.props, player: b, slot: undefined } } : w.id === idb ? { ...w, props: { ...w.props, player: a, slot: undefined } } : w)) })) }))
+    const a = nameOf(rows[i].ws[0])
+    const b = nameOf(rows[j].ws[0])
+    const map = new Map<string, string>()
+    rows[i].ws.forEach((w) => map.set(w.id, b))
+    rows[j].ws.forEach((w) => map.set(w.id, a))
+    assign(map)
     const target = d2page(rows[j].pi)
-    if (target) setSel({ page: target, ids: [idb] })
+    const same = rows[j].ws.find((w) => w.type === selW.type) ?? rows[j].ws[0]
+    if (target) setSel({ page: target, ids: [same.id] })
+  }
+  /** Break a Positioning Row into a Player Box + one Spray Chart per situation, so each can be resized, swapped or deleted. */
+  const splitRow = () => {
+    if (!selPage || !selW || selW.type !== 'posrow') return
+    const p = selW.props
+    const hidden = hiddenOf(selW)
+    const order = p.scen?.length ? [...p.scen, ...SCENARIOS.map((x) => x.key).filter((k) => !p.scen!.includes(k))] : SCENARIOS.map((x) => x.key)
+    const scen = order.filter((k) => !hidden.includes(k))
+    const who = { player: p.player, slot: p.slot }
+    const boxW = hidden.includes('id') ? 0 : hidden.includes('cards') ? 7 : 10
+    const rest = selW.w - boxW
+    const each = Math.max(3, Math.floor(rest / Math.max(1, scen.length)))
+    const parts: Widget[] = []
+    if (boxW) parts.push({ id: uid(), type: 'playerbox', x: selW.x, y: selW.y, w: boxW, h: selW.h, props: { ...who, border: false, accent: p.accent, hide: [hidden.includes('cards') && 'cards', hidden.includes('run') && 'run'].filter(Boolean) as string[] } })
+    scen.forEach((k, i) =>
+      parts.push({ id: uid(), type: 'spray', x: selW.x + boxW + i * each, y: selW.y, w: i === scen.length - 1 ? selW.x + selW.w - (selW.x + boxW + i * each) : each, h: selW.h, props: { ...who, title: SCENARIOS.find((x) => x.key === k)?.label, scenario: k, dots: p.dots || 'result', border: false, headerStyle: 'bar', accent: '#334155', font: 0.8, hide: ['legend', 'bip'] } })
+    )
+    setPageW(selPage.id, (ws) => [...ws.filter((w) => w.id !== selW.id), ...parts])
+    setSel({ page: selPage.id, ids: parts.map((x) => x.id) })
   }
   const d2page = (pi: number) => doc?.pages[pi]?.id
   const resetDefault = () => {
@@ -197,7 +236,10 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
   /** The selected group of charts, copied once for every other picked hitter (stacked below, new pages as needed). */
   const groupPlayer = (() => {
     const n = new Map<string, number>()
-    for (const w of selWs) if (w.props.player) n.set(w.props.player, (n.get(w.props.player) || 0) + 1)
+    for (const w of selWs) {
+      const nm = w.props.player || (w.props.slot ? ctx.selected[w.props.slot - 1] : '')
+      if (nm) n.set(nm, (n.get(nm) || 0) + 1)
+    }
     return [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? ''
   })()
   const forEveryHitter = () => {
@@ -221,7 +263,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
         }
         for (const w of selWs) {
           const usesPlayer = catalogOf(w.type).perPlayer
-          pages[pi].widgets.push({ ...w, id: uid(), y: w.y - top + y, props: { ...w.props, ...(usesPlayer ? { player: name } : {}) } })
+          pages[pi].widgets.push({ ...w, id: uid(), y: w.y - top + y, props: { ...w.props, ...(usesPlayer ? { player: name, slot: undefined } : {}) } })
         }
         y += blockH
       }
@@ -528,7 +570,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
                   </select>
                 </label>
               )}
-              {(selW.type === 'posrow' || selW.type === 'hittercard') && (
+              {(selW.type === 'posrow' || selW.type === 'hittercard' || ((selW.type === 'playerbox' || selW.type === 'spray') && (selW.props.player || selW.props.slot))) && (
                 <div className="grid grid-cols-2 gap-1.5">
                   <button type="button" onClick={() => moveRow(-1)} className={btn}>
                     <ArrowUp className="w-3.5 h-3.5" /> Row Up
@@ -536,6 +578,51 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
                   <button type="button" onClick={() => moveRow(1)} className={btn}>
                     <ArrowDown className="w-3.5 h-3.5" /> Row Down
                   </button>
+                </div>
+              )}
+              {cat.scenOne && (
+                <label className="block">
+                  <span className={h}>Situation</span>
+                  <select value={selW.props.scenario || 'all'} onChange={(e) => setProps({ scenario: e.target.value })} className={`${inputSm} mt-1`}>
+                    {SCENARIOS.map((x) => (
+                      <option key={x.key} value={x.key}>{x.label}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {cat.order && (
+                <div>
+                  <span className={h}>Sprays · Order and On/Off</span>
+                  <ul className="mt-1 divide-y divide-slate-100 rounded-lg border border-slate-200">
+                    {(selW.props.scen?.length ? [...selW.props.scen, ...SCENARIOS.map((x) => x.key).filter((k) => !selW.props.scen!.includes(k))] : SCENARIOS.map((x) => x.key)).map((k, i, arr) => {
+                      const hidden = hiddenOf(selW)
+                      const isOn = !hidden.includes(k)
+                      const mv = (d: -1 | 1) => {
+                        const a = [...arr]
+                        const j = i + d
+                        if (j < 0 || j >= a.length) return
+                        ;[a[i], a[j]] = [a[j], a[i]]
+                        setProps({ scen: a })
+                      }
+                      return (
+                        <li key={k} className="flex items-center gap-1 px-2 py-1">
+                          <button type="button" onClick={() => setProps({ hide: isOn ? [...hidden, k] : hidden.filter((x) => x !== k) })} className={`flex-1 text-left text-xs font-bold cursor-pointer ${isOn ? 'text-slate-800' : 'text-slate-400 line-through'}`}>
+                            {SCENARIOS.find((x) => x.key === k)?.label}
+                          </button>
+                          <button type="button" aria-label="Left" onClick={() => mv(-1)} className="w-6 h-6 rounded text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer">
+                            <ArrowUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button type="button" aria-label="Right" onClick={() => mv(1)} className="w-6 h-6 rounded text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer">
+                            <ArrowDown className="w-3.5 h-3.5" />
+                          </button>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                  <button type="button" onClick={splitRow} className={`${btn} w-full justify-center mt-1.5`}>
+                    <LayoutGrid className="w-3.5 h-3.5" /> Split Into Separate Charts
+                  </button>
+                  <p className="text-[10px] text-slate-400 mt-1">Split turns this row into a Player Box + one spray per situation, so you can drag, resize, swap or delete each one. Then Select Multiple → Copy for Every Picked Hitter to repeat your custom row.</p>
                 </div>
               )}
               {cat.dotPick && (
