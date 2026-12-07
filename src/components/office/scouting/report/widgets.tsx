@@ -1,20 +1,28 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { approach, avg3, contactTag, FIELDS, form, pct, RESULT_SHORT, resultTone, TRAJ, TRAJ_COLOR, TRAJ_NAME, type HitterLine } from '@/lib/scoutStats'
+import { approach, avg3, contactTag, form, pct, RESULT_SHORT, resultTone, TRAJ, TRAJ_COLOR, type HitterLine } from '@/lib/scoutStats'
 
-// ---------------------------------------------------------------- model
-export type WType = 'title' | 'kpis' | 'lineup' | 'spray' | 'last10' | 'swingmap' | 'kbb' | 'contact' | 'twostrike' | 'chase' | 'hittercard' | 'text'
-export type Widget = { id: string; type: WType; x: number; y: number; w: number; h: number; props: WProps }
+// ================================================================ model
+export type WType = 'title' | 'kpis' | 'lineup' | 'table' | 'spray' | 'last10' | 'swingmap' | 'kbb' | 'contact' | 'twostrike' | 'chase' | 'hittercard' | 'text'
+export type HeaderStyle = 'line' | 'bar' | 'none'
 export type WProps = {
   title?: string
   player?: string // a hitter's name, or '' = whole team
-  font?: number // 0.8–1.6
+  font?: number // 0.7–1.8
   border?: boolean
   text?: string
-  mode?: 'wedges' | 'dots' // spray
   minPa?: number
+  hide?: string[] // elements turned off (see CATALOG elements)
+  cols?: string[] // metric keys for tables / tiles, in order
+  count?: number // last N PAs
+  metric?: 'swing' | 'whiff' // swing map
+  accent?: string // header / highlight color
+  headerStyle?: HeaderStyle
+  bg?: string // card background
+  align?: 'left' | 'center'
 }
+export type Widget = { id: string; type: WType; x: number; y: number; w: number; h: number; props: WProps }
 export type PageSize = 'letter' | 'legal' | 'tabloid' | 'card4x6' | 'card3x5'
 export type Page = { id: string; size: PageSize; landscape: boolean; widgets: Widget[] }
 export type ReportDoc = { pages: Page[] }
@@ -40,40 +48,112 @@ export type WidgetCtx = {
   team: HitterLine | null
 }
 
-export const CATALOG: { type: WType; label: string; blurb: string; w: number; h: number; perPlayer?: boolean }[] = [
-  { type: 'title', label: 'Title Header', blurb: 'Logo, team, games', w: 34, h: 3 },
-  { type: 'kpis', label: 'Team Stat Tiles', blurb: 'AVG, OBP, K%, BB%, GB%, swing rates', w: 34, h: 3 },
-  { type: 'lineup', label: 'Lineup Table', blurb: 'Every picked hitter, heat colors, approach', w: 34, h: 12 },
-  { type: 'spray', label: 'Spray Chart', blurb: 'Where balls go, GB/LD/FB colors', w: 12, h: 11, perPlayer: true },
-  { type: 'last10', label: 'Last 10 PA (Hot / Cold)', blurb: 'Result chips and form tag', w: 34, h: 10 },
-  { type: 'swingmap', label: 'Swing Map by Count', blurb: 'Swing % in each count', w: 12, h: 9, perPlayer: true },
-  { type: 'kbb', label: 'Strikeouts vs Walks', blurb: 'K% vs BB% quadrants', w: 17, h: 14 },
-  { type: 'contact', label: 'Contact Profile', blurb: 'High / Low contact hitters', w: 17, h: 12 },
-  { type: 'twostrike', label: '2-Strike Hitters', blurb: 'Who battles with 2 strikes', w: 17, h: 10 },
-  { type: 'chase', label: 'Expands the Zone', blurb: 'Swings when behind, K swinging vs looking', w: 17, h: 10 },
-  { type: 'hittercard', label: 'Hitter Card', blurb: 'Splits, spray, last 10, tags, notes', w: 34, h: 10, perPlayer: true },
-  { type: 'text', label: 'Notes', blurb: 'Free text', w: 17, h: 5 },
+// ================================================================ metric registry (tables, tiles, lineup)
+export type Metric = { key: string; label: string; get: (L: HitterLine) => number | null; fmt: (v: number | null) => string; danger?: (v: number) => number /* 0 = attackable … 1 = dangerous */ }
+const n0 = (v: number | null) => (v == null ? '–' : String(Math.round(v)))
+const n1 = (v: number | null) => (v == null ? '–' : v.toFixed(1))
+const lin = (lo: number, hi: number) => (v: number) => (v - lo) / (hi - lo)
+const div = (a: number, b: number) => (b ? a / b : null)
+const p0 = (v: number | null) => pct(v)
+export const METRICS: Metric[] = [
+  { key: 'pa', label: 'PA', get: (L) => L.pa, fmt: n0 },
+  { key: 'ab', label: 'AB', get: (L) => L.ab, fmt: n0 },
+  { key: 'h', label: 'H', get: (L) => L.h, fmt: n0 },
+  { key: 'xbh', label: 'XBH', get: (L) => L.xbh, fmt: n0 },
+  { key: 'hr', label: 'HR', get: (L) => L.hr, fmt: n0 },
+  { key: 'bb', label: 'BB', get: (L) => L.bb, fmt: n0 },
+  { key: 'k', label: 'K', get: (L) => L.k, fmt: n0 },
+  { key: 'avg', label: 'AVG', get: (L) => L.avg, fmt: avg3, danger: lin(0.15, 0.4) },
+  { key: 'obp', label: 'OBP', get: (L) => L.obp, fmt: avg3, danger: lin(0.22, 0.48) },
+  { key: 'slg', label: 'SLG', get: (L) => L.slg, fmt: avg3, danger: lin(0.2, 0.6) },
+  { key: 'ops', label: 'OPS', get: (L) => L.ops, fmt: avg3, danger: lin(0.45, 1.05) },
+  { key: 'iso', label: 'ISO', get: (L) => L.iso, fmt: avg3, danger: lin(0, 0.25) },
+  { key: 'kpct', label: 'K%', get: (L) => L.kPct, fmt: p0, danger: (v) => 1 - lin(0.08, 0.4)(v) },
+  { key: 'bbpct', label: 'BB%', get: (L) => L.bbPct, fmt: p0, danger: lin(0, 0.2) },
+  { key: 'gbpct', label: 'GB%', get: (L) => L.gbPct, fmt: p0 },
+  { key: 'ldpct', label: 'LD%', get: (L) => div(L.traj.LD || 0, L.bip), fmt: p0, danger: lin(0.05, 0.35) },
+  { key: 'fbpct', label: 'FB%', get: (L) => div((L.traj.FB || 0) + (L.traj.PF || 0), L.bip), fmt: p0 },
+  { key: 'contact', label: 'Cont%', get: (L) => L.contactPct, fmt: p0, danger: lin(0.6, 0.92) },
+  { key: 'whiff', label: 'Whiff%', get: (L) => L.whiffPct, fmt: p0, danger: (v) => 1 - lin(0.08, 0.4)(v) },
+  { key: 'swing', label: 'Swing%', get: (L) => L.swingPct, fmt: p0 },
+  { key: 'fpsw', label: '1st Sw', get: (L) => L.firstPitchSwing, fmt: p0 },
+  { key: 'ppa', label: 'P/PA', get: (L) => L.pPerPa, fmt: n1, danger: lin(3, 4.5) },
+  { key: 'risp', label: 'RISP AVG', get: (L) => div(L.risp.h, L.risp.ab), fmt: avg3, danger: lin(0.15, 0.4) },
+  { key: 'k2pa', label: '2K PA', get: (L) => L.twoK.pa, fmt: n0 },
+  { key: 'k2avg', label: '2K AVG', get: (L) => div(L.twoK.h, L.twoK.ab), fmt: avg3, danger: lin(0.1, 0.3) },
+  { key: 'k2k', label: '2K K%', get: (L) => div(L.twoK.k, L.twoK.pa), fmt: p0, danger: (v) => 1 - lin(0.15, 0.6)(v) },
+  { key: 'k2foul', label: 'Fouls/2K', get: (L) => div(L.twoK.fouls, L.twoK.pa), fmt: n1, danger: lin(0.2, 1.2) },
+  { key: 'k2bip', label: '2K In Play', get: (L) => div(L.twoK.bip, L.twoK.pa), fmt: p0, danger: lin(0.3, 0.8) },
+  { key: 'swbehind', label: 'Swing Behind', get: (L) => div(L.ahead.swings, L.ahead.pitches), fmt: p0, danger: (v) => 1 - lin(0.35, 0.8)(v) },
+  { key: 'whbehind', label: 'Whiff Behind', get: (L) => div(L.ahead.whiffs, L.ahead.swings), fmt: p0, danger: (v) => 1 - lin(0.05, 0.4)(v) },
+  { key: 'ksw', label: 'K Sw', get: (L) => L.kSwinging, fmt: n0 },
+  { key: 'klook', label: 'K Look', get: (L) => L.kLooking, fmt: n0 },
+  { key: 'hard', label: 'Hard Hit', get: (L) => L.hard, fmt: n0 },
+]
+export const metricOf = (k: string) => METRICS.find((m) => m.key === k)
+
+// ================================================================ catalog + editable elements
+type Element = { key: string; label: string; off?: boolean /* hidden by default */ }
+export type CatalogItem = { type: WType; label: string; blurb: string; w: number; h: number; perPlayer?: boolean; elements: Element[]; cols?: string[]; count?: boolean; metricPick?: boolean; minPa?: boolean; text?: boolean }
+const HEADER: Element = { key: 'header', label: 'Title Bar' }
+const FOOT: Element = { key: 'foot', label: 'Footnote' }
+export const CATALOG: CatalogItem[] = [
+  { type: 'title', label: 'Title Header', blurb: 'Logo, title, team, games', w: 34, h: 3, elements: [{ key: 'logo', label: 'Logo' }, { key: 'sub', label: 'Team & Games Line' }] },
+  { type: 'kpis', label: 'Team Stat Tiles', blurb: 'Pick any team stats as tiles', w: 34, h: 3, elements: [HEADER], cols: ['avg', 'obp', 'slg', 'kpct', 'bbpct', 'gbpct', 'fpsw', 'contact'] },
+  { type: 'lineup', label: 'Lineup Table', blurb: 'Every picked hitter, heat colors, approach', w: 34, h: 9, elements: [HEADER, { key: 'order', label: 'Order #' }, { key: 'num', label: 'Jersey & B/T' }, { key: 'form', label: 'Hot / Cold' }, { key: 'heat', label: 'Heat Colors' }, { key: 'approach', label: 'Approach' }, FOOT], cols: ['pa', 'avg', 'obp', 'slg', 'kpct', 'bbpct', 'gbpct', 'contact', 'fpsw'] },
+  { type: 'table', label: 'Custom Stat Table', blurb: 'Your own columns for the picked hitters', w: 34, h: 9, minPa: true, elements: [HEADER, { key: 'num', label: 'Jersey & B/T' }, { key: 'heat', label: 'Heat Colors' }], cols: ['pa', 'avg', 'ops', 'kpct', 'bbpct'] },
+  { type: 'spray', label: 'Spray Chart', blurb: '643-style zones, GB/LD/FB dots', w: 12, h: 11, perPlayer: true, elements: [HEADER, { key: 'wedges', label: 'Zone Shading' }, { key: 'pcts', label: 'Zone %' }, { key: 'dots', label: 'Ball Dots' }, { key: 'legend', label: 'GB/LD/FB Legend' }, { key: 'bip', label: 'BIP Count' }] },
+  { type: 'last10', label: 'Last 10 PA (Hot / Cold)', blurb: 'Result chips and form tag', w: 34, h: 8, count: true, elements: [HEADER, { key: 'form', label: 'Hot / Cold' }, FOOT] },
+  { type: 'swingmap', label: 'Swing Map by Count', blurb: 'Swing or whiff % in each count', w: 12, h: 9, perPlayer: true, metricPick: true, elements: [HEADER, { key: 'n', label: 'Pitch Counts' }, { key: 'summary', label: 'Summary Line' }] },
+  { type: 'kbb', label: 'Strikeouts vs Walks', blurb: 'K% vs BB% quadrants', w: 17, h: 12, minPa: true, elements: [HEADER, { key: 'zones', label: 'Quadrant Colors' }, { key: 'zlabels', label: 'Quadrant Labels' }, { key: 'names', label: 'Names' }, { key: 'size', label: 'Bubble Size = PA' }] },
+  { type: 'contact', label: 'Contact Profile', blurb: 'High / Low contact hitters', w: 17, h: 10, minPa: true, elements: [HEADER, { key: 'tags', label: 'High / Avg / Low Tags' }, FOOT] },
+  { type: 'twostrike', label: '2-Strike Hitting', blurb: 'Who battles with 2 strikes', w: 17, h: 9, minPa: true, elements: [HEADER, { key: 'heat', label: 'Heat Colors' }, FOOT], cols: ['k2pa', 'k2avg', 'k2k', 'k2foul', 'k2bip'] },
+  { type: 'chase', label: 'Expands the Zone', blurb: 'Swings when behind, K swinging vs looking', w: 17, h: 9, minPa: true, elements: [HEADER, { key: 'heat', label: 'Heat Colors' }, FOOT], cols: ['swbehind', 'whbehind', 'ksw', 'klook'] },
+  { type: 'hittercard', label: 'Hitter Card', blurb: 'Number, splits, spray, last 10, tags, notes', w: 34, h: 10, perPlayer: true, count: true, text: true, elements: [{ key: 'id', label: 'Number Box' }, { key: 'splits', label: 'Splits Table' }, { key: 'line', label: 'Stat Line' }, { key: 'last', label: 'Last PAs' }, { key: 'tags', label: 'Approach Tags' }, { key: 'spray', label: 'Spray Chart' }, { key: 'notes', label: 'Notes Box' }] },
+  { type: 'text', label: 'Notes', blurb: 'Free text', w: 17, h: 5, text: true, elements: [HEADER] },
 ]
 export const catalogOf = (t: WType) => CATALOG.find((c) => c.type === t)!
+export const hiddenOf = (w: Widget) => w.props.hide ?? catalogOf(w.type).elements.filter((e) => e.off).map((e) => e.key)
+export const shows = (w: Widget, key: string) => !hiddenOf(w).includes(key)
+export const colKeys = (w: Widget) => (w.props.cols?.length ? w.props.cols : catalogOf(w.type).cols ?? [])
+export const colsOf = (w: Widget) => colKeys(w).map(metricOf).filter((m): m is Metric => !!m)
+export const ACCENTS = ['#1746b8', '#0f172a', '#b91c1c', '#15803d', '#7c3aed', '#c2410c', '#0e7490', '#6b7280']
+export const BGS = ['#ffffff', '#f8fafc', '#eff6ff', '#f0fdf4', '#fffbeb', '#fef2f2']
 
-// ---------------------------------------------------------------- shared bits
-const NAVY = '#1746b8'
-const Head = ({ children }: { children: ReactNode }) => <div className="text-[1em] font-black uppercase tracking-wide text-slate-900 border-b-2 border-[#1746b8] pb-[0.15em] mb-[0.35em] truncate">{children}</div>
+// ================================================================ shared bits
+type Look = { accent: string; style: HeaderStyle }
+function Head({ children, look }: { children: ReactNode; look: Look }) {
+  if (look.style === 'none') return null
+  if (look.style === 'bar')
+    return (
+      <div className="text-[1em] font-black uppercase tracking-wide text-white px-[0.4em] py-[0.1em] rounded-[0.25em] mb-[0.35em] truncate" style={{ background: look.accent }}>
+        {children}
+      </div>
+    )
+  return (
+    <div className="text-[1em] font-black uppercase tracking-wide text-slate-900 border-b-2 pb-[0.15em] mb-[0.35em] truncate" style={{ borderColor: look.accent }}>
+      {children}
+    </div>
+  )
+}
 const Empty = ({ msg = 'Pick a team and hitters.' }: { msg?: string }) => <div className="h-full flex items-center justify-center text-[0.9em] text-slate-400 text-center px-2">{msg}</div>
 const short = (n: string) => {
   const p = n.split(' ')
-  return p.length > 1 ? `${p[0][0]}. ${p.slice(1).join(' ')}` : n
+  return p.length > 1 && !n.startsWith('#') ? `${p[0][0]}. ${p.slice(1).join(' ')}` : n
 }
 const tag = (L: HitterLine) => [L.jersey ? `#${L.jersey}` : null, L.bats || L.throws ? `${L.bats ?? '–'}/${L.throws ?? '–'}` : null].filter(Boolean).join(' ')
-
-/** Good-for-them = red (danger), good-for-us = green. `t` 0..1 where 1 = most dangerous hitter trait. */
-const heat = (t: number | null) => {
+/** Red = good for them, green = good for us. */
+const heat = (t: number | null | undefined) => {
   if (t == null || !Number.isFinite(t)) return undefined
   const x = Math.max(0, Math.min(1, t))
   if (x >= 0.5) return `rgba(220,38,38,${((x - 0.5) * 2 * 0.55).toFixed(2)})`
   return `rgba(22,163,74,${((0.5 - x) * 2 * 0.45).toFixed(2)})`
 }
-const scale = (v: number | null, lo: number, hi: number) => (v == null ? null : (v - lo) / (hi - lo))
+const cellHeat = (m: Metric, L: HitterLine, on: boolean) => {
+  if (!on || !m.danger) return undefined
+  const v = m.get(L)
+  return v == null ? undefined : heat(m.danger(v))
+}
 
 const TONE: Record<string, string> = { hit: 'bg-red-600 text-white', onbase: 'bg-amber-400 text-amber-950', k: 'bg-emerald-600 text-white', out: 'bg-slate-200 text-slate-700' }
 function Chip({ r }: { r: string | null }) {
@@ -85,8 +165,12 @@ function FormTag({ L }: { L: HitterLine }) {
   if (f.tag === 'cold') return <span className="text-[0.8em] font-black text-sky-600">🧊 COLD</span>
   return null
 }
+const hexRgb = (h: string) => {
+  const m = h.replace('#', '')
+  return [0, 2, 4].map((i) => parseInt(m.slice(i, i + 2), 16)).join(',')
+}
 
-// ---------------------------------------------------------------- spray (643-style wedges + dots by GB/LD/FB)
+// ================================================================ spray (643-style wedges + dots by GB/LD/FB)
 const CX = 150
 const CY = 232
 const pt = (a: number, r: number) => {
@@ -108,13 +192,13 @@ const ZONES: Record<string, { a1: number; a2: number; r1: number; r2: number }> 
 }
 const shade = (p: number) => (p > 0.3 ? '#27500A' : p > 0.2 ? '#639922' : p > 0.1 ? '#C0DD97' : '#ffffff')
 const ink = (p: number) => (p > 0.2 ? '#ffffff' : '#27500A')
-// stable pseudo-random so dots don't jump between renders
 const rand = (seed: number) => {
   const x = Math.sin(seed * 9301 + 49297) * 233280
   return x - Math.floor(x)
 }
 
-export function SprayChart({ L, compact = false }: { L: HitterLine; compact?: boolean }) {
+export function SprayChart({ L, compact = false, opts = {} }: { L: HitterLine; compact?: boolean; opts?: { wedges?: boolean; pcts?: boolean; dots?: boolean; legend?: boolean; bip?: boolean } }) {
+  const o = { wedges: true, pcts: true, dots: true, legend: !compact, bip: !compact, ...opts }
   const total = L.bip || 0
   const share = (f: string) => (total ? (L.fields[f]?.n || 0) / total : 0)
   const pShare = share('P') + share('C')
@@ -122,39 +206,41 @@ export function SprayChart({ L, compact = false }: { L: HitterLine; compact?: bo
     <svg viewBox="0 0 300 250" className="w-full h-full" preserveAspectRatio="xMidYMid meet">
       <g stroke="#5F5E5A" strokeWidth="1">
         {Object.entries(ZONES).map(([f, z]) => (
-          <path key={f} d={wedge(z.a1, z.a2, z.r1, z.r2)} fill={shade(share(f))} />
+          <path key={f} d={wedge(z.a1, z.a2, z.r1, z.r2)} fill={o.wedges ? shade(share(f)) : '#f8fafc'} />
         ))}
-        <circle cx={CX} cy={CY - 14} r="16" fill={shade(pShare)} />
+        <circle cx={CX} cy={CY - 14} r="16" fill={o.wedges ? shade(pShare) : '#f8fafc'} />
       </g>
-      {/* dots by batted-ball type */}
-      {Object.entries(ZONES).flatMap(([f, z]) => {
-        const out: ReactNode[] = []
-        let i = 0
-        for (const t of TRAJ) {
-          const n = L.fields[f]?.traj[t] || 0
-          for (let k = 0; k < n; k++, i++) {
-            const seed = f.charCodeAt(0) * 31 + i * 7 + (f.charCodeAt(1) || 0)
-            const a = z.a1 + 3 + rand(seed) * (z.a2 - z.a1 - 6)
-            const r = z.r1 + 10 + rand(seed + 1) * (z.r2 - z.r1 - 20)
-            const [x, y] = pt(a, r)
-            out.push(<circle key={`${f}${t}${k}`} cx={x} cy={y} r={compact ? 4 : 5} fill={TRAJ_COLOR[t]} stroke="#fff" strokeWidth="1.2" />)
+      {o.dots &&
+        Object.entries(ZONES).flatMap(([f, z]) => {
+          const out: ReactNode[] = []
+          let i = 0
+          for (const t of TRAJ) {
+            const n = L.fields[f]?.traj[t] || 0
+            for (let k = 0; k < n; k++, i++) {
+              const seed = f.charCodeAt(0) * 31 + i * 7 + (f.charCodeAt(1) || 0)
+              const a = z.a1 + 3 + rand(seed) * (z.a2 - z.a1 - 6)
+              const r = z.r1 + 10 + rand(seed + 1) * (z.r2 - z.r1 - 20)
+              const [x, y] = pt(a, r)
+              out.push(<circle key={`${f}${t}${k}`} cx={x} cy={y} r={compact ? 4 : 5} fill={TRAJ_COLOR[t]} stroke="#fff" strokeWidth="1.2" />)
+            }
           }
-        }
-        return out
-      })}
-      <g fontWeight="800" textAnchor="middle" fontSize={compact ? 15 : 14}>
-        {Object.entries(ZONES).map(([f, z]) => {
-          const [x, y] = pt((z.a1 + z.a2) / 2, z.r1 < 50 ? 80 : 168)
-          const s = share(f)
-          return (
-            <text key={f} x={x} y={y + 5} fill={ink(s)} stroke={s > 0.2 ? 'none' : '#fff'} strokeWidth="3" paintOrder="stroke">
-              {Math.round(s * 100)}%
-            </text>
-          )
+          return out
         })}
-        <text x={CX} y={CY - 9} fontSize="12" fill={ink(pShare)}>{Math.round(pShare * 100)}%</text>
-      </g>
-      {!compact && (
+      {o.pcts && (
+        <g fontWeight="800" textAnchor="middle" fontSize={compact ? 15 : 14}>
+          {Object.entries(ZONES).map(([f, z]) => {
+            const [x, y] = pt((z.a1 + z.a2) / 2, z.r1 < 50 ? 80 : 168)
+            const s = share(f)
+            return (
+              <text key={f} x={x} y={y + 5} fill={o.wedges ? ink(s) : '#0f172a'} stroke={o.wedges && s > 0.2 ? 'none' : '#fff'} strokeWidth="3" paintOrder="stroke">
+                {Math.round(s * 100)}%
+              </text>
+            )
+          })}
+          <text x={CX} y={CY - 9} fontSize="12" fill={o.wedges ? ink(pShare) : '#0f172a'}>{Math.round(pShare * 100)}%</text>
+        </g>
+      )}
+      {o.legend && (
         <g fontSize="12" fontWeight="700">
           {TRAJ.map((t, i) => (
             <g key={t} transform={`translate(${4} ${14 + i * 15})`}>
@@ -162,16 +248,16 @@ export function SprayChart({ L, compact = false }: { L: HitterLine; compact?: bo
               <text x="13" y="0" fill="#334155">{t} {L.traj[t] || 0}</text>
             </g>
           ))}
-          <text x="296" y="16" textAnchor="end" fill="#64748b">{total} BIP</text>
         </g>
       )}
+      {o.bip && <text x="296" y="16" textAnchor="end" fontSize="12" fontWeight="700" fill="#64748b">{total} BIP</text>}
     </svg>
   )
 }
 
-// ---------------------------------------------------------------- count grid
-function SwingMap({ L }: { L: HitterLine }) {
-  const cell = (b: number, s: number) => L.counts[`${b}-${s}`]
+// ================================================================ count grid
+function SwingMap({ L, metric, showN, summary, accent }: { L: HitterLine; metric: 'swing' | 'whiff'; showN: boolean; summary: boolean; accent: string }) {
+  const rgb = hexRgb(accent)
   return (
     <div className="h-full flex flex-col">
       <div className="grid gap-[0.15em] flex-1 text-center" style={{ gridTemplateColumns: 'auto repeat(3, 1fr)', gridTemplateRows: 'auto repeat(4, 1fr)' }}>
@@ -183,25 +269,26 @@ function SwingMap({ L }: { L: HitterLine }) {
           <div key={b} className="contents">
             <div className="text-[0.75em] font-extrabold text-slate-400 self-center pr-[0.2em]">{b} B</div>
             {[0, 1, 2].map((s) => {
-              const c = cell(b, s)
-              const v = c && c.n ? c.swings / c.n : null
+              const c = L.counts[`${b}-${s}`]
+              const v = !c || !c.n ? null : metric === 'swing' ? c.swings / c.n : c.swings ? c.whiffs / c.swings : null
+              const dark = v != null && v > 0.5
               return (
-                <div key={s} className="rounded-[0.25em] flex flex-col items-center justify-center border border-slate-200" style={{ background: v == null ? '#f8fafc' : `rgba(23,70,184,${(0.1 + v * 0.75).toFixed(2)})` }}>
-                  <span className={`text-[1em] font-black tabular-nums ${v != null && v > 0.5 ? 'text-white' : 'text-slate-900'}`}>{v == null ? '–' : `${Math.round(v * 100)}%`}</span>
-                  <span className={`text-[0.65em] font-bold ${v != null && v > 0.5 ? 'text-blue-100' : 'text-slate-400'}`}>{c?.n || 0}p</span>
+                <div key={s} className="rounded-[0.25em] flex flex-col items-center justify-center border border-slate-200" style={{ background: v == null ? '#f8fafc' : `rgba(${rgb},${(0.1 + v * 0.75).toFixed(2)})` }}>
+                  <span className={`text-[1em] font-black tabular-nums ${dark ? 'text-white' : 'text-slate-900'}`}>{v == null ? '–' : `${Math.round(v * 100)}%`}</span>
+                  {showN && <span className={`text-[0.65em] font-bold ${dark ? 'text-white/80' : 'text-slate-400'}`}>{metric === 'swing' ? `${c?.n || 0}p` : `${c?.swings || 0} sw`}</span>}
                 </div>
               )
             })}
           </div>
         ))}
       </div>
-      <div className="text-[0.75em] font-bold text-slate-500 mt-[0.3em] text-center">1st pitch swing {pct(L.firstPitchSwing)} · swing {pct(L.swingPct)} · {L.pPerPa?.toFixed(1) ?? '–'} P/PA</div>
+      {summary && <div className="text-[0.75em] font-bold text-slate-500 mt-[0.3em] text-center">1st pitch swing {pct(L.firstPitchSwing)} · swing {pct(L.swingPct)} · whiff {pct(L.whiffPct)} · {L.pPerPa?.toFixed(1) ?? '–'} P/PA</div>}
     </div>
   )
 }
 
-// ---------------------------------------------------------------- quadrant K% vs BB%
-function KBB({ ls }: { ls: HitterLine[] }) {
+// ================================================================ quadrant K% vs BB%
+function KBB({ ls, o, accent }: { ls: HitterLine[]; o: { zones: boolean; zlabels: boolean; names: boolean; size: boolean }; accent: string }) {
   const W = 300
   const H = 230
   const pad = { l: 30, r: 8, t: 8, b: 24 }
@@ -209,180 +296,200 @@ function KBB({ ls }: { ls: HitterLine[] }) {
   const yMax = Math.max(0.25, ...ls.map((l) => (l.bbPct ?? 0) + 0.03))
   const x = (v: number) => pad.l + (v / xMax) * (W - pad.l - pad.r)
   const y = (v: number) => H - pad.b - (v / yMax) * (H - pad.t - pad.b)
+  const placed: { x: number; y: number }[] = []
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-full" preserveAspectRatio="xMidYMid meet">
-      <rect x={x(0)} y={y(yMax)} width={x(0.2) - x(0)} height={y(0.1) - y(yMax)} fill="#dcfce7" />
-      <rect x={x(0.2)} y={y(yMax)} width={x(xMax) - x(0.2)} height={y(0.1) - y(yMax)} fill="#fef9c3" />
-      <rect x={x(0)} y={y(0.1)} width={x(0.2) - x(0)} height={y(0) - y(0.1)} fill="#fef9c3" />
-      <rect x={x(0.2)} y={y(0.1)} width={x(xMax) - x(0.2)} height={y(0) - y(0.1)} fill="#fee2e2" />
-      <g fontSize="9" fontWeight="800" fill="#475569">
-        <text x={x(0) + 3} y={y(yMax) + 11}>SELECTIVE</text>
-        <text x={x(xMax) - 3} y={y(yMax) + 11} textAnchor="end">DEEP COUNTS, WHIFF</text>
-        <text x={x(0) + 3} y={y(0) - 4}>SWINGS EARLY</text>
-        <text x={x(xMax) - 3} y={y(0) - 4} textAnchor="end">FREE SWINGER</text>
-      </g>
+      {o.zones && (
+        <>
+          <rect x={x(0)} y={y(yMax)} width={x(0.2) - x(0)} height={y(0.1) - y(yMax)} fill="#dcfce7" />
+          <rect x={x(0.2)} y={y(yMax)} width={x(xMax) - x(0.2)} height={y(0.1) - y(yMax)} fill="#fef9c3" />
+          <rect x={x(0)} y={y(0.1)} width={x(0.2) - x(0)} height={y(0) - y(0.1)} fill="#fef9c3" />
+          <rect x={x(0.2)} y={y(0.1)} width={x(xMax) - x(0.2)} height={y(0) - y(0.1)} fill="#fee2e2" />
+        </>
+      )}
+      {o.zlabels && (
+        <g fontSize="9" fontWeight="800" fill="#475569">
+          <text x={x(0) + 3} y={y(yMax) + 11}>SELECTIVE</text>
+          <text x={x(xMax) - 3} y={y(yMax) + 11} textAnchor="end">DEEP COUNTS, WHIFF</text>
+          <text x={x(0) + 3} y={y(0) - 4}>SWINGS EARLY</text>
+          <text x={x(xMax) - 3} y={y(0) - 4} textAnchor="end">FREE SWINGER</text>
+        </g>
+      )}
       <g stroke="#cbd5e1">
         <line x1={x(0)} x2={x(0)} y1={y(0)} y2={y(yMax)} />
         <line x1={x(0)} x2={x(xMax)} y1={y(0)} y2={y(0)} />
+        <line x1={x(0.2)} x2={x(0.2)} y1={y(0)} y2={y(yMax)} strokeDasharray="3 3" />
+        <line x1={x(0)} x2={x(xMax)} y1={y(0.1)} y2={y(0.1)} strokeDasharray="3 3" />
       </g>
       <g fontSize="9" fill="#64748b" fontWeight="700">
         {[0, 0.1, 0.2, 0.3, 0.4].filter((v) => v <= xMax).map((v) => (
-          <text key={v} x={x(v)} y={H - 10} textAnchor="middle">{v * 100}%</text>
+          <text key={v} x={x(v)} y={H - 10} textAnchor="middle">{Math.round(v * 100)}%</text>
         ))}
         {[0, 0.1, 0.2].filter((v) => v <= yMax).map((v) => (
-          <text key={v} x={pad.l - 4} y={y(v) + 3} textAnchor="end">{v * 100}%</text>
+          <text key={v} x={pad.l - 4} y={y(v) + 3} textAnchor="end">{Math.round(v * 100)}%</text>
         ))}
         <text x={(W + pad.l) / 2} y={H - 1} textAnchor="middle">K%</text>
       </g>
-      {(() => {
-        // Nudge labels that would sit on top of each other
-        const placed: { x: number; y: number }[] = []
-        return ls.map((l) => {
-          const cx = x(l.kPct ?? 0)
-          const cy = y(l.bbPct ?? 0)
-          let ly = cy - 6
-          while (placed.some((q) => Math.abs(q.x - cx) < 40 && Math.abs(q.y - ly) < 10)) ly += 10
-          placed.push({ x: cx, y: ly })
-          return (
-            <g key={l.name}>
-              <circle cx={cx} cy={cy} r={Math.max(4, Math.min(11, 2 + Math.sqrt(l.pa) * 1.3))} fill={NAVY} fillOpacity="0.75" stroke="#fff" strokeWidth="1.5" />
-              <text x={cx + 7} y={ly} fontSize="9" fontWeight="800" fill="#0f172a" stroke="#fff" strokeWidth="2.5" paintOrder="stroke">{l.name.split(' ').slice(-1)[0]}</text>
-            </g>
-          )
-        })
-      })()}
+      {ls.map((l) => {
+        const cx = x(l.kPct ?? 0)
+        const cy = y(l.bbPct ?? 0)
+        let ly = cy - 6
+        while (placed.some((q) => Math.abs(q.x - cx) < 40 && Math.abs(q.y - ly) < 10)) ly += 10
+        placed.push({ x: cx, y: ly })
+        return (
+          <g key={l.name}>
+            <circle cx={cx} cy={cy} r={o.size ? Math.max(4, Math.min(11, 2 + Math.sqrt(l.pa) * 1.3)) : 5} fill={accent} fillOpacity="0.8" stroke="#fff" strokeWidth="1.5" />
+            {o.names && <text x={cx + 7} y={ly} fontSize="9" fontWeight="800" fill="#0f172a" stroke="#fff" strokeWidth="2.5" paintOrder="stroke">{l.name.startsWith('#') ? l.name.split(' ')[0] : l.name.split(' ').slice(-1)[0]}</text>}
+          </g>
+        )
+      })}
     </svg>
   )
 }
 
-// ---------------------------------------------------------------- per-widget renderer
+// ================================================================ table helper
+function StatTable({ rows, cols, heatOn, num, order, form: showForm, approachCol, accent }: { rows: HitterLine[]; cols: Metric[]; heatOn: boolean; num: boolean; order?: boolean; form?: boolean; approachCol?: boolean; accent: string }) {
+  return (
+    <table className="w-full text-[0.82em] tabular-nums">
+      <thead>
+        <tr className="text-[0.85em] uppercase text-right" style={{ color: accent }}>
+          {order && <th className="text-left font-extrabold">#</th>}
+          <th className="text-left font-extrabold">Hitter</th>
+          {cols.map((m) => (
+            <th key={m.key} className="font-extrabold px-[0.3em] whitespace-nowrap">{m.label}</th>
+          ))}
+          {approachCol && <th className="text-left font-extrabold pl-[0.4em]">Approach</th>}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((L, i) => (
+          <tr key={L.name} className="border-t border-slate-200 text-right">
+            {order && <td className="text-left font-black text-slate-500">{i + 1}</td>}
+            <td className="text-left font-extrabold text-slate-900 whitespace-nowrap">
+              {order ? L.name : short(L.name)} {num && <span className="text-slate-400 font-bold">{tag(L)}</span>} {showForm && <FormTag L={L} />}
+            </td>
+            {cols.map((m) => (
+              <td key={m.key} className="px-[0.3em]" style={{ background: cellHeat(m, L, heatOn) }}>
+                {m.fmt(m.get(L))}
+              </td>
+            ))}
+            {approachCol && <td className="text-left pl-[0.4em] text-[0.9em] text-slate-600 truncate max-w-0 w-[30%]">{approach(L).slice(0, 3).join(', ')}</td>}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+// ================================================================ per-widget renderer
 export function WidgetBody({ w, ctx }: { w: Widget; ctx: WidgetCtx }) {
   const p = w.props
+  const on = (k: string) => shows(w, k)
+  const look: Look = { accent: p.accent || '#1746b8', style: on('header') ? p.headerStyle || 'line' : 'none' }
   const sel = ctx.selected.map((n) => ctx.lines.get(n)).filter((x): x is HitterLine => !!x)
   const one = p.player ? ctx.lines.get(p.player) ?? null : ctx.team
   const minPa = p.minPa ?? 3
   const many = sel.filter((l) => l.pa >= minPa)
   const title = p.title
+  const Foot = ({ children }: { children: ReactNode }) => (on('foot') ? <div className="mt-auto text-[0.7em] text-slate-400 pt-[0.2em]">{children}</div> : null)
   switch (w.type) {
     case 'title':
       return (
-        <div className="h-full flex items-center gap-[0.5em] border-b-[0.25em] border-[#1746b8]">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/icons/logo-512.png?v=2" alt="" className="h-[80%] aspect-square rounded-[0.3em]" />
-          <div className="flex-1 min-w-0">
-            <div className="text-[1.9em] leading-none font-black tracking-tight text-slate-900 truncate">{title || 'Scouting Report'}</div>
-            <div className="text-[0.95em] font-bold text-slate-500 truncate">{ctx.teamName} · {ctx.gamesLabel}</div>
+        <div className="h-full flex items-center gap-[0.5em] border-b-[0.25em]" style={{ borderColor: look.accent, justifyContent: p.align === 'center' ? 'center' : undefined, textAlign: p.align === 'center' ? 'center' : undefined }}>
+          {on('logo') && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src="/icons/logo-512.png?v=2" alt="" className="h-[80%] aspect-square rounded-[0.3em]" />
+          )}
+          <div className="min-w-0">
+            <div className="text-[1.9em] leading-none font-black tracking-tight truncate" style={{ color: p.accent && p.accent !== '#1746b8' ? p.accent : '#0f172a' }}>{title || 'Scouting Report'}</div>
+            {on('sub') && <div className="text-[0.95em] font-bold text-slate-500 truncate">{ctx.teamName} · {ctx.gamesLabel}</div>}
           </div>
         </div>
       )
     case 'kpis': {
       const t = ctx.team
       if (!t) return <Empty />
-      const tiles: [string, string][] = [
-        ['AVG', avg3(t.avg)], ['OBP', avg3(t.obp)], ['SLG', avg3(t.slg)], ['K%', pct(t.kPct)], ['BB%', pct(t.bbPct)], ['GB%', pct(t.gbPct)], ['1st Swing', pct(t.firstPitchSwing)], ['Contact', pct(t.contactPct)],
-      ]
+      const cols = colsOf(w)
       return (
         <div className="h-full flex flex-col">
-          {title && <Head>{title}</Head>}
-          <div className="grid grid-cols-8 gap-[0.3em] flex-1">
-            {tiles.map(([k, v]) => (
-              <div key={k} className="rounded-[0.3em] bg-slate-100 flex flex-col items-center justify-center">
-                <div className="text-[0.7em] font-extrabold uppercase text-slate-500">{k}</div>
-                <div className="text-[1.25em] font-black text-slate-900 tabular-nums">{v}</div>
+          {title && <Head look={look}>{title}</Head>}
+          <div className="grid gap-[0.3em] flex-1" style={{ gridTemplateColumns: `repeat(${Math.max(1, cols.length)}, minmax(0, 1fr))` }}>
+            {cols.map((m) => (
+              <div key={m.key} className="rounded-[0.3em] bg-slate-100 flex flex-col items-center justify-center min-w-0">
+                <div className="text-[0.7em] font-extrabold uppercase truncate" style={{ color: look.accent }}>{m.label}</div>
+                <div className="text-[1.25em] font-black text-slate-900 tabular-nums">{m.fmt(m.get(t))}</div>
               </div>
             ))}
           </div>
         </div>
       )
     }
-    case 'lineup': {
+    case 'lineup':
       if (!sel.length) return <Empty />
       return (
         <div className="h-full flex flex-col overflow-hidden">
-          <Head>{title || 'Expected Lineup · vs Grant'}</Head>
-          <table className="w-full text-[0.82em] tabular-nums">
-            <thead>
-              <tr className="text-[0.85em] uppercase text-slate-500 text-right">
-                <th className="text-left font-extrabold">#</th>
-                <th className="text-left font-extrabold">Hitter</th>
-                {['PA', 'AVG', 'OBP', 'SLG', 'K%', 'BB%', 'GB%', 'Cont%', '1st Sw'].map((h) => (
-                  <th key={h} className="font-extrabold px-[0.3em]">{h}</th>
-                ))}
-                <th className="text-left font-extrabold pl-[0.4em]">Approach</th>
-              </tr>
-            </thead>
-            <tbody>
-              {sel.map((L, i) => (
-                <tr key={L.name} className="border-t border-slate-200 text-right">
-                  <td className="text-left font-black text-slate-500">{i + 1}</td>
-                  <td className="text-left font-extrabold text-slate-900 whitespace-nowrap">
-                    {L.name} <span className="text-slate-400 font-bold">{tag(L)}</span> <FormTag L={L} />
-                  </td>
-                  <td className="px-[0.3em]">{L.pa}</td>
-                  <td className="px-[0.3em]" style={{ background: heat(scale(L.avg, 0.15, 0.4)) }}>{avg3(L.avg)}</td>
-                  <td className="px-[0.3em]" style={{ background: heat(scale(L.obp, 0.22, 0.48)) }}>{avg3(L.obp)}</td>
-                  <td className="px-[0.3em]" style={{ background: heat(scale(L.slg, 0.2, 0.6)) }}>{avg3(L.slg)}</td>
-                  <td className="px-[0.3em]" style={{ background: heat(scale(L.kPct == null ? null : 0.4 - L.kPct, 0, 0.32)) }}>{pct(L.kPct)}</td>
-                  <td className="px-[0.3em]" style={{ background: heat(scale(L.bbPct, 0, 0.2)) }}>{pct(L.bbPct)}</td>
-                  <td className="px-[0.3em]">{pct(L.gbPct)}</td>
-                  <td className="px-[0.3em]" style={{ background: heat(scale(L.contactPct, 0.6, 0.92)) }}>{pct(L.contactPct)}</td>
-                  <td className="px-[0.3em]">{pct(L.firstPitchSwing)}</td>
-                  <td className="text-left pl-[0.4em] text-[0.9em] text-slate-600 truncate max-w-0 w-[30%]">{approach(L).slice(0, 3).join(', ')}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="mt-auto text-[0.7em] text-slate-400 pt-[0.2em]">Red = dangerous for us, green = attackable. From plate appearances vs Grant.</div>
+          <Head look={look}>{title || 'Expected Lineup · vs Grant'}</Head>
+          <StatTable rows={sel} cols={colsOf(w)} heatOn={on('heat')} num={on('num')} order={on('order')} form={on('form')} approachCol={on('approach')} accent={look.accent} />
+          <Foot>Red = dangerous for us, green = attackable. From plate appearances vs Grant.</Foot>
         </div>
       )
-    }
+    case 'table':
+      if (!many.length) return <Empty />
+      return (
+        <div className="h-full flex flex-col overflow-hidden">
+          <Head look={look}>{title || 'Stats'}</Head>
+          <StatTable rows={many} cols={colsOf(w)} heatOn={on('heat')} num={on('num')} accent={look.accent} />
+        </div>
+      )
     case 'spray':
       if (!one) return <Empty />
       return (
         <div className="h-full flex flex-col">
-          <Head>{title || (p.player ? `${short(one.name)} Spray` : 'Team Spray')}</Head>
-          <div className="flex-1 min-h-0">{one.bip ? <SprayChart L={one} /> : <Empty msg="No balls in play yet." />}</div>
+          <Head look={look}>{title || (p.player ? `${short(one.name)} Spray` : 'Team Spray')}</Head>
+          <div className="flex-1 min-h-0">{one.bip ? <SprayChart L={one} opts={{ wedges: on('wedges'), pcts: on('pcts'), dots: on('dots'), legend: on('legend'), bip: on('bip') }} /> : <Empty msg="No balls in play yet." />}</div>
         </div>
       )
     case 'swingmap':
       if (!one) return <Empty />
       return (
         <div className="h-full flex flex-col">
-          <Head>{title || (p.player ? `${short(one.name)} Swing by Count` : 'Team Swing by Count')}</Head>
+          <Head look={look}>{title || `${p.player ? short(one.name) : 'Team'} ${p.metric === 'whiff' ? 'Whiff' : 'Swing'} by Count`}</Head>
           <div className="flex-1 min-h-0">
-            <SwingMap L={one} />
+            <SwingMap L={one} metric={p.metric || 'swing'} showN={on('n')} summary={on('summary')} accent={look.accent} />
           </div>
         </div>
       )
-    case 'last10':
+    case 'last10': {
       if (!sel.length) return <Empty />
+      const n = p.count || 10
       return (
         <div className="h-full flex flex-col overflow-hidden">
-          <Head>{title || 'Last 10 Plate Appearances'}</Head>
+          <Head look={look}>{title || `Last ${n} Plate Appearances`}</Head>
           <div className="space-y-[0.25em]">
             {sel.map((L) => (
               <div key={L.name} className="flex items-center gap-[0.4em]">
                 <div className="w-[9em] shrink-0 text-[0.85em] font-extrabold text-slate-900 truncate">{short(L.name)}</div>
-                <div className="flex gap-[0.15em] flex-1 min-w-0">{L.last.slice(0, 10).map((x) => <Chip key={`${x.game_id}${x.pa_number}`} r={x.pa_result} />)}</div>
-                <div className="w-[4.5em] text-right shrink-0"><FormTag L={L} /></div>
+                <div className="flex gap-[0.15em] flex-1 min-w-0 flex-wrap">{L.last.slice(0, n).map((x) => <Chip key={`${x.game_id}${x.pa_number}`} r={x.pa_result} />)}</div>
+                {on('form') && <div className="w-[4.5em] text-right shrink-0"><FormTag L={L} /></div>}
               </div>
             ))}
           </div>
-          <div className="mt-auto text-[0.7em] text-slate-400">Newest first. Red = hit, amber = on base, green = K, gray = out.</div>
+          <Foot>Newest first. Red = hit, amber = on base, green = K, gray = out.</Foot>
         </div>
       )
+    }
     case 'kbb':
       return (
         <div className="h-full flex flex-col">
-          <Head>{title || 'Strikeouts vs Walks'}</Head>
-          <div className="flex-1 min-h-0">{many.length ? <KBB ls={many} /> : <Empty />}</div>
+          <Head look={look}>{title || 'Strikeouts vs Walks'}</Head>
+          <div className="flex-1 min-h-0">{many.length ? <KBB ls={many} o={{ zones: on('zones'), zlabels: on('zlabels'), names: on('names'), size: on('size') }} accent={look.accent} /> : <Empty />}</div>
         </div>
       )
     case 'contact': {
       const ls = [...many].filter((l) => l.contactPct != null).sort((a, b) => (b.contactPct ?? 0) - (a.contactPct ?? 0))
       return (
         <div className="h-full flex flex-col overflow-hidden">
-          <Head>{title || 'Contact Profile'}</Head>
+          <Head look={look}>{title || 'Contact Profile'}</Head>
           {!ls.length ? (
             <Empty />
           ) : (
@@ -396,13 +503,13 @@ export function WidgetBody({ w, ctx }: { w: Widget; ctx: WidgetCtx }) {
                       <div className="h-full rounded-full" style={{ width: `${(L.contactPct ?? 0) * 100}%`, background: t === 'High' ? '#dc2626' : t === 'Low' ? '#16a34a' : '#94a3b8' }} />
                     </div>
                     <div className="w-[3em] text-right font-black tabular-nums">{pct(L.contactPct)}</div>
-                    <div className={`w-[3.2em] text-[0.85em] font-black ${t === 'High' ? 'text-red-600' : t === 'Low' ? 'text-emerald-600' : 'text-slate-400'}`}>{t ?? ''}</div>
+                    {on('tags') && <div className={`w-[3.2em] text-[0.85em] font-black ${t === 'High' ? 'text-red-600' : t === 'Low' ? 'text-emerald-600' : 'text-slate-400'}`}>{t ?? ''}</div>}
                   </div>
                 )
               })}
             </div>
           )}
-          <div className="mt-auto text-[0.7em] text-slate-400">Contact = fouls + balls in play per swing. High 82%+, Low under 70%.</div>
+          <Foot>Contact = fouls + balls in play per swing. High 82%+, Low under 70%.</Foot>
         </div>
       )
     }
@@ -410,31 +517,9 @@ export function WidgetBody({ w, ctx }: { w: Widget; ctx: WidgetCtx }) {
       const ls = [...many].filter((l) => l.twoK.pa > 0).sort((a, b) => b.twoK.k / b.twoK.pa - a.twoK.k / a.twoK.pa)
       return (
         <div className="h-full flex flex-col overflow-hidden">
-          <Head>{title || '2-Strike Hitting'}</Head>
-          <table className="w-full text-[0.82em] tabular-nums">
-            <thead>
-              <tr className="text-[0.85em] uppercase text-slate-500 text-right">
-                <th className="text-left font-extrabold">Hitter</th>
-                {['2K PA', 'AVG', 'K%', 'Fouls/PA', 'In Play'].map((h) => <th key={h} className="font-extrabold px-[0.3em]">{h}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {ls.map((L) => {
-                const kp = L.twoK.k / L.twoK.pa
-                return (
-                  <tr key={L.name} className="border-t border-slate-200 text-right">
-                    <td className="text-left font-extrabold truncate">{short(L.name)}</td>
-                    <td className="px-[0.3em]">{L.twoK.pa}</td>
-                    <td className="px-[0.3em]">{avg3(L.twoK.ab ? L.twoK.h / L.twoK.ab : null)}</td>
-                    <td className="px-[0.3em] font-black" style={{ background: heat(1 - kp) }}>{pct(kp)}</td>
-                    <td className="px-[0.3em]">{(L.twoK.fouls / L.twoK.pa).toFixed(1)}</td>
-                    <td className="px-[0.3em]">{pct(L.twoK.bip / L.twoK.pa)}</td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-          <div className="mt-auto text-[0.7em] text-slate-400">PAs that reached 2 strikes. Green = easy 2K out, red = battles.</div>
+          <Head look={look}>{title || '2-Strike Hitting'}</Head>
+          {ls.length ? <StatTable rows={ls} cols={colsOf(w)} heatOn={on('heat')} num={false} accent={look.accent} /> : <Empty />}
+          <Foot>PAs that reached 2 strikes. Green = easy 2K out, red = battles.</Foot>
         </div>
       )
     }
@@ -442,92 +527,79 @@ export function WidgetBody({ w, ctx }: { w: Widget; ctx: WidgetCtx }) {
       const ls = [...many].filter((l) => l.ahead.pitches >= 3).sort((a, b) => b.ahead.swings / b.ahead.pitches - a.ahead.swings / a.ahead.pitches)
       return (
         <div className="h-full flex flex-col overflow-hidden">
-          <Head>{title || 'Expands the Zone'}</Head>
-          <table className="w-full text-[0.82em] tabular-nums">
-            <thead>
-              <tr className="text-[0.85em] uppercase text-slate-500 text-right">
-                <th className="text-left font-extrabold">Hitter</th>
-                {['Swing Behind', 'Whiff Behind', 'K Sw', 'K Look'].map((h) => <th key={h} className="font-extrabold px-[0.3em]">{h}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {ls.map((L) => {
-                const sw = L.ahead.swings / L.ahead.pitches
-                return (
-                  <tr key={L.name} className="border-t border-slate-200 text-right">
-                    <td className="text-left font-extrabold truncate">{short(L.name)}</td>
-                    <td className="px-[0.3em] font-black" style={{ background: heat(1 - sw) }}>{pct(sw)}</td>
-                    <td className="px-[0.3em]">{pct(L.ahead.swings ? L.ahead.whiffs / L.ahead.swings : null)}</td>
-                    <td className="px-[0.3em]">{L.kSwinging}</td>
-                    <td className="px-[0.3em]">{L.kLooking}</td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-          <div className="mt-auto text-[0.7em] text-slate-400">“Behind” = pitcher ahead in the count. No pitch locations in GameChanger, so this stands in for chase.</div>
+          <Head look={look}>{title || 'Expands the Zone'}</Head>
+          {ls.length ? <StatTable rows={ls} cols={colsOf(w)} heatOn={on('heat')} num={false} accent={look.accent} /> : <Empty />}
+          <Foot>“Behind” = pitcher ahead in the count. GameChanger has no pitch locations, so this stands in for chase.</Foot>
         </div>
       )
     }
     case 'hittercard': {
       const L = p.player ? ctx.lines.get(p.player) : sel[0]
       if (!L) return <Empty msg="Pick a hitter for this card." />
-      const tags = approach(L)
+      const n = p.count || 10
       const splits: [string, number, number | null, number | null][] = [
         ['Overall', L.pa, L.avg, L.kPct],
         ['2 Strikes', L.twoK.pa, L.twoK.ab ? L.twoK.h / L.twoK.ab : null, L.twoK.pa ? L.twoK.k / L.twoK.pa : null],
         ['RISP', L.risp.pa, L.risp.ab ? L.risp.h / L.risp.ab : null, null],
       ]
+      const mid = on('splits') || on('line') || on('last') || on('tags')
+      const parts = [on('id') && '22%', mid && '34%', on('spray') && '22%', on('notes') && '1fr'].filter(Boolean) as string[]
       return (
-        <div className="h-full grid grid-cols-[22%_34%_22%_1fr] gap-[0.5em] overflow-hidden">
-          <div className="rounded-[0.4em] border border-slate-300 flex flex-col items-center justify-center text-center p-[0.3em]">
-            <div className="text-[2.2em] font-black text-[#1746b8] leading-none">{L.jersey ? `#${L.jersey}` : '–'}</div>
-            <div className="text-[1em] font-black text-slate-900 leading-tight">{L.name}</div>
-            <div className="text-[0.8em] font-bold text-slate-500">B/T: {L.bats ?? '–'}/{L.throws ?? '–'}</div>
-            <div className="mt-[0.2em]"><FormTag L={L} /></div>
-          </div>
-          <div className="flex flex-col min-w-0">
-            <table className="w-full text-[0.8em] tabular-nums">
-              <thead>
-                <tr className="bg-[#C0DD97] text-[#27500A] text-[0.85em] uppercase text-right">
-                  <th className="text-left font-extrabold px-[0.3em]">Split</th>
-                  <th className="font-extrabold px-[0.3em]">PA</th>
-                  <th className="font-extrabold px-[0.3em]">AVG</th>
-                  <th className="font-extrabold px-[0.3em]">K%</th>
-                </tr>
-              </thead>
-              <tbody>
-                {splits.map(([k, pa, a, kp]) => (
-                  <tr key={k} className="border-t border-slate-200 text-right">
-                    <td className="text-left font-extrabold px-[0.3em]">{k}</td>
-                    <td className="px-[0.3em]">{pa}</td>
-                    <td className="px-[0.3em]">{avg3(a)}</td>
-                    <td className="px-[0.3em]">{pct(kp)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <div className="text-[0.75em] font-bold text-slate-600 mt-[0.3em]">
-              BB% {pct(L.bbPct)} · GB% {pct(L.gbPct)} · Contact {pct(L.contactPct)} · 1st Sw {pct(L.firstPitchSwing)}
+        <div className="h-full grid gap-[0.5em] overflow-hidden" style={{ gridTemplateColumns: parts.join(' ') || '1fr' }}>
+          {on('id') && (
+            <div className="rounded-[0.4em] border border-slate-300 flex flex-col items-center justify-center text-center p-[0.3em]">
+              <div className="text-[2.2em] font-black leading-none" style={{ color: look.accent }}>{L.jersey ? `#${L.jersey}` : '–'}</div>
+              <div className="text-[1em] font-black text-slate-900 leading-tight">{L.name}</div>
+              <div className="text-[0.8em] font-bold text-slate-500">B/T: {L.bats ?? '–'}/{L.throws ?? '–'}</div>
+              <div className="mt-[0.2em]"><FormTag L={L} /></div>
             </div>
-            <div className="flex flex-wrap gap-[0.15em] mt-[0.3em]">{L.last.slice(0, 10).map((x) => <Chip key={`${x.game_id}${x.pa_number}`} r={x.pa_result} />)}</div>
-            <div className="flex flex-wrap gap-[0.2em] mt-[0.3em]">
-              {tags.map((t) => <span key={t} className="text-[0.7em] font-extrabold px-[0.35em] py-[0.05em] rounded-full bg-blue-50 text-[#1746b8] border border-blue-100">{t}</span>)}
+          )}
+          {mid && (
+            <div className="flex flex-col min-w-0">
+              {on('splits') && (
+                <table className="w-full text-[0.8em] tabular-nums">
+                  <thead>
+                    <tr className="text-[0.85em] uppercase text-right text-white" style={{ background: look.accent }}>
+                      <th className="text-left font-extrabold px-[0.3em]">Split</th>
+                      <th className="font-extrabold px-[0.3em]">PA</th>
+                      <th className="font-extrabold px-[0.3em]">AVG</th>
+                      <th className="font-extrabold px-[0.3em]">K%</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {splits.map(([k, pa, a, kp]) => (
+                      <tr key={k} className="border-t border-slate-200 text-right">
+                        <td className="text-left font-extrabold px-[0.3em]">{k}</td>
+                        <td className="px-[0.3em]">{pa}</td>
+                        <td className="px-[0.3em]">{avg3(a)}</td>
+                        <td className="px-[0.3em]">{pct(kp)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              {on('line') && <div className="text-[0.75em] font-bold text-slate-600 mt-[0.3em]">BB% {pct(L.bbPct)} · GB% {pct(L.gbPct)} · Contact {pct(L.contactPct)} · 1st Sw {pct(L.firstPitchSwing)}</div>}
+              {on('last') && <div className="flex flex-wrap gap-[0.15em] mt-[0.3em]">{L.last.slice(0, n).map((x) => <Chip key={`${x.game_id}${x.pa_number}`} r={x.pa_result} />)}</div>}
+              {on('tags') && (
+                <div className="flex flex-wrap gap-[0.2em] mt-[0.3em]">
+                  {approach(L).map((t) => (
+                    <span key={t} className="text-[0.7em] font-extrabold px-[0.35em] py-[0.05em] rounded-full bg-slate-50 border border-slate-200" style={{ color: look.accent }}>{t}</span>
+                  ))}
+                </div>
+              )}
             </div>
-          </div>
-          <div className="min-h-0">{L.bip ? <SprayChart L={L} compact /> : <Empty msg="No balls in play." />}</div>
-          <div className="rounded-[0.4em] border border-slate-300 p-[0.4em] text-[0.85em] text-slate-700 whitespace-pre-wrap overflow-hidden">{p.text || <span className="text-slate-300">Notes…</span>}</div>
+          )}
+          {on('spray') && <div className="min-h-0">{L.bip ? <SprayChart L={L} compact /> : <Empty msg="No balls in play." />}</div>}
+          {on('notes') && <div className="rounded-[0.4em] border border-slate-300 p-[0.4em] text-[0.85em] text-slate-700 whitespace-pre-wrap overflow-hidden">{p.text || <span className="text-slate-300">Notes…</span>}</div>}
         </div>
       )
     }
     case 'text':
       return (
-        <div className="h-full flex flex-col overflow-hidden">
-          {title && <Head>{title}</Head>}
-          <div className="text-[0.95em] text-slate-800 whitespace-pre-wrap">{p.text || <span className="text-slate-300">Type notes in the format panel…</span>}</div>
+        <div className="h-full flex flex-col overflow-hidden" style={{ textAlign: p.align === 'center' ? 'center' : undefined }}>
+          {title && <Head look={look}>{title}</Head>}
+          <div className="text-[0.95em] text-slate-800 whitespace-pre-wrap">{p.text || <span className="text-slate-300">Type notes in the Widget panel…</span>}</div>
         </div>
       )
   }
 }
-
-export { FIELDS, TRAJ_NAME }

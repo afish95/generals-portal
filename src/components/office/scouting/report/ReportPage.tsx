@@ -2,8 +2,9 @@
 
 import { useRef } from 'react'
 import { GU, pageInches, WidgetBody, type Page, type Widget, type WidgetCtx } from './widgets'
+import { arrange, bottomOf } from './layout'
 
-type Drag = { id: string; mode: 'move' | 'nw' | 'ne' | 'sw' | 'se'; sx: number; sy: number; start: Widget }
+type Drag = { id: string; mode: 'move' | 'nw' | 'ne' | 'sw' | 'se'; sx: number; sy: number; start: Widget; layout: Widget[] }
 
 /**
  * One printable page. Laid out at 96 px per inch (CSS inches), then scaled to fit the screen.
@@ -25,7 +26,8 @@ export default function ReportPage({
   editable?: boolean
   selectedId?: string | null
   onSelect?: (id: string | null) => void
-  onChange?: (w: Widget) => void
+  /** The whole page's widgets after a move/resize (others pushed aside) */
+  onChange?: (ws: Widget[]) => void
   /** A move/resize is starting (for undo) */
   onBegin?: () => void
 }) {
@@ -40,7 +42,7 @@ export default function ReportPage({
     onSelect?.(w.id)
     if (selectedId !== w.id && mode === 'move') return // first tap only selects (keeps page scrolling on phones)
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-    drag.current = { id: w.id, mode, sx: e.clientX, sy: e.clientY, start: { ...w } }
+    drag.current = { id: w.id, mode, sx: e.clientX, sy: e.clientY, start: { ...w }, layout: page.widgets.map((x) => ({ ...x })) }
     onBegin?.()
   }
   const move = (e: React.PointerEvent) => {
@@ -52,10 +54,10 @@ export default function ReportPage({
     let { x, y, w, h } = s
     if (d.mode === 'move') {
       x = Math.max(0, Math.min(cols - w, s.x + dx))
-      y = Math.max(0, Math.min(rows - h, s.y + dy))
+      y = Math.max(0, s.y + dy)
     } else {
       if (d.mode.includes('e')) w = Math.max(2, Math.min(cols - s.x, s.w + dx))
-      if (d.mode.includes('s')) h = Math.max(2, Math.min(rows - s.y, s.h + dy))
+      if (d.mode.includes('s')) h = Math.max(2, s.h + dy)
       if (d.mode.includes('w')) {
         const nx = Math.max(0, Math.min(s.x + s.w - 2, s.x + dx))
         w = s.w + (s.x - nx)
@@ -67,16 +69,18 @@ export default function ReportPage({
         y = ny
       }
     }
-    onChange?.({ ...s, x, y, w, h })
+    onChange?.(arrange(d.layout, { ...s, x, y, w, h }, d.mode))
   }
   const up = () => {
     drag.current = null
   }
 
+  const over = editable && bottomOf(page.widgets) > rows
   return (
     <div style={{ width: wi * 96 * scale, height: hi * 96 * scale }} className="relative">
+      {over && <div className="absolute left-0 right-0 z-20 text-center text-[11px] font-extrabold text-white bg-red-600/90 py-0.5 pointer-events-none" style={{ top: hi * 96 * scale - 18 }}>Cards run past the page. Shrink or move them.</div>}
       <div
-        className="absolute left-0 top-0 bg-white origin-top-left shadow-sm print:shadow-none"
+        className="absolute left-0 top-0 bg-white origin-top-left shadow-sm print:shadow-none overflow-hidden"
         style={{ width: wi * 96, height: hi * 96, transform: `scale(${scale})` }}
         onPointerDown={() => editable && onSelect?.(null)}
       >
@@ -105,7 +109,7 @@ export default function ReportPage({
                 fontSize: 11 * (w.props.font ?? 1),
               }}
             >
-              <div className={`w-full h-full overflow-hidden bg-white ${w.props.border ? 'border border-slate-300 rounded-[6px] p-[6px]' : 'p-[3px]'}`}>
+              <div className={`w-full h-full overflow-hidden ${w.props.border ? 'border border-slate-300 rounded-[6px] p-[6px]' : 'p-[3px]'}`} style={{ background: w.props.bg || '#ffffff' }}>
                 <WidgetBody w={w} ctx={ctx} />
               </div>
               {sel &&

@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react'
 import ReportPage from '@/components/office/scouting/report/ReportPage'
 import { pageInches } from '@/components/office/scouting/report/widgets'
-import { useReportDoc, useWidgetCtx, type Filters, type ReportKind } from '@/components/office/scouting/report/model'
+import { PRINT_KEY, useReportDoc, useWidgetCtx, type Filters, type ReportKind } from '@/components/office/scouting/report/model'
+import type { ReportDoc } from '@/components/office/scouting/report/widgets'
 
 /** Printable scouting report: /scout-print?kind=offense&opp=ID&games=all&players=A|B. Print → Save as PDF; each page prints at its own size. */
 export default function ScoutPrintPage() {
@@ -21,7 +22,17 @@ export default function ScoutPrintPage() {
 }
 
 function Printable({ kind, f }: { kind: ReportKind; f: Filters }) {
-  const { doc } = useReportDoc(kind)
+  const saved = useReportDoc(kind).doc
+  // The editor hands over its current (maybe unsaved) layout so the printout matches the screen
+  const [local, setLocal] = useState<ReportDoc | null>(null)
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(PRINT_KEY)
+      const v = raw ? (JSON.parse(raw) as { kind: string; doc: ReportDoc }) : null
+      if (v?.kind === kind && v.doc?.pages?.length) setLocal(v.doc)
+    } catch {}
+  }, [kind])
+  const doc = local ?? saved
   const { ctx, loading } = useWidgetCtx(f)
   if (!doc || loading || !ctx.team) return <p className="p-8 text-sm font-bold text-slate-400">Loading…</p>
   const sizes = [...new Set(doc.pages.map((p) => `${pageInches(p).w}x${pageInches(p).h}`))]

@@ -7,6 +7,7 @@ import { hitterLine, hittersOf, oppPas, teamLine, useScoutData, type GamesFilter
 import { catalogOf, type ReportDoc, type WidgetCtx, type WType } from './widgets'
 
 export type ReportKind = 'offense' | 'defense' | 'pitching'
+export const PRINT_KEY = 'generals.scout.printDoc'
 export const uid = () => Math.random().toString(36).slice(2, 10)
 
 const W = (type: WType, x: number, y: number, w: number, h: number, props: Record<string, unknown> = {}) => ({ id: uid(), type, x, y, w, h, props: { border: type !== 'title', ...props } })
@@ -38,10 +39,10 @@ export function defaultDoc(kind: ReportKind): ReportDoc {
   }
 }
 
-/** Saved layout for a report tab (one per report type), autosaved. */
+/** Saved layout for a report tab (one per report type). Edits stay local until Save. */
 export function useReportDoc(kind: ReportKind) {
   const [doc, setDoc] = useState<ReportDoc | null>(null)
-  const [saved, setSaved] = useState<'saved' | 'saving' | 'dirty' | 'error'>('saved')
+  const [state, setState] = useState<'saved' | 'saving' | 'dirty' | 'error'>('saved')
   useEffect(() => {
     let cancelled = false
     createClient()
@@ -59,21 +60,24 @@ export function useReportDoc(kind: ReportKind) {
     }
   }, [kind])
   useEffect(() => {
-    if (!doc || saved !== 'dirty') return
-    const t = setTimeout(async () => {
-      setSaved('saving')
-      const { error } = await createClient().from('scout_reports').upsert({ kind, doc, updated_at: new Date().toISOString() })
-      setSaved(error ? 'error' : 'saved')
-    }, 1200)
-    return () => clearTimeout(t)
-  }, [doc, saved, kind])
+    if (state !== 'dirty') return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [state])
   const update = (fn: (d: ReportDoc) => ReportDoc) =>
     setDoc((d) => {
       if (!d) return d
-      setSaved('dirty')
+      setState('dirty')
       return fn(d)
     })
-  return { doc, update, saved }
+  const save = async () => {
+    if (!doc) return
+    setState('saving')
+    const { error } = await createClient().from('scout_reports').upsert({ kind, doc, updated_at: new Date().toISOString() })
+    setState(error ? 'error' : 'saved')
+  }
+  return { doc, update, save, state }
 }
 
 export type Filters = { opp: number | null; games: GamesFilter; players: string[] }
