@@ -83,6 +83,8 @@ type TabKey = (typeof SECTIONS)[number]['subs'][number]['key']
 const ALL_KEYS = SECTIONS.flatMap((s) => s.subs.map((x) => x.key as string))
 const sectionOf = (k: TabKey) => SECTIONS.find((s) => s.subs.some((x) => x.key === k))!
 const MAIN = SECTIONS.map((s) => ({ key: s.key, label: s.label }))
+/** Last Office tab this browser session, so coming back (e.g. from a print view) lands where you were */
+const TAB_KEY = 'generals.officeTab'
 
 export default function CoachOfficePage() {
   const { isCoach } = useProfile()
@@ -91,6 +93,9 @@ export default function CoachOfficePage() {
   const setTab = (k: TabKey) => {
     lastSub.current[sectionOf(k).key] = k
     setTabRaw(k)
+    try {
+      sessionStorage.setItem(TAB_KEY, k)
+    } catch {}
   }
   const section = sectionOf(tab)
   const pickTab = (k: TabKey) => {
@@ -124,6 +129,12 @@ export default function CoachOfficePage() {
       setRosterSub(t)
     } else if (t === 'drills' && ['progressions', 'programs', 'dow', 'import'].includes(q.get('sub') || '')) setTab(q.get('sub') as TabKey)
     else if (t && ALL_KEYS.includes(t)) setTab(t as TabKey)
+    else if (!t) {
+      try {
+        const last = sessionStorage.getItem(TAB_KEY)
+        if (last && ALL_KEYS.includes(last)) setTab(last as TabKey)
+      } catch {}
+    }
     const pl = q.get('player')
     if (pl) setPlanPlayer(pl)
     const ev = Number(q.get('event'))
