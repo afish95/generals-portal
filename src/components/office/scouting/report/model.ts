@@ -12,6 +12,23 @@ export const uid = () => Math.random().toString(36).slice(2, 10)
 
 const W = (type: WType, x: number, y: number, w: number, h: number, props: Record<string, unknown> = {}) => ({ id: uid(), type, x, y, w, h, props: { border: type !== 'title', ...props } })
 
+/** Letter cardstock sheets of 3×5 pocket cards, four per sheet (SS, 2B, 3B, 1B, then LF, CF, RF), dashed cut lines. */
+export function pocketSheets(): ReportDoc['pages'] {
+  const spots = [
+    [4, 2],
+    [18, 2],
+    [4, 22],
+    [18, 22],
+  ]
+  const sheet = (pos: string[]) => ({
+    id: uid(),
+    size: 'letter' as const,
+    landscape: false,
+    widgets: pos.map((p, i) => ({ id: uid(), type: 'pocketcard' as const, x: spots[i][0], y: spots[i][1], w: 12, h: 20, props: { border: false, pos: p, link: `pocket` } })),
+  })
+  return [sheet(['SS', '2B', '3B', '1B']), sheet(['LF', 'CF', 'RF'])]
+}
+
 export function defaultDoc(kind: ReportKind): ReportDoc {
   if (kind === 'defense') {
     const rows = (from: number) => [W('legend', 0, 0, 44, 2, { border: false }), ...Array.from({ length: 4 }, (_, i) => W('posrow', 0, 2 + Math.round(i * 8), 44, 8, { slot: from + i, border: true, link: 'rows' }))]
@@ -22,6 +39,7 @@ export function defaultDoc(kind: ReportKind): ReportDoc {
         { id: uid(), size: 'letter', landscape: true, widgets: rows(5) },
         { id: uid(), size: 'letter', landscape: true, widgets: [W('legend', 0, 0, 44, 2, { border: false }), W('posrow', 0, 2, 44, 8, { slot: 9, border: true, link: 'rows' })] },
         { id: uid(), size: 'card4x6', landscape: true, widgets: [W('posgrid', 0, 0, 24, 16, { font: 1, title: 'Positioning', hide: ['legend'] })] },
+        ...pocketSheets(),
       ],
     }
   }

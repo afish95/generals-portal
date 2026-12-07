@@ -1,10 +1,10 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { approach, avg3, contactTag, form, inScenario, pct, positionCalls, RESULT_SHORT, resultTone, SCENARIOS, sprayOf, TRAJ, TRAJ_COLOR, type HitterLine, type ScenarioKey, type SprayData } from '@/lib/scoutStats'
+import { approach, avg3, pocketMoves, pocketText, POCKET_ZERO, type PocketPos, contactTag, form, inScenario, pct, positionCalls, RESULT_SHORT, resultTone, SCENARIOS, sprayOf, TRAJ, TRAJ_COLOR, type HitterLine, type ScenarioKey, type SprayData } from '@/lib/scoutStats'
 
 // ================================================================ model
-export type WType = 'title' | 'kpis' | 'lineup' | 'table' | 'spray' | 'last10' | 'swingmap' | 'kbb' | 'contact' | 'twostrike' | 'chase' | 'hittercard' | 'text' | 'posrow' | 'posgrid' | 'shortgame' | 'scorecards' | 'legend' | 'playerbox'
+export type WType = 'title' | 'kpis' | 'lineup' | 'table' | 'spray' | 'last10' | 'swingmap' | 'kbb' | 'contact' | 'twostrike' | 'chase' | 'hittercard' | 'text' | 'posrow' | 'posgrid' | 'shortgame' | 'scorecards' | 'legend' | 'playerbox' | 'pocketcard'
 export type HeaderStyle = 'line' | 'bar' | 'none'
 export type WProps = {
   title?: string
@@ -26,6 +26,7 @@ export type WProps = {
   scen?: string[] // scenarios shown (positioning grid)
   dots?: 'traj' | 'result'
   scenario?: string // spray: only balls in this situation
+  pos?: string // pocket card: fielding position (SS, 2B, 3B, 1B, LF, CF, RF)
   link?: string // charts copied across the lineup share a link: format/element changes apply to all of them
 }
 export type Widget = { id: string; type: WType; x: number; y: number; w: number; h: number; props: WProps }
@@ -102,7 +103,7 @@ export const metricOf = (k: string) => METRICS.find((m) => m.key === k)
 
 // ================================================================ catalog + editable elements
 type Element = { key: string; label: string; off?: boolean /* hidden by default */ }
-export type CatalogItem = { type: WType; label: string; blurb: string; w: number; h: number; perPlayer?: boolean; elements: Element[]; cols?: string[]; count?: boolean; metricPick?: boolean; minPa?: boolean; text?: boolean; sort?: string /* what Default means */; kinds?: ('offense' | 'defense' | 'pitching')[]; slot?: boolean; scenPick?: boolean; dotPick?: boolean; scenOne?: boolean; order?: boolean }
+export type CatalogItem = { type: WType; label: string; blurb: string; w: number; h: number; perPlayer?: boolean; elements: Element[]; cols?: string[]; count?: boolean; metricPick?: boolean; minPa?: boolean; text?: boolean; sort?: string /* what Default means */; kinds?: ('offense' | 'defense' | 'pitching')[]; slot?: boolean; scenPick?: boolean; dotPick?: boolean; scenOne?: boolean; order?: boolean; posPick?: boolean }
 const HEADER: Element = { key: 'header', label: 'Title Bar' }
 const FOOT: Element = { key: 'foot', label: 'Footnote' }
 export const CATALOG: CatalogItem[] = [
@@ -146,6 +147,17 @@ export const CATALOG: CatalogItem[] = [
   { type: 'playerbox', label: 'Player Box', blurb: 'Number, name, B/T, bunts & steals, scorecards, approach', w: 11, h: 8, perPlayer: true, slot: true, kinds: ['offense', 'defense'], elements: [{ key: 'cards', label: 'Approach Scorecards' }, { key: 'run', label: 'Bunts & Steals' }] },
   { type: 'legend', label: 'Spray Legend', blurb: 'One key for every spray on the page: results or GB/LD/FB', w: 44, h: 2, dotPick: true, kinds: ['offense', 'defense'], elements: [] },
   { type: 'scorecards', label: 'Approach Scorecards', blurb: '0-0 Swing %, K%, BB%, Contact % in color + approach summary', w: 12, h: 7, perPlayer: true, slot: true, kinds: ['offense', 'defense'], elements: [HEADER, { key: 'approach', label: 'Approach Summary' }] },
+  {
+    type: 'pocketcard',
+    label: 'Pocket Card (3×5)',
+    blurb: 'One fielder: his 0 spot, then Base / Hitter\'s Count / 2K spots for every hitter, in steps',
+    w: 12,
+    h: 20,
+    posPick: true,
+    text: true,
+    kinds: ['defense'],
+    elements: [{ key: 'zero', label: 'Your 0 Diagram' }, { key: 'spot', label: 'Spot Dots' }, { key: 'names', label: 'Last Names' }, { key: 'legend', label: 'Key' }],
+  },
   { type: 'shortgame', label: 'Bunts & Steals', blurb: 'Bunt attempts, bunt hits, sacs, SB attempts and SB%', w: 22, h: 9, sort: 'Lineup Order', kinds: ['defense'], elements: [HEADER, { key: 'num', label: 'Jersey & B/T' }] },
 ]
 export const typesFor = (kind: 'offense' | 'defense' | 'pitching') =>
@@ -908,6 +920,8 @@ export function WidgetBody({ w, ctx }: { w: Widget; ctx: WidgetCtx }) {
         </div>
       )
     }
+    case 'pocketcard':
+      return <PocketCard pos={(p.pos as PocketPos) || 'SS'} ctx={ctx} note={p.text} accent={look.accent} zero={on('zero')} dots={on('spot')} names={on('names')} legend={on('legend')} />
     case 'text':
       return (
         <div className="h-full flex flex-col overflow-hidden" style={{ textAlign: p.align === 'center' ? 'center' : undefined }}>
@@ -917,3 +931,132 @@ export function WidgetBody({ w, ctx }: { w: Widget; ctx: WidgetCtx }) {
       )
   }
 }
+
+// ================================================================ pocket card (3×5, one fielder)
+/** Field drawn from the fielder's view facing home (home at the top, 1B side on the left), with his 0 spot. */
+function PocketField({ pos, accent }: { pos: PocketPos; accent: string }) {
+  const outfield = pos === 'LF' || pos === 'CF' || pos === 'RF'
+  const k = outfield ? 0.29 : 0.6 // px per foot: whole field for outfielders, zoomed infield for infielders
+  const hx = 72
+  const hy = 42
+  const at = (deg: number, ft: number) => {
+    const a = (deg * Math.PI) / 180
+    return [hx - Math.sin(a) * ft * k, hy + Math.cos(a) * ft * k] as const
+  }
+  const z = POCKET_ZERO[pos]
+  const [zx, zy] = at(z.deg, z.ft)
+  const base = (deg: number, ft: number) => at(deg, ft)
+  const b1 = base(45, 90)
+  const b2 = base(0, 127.3)
+  const b3 = base(-45, 90)
+  const fl = base(45, 330)
+  const fr = base(-45, 330)
+  const arrow = (x1: number, y1: number, x2: number, y2: number) => <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={accent} strokeWidth={1.4} markerEnd="url(#pk-ah)" />
+  return (
+    <g>
+      <defs>
+        <marker id="pk-ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+          <path d="M2 1L8 5L2 9" fill="none" stroke={accent} strokeWidth="1.6" />
+        </marker>
+      </defs>
+      <clipPath id={`pk-clip-${pos}`}>
+        <rect x={0} y={hy - 14} width={150} height={152 - hy + 14} />
+      </clipPath>
+      <g clipPath={`url(#pk-clip-${pos})`}>
+      <path d={`M${hx} ${hy} L${fl[0]} ${fl[1]} Q${hx} ${hy + 2 * 365 * k - (fl[1] - hy)} ${fr[0]} ${fr[1]} Z`} fill="#f0fdf4" stroke="#94a3b8" strokeWidth={0.8} />
+      <path d={`M${base(45, 150)[0]} ${base(45, 150)[1]} Q${hx} ${hy + 2 * 158 * k - (base(45, 150)[1] - hy)} ${base(-45, 150)[0]} ${base(-45, 150)[1]}`} fill="none" stroke="#cbd5e1" strokeWidth={0.8} />
+      <path d={`M${hx} ${hy} L${b1[0]} ${b1[1]} L${b2[0]} ${b2[1]} L${b3[0]} ${b3[1]} Z`} fill="none" stroke="#94a3b8" strokeWidth={0.8} />
+      {[b1, b2, b3].map(([x, y], i) => (
+        <rect key={i} x={x - 2.5} y={y - 2.5} width={5} height={5} fill="#fff" stroke="#64748b" strokeWidth={0.8} />
+      ))}
+      </g>
+      <rect x={hx - 2.5} y={hy - 2.5} width={5} height={5} fill="#64748b" />
+      <text x={hx} y={hy - 6} textAnchor="middle" fontSize={8} fontWeight={700} fill="#64748b">HOME</text>
+      <text x={b1[0] - 5} y={b1[1] + 3} textAnchor="end" fontSize={8} fontWeight={700} fill="#64748b">1B</text>
+      <text x={b3[0] + 5} y={b3[1] + 3} fontSize={8} fontWeight={700} fill="#64748b">3B</text>
+      {b2[1] < 150 && <text x={pos === '2B' ? b2[0] + 6 : b2[0] - 6} y={b2[1] + 3} textAnchor={pos === '2B' ? 'start' : 'end'} fontSize={8} fontWeight={700} fill="#64748b">2B</text>}
+      {arrow(zx - 5, zy, zx - 14, zy)}
+      {arrow(zx + 5, zy, zx + 14, zy)}
+      {arrow(zx, zy - 5, zx, zy - 13)}
+      {arrow(zx, zy + 5, zx, zy + 13)}
+      <circle cx={zx} cy={zy} r={4.5} fill={accent} />
+      <text x={zx} y={zy - 15} textAnchor="middle" fontSize={8} fontWeight={800} fill={accent}>−</text>
+      <text x={zx} y={zy + 21} textAnchor="middle" fontSize={8} fontWeight={800} fill={accent}>+</text>
+    </g>
+  )
+}
+
+function PocketCard({ pos, ctx, note, accent, zero, dots, names, legend }: { pos: PocketPos; ctx: WidgetCtx; note?: string; accent: string; zero: boolean; dots: boolean; names: boolean; legend: boolean }) {
+  const rows = ctx.rowOrder.slice(0, 10).map((n) => ctx.lines.get(n)).filter((x): x is HitterLine => !!x)
+  const z = POCKET_ZERO[pos]
+  const top = zero ? 158 : 40
+  const rowH = Math.min(30, (480 - top - (legend ? 44 : 10) - 16) / Math.max(rows.length, 1))
+  const cx = { num: 10, b: 66, spot: 92, base: 150, hc: 208, k2: 258 }
+  const ink = '#0f172a'
+  const last = (n: string) => (n.startsWith('#') ? '' : n.split(' ').slice(-1)[0] || '')
+  return (
+    <svg viewBox="0 0 288 480" className="w-full h-full block" preserveAspectRatio="xMidYMid meet">
+      <rect x={1} y={1} width={286} height={478} rx={8} fill="#fff" stroke="#94a3b8" strokeWidth={1} strokeDasharray="4 3" />
+      <text x={10} y={22} fontSize={17} fontWeight={900} fill={accent}>{pos}</text>
+      <text x={pos.length > 2 ? 40 : 36} y={22} fontSize={11} fontWeight={800} fill={ink}>{ctx.teamName}</text>
+      <text x={278} y={22} textAnchor="end" fontSize={9} fontWeight={700} fill="#64748b">{note || ctx.gamesLabel}</text>
+      {zero && (
+        <>
+          <PocketField pos={pos} accent={accent} />
+          <text x={158} y={50} fontSize={11} fontWeight={900} fill={ink}>Your 0 = normal {pos}</text>
+          <text x={158} y={64} fontSize={9} fontWeight={700} fill="#64748b">{z.ft} ft deep, {z.label}</text>
+          <text x={158} y={86} fontSize={10} fontWeight={800} fill={ink}>← → steps, your view</text>
+          <text x={158} y={100} fontSize={10} fontWeight={800} fill={ink}>facing home</text>
+          <text x={158} y={118} fontSize={10} fontWeight={800} fill={ink}>+ back   − in</text>
+          <text x={158} y={136} fontSize={9} fontWeight={700} fill="#64748b">1 = one step (about 3 ft)</text>
+          <text x={158} y={149} fontSize={9} fontWeight={700} fill="#64748b">Each cell = where to stand</text>
+        </>
+      )}
+      <line x1={6} y1={top - 6} x2={282} y2={top - 6} stroke="#334155" strokeWidth={1} />
+      <g fontSize={8.5} fontWeight={800} fill="#64748b">
+        <text x={cx.num} y={top + 6}>#</text>
+        <text x={cx.b} y={top + 6} textAnchor="middle">B</text>
+        {dots && <text x={cx.spot} y={top + 6} textAnchor="middle">SPOT</text>}
+        <text x={cx.base} y={top + 6} textAnchor="middle">BASE</text>
+        <text x={cx.hc} y={top + 6} textAnchor="middle">HITTER&apos;S CT</text>
+        <text x={cx.k2} y={top + 6} textAnchor="middle">2K</text>
+      </g>
+      {!rows.length && (
+        <text x={144} y={top + 40} textAnchor="middle" fontSize={11} fontWeight={700} fill="#94a3b8">Pick a team and hitters</text>
+      )}
+      {rows.map((L, i) => {
+        const y = top + 12 + i * rowH
+        const mid = y + rowH / 2
+        const mv = pocketMoves(L.last, pos)
+        const few = mv.n < 3
+        const cell = (s: typeof mv.base) => (few ? '–' : pocketText(s) + (s.bunt ? ' B' : ''))
+        return (
+          <g key={L.name}>
+            {i > 0 && <line x1={6} y1={y} x2={282} y2={y} stroke="#e2e8f0" strokeWidth={0.8} />}
+            <text x={cx.num} y={names ? mid + 1 : mid + 5} fontSize={14} fontWeight={900} fill={ink}>{L.jersey || '–'}</text>
+            {names && <text x={cx.num} y={mid + 11} fontSize={7.5} fontWeight={700} fill="#64748b">{last(L.name).slice(0, 11)}</text>}
+            <text x={cx.b} y={mid + 4} textAnchor="middle" fontSize={11} fontWeight={700} fill="#475569">{L.bats || '?'}</text>
+            {dots && (
+              <g>
+                <circle cx={cx.spot} cy={mid} r={10} fill="none" stroke="#cbd5e1" strokeWidth={0.8} strokeDasharray="2 2" />
+                <circle cx={cx.spot} cy={mid} r={1.6} fill="#94a3b8" />
+                {!few && <circle cx={cx.spot + clampNum(mv.base.r * 2, -11, 11)} cy={mid + clampNum(mv.base.d * 2, -11, 11)} r={3.4} fill={accent} />}
+              </g>
+            )}
+            <text x={cx.base} y={mid + 5} textAnchor="middle" fontSize={13} fontWeight={900} fill={ink}>{cell(mv.base)}</text>
+            <text x={cx.hc} y={mid + 5} textAnchor="middle" fontSize={12} fontWeight={700} fill={ink}>{cell(mv.hc)}</text>
+            <text x={cx.k2} y={mid + 5} textAnchor="middle" fontSize={12} fontWeight={700} fill={ink}>{cell(mv.k2)}</text>
+          </g>
+        )
+      })}
+      {legend && (
+        <g fontSize={8} fontWeight={700} fill="#64748b">
+          <line x1={6} y1={440} x2={282} y2={440} stroke="#334155" strokeWidth={1} />
+          <text x={10} y={454}>Hitter&apos;s ct = 1-0, 2-0, 2-1, 3-0, 3-1 · B = bunt watch</text>
+          <text x={10} y={468}>– = under 3 balls in play · dot = base spot vs your 0</text>
+        </g>
+      )}
+    </svg>
+  )
+}
+const clampNum = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
