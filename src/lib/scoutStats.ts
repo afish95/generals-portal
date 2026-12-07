@@ -455,3 +455,87 @@ export function positionCalls(pas: SPa[], bats: string | null): Record<string, P
   const of = { ...ofc, code: ofc.code === '–' ? '–' : ofc.code + depth }
   return { '1B': corner(ifc), '2B': ifc, SS: ifc, '3B': corner(ifc), LF: of, CF: of, RF: of }
 }
+
+// ---------------------------------------------------------------- pocket cards (per-position alignment in steps)
+/**
+ * Where one fielder should stand for a hitter, in steps (about 3 ft) from that fielder's normal spot ("0").
+ * r = steps to the fielder's right as he faces home (+ = toward the 3B / LF side), d = steps back (+) or in (−).
+ * Lateral: average direction of the balls that matter to that position (grounders and infield liners for
+ * infielders, balls in the air to the outfield for outfielders), pulled toward 0 when there are few balls.
+ * Depth: infielders back for liners/hard contact, corners in for bunters; outfielders back for extra-base hits,
+ * in for bloops and grounders through. Hitter's count and 2K are full spots too (not moves from Base); they
+ * lean from Base only as far as that situation's own balls support.
+ */
+export const POCKET_POS = ['SS', '2B', '3B', '1B', 'LF', 'CF', 'RF'] as const
+export type PocketPos = (typeof POCKET_POS)[number]
+export type PocketSpot = { r: number; d: number; bunt: boolean; n: number }
+export type PocketMoves = { base: PocketSpot; hc: PocketSpot; k2: PocketSpot; n: number }
+/** Normal spot for each position: angle off the CF line (+ toward 1B) and feet from home. */
+export const POCKET_ZERO: Record<PocketPos, { deg: number; ft: number; label: string }> = {
+  SS: { deg: -13, ft: 148, label: 'midway 2B–3B' },
+  '2B': { deg: 13, ft: 150, label: 'midway 1B–2B' },
+  '3B': { deg: -37, ft: 115, label: 'even with bag' },
+  '1B': { deg: 37, ft: 110, label: 'behind bag' },
+  LF: { deg: -28, ft: 290, label: 'straight up' },
+  CF: { deg: 0, ft: 315, label: 'straight up' },
+  RF: { deg: 28, ft: 290, label: 'straight up' },
+}
+const IF_ANG: Record<string, number> = { '3B': -38, SS: -15, P: 0, C: 0, '2B': 15, '1B': 38, LF: -26, CF: 0, RF: 26 }
+const OF_ANG: Record<string, number> = { LF: -30, CF: 0, RF: 30 }
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
+type Raw = { r: number; d: number; bunts: number; n: number }
+function pocketRaw(pas: SPa[], pos: PocketPos): Raw {
+  const outfield = pos === 'LF' || pos === 'CF' || pos === 'RF'
+  const bunts = pas.filter((p) => p.trajectory === 'B').length
+  if (outfield) {
+    const balls = pas.filter((p) => p.trajectory && p.trajectory !== 'B' && p.trajectory !== 'GB' && OF_ANG[p.field || ''] != null)
+    const n = balls.length
+    if (!n) return { r: 0, d: 0, bunts, n: 0 }
+    const m = balls.reduce((s, p) => s + OF_ANG[p.field!], 0) / n
+    const xbh = balls.filter((p) => (HIT[p.pa_result || ''] || 0) > 1).length / n
+    const ofAll = pas.filter((p) => OF_ANG[p.field || ''] != null && p.trajectory)
+    const soft = ofAll.length ? ofAll.filter((p) => p.pa_result === 'Single' && (p.trajectory === 'GB' || p.trajectory === 'PF')).length / ofAll.length : 0
+    return { r: -m * 0.18, d: (xbh - 0.15) * 14 - (soft - 0.2) * 8, bunts, n }
+  }
+  const balls = pas.filter((p) => (p.trajectory === 'GB' || (p.trajectory === 'LD' && ['3B', 'SS', '2B', '1B', 'P'].includes(p.field || ''))) && IF_ANG[p.field || ''] != null)
+  const n = balls.length
+  if (!n) return { r: 0, d: 0, bunts, n: 0 }
+  const m = balls.reduce((s, p) => s + IF_ANG[p.field!], 0) / n
+  const corner = pos === '1B' || pos === '3B'
+  const bip = pas.filter((p) => p.trajectory && p.trajectory !== 'B')
+  const ld = bip.length ? bip.filter((p) => p.trajectory === 'LD').length / bip.length : 0
+  const hard = bip.length ? bip.filter((p) => p.hard).length / bip.length : 0
+  return { r: -m * (corner ? 0.12 : 0.25), d: (ld - 0.25) * 6 + hard * 6, bunts, n }
+}
+export function pocketMoves(pas: SPa[], pos: PocketPos): PocketMoves {
+  const corner = pos === '1B' || pos === '3B'
+  const outfield = pos === 'LF' || pos === 'CF' || pos === 'RF'
+  const latMax = outfield ? 6 : corner ? 3 : 5
+  const shrink = (n: number) => n / (n + 4)
+  const all = pocketRaw(pas, pos)
+  const baseR = all.r * shrink(all.n)
+  const baseD = all.d * shrink(all.n)
+  const spot = (r: number, d: number, bunts: number, n: number): PocketSpot => {
+    let dd = clamp(Math.round(d), outfield ? -4 : -2, outfield ? 5 : 3)
+    if (corner && bunts >= 2) dd = Math.min(dd, -2)
+    return { r: clamp(Math.round(r), -latMax, latMax), d: dd, bunt: corner && bunts >= 1, n }
+  }
+  const lean = (sub: SPa[]): PocketSpot => {
+    const s = pocketRaw(sub, pos)
+    const k = s.n / (s.n + 5)
+    return spot(baseR + (s.r - all.r) * k, baseD + (s.d - all.d) * k, all.bunts, s.n)
+  }
+  return {
+    base: spot(baseR, baseD, all.bunts, all.n),
+    hc: lean(pas.filter((p) => p.cb != null && p.cs != null && p.cb > p.cs)),
+    k2: lean(pas.filter((p) => p.cs === 2)),
+    n: all.n,
+  }
+}
+/** "←2 +1", "→3", "0" (arrows from the fielder's view facing home; + back, − in). */
+export function pocketText(s: PocketSpot) {
+  const parts: string[] = []
+  if (s.r) parts.push(`${s.r > 0 ? '→' : '←'}${Math.abs(s.r)}`)
+  if (s.d) parts.push(`${s.d > 0 ? '+' : '−'}${Math.abs(s.d)}`)
+  return parts.join(' ') || '0'
+}

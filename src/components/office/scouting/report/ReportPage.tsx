@@ -141,7 +141,7 @@ export default function ReportPage({
               className={`absolute ${editable ? 'cursor-move' : ''} ${sel ? `outline outline-2 ${solo ? 'outline-[#1746b8]' : 'outline-amber-500 outline-dashed'} z-10` : editable ? 'hover:outline hover:outline-1 hover:outline-blue-300' : ''}`}
               style={{ left: w.x * GU, top: w.y * GU, width: w.w * GU, height: w.h * GU, touchAction: sel ? 'none' : 'auto', fontSize: 11 * (w.props.font ?? 1) }}
             >
-              <div className={`w-full h-full overflow-hidden ${w.props.border ? 'border border-slate-300 rounded-[6px] p-[6px]' : 'p-[3px]'}`} style={{ background: w.props.bg || '#ffffff' }}>
+              <div className={`w-full h-full overflow-hidden ${w.type === 'pocketcard' ? '' : w.props.border ? 'border border-slate-300 rounded-[6px] p-[6px]' : 'p-[3px]'}`} style={{ background: w.props.bg || '#ffffff' }}>
                 <WidgetBody w={w} ctx={ctx} />
               </div>
               {solo &&

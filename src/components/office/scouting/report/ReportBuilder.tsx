@@ -3,12 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpToLine, BoxSelect, Copy, CopyPlus, LayoutGrid, Maximize2, Minimize2, Plus, Printer, RotateCcw, Save, Trash2, Undo2, Users, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
-import { SCENARIOS } from '@/lib/scoutStats'
+import { POCKET_POS, SCENARIOS } from '@/lib/scoutStats'
 import { useOpponents } from '@/lib/opponents'
 import { inputSm } from '@/components/ui'
 import ReportPage, { type DropOut } from './ReportPage'
 import { ACCENTS, BGS, catalogOf, typesFor, colKeys, GU, hiddenOf, METRICS, metricOf, pageInches, SIZES, type HeaderStyle, type Page, type PageSize, type ReportDoc, type Widget, type WType } from './widgets'
-import { defaultDoc, PRINT_KEY, uid, useFilters, useReportDoc, useWidgetCtx, type ReportKind } from './model'
+import { defaultDoc, pocketSheets, PRINT_KEY, uid, useFilters, useReportDoc, useWidgetCtx, type ReportKind } from './model'
 import { arrange, bottomOf, placeOn } from './layout'
 
 const h = 'text-[11px] font-extrabold uppercase tracking-wider text-slate-400'
@@ -268,6 +268,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
     delete shared.player
     delete shared.slot
     delete shared.text
+    delete shared.pos
     change((d) => ({
       pages: d.pages.map((p) => ({
         ...p,
@@ -405,6 +406,11 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
             <button type="button" onClick={() => setAdding(!adding)} className={`${btn} !bg-[#1746b8] !text-white !border-[#1746b8]`}>
               <Plus className="w-3.5 h-3.5" /> Chart
             </button>
+            {kind === 'defense' && (
+              <button type="button" onClick={() => change((d) => ({ pages: [...d.pages, ...pocketSheets()] }))} className={btn} title="Add 2 letter sheets of 3×5 pocket cards, one per position">
+                <Plus className="w-3.5 h-3.5" /> Pocket Cards
+              </button>
+            )}
             <button type="button" onClick={resetDefault} className={btn}>
               <RotateCcw className="w-3.5 h-3.5" /> Reset to Default
             </button>
@@ -631,6 +637,16 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
                     <ArrowDown className="w-3.5 h-3.5" /> Row Down
                   </button>
                 </div>
+              )}
+              {cat.posPick && (
+                <label className="block">
+                  <span className={h}>Position</span>
+                  <select value={selW.props.pos || 'SS'} onChange={(e) => setProps({ pos: e.target.value })} className={`${inputSm} mt-1`}>
+                    {POCKET_POS.map((x) => (
+                      <option key={x} value={x}>{x}</option>
+                    ))}
+                  </select>
+                </label>
               )}
               {cat.scenOne && (
                 <label className="block">
