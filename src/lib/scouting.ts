@@ -14,6 +14,9 @@ export type ScoutGame = {
   opponent_id: number | null
   opponent_team: string | null
   notes?: string | null
+  home_away?: 'Home' | 'Away' | null
+  our_runs?: number | null
+  opp_runs?: number | null
   pa_count?: number
   pitch_count?: number
 }
@@ -132,6 +135,7 @@ export function parsePitchByPitch(files: { name: string; text: string }[], oppon
             home_team: home,
             opponent_team: oppTeam,
             opponent_id: oppTeam ? matchOpponent(oppTeam, gid, opponents) : null,
+            home_away: isGrant(home) ? 'Home' : isGrant(away) ? 'Away' : null,
           },
           pas: [],
           pitches: [],
@@ -198,6 +202,16 @@ export function parsePitchByPitch(files: { name: string; text: string }[], oppon
     g.pas.sort((a, b) => a.pa_number - b.pa_number)
     const nums = g.pas.map((p) => p.pa_number)
     for (let i = 1; i <= (nums[nums.length - 1] ?? 0); i++) if (!nums.includes(i)) g.warnings.push(`PA ${i} is missing (a part file may not be selected).`)
+    // Final score: each side's last known score plus runs scored on that PA.
+    let us = 0
+    let them = 0
+    for (const p of g.pas) {
+      const v = (p.score_batting_before ?? 0) + (p.runs ?? 0)
+      if (p.we_batting) us = Math.max(us, v)
+      else them = Math.max(them, v)
+    }
+    g.game.our_runs = us
+    g.game.opp_runs = them
     if (!g.game.opponent_id) g.warnings.push('Pick the opponent.')
   }
   return [...games.values()].sort((a, b) => a.game.game_date.localeCompare(b.game.game_date))

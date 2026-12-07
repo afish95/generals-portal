@@ -7,6 +7,7 @@ import { useOpponents } from '@/lib/opponents'
 import { parseGameChangerFull, type GcRow } from '@/lib/gcImport'
 import { isPitchByPitch, parsePitchByPitch, type ParsedGame, type ScoutGame } from '@/lib/scouting'
 import { prettyDate } from '@/lib/training'
+import { canonicalNames } from '@/lib/scoutStats'
 import { inputSm } from '@/components/ui'
 
 const card = 'bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs space-y-3'
@@ -56,7 +57,7 @@ function Games() {
   useEffect(() => {
     createClient()
       .from('scout_games')
-      .select('id, gc_game_id, game_date, venue, away_team, home_team, opponent_id, opponent_team, pa_count, pitch_count')
+      .select('id, gc_game_id, game_date, venue, away_team, home_team, opponent_id, opponent_team, pa_count, pitch_count, home_away, our_runs, opp_runs')
       .order('game_date', { ascending: false })
       .then(({ data }) => setGames((data as ScoutGame[]) || []))
   }, [key])
@@ -156,9 +157,14 @@ function Games() {
             {games.map((g) => (
               <li key={g.id} className="py-2 flex items-center gap-2">
                 <div className="flex-1 min-w-0">
-                  <div className="text-sm font-extrabold text-slate-900 truncate">{oppName(g.opponent_id)}</div>
+                  <div className="text-sm font-extrabold text-slate-900 truncate">{g.home_away === 'Away' ? '@ ' : ''}{oppName(g.opponent_id)}</div>
                   <div className="text-[11px] font-semibold text-slate-500">{prettyDate(g.game_date, { month: 'short', day: 'numeric', year: 'numeric' })} · {g.pa_count} PA · {g.pitch_count} pitches</div>
                 </div>
+                {g.our_runs != null && g.opp_runs != null && (
+                  <span className={`text-sm font-black tabular-nums ${g.our_runs > g.opp_runs ? 'text-emerald-600' : g.our_runs < g.opp_runs ? 'text-red-600' : 'text-slate-500'}`}>
+                    {g.our_runs > g.opp_runs ? 'W' : g.our_runs < g.opp_runs ? 'L' : 'T'} {g.our_runs}-{g.opp_runs}
+                  </span>
+                )}
                 <button type="button" onClick={() => remove(g)} aria-label="Delete game" className="w-8 h-8 rounded-lg text-slate-400 hover:text-red-600 flex items-center justify-center cursor-pointer">
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -228,9 +234,13 @@ function Rosters() {
       else if (!map.get(k)!.jersey && jersey) map.get(k)!.jersey = jersey
       ;(seen.get(k) || seen.set(k, new Set()).get(k)!).add(role)
     }
-    for (const p of (pas as { we_batting: boolean; batter: string | null; batter_jersey: string | null; pitcher: string | null; pitcher_jersey: string | null }[]) || []) {
-      if (p.we_batting) add(p.pitcher, p.pitcher_jersey, 'P')
-      else add(p.batter, p.batter_jersey, 'H')
+    type R = { we_batting: boolean; batter: string | null; batter_jersey: string | null; pitcher: string | null; pitcher_jersey: string | null }
+    const rows = (pas as R[]) || []
+    const canonH = canonicalNames(rows.filter((p) => !p.we_batting).map((p) => ({ name: p.batter, jersey: p.batter_jersey })))
+    const canonP = canonicalNames(rows.filter((p) => p.we_batting).map((p) => ({ name: p.pitcher, jersey: p.pitcher_jersey })))
+    for (const p of rows) {
+      if (p.we_batting) add(p.pitcher && (canonP.get(p.pitcher) ?? p.pitcher), p.pitcher_jersey, 'P')
+      else add(p.batter && (canonH.get(p.batter) ?? p.batter), p.batter_jersey, 'H')
     }
     for (const s of (ss.data as { player_name: string; stat_type: string; stats: Record<string, unknown> }[]) || []) add(s.player_name, s.stats?.number != null ? String(s.stats.number) : null, s.stat_type === 'pitching' ? 'P' : 'H')
     const list = [...map.values()].map((p) => ({ ...p, seen: [...(seen.get(p.name.toLowerCase()) || [])].sort().join('/') }))

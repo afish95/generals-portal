@@ -1,0 +1,126 @@
+'use client'
+
+import { useEffect, useMemo, useState } from 'react'
+import { createClient } from '@/lib/supabase'
+import { useOpponents } from '@/lib/opponents'
+import { hitterLine, hittersOf, oppPas, teamLine, useScoutData, type GamesFilter, type HitterLine } from '@/lib/scoutStats'
+import { catalogOf, type ReportDoc, type WidgetCtx, type WType } from './widgets'
+
+export type ReportKind = 'offense' | 'defense' | 'pitching'
+export const uid = () => Math.random().toString(36).slice(2, 10)
+
+const W = (type: WType, x: number, y: number, w: number, h: number, props: Record<string, unknown> = {}) => ({ id: uid(), type, x, y, w, h, props: { border: type !== 'title', ...props } })
+
+export function defaultDoc(kind: ReportKind): ReportDoc {
+  if (kind !== 'offense') return { pages: [{ id: uid(), size: 'letter', landscape: false, widgets: [W('title', 0, 0, 34, 3, { title: kind === 'defense' ? 'Defensive Positioning' : 'Pitching Scouting' })] }] }
+  return {
+    pages: [
+      {
+        id: uid(),
+        size: 'letter',
+        landscape: false,
+        widgets: [
+          W('title', 0, 0, 34, 3, { title: 'Scouting Report · Offense' }),
+          W('kpis', 0, 3, 34, 3),
+          W('lineup', 0, 7, 34, 13),
+          W('kbb', 0, 21, 17, 12),
+          W('contact', 17, 21, 17, 12),
+          W('last10', 0, 34, 34, 10),
+        ],
+      },
+      {
+        id: uid(),
+        size: 'letter',
+        landscape: false,
+        widgets: [W('twostrike', 0, 0, 17, 11), W('chase', 17, 0, 17, 11), W('spray', 0, 12, 17, 13), W('swingmap', 17, 12, 17, 13), W('text', 0, 26, 34, 8, { title: 'Game Plan' })],
+      },
+    ],
+  }
+}
+
+/** Saved layout for a report tab (one per report type), autosaved. */
+export function useReportDoc(kind: ReportKind) {
+  const [doc, setDoc] = useState<ReportDoc | null>(null)
+  const [saved, setSaved] = useState<'saved' | 'saving' | 'dirty' | 'error'>('saved')
+  useEffect(() => {
+    let cancelled = false
+    createClient()
+      .from('scout_reports')
+      .select('doc')
+      .eq('kind', kind)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (cancelled) return
+        const d = (data as { doc: ReportDoc } | null)?.doc
+        setDoc(d?.pages?.length ? d : defaultDoc(kind))
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [kind])
+  useEffect(() => {
+    if (!doc || saved !== 'dirty') return
+    const t = setTimeout(async () => {
+      setSaved('saving')
+      const { error } = await createClient().from('scout_reports').upsert({ kind, doc, updated_at: new Date().toISOString() })
+      setSaved(error ? 'error' : 'saved')
+    }, 1200)
+    return () => clearTimeout(t)
+  }, [doc, saved, kind])
+  const update = (fn: (d: ReportDoc) => ReportDoc) =>
+    setDoc((d) => {
+      if (!d) return d
+      setSaved('dirty')
+      return fn(d)
+    })
+  return { doc, update, saved }
+}
+
+export type Filters = { opp: number | null; games: GamesFilter; players: string[] }
+const FKEY = (k: ReportKind) => `generals.scout.${k}`
+
+export function useFilters(kind: ReportKind) {
+  const [f, setF] = useState<Filters>({ opp: null, games: 'all', players: [] })
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(FKEY(kind))
+      if (raw) setF(JSON.parse(raw))
+    } catch {}
+  }, [kind])
+  const set = (patch: Partial<Filters>) =>
+    setF((cur) => {
+      const next = { ...cur, ...patch }
+      try {
+        localStorage.setItem(FKEY(kind), JSON.stringify(next))
+      } catch {}
+      return next
+    })
+  return [f, set] as const
+}
+
+/** Everything a widget needs: per-hitter lines for the chosen team/games plus the picked hitters. */
+export function useWidgetCtx(f: Filters) {
+  const opps = useOpponents()
+  const { data, loading } = useScoutData(f.opp, f.games)
+  const hitters = useMemo(() => hittersOf(data), [data])
+  const lines = useMemo(() => {
+    const m = new Map<string, HitterLine>()
+    if (!data) return m
+    const pas = oppPas(data)
+    for (const h of hitters) m.set(h.name, hitterLine(h.name, pas, data))
+    return m
+  }, [data, hitters])
+  const team = useMemo(() => (data ? teamLine(data) : null), [data])
+  const oppName = f.opp ? opps.get(f.opp)?.name ?? '' : 'Pick a team'
+  const nGames = data?.games.length ?? 0
+  const ctx: WidgetCtx = {
+    teamName: oppName,
+    gamesLabel: data ? `${nGames} game${nGames === 1 ? '' : 's'} vs Grant${f.games === 'all' ? '' : ` (last ${f.games})`}` : '',
+    selected: f.players.filter((p) => lines.has(p)),
+    lines,
+    team,
+  }
+  return { ctx, hitters, loading, data }
+}
+
+export { catalogOf }

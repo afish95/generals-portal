@@ -22,6 +22,7 @@ import { SubTabs } from '@/components/office/roster/shared'
 import { PROFILE_FIELDS, type Exercise, type Group, type Profile } from '@/lib/training'
 import NotificationsTab from '@/components/office/NotificationsTab'
 import ScoutingData from '@/components/office/scouting/ScoutingData'
+import ReportBuilder from '@/components/office/scouting/report/ReportBuilder'
 
 const SECTIONS = [
   {
@@ -183,8 +184,9 @@ export default function CoachOfficePage() {
       {tab === 'gamestats' && <GameStatsImport players={players} />}
       {tab === 'rapsodo' && <RapsodoImport />}
       {tab === 'scout_data' && <ScoutingData />}
-      {(tab === 'scout_offense' || tab === 'scout_defense' || tab === 'scout_pitching') && (
-        <EmptyState title="Report builder is next" body="Load games, rosters and season stats in Data first. The report canvas and widgets come in the next update." />
+      {tab === 'scout_offense' && <ReportBuilder kind="offense" key="offense" />}
+      {(tab === 'scout_defense' || tab === 'scout_pitching') && (
+        <EmptyState title="Coming next" body="Offensive Scouting is first. Defensive Positioning and Pitching Scouting widgets are next." />
       )}
     </div>
   )
