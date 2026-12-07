@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { House, MessageCircle, Calendar, Target, TrendingUp, LayoutGrid, ClipboardList, Eye, X, CalendarDays, UserRound } from 'lucide-react'
+import { House, MessageCircle, Calendar, Target, TrendingUp, LayoutGrid, ClipboardList, Eye, X, CalendarDays, UserRound, ChevronsLeft, ChevronsRight } from 'lucide-react'
 import { createClient, READ_ONLY_EVENT, setReadOnlyMode } from '@/lib/supabase'
 import type { Profile } from '@/lib/training'
 import { PrCelebrationHost } from '@/components/training/PrCelebration'
@@ -470,7 +470,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
         <main
           key={viewing && viewed ? `view-${viewMode}-${viewed.id}` : 'self'}
-          className={deskCoach ? 'max-w-xl mx-auto px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+104px)] lg:max-w-none lg:mx-0 lg:ml-[220px] lg:px-0 lg:pt-0 lg:pb-12' : 'max-w-xl mx-auto px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+104px)]'}
+          className={deskCoach ? 'max-w-xl mx-auto px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+104px)] lg:max-w-none lg:mx-0 lg:ml-[var(--side-w,220px)] lg:px-0 lg:pt-0 lg:pb-12' : 'max-w-xl mx-auto px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+104px)]'}
         >
           {deskCoach && <DesktopTopBar pathname={pathname} subnav={subnav} />}
           <div className={deskCoach ? 'lg:px-8 lg:pt-6' : ''}>
@@ -540,16 +540,37 @@ const DESK_NAV = [
 ]
 const isActive = (pathname: string, href: string) => (href === '/' ? pathname === '/' : pathname.startsWith(href))
 
+const SIDE_KEY = 'generals.sideCollapsed'
+
+/** Collapsible: full (220px) or an icon rail (64px). Width lives in the --side-w CSS variable so sheets and the page follow it. */
 function DesktopSidebar({ pathname, unread, name, onViewAs, onSignOut }: { pathname: string; unread: number; name: string; onViewAs: () => void; onSignOut: () => void }) {
+  const [mini, setMini] = useState(false)
+  useEffect(() => {
+    try {
+      setMini(localStorage.getItem(SIDE_KEY) === '1')
+    } catch {}
+  }, [])
+  useEffect(() => {
+    document.documentElement.style.setProperty('--side-w', mini ? '64px' : '220px')
+  }, [mini])
+  const toggle = () =>
+    setMini((v) => {
+      try {
+        localStorage.setItem(SIDE_KEY, v ? '0' : '1')
+      } catch {}
+      return !v
+    })
   return (
-    <aside className="hidden lg:flex fixed inset-y-0 left-0 z-40 w-[220px] flex-col bg-[#113694] text-white px-3 py-5">
-      <div className="flex items-center gap-2.5 px-2 mb-7">
+    <aside className={`hidden lg:flex fixed inset-y-0 left-0 z-40 ${mini ? 'w-16 px-2' : 'w-[220px] px-3'} flex-col bg-[#113694] text-white py-5 transition-[width]`}>
+      <div className={`flex items-center gap-2.5 mb-7 ${mini ? 'justify-center' : 'px-2'}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/icons/logo-512.png?v=2" alt="" className="w-9 h-9 rounded-xl" />
-        <div className="leading-tight">
-          <div className="text-sm font-extrabold">Generals</div>
-          <div className="text-[11px] font-semibold text-blue-200">Coach Portal</div>
-        </div>
+        {!mini && (
+          <div className="leading-tight">
+            <div className="text-sm font-extrabold">Generals</div>
+            <div className="text-[11px] font-semibold text-blue-200">Coach Portal</div>
+          </div>
+        )}
       </div>
       <nav className="space-y-1">
         {DESK_NAV.map((n) => {
@@ -559,25 +580,31 @@ function DesktopSidebar({ pathname, unread, name, onViewAs, onSignOut }: { pathn
             <Link
               key={n.href}
               href={n.href}
-              className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold transition ${active ? 'bg-white text-[#1746b8]' : 'text-blue-100 hover:bg-white/10'}`}
+              title={mini ? n.label : undefined}
+              className={`relative flex items-center gap-3 ${mini ? 'justify-center px-0' : 'px-3'} py-2.5 rounded-xl text-sm font-bold transition ${active ? 'bg-white text-[#1746b8]' : 'text-blue-100 hover:bg-white/10'}`}
             >
               <Icon className="w-4 h-4" />
-              <span className="flex-1">{n.label}</span>
+              {!mini && <span className="flex-1">{n.label}</span>}
               {n.href === '/messages' && unread > 0 && (
-                <span className="min-w-5 h-5 px-1 rounded-full bg-amber-400 text-amber-950 text-[10px] font-extrabold flex items-center justify-center">{unread > 9 ? '9+' : unread}</span>
+                <span className={`min-w-5 h-5 px-1 rounded-full bg-amber-400 text-amber-950 text-[10px] font-extrabold flex items-center justify-center ${mini ? 'absolute -top-1 -right-1' : ''}`}>{unread > 9 ? '9+' : unread}</span>
               )}
             </Link>
           )
         })}
       </nav>
       <div className="mt-auto space-y-3">
-        <button type="button" onClick={onViewAs} className="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-sm font-bold cursor-pointer">
-          <Eye className="w-4 h-4" /> View as Player
+        <button type="button" onClick={onViewAs} title="View as Player" className={`w-full flex items-center gap-2 ${mini ? 'justify-center px-0' : 'px-3'} py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-sm font-bold cursor-pointer`}>
+          <Eye className="w-4 h-4" /> {!mini && 'View as Player'}
         </button>
-        <div className="px-3">
-          <div className="text-sm font-extrabold truncate">{name}</div>
-          <button type="button" onClick={onSignOut} className="text-xs font-semibold text-blue-200 hover:text-white cursor-pointer">Sign Out</button>
-        </div>
+        {!mini && (
+          <div className="px-3">
+            <div className="text-sm font-extrabold truncate">{name}</div>
+            <button type="button" onClick={onSignOut} className="text-xs font-semibold text-blue-200 hover:text-white cursor-pointer">Sign Out</button>
+          </div>
+        )}
+        <button type="button" onClick={toggle} title={mini ? 'Expand menu' : 'Collapse menu'} aria-label={mini ? 'Expand menu' : 'Collapse menu'} className={`flex items-center justify-center w-9 h-9 ${mini ? 'mx-auto' : 'ml-1'} rounded-xl text-blue-200 hover:text-white hover:bg-white/10 cursor-pointer`}>
+          {mini ? <ChevronsRight className="w-4 h-4" /> : <ChevronsLeft className="w-4 h-4" />}
+        </button>
       </div>
     </aside>
   )

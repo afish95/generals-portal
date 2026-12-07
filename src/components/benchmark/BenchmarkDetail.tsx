@@ -78,7 +78,7 @@ export default function BenchmarkDetail({ m, value, mine, vs, section, onClose }
   const levels: Level[] = vs === mine || m.levels[vs] === m.levels[mine] ? [mine] : [mine, vs]
   const name = m.label.toLowerCase()
   return (
-    <div className="fixed inset-0 lg:left-[220px] z-50 bg-[#0b1f55]/50 flex items-end sm:items-center justify-center" onClick={onClose}>
+    <div className="fixed inset-0 lg:left-[var(--side-w,220px)] z-50 bg-[#0b1f55]/50 flex items-end sm:items-center justify-center" onClick={onClose}>
       <div className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl max-h-[92vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <div className="sticky top-0 bg-white z-10 px-5 pt-5 pb-3 border-b border-slate-100 flex items-start justify-between">
           <div>

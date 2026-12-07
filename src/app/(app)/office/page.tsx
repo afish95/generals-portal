@@ -21,6 +21,8 @@ import TemplatesTab from '@/components/library/TemplatesTab'
 import { SubTabs } from '@/components/office/roster/shared'
 import { PROFILE_FIELDS, type Exercise, type Group, type Profile } from '@/lib/training'
 import NotificationsTab from '@/components/office/NotificationsTab'
+import ScoutingData from '@/components/office/scouting/ScoutingData'
+import ReportBuilder from '@/components/office/scouting/report/ReportBuilder'
 
 const SECTIONS = [
   {
@@ -53,6 +55,16 @@ const SECTIONS = [
       { key: 'data', label: 'Player Data' },
       { key: 'gamestats', label: 'Game Stats' },
       { key: 'rapsodo', label: 'Rapsodo' },
+    ],
+  },
+  {
+    key: 'scouting',
+    label: 'Scouting',
+    subs: [
+      { key: 'scout_offense', label: 'Offensive Scouting' },
+      { key: 'scout_defense', label: 'Defensive Positioning' },
+      { key: 'scout_pitching', label: 'Pitching Scouting' },
+      { key: 'scout_data', label: 'Data' },
     ],
   },
   {
@@ -146,9 +158,9 @@ export default function CoachOfficePage() {
       <div className="lg:hidden">
         <PageTitle title="Coach Office" subtitle="Build the program. You’re in control." />
       </div>
-      <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-white border border-slate-200 mb-3 lg:hidden">
+      <div className="grid grid-cols-5 gap-1 p-1 rounded-2xl bg-white border border-slate-200 mb-3 lg:hidden">
         {MAIN.map((t) => (
-          <button key={t.key} type="button" onClick={() => goSection(t.key)} className={`py-2 rounded-xl text-xs font-extrabold cursor-pointer ${section.key === t.key ? 'bg-[#1746b8] text-white' : 'text-slate-500'}`}>
+          <button key={t.key} type="button" onClick={() => goSection(t.key)} className={`py-2 rounded-xl text-[11px] font-extrabold cursor-pointer ${section.key === t.key ? 'bg-[#1746b8] text-white' : 'text-slate-500'}`}>
             {t.label}
           </button>
         ))}
@@ -171,6 +183,11 @@ export default function CoachOfficePage() {
       {tab === 'graphics' && <GraphicsTab />}
       {tab === 'gamestats' && <GameStatsImport players={players} />}
       {tab === 'rapsodo' && <RapsodoImport />}
+      {tab === 'scout_data' && <ScoutingData />}
+      {tab === 'scout_offense' && <ReportBuilder kind="offense" key="offense" />}
+      {(tab === 'scout_defense' || tab === 'scout_pitching') && (
+        <EmptyState title="Coming next" body="Offensive Scouting is first. Defensive Positioning and Pitching Scouting widgets are next." />
+      )}
     </div>
   )
 }
