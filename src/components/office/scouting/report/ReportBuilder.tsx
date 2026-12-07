@@ -180,6 +180,25 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
     setSel(null)
   }
 
+  // Keyboard: Delete/Backspace removes the selected chart(s), ⌘/Ctrl+Z undoes, Esc clears the selection
+  const keyRef = useRef({ removeSel, undo, clear: () => setSel(null) })
+  keyRef.current = { removeSel, undo, clear: () => setSel(null) }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault()
+        keyRef.current.removeSel()
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault()
+        keyRef.current.undo()
+      } else if (e.key === 'Escape') keyRef.current.clear()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
   /** Dragged off its page: drop onto whichever page is under the pointer. */
   const pageAt = (x: number, y: number) => {
     for (const el of document.elementsFromPoint(x, y)) {

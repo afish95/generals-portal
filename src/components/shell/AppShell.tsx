@@ -602,8 +602,8 @@ function DesktopSidebar({ pathname, unread, name, onViewAs, onSignOut }: { pathn
             <button type="button" onClick={onSignOut} className="text-xs font-semibold text-blue-200 hover:text-white cursor-pointer">Sign Out</button>
           </div>
         )}
-        <button type="button" onClick={toggle} title={mini ? 'Expand menu' : 'Collapse menu'} className={`w-full flex items-center gap-2 ${mini ? 'justify-center px-0' : 'px-3'} py-2 rounded-xl text-blue-200 hover:text-white hover:bg-white/10 text-xs font-bold cursor-pointer`}>
-          {mini ? <ChevronsRight className="w-4 h-4" /> : <><ChevronsLeft className="w-4 h-4" /> Collapse Menu</>}
+        <button type="button" onClick={toggle} title={mini ? 'Expand menu' : 'Collapse menu'} aria-label={mini ? 'Expand menu' : 'Collapse menu'} className={`flex items-center justify-center w-9 h-9 ${mini ? 'mx-auto' : 'ml-1'} rounded-xl text-blue-200 hover:text-white hover:bg-white/10 cursor-pointer`}>
+          {mini ? <ChevronsRight className="w-4 h-4" /> : <ChevronsLeft className="w-4 h-4" />}
         </button>
       </div>
     </aside>
