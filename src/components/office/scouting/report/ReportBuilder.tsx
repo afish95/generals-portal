@@ -457,6 +457,18 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
                   </div>
                 </div>
               )}
+              {cat.sort && (
+                <div>
+                  <span className={h}>Sort By</span>
+                  <div className="grid grid-cols-3 gap-1 mt-1">
+                    {([['default', cat.sort], ['name', 'Name'], ['jersey', 'Jersey #']] as const).map(([k, l]) => (
+                      <button key={k} type="button" onClick={() => setProps({ sort: k })} className={`py-1.5 rounded-lg text-[11px] font-extrabold cursor-pointer ${(selW.props.sort || 'default') === k ? 'bg-[#1746b8] text-white' : 'bg-slate-100 text-slate-600'}`}>
+                        {l}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               {cat.count && (
                 <label className="block">
                   <span className={h}>Last PAs Shown · {selW.props.count || 10}</span>

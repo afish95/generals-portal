@@ -21,6 +21,7 @@ export type WProps = {
   headerStyle?: HeaderStyle
   bg?: string // card background
   align?: 'left' | 'center'
+  sort?: 'default' | 'name' | 'jersey'
 }
 export type Widget = { id: string; type: WType; x: number; y: number; w: number; h: number; props: WProps }
 export type PageSize = 'letter' | 'legal' | 'tabloid' | 'card4x6' | 'card3x5'
@@ -94,21 +95,21 @@ export const metricOf = (k: string) => METRICS.find((m) => m.key === k)
 
 // ================================================================ catalog + editable elements
 type Element = { key: string; label: string; off?: boolean /* hidden by default */ }
-export type CatalogItem = { type: WType; label: string; blurb: string; w: number; h: number; perPlayer?: boolean; elements: Element[]; cols?: string[]; count?: boolean; metricPick?: boolean; minPa?: boolean; text?: boolean }
+export type CatalogItem = { type: WType; label: string; blurb: string; w: number; h: number; perPlayer?: boolean; elements: Element[]; cols?: string[]; count?: boolean; metricPick?: boolean; minPa?: boolean; text?: boolean; sort?: string /* what Default means */ }
 const HEADER: Element = { key: 'header', label: 'Title Bar' }
 const FOOT: Element = { key: 'foot', label: 'Footnote' }
 export const CATALOG: CatalogItem[] = [
   { type: 'title', label: 'Title Header', blurb: 'Logo, title, team, games', w: 34, h: 3, elements: [{ key: 'logo', label: 'Logo' }, { key: 'sub', label: 'Team & Games Line' }] },
   { type: 'kpis', label: 'Team Stat Tiles', blurb: 'Pick any team stats as tiles', w: 34, h: 3, elements: [HEADER], cols: ['avg', 'obp', 'slg', 'kpct', 'bbpct', 'gbpct', 'fpsw', 'contact'] },
-  { type: 'lineup', label: 'Lineup Table', blurb: 'Every picked hitter, heat colors, approach', w: 34, h: 9, elements: [HEADER, { key: 'order', label: 'Order #' }, { key: 'num', label: 'Jersey & B/T' }, { key: 'form', label: 'Hot / Cold' }, { key: 'heat', label: 'Heat Colors' }, { key: 'approach', label: 'Approach' }, FOOT], cols: ['pa', 'avg', 'obp', 'slg', 'kpct', 'bbpct', 'gbpct', 'contact', 'fpsw'] },
-  { type: 'table', label: 'Custom Stat Table', blurb: 'Your own columns for the picked hitters', w: 34, h: 9, minPa: true, elements: [HEADER, { key: 'num', label: 'Jersey & B/T' }, { key: 'heat', label: 'Heat Colors' }], cols: ['pa', 'avg', 'ops', 'kpct', 'bbpct'] },
+  { type: 'lineup', label: 'Lineup Table', blurb: 'Every picked hitter, heat colors, approach', w: 34, h: 9, sort: 'Lineup Order', elements: [HEADER, { key: 'order', label: 'Order #' }, { key: 'num', label: 'Jersey & B/T' }, { key: 'form', label: 'Hot / Cold' }, { key: 'heat', label: 'Heat Colors' }, { key: 'approach', label: 'Approach' }, FOOT], cols: ['pa', 'avg', 'obp', 'slg', 'kpct', 'bbpct', 'gbpct', 'contact', 'fpsw'] },
+  { type: 'table', label: 'Custom Stat Table', blurb: 'Your own columns for the picked hitters', w: 34, h: 9, minPa: true, sort: 'Lineup Order', elements: [HEADER, { key: 'num', label: 'Jersey & B/T' }, { key: 'heat', label: 'Heat Colors' }], cols: ['pa', 'avg', 'ops', 'kpct', 'bbpct'] },
   { type: 'spray', label: 'Spray Chart', blurb: '643-style zones, GB/LD/FB dots', w: 12, h: 11, perPlayer: true, elements: [HEADER, { key: 'wedges', label: 'Zone Shading' }, { key: 'pcts', label: 'Zone %' }, { key: 'dots', label: 'Ball Dots' }, { key: 'legend', label: 'GB/LD/FB Legend' }, { key: 'bip', label: 'BIP Count' }] },
-  { type: 'last10', label: 'Last 10 PA (Hot / Cold)', blurb: 'Result chips and form tag', w: 34, h: 8, count: true, elements: [HEADER, { key: 'form', label: 'Hot / Cold' }, FOOT] },
+  { type: 'last10', label: 'Last 10 PA (Hot / Cold)', blurb: 'Result chips and form tag', w: 34, h: 8, count: true, sort: 'Lineup Order', elements: [HEADER, { key: 'form', label: 'Hot / Cold' }, FOOT] },
   { type: 'swingmap', label: 'Swing Map by Count', blurb: 'Swing or whiff % in each count', w: 12, h: 9, perPlayer: true, metricPick: true, elements: [HEADER, { key: 'n', label: 'Pitch Counts' }, { key: 'summary', label: 'Summary Line' }] },
   { type: 'kbb', label: 'Strikeouts vs Walks', blurb: 'K% vs BB% quadrants', w: 17, h: 12, minPa: true, elements: [HEADER, { key: 'zones', label: 'Quadrant Colors' }, { key: 'zlabels', label: 'Quadrant Labels' }, { key: 'names', label: 'Names' }, { key: 'size', label: 'Bubble Size = PA' }] },
-  { type: 'contact', label: 'Contact Profile', blurb: 'High / Low contact hitters', w: 17, h: 10, minPa: true, elements: [HEADER, { key: 'tags', label: 'High / Avg / Low Tags' }, FOOT] },
-  { type: 'twostrike', label: '2-Strike Hitting', blurb: 'Who battles with 2 strikes', w: 17, h: 9, minPa: true, elements: [HEADER, { key: 'heat', label: 'Heat Colors' }, FOOT], cols: ['k2pa', 'k2avg', 'k2k', 'k2foul', 'k2bip'] },
-  { type: 'chase', label: 'Expands the Zone', blurb: 'Swings when behind, K swinging vs looking', w: 17, h: 9, minPa: true, elements: [HEADER, { key: 'heat', label: 'Heat Colors' }, FOOT], cols: ['swbehind', 'whbehind', 'ksw', 'klook'] },
+  { type: 'contact', label: 'Contact Profile', blurb: 'High / Low contact hitters', w: 17, h: 10, minPa: true, sort: 'Contact %', elements: [HEADER, { key: 'tags', label: 'High / Avg / Low Tags' }, FOOT] },
+  { type: 'twostrike', label: '2-Strike Hitting', blurb: 'Who battles with 2 strikes', w: 17, h: 9, minPa: true, sort: '2K K%', elements: [HEADER, { key: 'heat', label: 'Heat Colors' }, FOOT], cols: ['k2pa', 'k2avg', 'k2k', 'k2foul', 'k2bip'] },
+  { type: 'chase', label: 'Expands the Zone', blurb: 'Swings when behind, K swinging vs looking', w: 17, h: 9, minPa: true, sort: 'Swing Behind', elements: [HEADER, { key: 'heat', label: 'Heat Colors' }, FOOT], cols: ['swbehind', 'whbehind', 'ksw', 'klook'] },
   { type: 'hittercard', label: 'Hitter Card', blurb: 'Number, splits, spray, last 10, tags, notes', w: 34, h: 10, perPlayer: true, count: true, text: true, elements: [{ key: 'id', label: 'Number Box' }, { key: 'splits', label: 'Splits Table' }, { key: 'line', label: 'Stat Line' }, { key: 'last', label: 'Last PAs' }, { key: 'tags', label: 'Approach Tags' }, { key: 'spray', label: 'Spray Chart' }, { key: 'notes', label: 'Notes Box' }] },
   { type: 'text', label: 'Notes', blurb: 'Free text', w: 17, h: 5, text: true, elements: [HEADER] },
 ]
@@ -141,6 +142,13 @@ const short = (n: string) => {
   const p = n.split(' ')
   return p.length > 1 && !n.startsWith('#') ? `${p[0][0]}. ${p.slice(1).join(' ')}` : n
 }
+/** Re-order rows by name or jersey; 'default' keeps each chart's own order. */
+const sortRows = (rows: HitterLine[], by: WProps['sort']) => {
+  if (by === 'name') return [...rows].sort((a, b) => lastName(a.name).localeCompare(lastName(b.name)) || a.name.localeCompare(b.name))
+  if (by === 'jersey') return [...rows].sort((a, b) => (Number(a.jersey) || 999) - (Number(b.jersey) || 999) || a.name.localeCompare(b.name))
+  return rows
+}
+const lastName = (n: string) => (n.startsWith('#') ? `~${n}` : n.split(' ').slice(-1)[0])
 const tag = (L: HitterLine) => [L.jersey ? `#${L.jersey}` : null, L.bats || L.throws ? `${L.bats ?? '–'}/${L.throws ?? '–'}` : null].filter(Boolean).join(' ')
 /** Red = good for them, green = good for us. */
 const heat = (t: number | null | undefined) => {
@@ -348,7 +356,7 @@ function KBB({ ls, o, accent }: { ls: HitterLine[]; o: { zones: boolean; zlabels
 }
 
 // ================================================================ table helper
-function StatTable({ rows, cols, heatOn, num, order, form: showForm, approachCol, accent }: { rows: HitterLine[]; cols: Metric[]; heatOn: boolean; num: boolean; order?: boolean; form?: boolean; approachCol?: boolean; accent: string }) {
+function StatTable({ rows, cols, heatOn, num, order, orderOf, form: showForm, approachCol, accent }: { rows: HitterLine[]; cols: Metric[]; heatOn: boolean; num: boolean; order?: boolean; orderOf?: (L: HitterLine) => number; form?: boolean; approachCol?: boolean; accent: string }) {
   return (
     <table className="w-full text-[0.82em] tabular-nums">
       <thead>
@@ -364,7 +372,7 @@ function StatTable({ rows, cols, heatOn, num, order, form: showForm, approachCol
       <tbody>
         {rows.map((L, i) => (
           <tr key={L.name} className="border-t border-slate-200 text-right">
-            {order && <td className="text-left font-black text-slate-500">{i + 1}</td>}
+            {order && <td className="text-left font-black text-slate-500">{orderOf ? orderOf(L) : i + 1}</td>}
             <td className="text-left font-extrabold text-slate-900 whitespace-nowrap">
               {order ? L.name : short(L.name)} {num && <span className="text-slate-400 font-bold">{tag(L)}</span>} {showForm && <FormTag L={L} />}
             </td>
@@ -429,7 +437,7 @@ export function WidgetBody({ w, ctx }: { w: Widget; ctx: WidgetCtx }) {
       return (
         <div className="h-full flex flex-col overflow-hidden">
           <Head look={look}>{title || 'Expected Lineup · vs Grant'}</Head>
-          <StatTable rows={sel} cols={colsOf(w)} heatOn={on('heat')} num={on('num')} order={on('order')} form={on('form')} approachCol={on('approach')} accent={look.accent} />
+          <StatTable rows={sortRows(sel, p.sort)} cols={colsOf(w)} heatOn={on('heat')} num={on('num')} order={on('order')} orderOf={(L) => sel.indexOf(L) + 1} form={on('form')} approachCol={on('approach')} accent={look.accent} />
           <Foot>Red = dangerous for us, green = attackable. From plate appearances vs Grant.</Foot>
         </div>
       )
@@ -438,7 +446,7 @@ export function WidgetBody({ w, ctx }: { w: Widget; ctx: WidgetCtx }) {
       return (
         <div className="h-full flex flex-col overflow-hidden">
           <Head look={look}>{title || 'Stats'}</Head>
-          <StatTable rows={many} cols={colsOf(w)} heatOn={on('heat')} num={on('num')} accent={look.accent} />
+          <StatTable rows={sortRows(many, p.sort)} cols={colsOf(w)} heatOn={on('heat')} num={on('num')} accent={look.accent} />
         </div>
       )
     case 'spray':
@@ -466,7 +474,7 @@ export function WidgetBody({ w, ctx }: { w: Widget; ctx: WidgetCtx }) {
         <div className="h-full flex flex-col overflow-hidden">
           <Head look={look}>{title || `Last ${n} Plate Appearances`}</Head>
           <div className="space-y-[0.25em]">
-            {sel.map((L) => (
+            {sortRows(sel, p.sort).map((L) => (
               <div key={L.name} className="flex items-center gap-[0.4em]">
                 <div className="w-[9em] shrink-0 text-[0.85em] font-extrabold text-slate-900 truncate">{short(L.name)}</div>
                 <div className="flex gap-[0.15em] flex-1 min-w-0 flex-wrap">{L.last.slice(0, n).map((x) => <Chip key={`${x.game_id}${x.pa_number}`} r={x.pa_result} />)}</div>
@@ -486,7 +494,7 @@ export function WidgetBody({ w, ctx }: { w: Widget; ctx: WidgetCtx }) {
         </div>
       )
     case 'contact': {
-      const ls = [...many].filter((l) => l.contactPct != null).sort((a, b) => (b.contactPct ?? 0) - (a.contactPct ?? 0))
+      const ls = sortRows([...many].filter((l) => l.contactPct != null).sort((a, b) => (b.contactPct ?? 0) - (a.contactPct ?? 0)), p.sort)
       return (
         <div className="h-full flex flex-col overflow-hidden">
           <Head look={look}>{title || 'Contact Profile'}</Head>
@@ -514,7 +522,7 @@ export function WidgetBody({ w, ctx }: { w: Widget; ctx: WidgetCtx }) {
       )
     }
     case 'twostrike': {
-      const ls = [...many].filter((l) => l.twoK.pa > 0).sort((a, b) => b.twoK.k / b.twoK.pa - a.twoK.k / a.twoK.pa)
+      const ls = sortRows([...many].filter((l) => l.twoK.pa > 0).sort((a, b) => b.twoK.k / b.twoK.pa - a.twoK.k / a.twoK.pa), p.sort)
       return (
         <div className="h-full flex flex-col overflow-hidden">
           <Head look={look}>{title || '2-Strike Hitting'}</Head>
@@ -524,7 +532,7 @@ export function WidgetBody({ w, ctx }: { w: Widget; ctx: WidgetCtx }) {
       )
     }
     case 'chase': {
-      const ls = [...many].filter((l) => l.ahead.pitches >= 3).sort((a, b) => b.ahead.swings / b.ahead.pitches - a.ahead.swings / a.ahead.pitches)
+      const ls = sortRows([...many].filter((l) => l.ahead.pitches >= 3).sort((a, b) => b.ahead.swings / b.ahead.pitches - a.ahead.swings / a.ahead.pitches), p.sort)
       return (
         <div className="h-full flex flex-col overflow-hidden">
           <Head look={look}>{title || 'Expands the Zone'}</Head>
