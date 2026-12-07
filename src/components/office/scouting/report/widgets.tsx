@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { approach, avg3, contactTag, form, inScenario, pct, positionCalls, RESULT_SHORT, resultTone, SCENARIOS, sprayOf, TRAJ, TRAJ_COLOR, type HitterLine, type ScenarioKey, type SprayData } from '@/lib/scoutStats'
 
 // ================================================================ model
-export type WType = 'title' | 'kpis' | 'lineup' | 'table' | 'spray' | 'last10' | 'swingmap' | 'kbb' | 'contact' | 'twostrike' | 'chase' | 'hittercard' | 'text' | 'posrow' | 'posgrid' | 'shortgame' | 'scorecards'
+export type WType = 'title' | 'kpis' | 'lineup' | 'table' | 'spray' | 'last10' | 'swingmap' | 'kbb' | 'contact' | 'twostrike' | 'chase' | 'hittercard' | 'text' | 'posrow' | 'posgrid' | 'shortgame' | 'scorecards' | 'legend'
 export type HeaderStyle = 'line' | 'bar' | 'none'
 export type WProps = {
   title?: string
@@ -125,7 +125,7 @@ export const CATALOG: CatalogItem[] = [
     slot: true,
     dotPick: true,
     kinds: ['defense'],
-    elements: [{ key: 'id', label: 'Name Box' }, { key: 'cards', label: 'Approach Scorecards' }, ...SCENARIOS.map((x) => ({ key: x.key, label: x.label })), { key: 'run', label: 'Bunts & Steals' }, { key: 'legend', label: 'Dot Legend' }],
+    elements: [{ key: 'id', label: 'Name Box' }, { key: 'cards', label: 'Approach Scorecards' }, ...SCENARIOS.map((x) => ({ key: x.key, label: x.label })), { key: 'run', label: 'Bunts & Steals' }, { key: 'legend', label: 'Dot Legend', off: true }],
   },
   {
     type: 'posgrid',
@@ -138,6 +138,7 @@ export const CATALOG: CatalogItem[] = [
     kinds: ['defense'],
     elements: [HEADER, { key: 'num', label: 'Jersey & B/T' }, { key: 'color', label: 'Colors' }, { key: 'legend', label: 'Legend' }],
   },
+  { type: 'legend', label: 'Spray Legend', blurb: 'One key for every spray on the page: results or GB/LD/FB', w: 44, h: 2, dotPick: true, kinds: ['offense', 'defense'], elements: [] },
   { type: 'scorecards', label: 'Approach Scorecards', blurb: '0-0 Swing %, K%, BB%, Contact % in color + approach summary', w: 12, h: 7, perPlayer: true, slot: true, kinds: ['offense', 'defense'], elements: [HEADER, { key: 'approach', label: 'Approach Summary' }] },
   { type: 'shortgame', label: 'Bunts & Steals', blurb: 'Bunt attempts, bunt hits, sacs, SB attempts and SB%', w: 22, h: 9, sort: 'Lineup Order', kinds: ['defense'], elements: [HEADER, { key: 'num', label: 'Jersey & B/T' }] },
 ]
@@ -430,10 +431,10 @@ function StatTable({ rows, cols, heatOn, num, order, orderOf, form: showForm, ap
 }
 
 // ================================================================ approach scorecards
-/** 0 = good for us … 1 = dangerous. 0-0 swing is style, not danger: amber = jumps early, blue = takes. */
+/** Red = high, green = low (K%, BB%, Contact). 0-0 swing is style: amber = jumps early, blue = takes. */
 const CARDS: { key: string; label: string; get: (L: HitterLine) => number | null; color: (v: number) => string }[] = [
   { key: 'fpsw', label: '0-0 Swing', get: (L) => L.firstPitchSwing, color: (v) => (v >= 0.4 ? '#fcd34d' : v <= 0.15 ? '#bfdbfe' : '#f1f5f9') },
-  { key: 'kpct', label: 'K%', get: (L) => L.kPct, color: (v) => heat(1 - lin(0.08, 0.4)(v)) || '#f1f5f9' },
+  { key: 'kpct', label: 'K%', get: (L) => L.kPct, color: (v) => heat(lin(0.08, 0.4)(v)) || '#f1f5f9' },
   { key: 'bbpct', label: 'BB%', get: (L) => L.bbPct, color: (v) => heat(lin(0, 0.2)(v)) || '#f1f5f9' },
   { key: 'contact', label: 'Contact', get: (L) => L.contactPct, color: (v) => heat(lin(0.6, 0.92)(v)) || '#f1f5f9' },
 ]
@@ -700,16 +701,22 @@ export function WidgetBody({ w, ctx }: { w: Widget; ctx: WidgetCtx }) {
       return (
         <div className="h-full flex gap-[0.4em] overflow-hidden">
           {on('id') && (
-            <div className="w-[8.5em] shrink-0 rounded-[0.4em] border border-slate-300 flex flex-col items-center justify-center text-center p-[0.3em]">
-              <div className="text-[2em] font-black leading-none" style={{ color: look.accent }}>{L.jersey ? `#${L.jersey}` : '–'}</div>
-              <div className="text-[0.95em] font-black text-slate-900 leading-tight">{L.name}</div>
-              <div className="text-[0.75em] font-bold text-slate-500">B/T: {L.bats ?? '–'}/{L.throws ?? '–'} · {L.pa} PA</div>
+            <div className={`${on('cards') ? 'w-[13em]' : 'w-[8.5em]'} shrink-0 rounded-[0.4em] border border-slate-300 flex flex-col items-center justify-center text-center p-[0.3em] gap-[0.15em] overflow-hidden`}>
+              <div className="flex items-baseline gap-[0.3em] justify-center">
+                <span className={`${on('cards') ? 'text-[1.5em]' : 'text-[2em]'} font-black leading-none`} style={{ color: look.accent }}>{L.jersey ? `#${L.jersey}` : '–'}</span>
+                {on('cards') && <span className="text-[0.95em] font-black text-slate-900 leading-tight truncate">{L.name}</span>}
+              </div>
+              {!on('cards') && <div className="text-[0.95em] font-black text-slate-900 leading-tight">{L.name}</div>}
+              <div className="text-[0.72em] font-bold text-slate-500">B/T: {L.bats ?? '–'}/{L.throws ?? '–'} · {L.pa} PA</div>
               {on('run') && (
-                <div className="text-[0.7em] font-bold text-slate-600 mt-[0.3em] leading-snug">
-                  Bunts {L.bunts.att} · Hits {L.bunts.hits} · Sac {L.bunts.sac}
-                  <br />
-                  SB {L.sb}/{L.sb + L.cs}
+                <div className="text-[0.66em] font-bold text-slate-600 leading-snug">
+                  Bunts {L.bunts.att} · Hits {L.bunts.hits} · Sac {L.bunts.sac} · SB {L.sb}/{L.sb + L.cs}
                   {L.sb + L.cs ? ` · ${Math.round((100 * L.sb) / (L.sb + L.cs))}%` : ''}
+                </div>
+              )}
+              {on('cards') && (
+                <div className="w-full text-left">
+                  <Scorecards L={L} accent={look.accent} summary compact />
                 </div>
               )}
               {on('legend') && byResult && (
@@ -722,11 +729,6 @@ export function WidgetBody({ w, ctx }: { w: Widget; ctx: WidgetCtx }) {
                   ))}
                 </div>
               )}
-            </div>
-          )}
-          {on('cards') && (
-            <div className="w-[11em] shrink-0">
-              <Scorecards L={L} accent={look.accent} summary compact />
             </div>
           )}
           <div className="flex-1 grid gap-[0.3em] min-w-0" style={{ gridTemplateColumns: `repeat(${Math.max(1, scen.length)}, minmax(0, 1fr))` }}>
@@ -793,6 +795,28 @@ export function WidgetBody({ w, ctx }: { w: Widget; ctx: WidgetCtx }) {
               PULL / STR / OPPO = shade that way (blue pull, amber oppo). OF + = play deep (extra-base hits), − = play in (bloops). IN = corners in (2+ bunts). – = fewer than 3 balls. Set Bats in Data → Rosters for pull/oppo; otherwise it shows the side.
             </div>
           )}
+        </div>
+      )
+    }
+    case 'legend': {
+      const items: [string, string][] = (p.dots || 'result') === 'result' ? RESULT_LEGEND.map(([k, r]) => [k, RESULT_COLOR[r]]) : TRAJ.map((t) => [t, TRAJ_COLOR[t]])
+      return (
+        <div className="h-full flex items-center gap-[0.8em] flex-wrap" style={{ justifyContent: p.align === 'center' ? 'center' : undefined }}>
+          <span className="text-[0.8em] font-black uppercase" style={{ color: look.accent }}>{title || 'Spray Key'}</span>
+          {items.map(([k, c]) => (
+            <span key={k} className="flex items-center gap-[0.25em] text-[0.8em] font-bold text-slate-700">
+              <span className="w-[0.8em] h-[0.8em] rounded-full inline-block border border-white" style={{ background: c }} />
+              {k}
+            </span>
+          ))}
+          <span className="flex items-center gap-[0.3em] text-[0.75em] font-bold text-slate-500 ml-auto">
+            {[['#ffffff', '0–10%'], ['#C0DD97', '11–20%'], ['#639922', '21–30%'], ['#27500A', '31%+']].map(([c, l]) => (
+              <span key={l} className="flex items-center gap-[0.2em]">
+                <span className="w-[0.9em] h-[0.9em] inline-block border border-slate-400" style={{ background: c }} />
+                {l}
+              </span>
+            ))}
+          </span>
         </div>
       )
     }

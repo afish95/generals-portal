@@ -14,13 +14,13 @@ const W = (type: WType, x: number, y: number, w: number, h: number, props: Recor
 
 export function defaultDoc(kind: ReportKind): ReportDoc {
   if (kind === 'defense') {
-    const rows = (from: number) => Array.from({ length: 4 }, (_, i) => W('posrow', 0, Math.round(i * 8.67), 44, 8, { slot: from + i, border: true }))
+    const rows = (from: number) => [W('legend', 0, 0, 44, 2, { border: false }), ...Array.from({ length: 4 }, (_, i) => W('posrow', 0, 2 + Math.round(i * 8), 44, 8, { slot: from + i, border: true }))]
     return {
       pages: [
         { id: uid(), size: 'letter', landscape: true, widgets: [W('title', 0, 0, 44, 3, { title: 'Defensive Positioning' }), W('posgrid', 0, 3, 44, 18), W('shortgame', 0, 22, 26, 11), W('text', 26, 22, 18, 11, { title: 'Notes' })] },
         { id: uid(), size: 'letter', landscape: true, widgets: rows(1) },
         { id: uid(), size: 'letter', landscape: true, widgets: rows(5) },
-        { id: uid(), size: 'letter', landscape: true, widgets: [W('posrow', 0, 0, 44, 8, { slot: 9, border: true })] },
+        { id: uid(), size: 'letter', landscape: true, widgets: [W('legend', 0, 0, 44, 2, { border: false }), W('posrow', 0, 2, 44, 8, { slot: 9, border: true })] },
         { id: uid(), size: 'card4x6', landscape: true, widgets: [W('posgrid', 0, 0, 24, 16, { font: 1, title: 'Positioning', hide: ['legend'] })] },
       ],
     }

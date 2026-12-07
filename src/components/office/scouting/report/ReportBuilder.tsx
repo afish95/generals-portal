@@ -109,11 +109,14 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
           id: uid(),
           size: 'letter',
           landscape: def,
-          widgets: chunk.map((name, j) =>
-            def
-              ? { id: uid(), type: 'posrow' as const, x: 0, y: Math.round(j * 8.67), w: 44, h: 8, props: { border: true, player: name } }
-              : { id: uid(), type: 'hittercard' as const, x: 0, y: j * 11, w: 34, h: 10, props: { border: true, player: name } }
-          ),
+          widgets: [
+            ...(def ? [{ id: uid(), type: 'legend' as const, x: 0, y: 0, w: 44, h: 2, props: { border: false } }] : []),
+            ...chunk.map((name, j) =>
+              def
+                ? { id: uid(), type: 'posrow' as const, x: 0, y: 2 + j * 8, w: 44, h: 8, props: { border: true, player: name } }
+                : { id: uid(), type: 'hittercard' as const, x: 0, y: j * 11, w: 34, h: 10, props: { border: true, player: name } }
+            ),
+          ],
         })
       }
       return { pages }
