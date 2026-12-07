@@ -620,7 +620,7 @@ function DesktopTopBar({ pathname, subnav }: { pathname: string; subnav: Subnav 
           <h1 className="text-xl font-extrabold text-slate-900">{section}</h1>
           <span className="text-xs font-semibold text-slate-500">{date}</span>
         </div>
-        <div className="flex gap-6 mt-2 overflow-x-auto">
+        <div className="flex gap-6 mt-2 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {subnav ? (
             subnav.tabs.map((t) => (
               <button

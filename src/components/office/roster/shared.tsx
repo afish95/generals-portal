@@ -67,7 +67,7 @@ export function NoLoginBadge() {
 /** Secondary navigation inside one Coach Office area. */
 export function SubTabs<T extends string>({ tabs, active, onChange }: { tabs: { key: T; label: string; count?: number }[]; active: T; onChange: (k: T) => void }) {
   return (
-    <div className="flex gap-1 overflow-x-auto border-b border-slate-200 mb-4 -mx-1 px-1">
+    <div className="flex gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden border-b border-slate-200 mb-4 -mx-1 px-1">
       {tabs.map((t) => (
         <button
           key={t.key}
