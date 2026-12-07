@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { approach, avg3, contactTag, form, inScenario, pct, positionCalls, RESULT_SHORT, resultTone, SCENARIOS, sprayOf, TRAJ, TRAJ_COLOR, type HitterLine, type ScenarioKey, type SprayData } from '@/lib/scoutStats'
 
 // ================================================================ model
-export type WType = 'title' | 'kpis' | 'lineup' | 'table' | 'spray' | 'last10' | 'swingmap' | 'kbb' | 'contact' | 'twostrike' | 'chase' | 'hittercard' | 'text' | 'posrow' | 'posgrid' | 'shortgame'
+export type WType = 'title' | 'kpis' | 'lineup' | 'table' | 'spray' | 'last10' | 'swingmap' | 'kbb' | 'contact' | 'twostrike' | 'chase' | 'hittercard' | 'text' | 'posrow' | 'posgrid' | 'shortgame' | 'scorecards'
 export type HeaderStyle = 'line' | 'bar' | 'none'
 export type WProps = {
   title?: string
@@ -125,7 +125,7 @@ export const CATALOG: CatalogItem[] = [
     slot: true,
     dotPick: true,
     kinds: ['defense'],
-    elements: [{ key: 'id', label: 'Name Box' }, ...SCENARIOS.map((x) => ({ key: x.key, label: x.label })), { key: 'run', label: 'Bunts & Steals' }, { key: 'legend', label: 'Dot Legend' }],
+    elements: [{ key: 'id', label: 'Name Box' }, { key: 'cards', label: 'Approach Scorecards' }, ...SCENARIOS.map((x) => ({ key: x.key, label: x.label })), { key: 'run', label: 'Bunts & Steals' }, { key: 'legend', label: 'Dot Legend' }],
   },
   {
     type: 'posgrid',
@@ -138,6 +138,7 @@ export const CATALOG: CatalogItem[] = [
     kinds: ['defense'],
     elements: [HEADER, { key: 'num', label: 'Jersey & B/T' }, { key: 'color', label: 'Colors' }, { key: 'legend', label: 'Legend' }],
   },
+  { type: 'scorecards', label: 'Approach Scorecards', blurb: '0-0 Swing %, K%, BB%, Contact % in color + approach summary', w: 12, h: 7, perPlayer: true, slot: true, kinds: ['offense', 'defense'], elements: [HEADER, { key: 'approach', label: 'Approach Summary' }] },
   { type: 'shortgame', label: 'Bunts & Steals', blurb: 'Bunt attempts, bunt hits, sacs, SB attempts and SB%', w: 22, h: 9, sort: 'Lineup Order', kinds: ['defense'], elements: [HEADER, { key: 'num', label: 'Jersey & B/T' }] },
 ]
 export const typesFor = (kind: 'offense' | 'defense' | 'pitching') =>
@@ -428,6 +429,54 @@ function StatTable({ rows, cols, heatOn, num, order, orderOf, form: showForm, ap
   )
 }
 
+// ================================================================ approach scorecards
+/** 0 = good for us … 1 = dangerous. 0-0 swing is style, not danger: amber = jumps early, blue = takes. */
+const CARDS: { key: string; label: string; get: (L: HitterLine) => number | null; color: (v: number) => string }[] = [
+  { key: 'fpsw', label: '0-0 Swing', get: (L) => L.firstPitchSwing, color: (v) => (v >= 0.4 ? '#fcd34d' : v <= 0.15 ? '#bfdbfe' : '#f1f5f9') },
+  { key: 'kpct', label: 'K%', get: (L) => L.kPct, color: (v) => heat(1 - lin(0.08, 0.4)(v)) || '#f1f5f9' },
+  { key: 'bbpct', label: 'BB%', get: (L) => L.bbPct, color: (v) => heat(lin(0, 0.2)(v)) || '#f1f5f9' },
+  { key: 'contact', label: 'Contact', get: (L) => L.contactPct, color: (v) => heat(lin(0.6, 0.92)(v)) || '#f1f5f9' },
+]
+/** One-line read for the coach, from the same numbers. */
+export function approachSummary(L: HitterLine): string {
+  if (L.pa < 4) return 'Small sample.'
+  const parts: string[] = []
+  const fp = L.firstPitchSwing
+  if (fp != null) parts.push(fp >= 0.4 ? 'Ambushes first pitch: start him off-speed or off the plate' : fp <= 0.15 ? 'Takes first pitch: steal strike one' : 'Picks his spots early')
+  const c = contactTag(L)
+  if (c === 'High') parts.push('puts the ball in play, pitch to contact with location')
+  else if (c === 'Low') parts.push('swing-and-miss, expand with 2 strikes')
+  if (L.kPct != null && L.kPct >= 0.28) parts.push('strikes out a lot')
+  if (L.bbPct != null && L.bbPct >= 0.14) parts.push('will take a walk, don’t nibble')
+  if (L.k >= 3 && L.kLooking / L.k >= 0.5) parts.push('freezes on strike three')
+  if (L.twoK.pa >= 4 && L.twoK.k / L.twoK.pa <= 0.25) parts.push('tough with 2 strikes')
+  const s = parts.join('; ')
+  return s ? s[0].toUpperCase() + s.slice(1) + '.' : 'No clear pattern yet.'
+}
+function Scorecards({ L, accent, summary, compact = false }: { L: HitterLine; accent: string; summary: boolean; compact?: boolean }) {
+  return (
+    <div className="h-full flex flex-col gap-[0.25em] min-w-0">
+      <div className={`grid gap-[0.2em] ${compact ? 'grid-cols-2' : 'grid-cols-4'}`}>
+        {CARDS.map((c) => {
+          const v = c.get(L)
+          return (
+            <div key={c.key} className="rounded-[0.3em] flex flex-col items-center justify-center py-[0.15em] border border-slate-200" style={{ background: v == null ? '#f8fafc' : c.color(v) }}>
+              <div className="text-[0.6em] font-extrabold uppercase text-slate-600 leading-none">{c.label}</div>
+              <div className="text-[1.05em] font-black text-slate-900 tabular-nums leading-tight">{pct(v)}</div>
+            </div>
+          )
+        })}
+      </div>
+      {summary && (
+        <div className="text-[0.68em] leading-snug text-slate-700">
+          <span className="font-black uppercase" style={{ color: accent }}>Approach: </span>
+          {approachSummary(L)}
+        </div>
+      )}
+    </div>
+  )
+}
+
 // ================================================================ per-widget renderer
 export function WidgetBody({ w, ctx }: { w: Widget; ctx: WidgetCtx }) {
   const p = w.props
@@ -675,6 +724,11 @@ export function WidgetBody({ w, ctx }: { w: Widget; ctx: WidgetCtx }) {
               )}
             </div>
           )}
+          {on('cards') && (
+            <div className="w-[11em] shrink-0">
+              <Scorecards L={L} accent={look.accent} summary compact />
+            </div>
+          )}
           <div className="flex-1 grid gap-[0.3em] min-w-0" style={{ gridTemplateColumns: `repeat(${Math.max(1, scen.length)}, minmax(0, 1fr))` }}>
             {scen.map((x) => {
               const d = sprayOf(L.last.filter((q) => inScenario(q, x.key as ScenarioKey)))
@@ -739,6 +793,17 @@ export function WidgetBody({ w, ctx }: { w: Widget; ctx: WidgetCtx }) {
               PULL / STR / OPPO = shade that way (blue pull, amber oppo). OF + = play deep (extra-base hits), − = play in (bloops). IN = corners in (2+ bunts). – = fewer than 3 balls. Set Bats in Data → Rosters for pull/oppo; otherwise it shows the side.
             </div>
           )}
+        </div>
+      )
+    }
+    case 'scorecards': {
+      if (!one || (!pick && !ctx.team)) return <Empty />
+      return (
+        <div className="h-full flex flex-col">
+          <Head look={look}>{title || `${pick ? short(one.name) : 'Team'} Approach`}</Head>
+          <div className="flex-1 min-h-0">
+            <Scorecards L={one} accent={look.accent} summary={on('approach')} />
+          </div>
         </div>
       )
     }
