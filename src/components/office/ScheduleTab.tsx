@@ -138,18 +138,18 @@ export default function ScheduleTab({ groups, openEventId }: { groups: Group[]; 
   )
 }
 
-function EventSheet({ row, groups, onClose, onSaved }: { row: Row | null; groups: Group[]; onClose: () => void; onSaved: (msg: string) => void }) {
+export function EventSheet({ row, groups, onClose, onSaved, initialDate }: { row: Row | null; groups: Group[]; onClose: () => void; onSaved: (msg: string) => void; /** New events: start on this day */ initialDate?: string }) {
   const first = row?.first
   const today = localDate()
   const [title, setTitle] = useState(first?.title || '')
   const [kind, setKind] = useState<EventKind>(first ? kindOf(first.event_type) : 'program')
-  const [start, setStart] = useState(first?.event_date || today)
+  const [start, setStart] = useState(first?.event_date || initialDate || today)
   // Google Calendar–style repeat
   const seriesDays = row ? row.days.map((d) => d.event_date).sort() : []
   const seriesDows = [...new Set(seriesDays.map((d) => new Date(`${d}T12:00:00`).getDay()))].sort()
   const [changeRepeat, setChangeRepeat] = useState(false)
   const [repeat, setRepeat] = useState<'none' | 'daily' | 'weekdays' | 'weekly'>(row && row.days.length > 1 ? 'weekly' : 'none')
-  const [weekdays, setWeekdays] = useState<number[]>(row && row.days.length > 1 ? seriesDows : [new Date(`${first?.event_date || today}T12:00:00`).getDay()])
+  const [weekdays, setWeekdays] = useState<number[]>(row && row.days.length > 1 ? seriesDows : [new Date(`${first?.event_date || initialDate || today}T12:00:00`).getDay()])
   const [every, setEvery] = useState(1)
   const [endMode, setEndMode] = useState<'date' | 'count'>('date')
   const [end, setEnd] = useState(row && row.days.length > 1 ? seriesDays[seriesDays.length - 1] : SCHOOL_YEAR_END)

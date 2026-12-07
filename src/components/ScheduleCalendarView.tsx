@@ -33,7 +33,10 @@ export default function ScheduleCalendarView({
   renderDay,
   athleteId,
   eventsOnly = false,
+  refreshKey = 0,
 }: {
+  /** Bump to reload events (e.g. after a coach adds one) */
+  refreshKey?: number
   /** Parents: team events only (no workouts or training logs) */
   eventsOnly?: boolean
   today: string
@@ -140,7 +143,8 @@ export default function ScheduleCalendarView({
       .lte('event_date', end)
       .order('event_date', { ascending: true })
     if (eventRows) setEvents(mergeTeamLifts((eventRows as CalendarEvent[]).filter((e) => !e.is_cancelled), wList as unknown as LiftWorkout[]) as CalendarEvent[])
-  }, [currentMonth, supabase, athleteId, eventsOnly])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentMonth, supabase, athleteId, eventsOnly, refreshKey])
 
   useEffect(() => {
     loadRangeData()

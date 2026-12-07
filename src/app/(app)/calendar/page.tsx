@@ -1,7 +1,11 @@
 'use client'
 
 import { StaffScheduleList } from '@/components/staff/StaffSchedule'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { CalendarPlus } from 'lucide-react'
+import { createClient } from '@/lib/supabase'
+import { EventSheet } from '@/components/office/ScheduleTab'
+import type { Group } from '@/lib/training'
 import ScheduleCalendarView from '@/components/ScheduleCalendarView'
 import DayPlan from '@/components/DayPlan'
 import ParentDay from '@/components/parent/ParentDay'
@@ -18,6 +22,19 @@ export default function CalendarPage() {
 function FullCalendar() {
   const { profile, isCoach, isParent, family } = useProfile()
   const [refreshKey, setRefreshKey] = useState(0)
+  const [calKey, setCalKey] = useState(0)
+  const [adding, setAdding] = useState<string | null>(null)
+  const [groups, setGroups] = useState<Group[]>([])
+  const [msg, setMsg] = useState<string | null>(null)
+  const canAdd = isCoach
+  useEffect(() => {
+    if (!canAdd) return
+    createClient()
+      .from('team_groups')
+      .select('*')
+      .order('sort_order')
+      .then(({ data }) => setGroups((data as Group[]) || []))
+  }, [canAdd])
   if (isParent) {
     if (!family.child) return <NoPlayer />
     return (
@@ -32,11 +49,22 @@ function FullCalendar() {
     )
   }
   return (
+    <>
     <ScheduleCalendarView
       today={localDate()}
       initialEvents={[]}
       athleteId={isCoach ? undefined : profile.id}
+      refreshKey={calKey}
       renderDay={(date) => (
+        <>
+        {canAdd && (
+          <div className="flex items-center gap-2 mb-2">
+            <button type="button" onClick={() => setAdding(date)} className="px-3 py-2 rounded-xl bg-[#1746b8] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer">
+              <CalendarPlus className="w-4 h-4" /> Add Event
+            </button>
+            {msg && <span className="text-xs font-bold text-emerald-700">{msg}</span>}
+          </div>
+        )}
         <DayPlan
           athleteId={profile.id}
           date={date}
@@ -45,7 +73,23 @@ function FullCalendar() {
           refreshKey={refreshKey}
           onChange={() => setRefreshKey((n) => n + 1)}
         />
+        </>
       )}
     />
+    {adding && (
+      <EventSheet
+        row={null}
+        groups={groups}
+        initialDate={adding}
+        onClose={() => setAdding(null)}
+        onSaved={(m) => {
+          setAdding(null)
+          setMsg(m)
+          setCalKey((k) => k + 1)
+          setRefreshKey((n) => n + 1)
+        }}
+      />
+    )}
+    </>
   )
 }
