@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { useOpponents } from '@/lib/opponents'
 import { hitterLine, hittersOf, oppPas, teamLine, useScoutData, type GamesFilter, type HitterLine } from '@/lib/scoutStats'
-import { catalogOf, type ReportDoc, type WidgetCtx, type WType } from './widgets'
+import { catalogOf, type ReportDoc, type RowSort, type WidgetCtx, type WType } from './widgets'
 
 export type ReportKind = 'offense' | 'defense' | 'pitching'
 export const PRINT_KEY = 'generals.scout.printDoc'
@@ -14,13 +14,13 @@ const W = (type: WType, x: number, y: number, w: number, h: number, props: Recor
 
 export function defaultDoc(kind: ReportKind): ReportDoc {
   if (kind === 'defense') {
-    const rows = (from: number) => [W('legend', 0, 0, 44, 2, { border: false }), ...Array.from({ length: 4 }, (_, i) => W('posrow', 0, 2 + Math.round(i * 8), 44, 8, { slot: from + i, border: true }))]
+    const rows = (from: number) => [W('legend', 0, 0, 44, 2, { border: false }), ...Array.from({ length: 4 }, (_, i) => W('posrow', 0, 2 + Math.round(i * 8), 44, 8, { slot: from + i, border: true, link: 'rows' }))]
     return {
       pages: [
         { id: uid(), size: 'letter', landscape: true, widgets: [W('title', 0, 0, 44, 3, { title: 'Defensive Positioning' }), W('posgrid', 0, 3, 44, 18), W('shortgame', 0, 22, 26, 11), W('text', 26, 22, 18, 11, { title: 'Notes' })] },
         { id: uid(), size: 'letter', landscape: true, widgets: rows(1) },
         { id: uid(), size: 'letter', landscape: true, widgets: rows(5) },
-        { id: uid(), size: 'letter', landscape: true, widgets: [W('legend', 0, 0, 44, 2, { border: false }), W('posrow', 0, 2, 44, 8, { slot: 9, border: true })] },
+        { id: uid(), size: 'letter', landscape: true, widgets: [W('legend', 0, 0, 44, 2, { border: false }), W('posrow', 0, 2, 44, 8, { slot: 9, border: true, link: 'rows' })] },
         { id: uid(), size: 'card4x6', landscape: true, widgets: [W('posgrid', 0, 0, 24, 16, { font: 1, title: 'Positioning', hide: ['legend'] })] },
       ],
     }
@@ -81,12 +81,15 @@ export function useReportDoc(kind: ReportKind) {
     setDoc((d) => {
       if (!d) return d
       setState('dirty')
-      return fn(d)
+      return { ...d, ...fn(d) } // keep report-level settings (row order) when a change only returns pages
     })
-  const save = async () => {
+  /** Save; `prep` can tidy the layout first (e.g. turn hitter names into lineup spots so it works for any team). */
+  const save = async (prep?: (d: ReportDoc) => ReportDoc) => {
     if (!doc) return
+    const next = prep ? prep(doc) : doc
+    if (next !== doc) setDoc(next)
     setState('saving')
-    const { error } = await createClient().from('scout_reports').upsert({ kind, doc, updated_at: new Date().toISOString() })
+    const { error } = await createClient().from('scout_reports').upsert({ kind, doc: next, updated_at: new Date().toISOString() })
     setState(error ? 'error' : 'saved')
   }
   return { doc, update, save, state }
@@ -115,7 +118,7 @@ export function useFilters(kind: ReportKind) {
 }
 
 /** Everything a widget needs: per-hitter lines for the chosen team/games plus the picked hitters. */
-export function useWidgetCtx(f: Filters) {
+export function useWidgetCtx(f: Filters, rowSort: RowSort = 'lineup') {
   const opps = useOpponents()
   const { data, loading } = useScoutData(f.opp, f.games)
   const hitters = useMemo(() => hittersOf(data), [data])
@@ -129,10 +132,19 @@ export function useWidgetCtx(f: Filters) {
   const team = useMemo(() => (data ? teamLine(data) : null), [data])
   const oppName = f.opp ? opps.get(f.opp)?.name ?? '' : 'Pick a team'
   const nGames = data?.games.length ?? 0
+  const selected = f.players.filter((p) => lines.has(p))
+  const surname = (n: string) => (n.startsWith('#') ? '~' : '') + (n.split(' ').slice(-1)[0] || '').toLowerCase()
+  const rowOrder =
+    rowSort === 'name'
+      ? [...selected].sort((a, b) => surname(a).localeCompare(surname(b)) || a.localeCompare(b))
+      : rowSort === 'jersey'
+        ? [...selected].sort((a, b) => (Number(lines.get(a)?.jersey) || 999) - (Number(lines.get(b)?.jersey) || 999))
+        : selected
   const ctx: WidgetCtx = {
     teamName: oppName,
     gamesLabel: data ? `${nGames} game${nGames === 1 ? '' : 's'} vs Grant${f.games === 'all' ? '' : ` (last ${f.games})`}` : '',
-    selected: f.players.filter((p) => lines.has(p)),
+    selected,
+    rowOrder,
     lines,
     team,
   }

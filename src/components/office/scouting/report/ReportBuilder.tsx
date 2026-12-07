@@ -20,8 +20,29 @@ const FS_KEY = 'generals.scout.fullscreen'
 export default function ReportBuilder({ kind }: { kind: ReportKind }) {
   const opps = useOpponents()
   const [f, setF] = useFilters(kind)
-  const { ctx, hitters, loading } = useWidgetCtx(f)
-  const { doc, update, save, state } = useReportDoc(kind)
+  const { doc, update, save: saveDoc, state } = useReportDoc(kind)
+  const { ctx, hitters, loading } = useWidgetCtx(f, doc?.rowSort)
+  // New team: fill the lineup with its top 9 by plate appearances so lineup-spot charts fill in right away
+  const lastOpp = useRef<number | null>(f.opp)
+  useEffect(() => {
+    if (f.opp !== lastOpp.current && hitters.length) {
+      lastOpp.current = f.opp
+      if (!f.players.length) setF({ players: hitters.slice(0, 9).map((x) => x.name) })
+    }
+  }, [f.opp, hitters, f.players.length, setF])
+  /** Templates work for every team: hitter-specific charts are saved as lineup spots, not names. */
+  const save = () =>
+    saveDoc((d) => ({
+      ...d,
+      pages: d.pages.map((p) => ({
+        ...p,
+        widgets: p.widgets.map((w) => {
+          if (!w.props.player || !catalogOf(w.type).perPlayer) return w
+          const i = ctx.rowOrder.indexOf(w.props.player)
+          return i < 0 ? w : { ...w, props: { ...w.props, player: '', slot: i + 1 } }
+        }),
+      })),
+    }))
   const [sel, setSel] = useState<{ page: string; ids: string[] } | null>(null)
   const [multi, setMulti] = useState(false)
   const [hoverPage, setHoverPage] = useState<string | null>(null)
@@ -101,20 +122,21 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
     setAdding(false)
     if (!ctx.selected.length) return setPickPlayers(true)
     const def = kind === 'defense'
+    const link = uid()
     change((d) => {
       const pages = [...d.pages]
       for (let i = 0; i < ctx.selected.length; i += 4) {
-        const chunk = ctx.selected.slice(i, i + 4)
+        const chunk = ctx.selected.slice(i, i + 4).map((_, j) => i + j + 1) // lineup spots, so it works for any team
         pages.push({
           id: uid(),
           size: 'letter',
           landscape: def,
           widgets: [
             ...(def ? [{ id: uid(), type: 'legend' as const, x: 0, y: 0, w: 44, h: 2, props: { border: false } }] : []),
-            ...chunk.map((name, j) =>
+            ...chunk.map((slot, j) =>
               def
-                ? { id: uid(), type: 'posrow' as const, x: 0, y: 2 + j * 8, w: 44, h: 8, props: { border: true, player: name } }
-                : { id: uid(), type: 'hittercard' as const, x: 0, y: j * 11, w: 34, h: 10, props: { border: true, player: name } }
+                ? { id: uid(), type: 'posrow' as const, x: 0, y: 2 + j * 8, w: 44, h: 8, props: { border: true, slot, link } }
+                : { id: uid(), type: 'hittercard' as const, x: 0, y: j * 11, w: 34, h: 10, props: { border: true, slot, link } }
             ),
           ],
         })
@@ -127,7 +149,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
    * (a Positioning Row, a Hitter Card, or a split row: Player Box + its sprays).
    */
   const ROW_TYPES = new Set(['posrow', 'hittercard', 'playerbox', 'spray', 'scorecards', 'swingmap'])
-  const nameOf = (w: Widget) => w.props.player || (w.props.slot ? ctx.selected[w.props.slot - 1] : '') || (w.type === 'hittercard' ? ctx.selected[0] : '') || ''
+  const nameOf = (w: Widget) => w.props.player || (w.props.slot ? ctx.rowOrder[w.props.slot - 1] : '') || (w.type === 'hittercard' ? ctx.selected[0] : '') || ''
   const rowGroups = (d: ReportDoc) => {
     const out: { pi: number; y: number; ws: Widget[] }[] = []
     d.pages.forEach((p, pi) => {
@@ -142,22 +164,13 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
   }
   const assign = (map: Map<string, string>) =>
     change((d) => ({ pages: d.pages.map((p) => ({ ...p, widgets: p.widgets.map((w) => (map.has(w.id) ? { ...w, props: { ...w.props, player: map.get(w.id) || '', slot: undefined } } : w)) })) }))
-  /** Re-sort which hitter sits in each row: the rows stay put, the hitters move. */
+  /** Row order for the whole report (lineup / name / jersey): rows are renumbered as lineup spots 1, 2, 3… top to bottom and filled in that order, for any team. */
   const sortRows = (by: 'lineup' | 'name' | 'jersey') => {
     if (!doc) return
-    const rows = rowGroups(doc)
-    const names = rows.map((r) => nameOf(r.ws[0]))
-    const key = (n: string) => {
-      const L = ctx.lines.get(n)
-      if (by === 'name') return (n.startsWith('#') ? '~' : '') + (n.split(' ').slice(-1)[0] || '').toLowerCase()
-      if (by === 'jersey') return String(Number(L?.jersey) || 999).padStart(4, '0')
-      const i = ctx.selected.indexOf(n)
-      return String(i < 0 ? 999 : i).padStart(4, '0')
-    }
-    const sorted = [...names].sort((a, b) => (!a ? 1 : !b ? -1 : key(a).localeCompare(key(b))))
-    const map = new Map<string, string>()
-    rows.forEach((r, i) => r.ws.forEach((w) => map.set(w.id, sorted[i])))
-    assign(map)
+    const rows = rowGroups(doc).filter((r) => r.ws.every((w) => !w.props.player || ctx.selected.includes(w.props.player)))
+    const map = new Map<string, number>()
+    rows.forEach((r, i) => r.ws.forEach((w) => map.set(w.id, i + 1)))
+    change((d) => ({ ...d, rowSort: by, pages: d.pages.map((p) => ({ ...p, widgets: p.widgets.map((w) => (map.has(w.id) ? { ...w, props: { ...w.props, player: '', slot: map.get(w.id) } } : w)) })) }))
   }
   /** Swap the selected chart's row of hitters with the row above/below. */
   const moveRow = (dir: -1 | 1) => {
@@ -166,34 +179,68 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
     const i = rows.findIndex((r) => r.ws.some((w) => w.id === selW.id))
     const j = i + dir
     if (i < 0 || j < 0 || j >= rows.length) return
-    const a = nameOf(rows[i].ws[0])
-    const b = nameOf(rows[j].ws[0])
-    const map = new Map<string, string>()
-    rows[i].ws.forEach((w) => map.set(w.id, b))
-    rows[j].ws.forEach((w) => map.set(w.id, a))
-    assign(map)
+    const si = rows[i].ws[0].props.slot
+    const sj = rows[j].ws[0].props.slot
+    if (si && sj && !rows[i].ws[0].props.player && !rows[j].ws[0].props.player) {
+      // lineup-spot rows: swap the spots (keeps the layout team-agnostic)
+      const ids = new Map<string, number>()
+      rows[i].ws.forEach((w) => ids.set(w.id, sj))
+      rows[j].ws.forEach((w) => ids.set(w.id, si))
+      change((d) => ({ pages: d.pages.map((p) => ({ ...p, widgets: p.widgets.map((w) => (ids.has(w.id) ? { ...w, props: { ...w.props, slot: ids.get(w.id) } } : w)) })) }))
+    } else {
+      const a = nameOf(rows[i].ws[0])
+      const b = nameOf(rows[j].ws[0])
+      const map = new Map<string, string>()
+      rows[i].ws.forEach((w) => map.set(w.id, b))
+      rows[j].ws.forEach((w) => map.set(w.id, a))
+      assign(map)
+    }
     const target = d2page(rows[j].pi)
     const same = rows[j].ws.find((w) => w.type === selW.type) ?? rows[j].ws[0]
     if (target) setSel({ page: target, ids: [same.id] })
   }
   /** Break a Positioning Row into a Player Box + one Spray Chart per situation, so each can be resized, swapped or deleted. */
   const splitRow = () => {
-    if (!selPage || !selW || selW.type !== 'posrow') return
+    if (!doc || !selPage || !selW || selW.type !== 'posrow') return
     const p = selW.props
     const hidden = hiddenOf(selW)
     const order = p.scen?.length ? [...p.scen, ...SCENARIOS.map((x) => x.key).filter((k) => !p.scen!.includes(k))] : SCENARIOS.map((x) => x.key)
     const scen = order.filter((k) => !hidden.includes(k))
-    const who = { player: p.player, slot: p.slot }
     const boxW = hidden.includes('id') ? 0 : hidden.includes('cards') ? 7 : 10
-    const rest = selW.w - boxW
-    const each = Math.max(3, Math.floor(rest / Math.max(1, scen.length)))
-    const parts: Widget[] = []
-    if (boxW) parts.push({ id: uid(), type: 'playerbox', x: selW.x, y: selW.y, w: boxW, h: selW.h, props: { ...who, border: false, accent: p.accent, hide: [hidden.includes('cards') && 'cards', hidden.includes('run') && 'run'].filter(Boolean) as string[] } })
-    scen.forEach((k, i) =>
-      parts.push({ id: uid(), type: 'spray', x: selW.x + boxW + i * each, y: selW.y, w: i === scen.length - 1 ? selW.x + selW.w - (selW.x + boxW + i * each) : each, h: selW.h, props: { ...who, title: SCENARIOS.find((x) => x.key === k)?.label, scenario: k, dots: p.dots || 'result', border: false, headerStyle: 'bar', accent: '#334155', font: 0.8, hide: ['legend', 'bip'] } })
-    )
-    setPageW(selPage.id, (ws) => [...ws.filter((w) => w.id !== selW.id), ...parts])
-    setSel({ page: selPage.id, ids: parts.map((x) => x.id) })
+    const base = p.link || uid()
+    // every linked row splits the same way, and the pieces stay linked by kind
+    const targets = new Set(doc.pages.flatMap((pg) => pg.widgets.filter((w) => w.id === selW.id || (p.link && w.type === 'posrow' && w.props.link === p.link)).map((w) => w.id)))
+    const piecesOf = (row: Widget): Widget[] => {
+      const who = { player: row.props.player, slot: row.props.slot }
+      const each = Math.max(3, Math.floor((row.w - boxW) / Math.max(1, scen.length)))
+      const parts: Widget[] = []
+      if (boxW) parts.push({ id: uid(), type: 'playerbox', x: row.x, y: row.y, w: boxW, h: row.h, props: { ...who, link: `${base}:box`, border: false, accent: p.accent, hide: [hidden.includes('cards') && 'cards', hidden.includes('run') && 'run'].filter(Boolean) as string[] } })
+      scen.forEach((k, i) =>
+        parts.push({
+          id: uid(),
+          type: 'spray',
+          x: row.x + boxW + i * each,
+          y: row.y,
+          w: i === scen.length - 1 ? row.x + row.w - (row.x + boxW + i * each) : each,
+          h: row.h,
+          props: { ...who, link: `${base}:${k}`, title: SCENARIOS.find((x) => x.key === k)?.label, scenario: k, dots: p.dots || 'result', border: false, headerStyle: 'bar', accent: '#334155', font: 0.8, hide: ['legend', 'bip'] },
+        })
+      )
+      return parts
+    }
+    let mine: Widget[] = []
+    change((d) => ({
+      pages: d.pages.map((pg) => ({
+        ...pg,
+        widgets: pg.widgets.flatMap((w) => {
+          if (!targets.has(w.id)) return [w]
+          const parts = piecesOf(w)
+          if (w.id === selW.id) mine = parts
+          return parts
+        }),
+      })),
+    }))
+    setTimeout(() => setSel({ page: selPage.id, ids: mine.map((x) => x.id) }), 0)
   }
   const d2page = (pi: number) => doc?.pages[pi]?.id
   const resetDefault = () => {
@@ -213,7 +260,22 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
     setSel(ids.length ? { page: pageId, ids } : null)
   }
   const setPageW = (pageId: string, fn: (ws: Widget[]) => Widget[]) => change((d) => ({ pages: d.pages.map((p) => (p.id === pageId ? { ...p, widgets: fn(p.widgets) } : p)) }))
-  const setProps = (patch: Partial<Widget['props']>) => selPage && selW && setPageW(selPage.id, (ws) => ws.map((x) => (x.id === selW.id ? { ...x, props: { ...x.props, ...patch } } : x)))
+  /** Change the selected chart; charts linked to it (copied across the lineup) get the same change, except who it's for and notes. */
+  const setProps = (patch: Partial<Widget['props']>) => {
+    if (!selPage || !selW) return
+    const link = selW.props.link
+    const shared = { ...patch }
+    delete shared.player
+    delete shared.slot
+    delete shared.text
+    change((d) => ({
+      pages: d.pages.map((p) => ({
+        ...p,
+        widgets: p.widgets.map((x) => (x.id === selW.id ? { ...x, props: { ...x.props, ...patch } } : link && x.props.link === link && x.type === selW.type ? { ...x, props: { ...x.props, ...shared } } : x)),
+      })),
+    }))
+  }
+  const linkedCount = (w?: Widget) => (w?.props.link && doc ? doc.pages.reduce((n, p) => n + p.widgets.filter((x) => x.props.link === w.props.link && x.type === w.type).length, 0) : 0)
   const removeSel = () => {
     if (!selPage || !selWs.length) return
     setPageW(selPage.id, (ws) => ws.filter((w) => !selIds.includes(w.id)))
@@ -237,24 +299,33 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
   const groupPlayer = (() => {
     const n = new Map<string, number>()
     for (const w of selWs) {
-      const nm = w.props.player || (w.props.slot ? ctx.selected[w.props.slot - 1] : '')
+      const nm = w.props.player || (w.props.slot ? ctx.rowOrder[w.props.slot - 1] : '')
       if (nm) n.set(nm, (n.get(nm) || 0) + 1)
     }
     return [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? ''
   })()
   const forEveryHitter = () => {
     if (!doc || !selPage || !selWs.length) return
-    const others = ctx.selected.filter((n) => n !== groupPlayer)
+    const n = ctx.rowOrder.length
+    if (!n) return setPickPlayers(true)
+    const gSlot = groupPlayer ? ctx.rowOrder.indexOf(groupPlayer) + 1 : 0
+    const others = Array.from({ length: n }, (_, i) => i + 1).filter((k) => k !== gSlot)
     if (!others.length) return setPickPlayers(true)
-    if (!window.confirm(`Copy these ${selWs.length} chart${selWs.length === 1 ? '' : 's'} for ${others.length} more hitter${others.length === 1 ? '' : 's'}?`)) return
+    if (!window.confirm(`Copy these ${selWs.length} chart${selWs.length === 1 ? '' : 's'} for ${others.length} more lineup spot${others.length === 1 ? '' : 's'}? They stay linked: turning something on or off in one changes them all.`)) return
     const top = Math.min(...selWs.map((w) => w.y))
     const blockH = Math.max(...selWs.map((w) => w.y + w.h)) - top + 1
     const rows = pageInches(selPage).h * 4
+    const links = new Map(selWs.map((w) => [w.id, w.props.link || uid()]))
+    const selSet = new Set(selIds)
     change((d) => {
-      const pages = d.pages.map((p) => ({ ...p, widgets: [...p.widgets] }))
+      const pages = d.pages.map((p) => ({
+        ...p,
+        // the original group becomes lineup spot charts too, linked to its copies
+        widgets: p.widgets.map((w) => (selSet.has(w.id) ? { ...w, props: { ...w.props, link: links.get(w.id), ...(catalogOf(w.type).perPlayer && gSlot ? { player: '', slot: gSlot } : {}) } } : w)),
+      }))
       let pi = pages.findIndex((p) => p.id === selPage.id)
       let y = bottomOf(pages[pi].widgets) + 1
-      for (const name of others) {
+      for (const slot of others) {
         if (y + blockH - 1 > rows) {
           const np: Page = { id: uid(), size: selPage.size, landscape: selPage.landscape, widgets: [] }
           pages.splice(pi + 1, 0, np)
@@ -263,7 +334,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
         }
         for (const w of selWs) {
           const usesPlayer = catalogOf(w.type).perPlayer
-          pages[pi].widgets.push({ ...w, id: uid(), y: w.y - top + y, props: { ...w.props, ...(usesPlayer ? { player: name, slot: undefined } : {}) } })
+          pages[pi].widgets.push({ ...w, id: uid(), y: w.y - top + y, props: { ...w.props, link: links.get(w.id), ...(usesPlayer ? { player: '', slot } : {}) } })
         }
         y += blockH
       }
@@ -271,25 +342,6 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
     })
     setSel(null)
   }
-
-  // Keyboard: Delete/Backspace removes the selected chart(s), ⌘/Ctrl+Z undoes, Esc clears the selection
-  const keyRef = useRef({ removeSel, undo, clear: () => setSel(null) })
-  keyRef.current = { removeSel, undo, clear: () => setSel(null) }
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return
-      if (e.key === 'Delete' || e.key === 'Backspace') {
-        e.preventDefault()
-        keyRef.current.removeSel()
-      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
-        e.preventDefault()
-        keyRef.current.undo()
-      } else if (e.key === 'Escape') keyRef.current.clear()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
 
   /** Dragged off its page: drop onto whichever page is under the pointer. */
   const pageAt = (x: number, y: number) => {
@@ -356,7 +408,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
             <button type="button" onClick={resetDefault} className={btn}>
               <RotateCcw className="w-3.5 h-3.5" /> Reset to Default
             </button>
-            <button type="button" onClick={save} disabled={state === 'saved' || state === 'saving'} className={`${btn} ${state === 'dirty' || state === 'error' ? '!bg-emerald-600 !text-white !border-emerald-600' : ''}`}>
+            <button type="button" onClick={() => save()} disabled={state === 'saved' || state === 'saving'} className={`${btn} ${state === 'dirty' || state === 'error' ? '!bg-emerald-600 !text-white !border-emerald-600' : ''}`}>
               <Save className="w-3.5 h-3.5" /> {state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved' : state === 'error' ? 'Retry Save' : 'Save'}
             </button>
             <span className="w-px h-6 bg-slate-200 mx-0.5" />
@@ -365,15 +417,14 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
             </button>
             {kind !== 'pitching' && (
               <select
-                value=""
-                onChange={(e) => e.target.value && sortRows(e.target.value as 'lineup' | 'name' | 'jersey')}
+                value={doc.rowSort || 'lineup'}
+                onChange={(e) => sortRows(e.target.value as 'lineup' | 'name' | 'jersey')}
                 className="h-9 px-2 rounded-xl border border-slate-200 bg-white text-xs font-extrabold text-slate-700"
-                aria-label="Sort rows"
+                aria-label="Row order"
               >
-                <option value="">Sort Rows…</option>
-                <option value="lineup">By Lineup Order</option>
-                <option value="name">By Name</option>
-                <option value="jersey">By Jersey #</option>
+                <option value="lineup">Rows: Lineup Order</option>
+                <option value="name">Rows: By Name</option>
+                <option value="jersey">Rows: By Jersey #</option>
               </select>
             )}
             <button type="button" onClick={() => setMulti(!multi)} className={`${btn} ${multi ? '!bg-amber-500 !text-white !border-amber-500' : ''}`}>
@@ -533,6 +584,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
                 <div className="flex-1 min-w-0">
                   <div className={h}>Chart</div>
                   <div className="text-sm font-extrabold text-slate-900 truncate">{cat.label}</div>
+                  {linkedCount(selW) > 1 && <div className="text-[11px] font-bold text-amber-600">Linked to {linkedCount(selW)} copies: changes apply to all</div>}
                   <div className="text-[11px] text-slate-500">{cat.blurb}</div>
                 </div>
                 <button type="button" onClick={() => setSel(null)} aria-label="Close" className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center cursor-pointer">
