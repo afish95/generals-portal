@@ -982,6 +982,9 @@ const loadMlb = () =>
     .then((r) => (r.ok ? r.json() : null))
     .catch(() => null))
 
+type SlotMode = 'fb' | 'pitch' | 'avg'
+const SLOT_KEY = 'generals.compSlot'
+const SLOT_LABEL: Record<SlotMode, string> = { fb: 'Fastball Slot', pitch: 'This Pitch’s Slot', avg: 'Arsenal Avg Slot' }
 /** Closest MLB pitches by shape (IVB, arm-side HB), arm angle and (off-speed) speed gap off the fastball */
 function MlbComps({ sum, ps, hand }: { sum: TypeSummary[]; ps: RPitch[]; hand: 'R' | 'L' }) {
   const [data, setData] = useState<{ year: number; pitches: MlbPitch[] } | null | undefined>(undefined)
@@ -996,6 +999,22 @@ function MlbComps({ sum, ps, hand }: { sum: TypeSummary[]; ps: RPitch[]; hand: '
   }, [])
   const myFb = sum.find((s) => pitchInfo(s.type).fam === 'fb')
   const myArm = fastballSlot(sum, ps)
+  const avgArm = useMemo(() => armSlot(ps), [ps])
+  // Which arm slot to comp on: the fastball slot, each pitch's own slot, or the whole arsenal's average (remembered per device)
+  const [slotMode, setSlotModeState] = useState<SlotMode>('fb')
+  useEffect(() => {
+    try {
+      const v = localStorage.getItem(SLOT_KEY) as SlotMode | null
+      if (v && v in SLOT_LABEL) setSlotModeState(v)
+    } catch {}
+  }, [])
+  const setSlotMode = (m: SlotMode) => {
+    setSlotModeState(m)
+    try {
+      localStorage.setItem(SLOT_KEY, m)
+    } catch {}
+  }
+  const slotFor = (s: TypeSummary) => (slotMode === 'pitch' ? s.arm ?? myArm : slotMode === 'avg' ? avgArm : myArm)
   const comps = useMemo(() => {
     if (!data) return []
     const mine = data.pitches.filter((p) => p.hand === hand && p.n >= 100)
@@ -1007,8 +1026,9 @@ function MlbComps({ sum, ps, hand }: { sum: TypeSummary[]; ps: RPitch[]; hand: '
         const isFb = pitchInfo(s.type).fam === 'fb'
         const hbArm = hand === 'R' ? s.hb! : -s.hb!
         const gap = !isFb && myFb?.velo != null && s.velo != null ? myFb.velo - s.velo : null
-        // Match on the pitcher's slot (fastball arm angle) vs MLB pitchers' overall slot, so comps show this pitch from the slot we want
-        const slot = myArm
+        // Fastball / arsenal-average slot vs MLB pitchers' overall slot; a pitch's own slot vs MLB arm angle on that pitch type
+        const slot = slotFor(s)
+        const mlbArm = (p: MlbPitch) => (slotMode === 'pitch' ? p.arm ?? p.armAll : p.armAll ?? p.arm)
         const list = mine
           .filter((p) => SAVANT_TYPES[s.type].includes(p.pt))
           .map((p) => {
@@ -1016,7 +1036,7 @@ function MlbComps({ sum, ps, hand }: { sum: TypeSummary[]; ps: RPitch[]; hand: '
             const d2 =
               ((p.ivb - s.ivb!) / 2) ** 2 +
               ((p.hb - hbArm) / 2) ** 2 +
-              (slot != null && (p.armAll ?? p.arm) != null ? (((p.armAll ?? p.arm)! - slot) / 7) ** 2 : 1.5) +
+              (slot != null && mlbArm(p) != null ? ((mlbArm(p)! - slot) / 7) ** 2 : 1.5) +
               (gap != null && g != null ? ((g - gap) / 2.5) ** 2 : 0)
             return { p, d2, match: Math.round(100 * Math.exp(-d2 / 8)) }
           })
@@ -1025,7 +1045,8 @@ function MlbComps({ sum, ps, hand }: { sum: TypeSummary[]; ps: RPitch[]; hand: '
         return { s, hbArm, list }
       })
       .filter((c) => c.list.length)
-  }, [data, sum, hand, myFb, myArm])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, sum, hand, myFb, myArm, avgArm, slotMode])
   // Pitcher who shows up most (and closest) across the whole arsenal
   const overall = useMemo(() => {
     const score = new Map<number, { name: string; team: string; hits: number; match: number }>()
@@ -1062,6 +1083,14 @@ function MlbComps({ sum, ps, hand }: { sum: TypeSummary[]; ps: RPitch[]; hand: '
           <div className="text-[10px] font-bold text-slate-300">{overall.hits} of {comps.length} pitches</div>
         </div>
       )}
+      <div className="mt-2 flex items-center gap-1.5 flex-wrap">
+        <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Comp On</span>
+        {(Object.keys(SLOT_LABEL) as SlotMode[]).map((m) => (
+          <button key={m} type="button" onClick={() => setSlotMode(m)} className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer ${slotMode === m ? 'bg-[#1746b8] text-white' : 'bg-slate-100 text-slate-600'}`}>
+            {SLOT_LABEL[m]}
+          </button>
+        ))}
+      </div>
       <div className="flex gap-1.5 overflow-x-auto py-2 -mx-1 px-1">
         {comps.map((x) => (
           <button key={x.s.type} type="button" onClick={() => (setPick(x.s.type), setPlay(null))} className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] border cursor-pointer ${x.s.type === c.s.type ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white'}`}>
@@ -1080,11 +1109,11 @@ function MlbComps({ sum, ps, hand }: { sum: TypeSummary[]; ps: RPitch[]; hand: '
         <div className="text-right font-black tabular-nums">{f1(c.s.velo)}</div>
         <div className="text-right font-black tabular-nums">{f1(c.s.ivb)}</div>
         <div className="text-right font-black tabular-nums">{f1(c.hbArm)}</div>
-        <div className="text-right font-black tabular-nums">{myArm == null ? '–' : `${Math.round(myArm)}°`}</div>
+        <div className="text-right font-black tabular-nums">{slotFor(c.s) == null ? '–' : `${Math.round(slotFor(c.s)!)}°`}</div>
       </div>
       {myArm != null && c.s.arm != null && pitchInfo(c.s.type).fam !== 'fb' && Math.abs(c.s.arm - myArm) >= 5 && (
         <div className={`mt-2 rounded-xl px-3 py-2 text-[11px] font-bold ${Math.abs(c.s.arm - myArm) >= 10 ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-800'}`}>
-          ⚠ Your {pitchInfo(c.s.type).label.toLowerCase()} comes out at {Math.round(c.s.arm)}°, {Math.round(Math.abs(c.s.arm - myArm))}° {c.s.arm < myArm ? 'below' : 'above'} your fastball slot ({Math.round(myArm)}°). MLB arms stay within about 2°. These comps show it thrown from your fastball slot.
+          ⚠ Your {pitchInfo(c.s.type).label.toLowerCase()} comes out at {Math.round(c.s.arm)}°, {Math.round(Math.abs(c.s.arm - myArm))}° {c.s.arm < myArm ? 'below' : 'above'} your fastball slot ({Math.round(myArm)}°). MLB arms stay within about 2°. {slotMode === 'pitch' ? 'These comps match the slot it really comes out of.' : slotMode === 'avg' ? `These comps use your arsenal average slot (${avgArm != null ? Math.round(avgArm) : '–'}°).` : 'These comps show it thrown from your fastball slot.'}
         </div>
       )}
       <div className="mt-2 space-y-1.5">
