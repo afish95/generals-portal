@@ -3,12 +3,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpToLine, BoxSelect, Copy, CopyPlus, LayoutGrid, Maximize2, Minimize2, Plus, Printer, RotateCcw, Save, Trash2, Undo2, Users, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
-import { POCKET_POS, SCENARIOS, type SGame } from '@/lib/scoutStats'
+import { GRANT_TEAM, POCKET_POS, SCENARIOS, type SGame } from '@/lib/scoutStats'
 import { useOpponents } from '@/lib/opponents'
 import { inputSm } from '@/components/ui'
 import ReportPage, { type DropOut } from './ReportPage'
+import ChartThumb from './ChartThumb'
 import { ACCENTS, BGS, catalogOf, typesFor, colKeys, GU, hiddenOf, METRICS, metricOf, pageInches, SIZES, type HeaderStyle, type Page, type PageSize, type ReportDoc, type Widget, type WType } from './widgets'
-import { defaultDoc, pocketSheets, PRINT_KEY, uid, useFilters, useReportDoc, useWidgetCtx, type Filters, type ReportKind } from './model'
+import { pocketSheets, PRINT_KEY, uid, useFilters, useReportDoc, useWidgetCtx, type Filters, type ReportKind } from './model'
 import { arrange, bottomOf, placeOn } from './layout'
 
 const h = 'text-[11px] font-extrabold uppercase tracking-wider text-slate-400'
@@ -20,7 +21,7 @@ const FS_KEY = 'generals.scout.fullscreen'
 export default function ReportBuilder({ kind }: { kind: ReportKind }) {
   const opps = useOpponents()
   const [f, setF] = useFilters(kind)
-  const { doc, update, save: saveDoc, state } = useReportDoc(kind)
+  const { doc, update, save: saveDoc, state, revert } = useReportDoc(kind)
   const { ctx, hitters, loading, data } = useWidgetCtx(f, doc?.rowSort)
   // New team: fill the lineup with its top 9 by plate appearances so lineup-spot charts fill in right away
   const lastOpp = useRef<number | null>(f.opp)
@@ -243,11 +244,22 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
     setTimeout(() => setSel({ page: selPage.id, ids: mine.map((x) => x.id) }), 0)
   }
   const d2page = (pi: number) => doc?.pages[pi]?.id
+  /** Back to the last saved version (throws away changes since the last Save). */
   const resetDefault = () => {
-    if (!window.confirm('Reset this report to the default layout? Undo brings yours back, and nothing is saved until you tap Save.')) return
-    change(() => defaultDoc(kind))
+    if (state === 'saved') return
+    if (!window.confirm('Go back to your last saved version? Changes since your last Save will be lost.')) return
+    revert()
+    setHistory([])
     setSel(null)
   }
+  /** New blank page right after page i, same size and direction. */
+  const addPageAfter = (i: number) =>
+    change((d) => {
+      const ref = d.pages[i] ?? d.pages[d.pages.length - 1]
+      const pages = [...d.pages]
+      pages.splice(i + 1, 0, { id: uid(), size: ref?.size ?? 'letter', landscape: ref?.landscape ?? false, widgets: [] })
+      return { pages }
+    })
 
   const selPage = doc?.pages.find((p) => p.id === sel?.page)
   const selIds = sel?.ids ?? []
@@ -389,6 +401,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
           <div className="grid grid-cols-[1fr_110px] gap-2">
             <select value={f.opp ?? ''} onChange={(e) => setF({ opp: e.target.value ? Number(e.target.value) : null, players: [], exclude: [] })} className={inputSm}>
               <option value="">Choose a team…</option>
+              <option value={GRANT_TEAM}>Grant (Our Team) ●</option>
               {teamList.map((o) => (
                 <option key={o.id} value={o.id}>
                   {o.name}
@@ -402,7 +415,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
               <option value="10">Last 10</option>
             </select>
           </div>
-          {f.opp && <GamePicker f={f} setF={setF} games={data?.allGames ?? []} used={new Set((data?.games ?? []).map((g) => g.id))} />}
+          {f.opp && <GamePicker own={f.opp === GRANT_TEAM} f={f} setF={setF} games={data?.allGames ?? []} used={new Set((data?.games ?? []).map((g) => g.id))} />}
           <div className="flex items-center gap-1.5 flex-wrap">
             <button type="button" onClick={() => setAdding(!adding)} className={`${btn} !bg-[#1746b8] !text-white !border-[#1746b8]`}>
               <Plus className="w-3.5 h-3.5" /> Chart
@@ -412,8 +425,11 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
                 <Plus className="w-3.5 h-3.5" /> Pocket Cards
               </button>
             )}
-            <button type="button" onClick={resetDefault} className={btn}>
-              <RotateCcw className="w-3.5 h-3.5" /> Reset to Default
+            <button type="button" onClick={() => addPageAfter(doc.pages.length - 1)} className={btn}>
+              <LayoutGrid className="w-3.5 h-3.5" /> + Page
+            </button>
+            <button type="button" onClick={resetDefault} disabled={state === 'saved'} className={btn} title="Throw away changes since your last Save">
+              <RotateCcw className="w-3.5 h-3.5" /> Reset to Last Save
             </button>
             <button type="button" onClick={() => save()} disabled={state === 'saved' || state === 'saving'} className={`${btn} ${state === 'dirty' || state === 'error' ? '!bg-emerald-600 !text-white !border-emerald-600' : ''}`}>
               <Save className="w-3.5 h-3.5" /> {state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved' : state === 'error' ? 'Retry Save' : 'Save'}
@@ -453,9 +469,12 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
               <div className="text-[11px] font-bold text-slate-500 px-1">Adds to page {doc.pages.findIndex((p) => p.id === targetPage?.id) + 1} (the selected chart’s page, or the last page)</div>
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-1">
                 {typesFor(kind).map((c) => (
-                  <button key={c.type} type="button" onClick={() => addWidget(c.type)} className="text-left rounded-xl px-2.5 py-1.5 bg-white hover:bg-blue-50 border border-slate-100 cursor-pointer">
-                    <div className="text-xs font-extrabold text-slate-900">{c.label}</div>
-                    <div className="text-[11px] text-slate-500">{c.blurb}</div>
+                  <button key={c.type} type="button" onClick={() => addWidget(c.type)} className="text-left rounded-xl p-1.5 bg-white hover:bg-blue-50 border border-slate-100 cursor-pointer flex gap-2 items-start">
+                    <ChartThumb type={c.type} ctx={ctx} />
+                    <span className="min-w-0 pt-0.5">
+                      <span className="block text-xs font-extrabold text-slate-900">{c.label}</span>
+                      <span className="block text-[11px] text-slate-500 leading-snug">{c.blurb}</span>
+                    </span>
                   </button>
                 ))}
                 {kind !== 'pitching' && (
@@ -509,14 +528,16 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
                 <button type="button" onClick={() => setPage(p.id, { landscape: !p.landscape })} className="h-8 px-2 rounded-lg border border-slate-200 bg-white text-[11px] font-bold cursor-pointer">
                   {p.landscape ? 'Landscape' : 'Portrait'}
                 </button>
+                <button type="button" onClick={() => addPageAfter(i)} className="h-8 px-2 rounded-lg border border-slate-200 bg-white text-[11px] font-bold flex items-center gap-1 cursor-pointer">
+                  <Plus className="w-3.5 h-3.5" /> Page Below
+                </button>
                 {doc.pages.length > 1 && (
                   <button
                     type="button"
-                    aria-label="Delete page"
-                    onClick={() => window.confirm(`Delete page ${i + 1}?`) && change((d) => ({ pages: d.pages.filter((x) => x.id !== p.id) }))}
-                    className="h-8 w-8 rounded-lg text-slate-400 hover:text-red-600 flex items-center justify-center cursor-pointer"
+                    onClick={() => window.confirm(`Delete page ${i + 1}${p.widgets.length ? ` and its ${p.widgets.length} chart${p.widgets.length === 1 ? '' : 's'}` : ''}? Undo brings it back.`) && change((d) => ({ pages: d.pages.filter((x) => x.id !== p.id) }))}
+                    className="h-8 px-2 rounded-lg border border-red-200 bg-white text-[11px] font-bold text-red-600 flex items-center gap-1 cursor-pointer"
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <Trash2 className="w-3.5 h-3.5" /> Delete Page
                   </button>
                 )}
               </div>
@@ -921,9 +942,9 @@ function ColumnPicker({ keys, onChange }: { keys: string[]; onChange: (k: string
 }
 
 /** Which of this team's games feed the report: Grant games, their other games, or hand-picked (tap a game to leave it out). */
-function GamePicker({ f, setF, games, used }: { f: Filters; setF: (p: Partial<Filters>) => void; games: SGame[]; used: Set<string> }) {
+function GamePicker({ own, f, setF, games, used }: { own?: boolean; f: Filters; setF: (p: Partial<Filters>) => void; games: SGame[]; used: Set<string> }) {
   const [open, setOpen] = useState(false)
-  const source = f.source || 'all'
+  const source = own ? 'all' : f.source || 'all'
   const exclude = new Set(f.exclude || [])
   const ours = games.filter((g) => g.grant_game !== false).length
   const other = games.length - ours
@@ -937,7 +958,7 @@ function GamePicker({ f, setF, games, used }: { f: Filters; setF: (p: Partial<Fi
   return (
     <div className="space-y-1.5">
       <div className="flex items-center gap-1.5 flex-wrap">
-        {(
+        {!own && (
           [
             ['all', `All (${games.length})`],
             ['grant', `vs Grant (${ours})`],
@@ -948,6 +969,7 @@ function GamePicker({ f, setF, games, used }: { f: Filters; setF: (p: Partial<Fi
             {l}
           </button>
         ))}
+        {own && <span className="text-[11px] font-bold text-slate-500">Every Grant game loaded</span>}
         <button type="button" onClick={() => setOpen(!open)} className="ml-auto px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold cursor-pointer bg-white border border-slate-200 text-slate-700">
           Using {used.size} of {games.length} Games {open ? '▴' : '▾'}
         </button>
@@ -956,13 +978,13 @@ function GamePicker({ f, setF, games, used }: { f: Filters; setF: (p: Partial<Fi
         <ul className="rounded-xl border border-slate-200 divide-y divide-slate-100 max-h-72 overflow-y-auto">
           {games.length === 0 && <li className="px-3 py-2 text-xs text-slate-500">No games loaded for this team.</li>}
           {games.map((g) => {
-            const grant = g.grant_game !== false
+            const grant = !own && g.grant_game !== false
             const inSource = source === 'all' || (source === 'grant' ? grant : !grant)
             const on = !exclude.has(g.id)
             return (
               <li key={g.id} className={`flex items-center gap-2 px-3 py-1.5 ${inSource ? '' : 'opacity-40'}`}>
                 <input type="checkbox" checked={on} disabled={!inSource} onChange={() => toggle(g.id)} className="w-4 h-4 accent-[#1746b8]" />
-                <span className={`shrink-0 px-1.5 py-0.5 rounded-md text-[10px] font-black uppercase ${grant ? 'bg-blue-100 text-[#1746b8]' : 'bg-amber-100 text-amber-800'}`}>{grant ? 'Grant' : 'Other'}</span>
+                {!own && <span className={`shrink-0 px-1.5 py-0.5 rounded-md text-[10px] font-black uppercase ${grant ? 'bg-blue-100 text-[#1746b8]' : 'bg-amber-100 text-amber-800'}`}>{grant ? 'Grant' : 'Other'}</span>}
                 <span className="flex-1 min-w-0 truncate text-xs font-bold text-slate-800">
                   {new Date(g.game_date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} · {grant ? (g.home_away === 'Away' ? 'vs Grant' : '@ Grant') : `${g.home_away === 'Home' ? '@' : 'vs'} ${short(g.our_side_team)}`}
                 </span>

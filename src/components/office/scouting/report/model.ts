@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { useOpponents } from '@/lib/opponents'
-import { hitterLine, hittersOf, oppPas, teamLine, useScoutData, type GameSource, type GamesFilter, type HitterLine } from '@/lib/scoutStats'
+import { GRANT_TEAM, hitterLine, hittersOf, oppPas, teamLine, useScoutData, type GameSource, type GamesFilter, type HitterLine } from '@/lib/scoutStats'
 import { catalogOf, type ReportDoc, type RowSort, type WidgetCtx, type WType } from './widgets'
 
 export type ReportKind = 'offense' | 'defense' | 'pitching'
@@ -73,6 +73,7 @@ export function defaultDoc(kind: ReportKind): ReportDoc {
 export function useReportDoc(kind: ReportKind) {
   const [doc, setDoc] = useState<ReportDoc | null>(null)
   const [state, setState] = useState<'saved' | 'saving' | 'dirty' | 'error'>('saved')
+  const [loadKey, setLoadKey] = useState(0)
   useEffect(() => {
     let cancelled = false
     createClient()
@@ -84,11 +85,14 @@ export function useReportDoc(kind: ReportKind) {
         if (cancelled) return
         const d = (data as { doc: ReportDoc } | null)?.doc
         setDoc(d?.pages?.length ? d : defaultDoc(kind))
+        setState('saved')
       })
     return () => {
       cancelled = true
     }
-  }, [kind])
+  }, [kind, loadKey])
+  /** Throw away unsaved changes: back to the last saved version (the default layout if never saved). */
+  const revert = () => setLoadKey((k) => k + 1)
   useEffect(() => {
     if (state !== 'dirty') return
     const warn = (e: BeforeUnloadEvent) => e.preventDefault()
@@ -110,7 +114,7 @@ export function useReportDoc(kind: ReportKind) {
     const { error } = await createClient().from('scout_reports').upsert({ kind, doc: next, updated_at: new Date().toISOString() })
     setState(error ? 'error' : 'saved')
   }
-  return { doc, update, save, state }
+  return { doc, update, save, state, revert }
 }
 
 /** exclude = game ids left out of this report; source = all games, only vs Grant, or only the opponent's other games */
@@ -149,7 +153,7 @@ export function useWidgetCtx(f: Filters, rowSort: RowSort = 'lineup') {
     return m
   }, [data, hitters])
   const team = useMemo(() => (data ? teamLine(data) : null), [data])
-  const oppName = f.opp ? opps.get(f.opp)?.name ?? '' : 'Pick a team'
+  const oppName = f.opp === GRANT_TEAM ? 'Grant' : f.opp ? opps.get(f.opp)?.name ?? '' : 'Pick a team'
   const nGames = data?.games.length ?? 0
   const selected = f.players.filter((p) => lines.has(p))
   const surname = (n: string) => (n.startsWith('#') ? '~' : '') + (n.split(' ').slice(-1)[0] || '').toLowerCase()
@@ -161,7 +165,7 @@ export function useWidgetCtx(f: Filters, rowSort: RowSort = 'lineup') {
         : selected
   const ctx: WidgetCtx = {
     teamName: oppName,
-    gamesLabel: data ? gamesLabelOf(data.games, f.games) : '',
+    gamesLabel: data ? (f.opp === GRANT_TEAM ? `${data.games.length} game${data.games.length === 1 ? '' : 's'}${f.games === 'all' ? '' : ` (last ${f.games})`}` : gamesLabelOf(data.games, f.games)) : '',
     selected,
     rowOrder,
     lines,

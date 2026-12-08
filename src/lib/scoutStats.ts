@@ -27,6 +27,8 @@ export type SPa = {
   /** count when the ball was put in play (last pitch), null when GameChanger showed no sequence */
   cb?: number | null
   cs?: number | null
+  /** strikeout looking (last pitch a called strike) */
+  kl?: boolean
 }
 export type SPitch = { game_id: string; pa_number: number; pitch_number: number; balls: number | null; strikes: number | null; result: string | null }
 export type OppPlayer = { name: string; jersey: string | null; bats: string | null; throws: string | null; position: string | null }
@@ -100,6 +102,9 @@ const pageAll = async <T,>(q: (from: number, to: number) => PromiseLike<{ data: 
   return out
 }
 
+/** Team id for our own team (Grant) in the scouting team picker: every Grant game, Grant hitters and pitchers as the scouted side. */
+export const GRANT_TEAM = -1
+
 /** All pitch-by-pitch data for one opponent (their hitters and their pitchers), limited to the last N games. */
 export function useScoutData(opponentId: number | null, games: GamesFilter, opts: GameOpts = {}) {
   const source = opts.source || 'all'
@@ -112,8 +117,15 @@ export function useScoutData(opponentId: number | null, games: GamesFilter, opts
     setLoading(true)
     const sb = createClient()
     ;(async () => {
-      const { data: g } = await sb.from('scout_games').select('id, game_date, opponent_id, home_away, our_runs, opp_runs, grant_game, our_side_team').eq('opponent_id', opponentId).order('game_date', { ascending: false })
-      const allGames = (g as SGame[]) || []
+      const own = opponentId === GRANT_TEAM
+      const cols = 'id, game_date, opponent_id, home_away, our_runs, opp_runs, grant_game, our_side_team, opponent_team'
+      const q = own ? sb.from('scout_games').select(cols).eq('grant_game', true) : sb.from('scout_games').select(cols).eq('opponent_id', opponentId)
+      const { data: g } = await q.order('game_date', { ascending: false })
+      type G = SGame & { opponent_team?: string | null }
+      // Our own team: flip every game so Grant is the scouted side and the opponent is the other side
+      const allGames: SGame[] = ((g as G[]) || []).map((x) =>
+        own ? { ...x, grant_game: true, our_side_team: x.opponent_team ?? null, our_runs: x.opp_runs, opp_runs: x.our_runs, home_away: x.home_away === 'Home' ? 'Away' : x.home_away === 'Away' ? 'Home' : x.home_away } : x
+      )
       const skip = new Set(excludeKey ? excludeKey.split('|') : [])
       let list = allGames.filter((x) => (source === 'grant' ? x.grant_game !== false : source === 'other' ? x.grant_game === false : true) && !skip.has(x.id))
       if (games !== 'all') list = list.slice(0, games)
@@ -125,9 +137,10 @@ export function useScoutData(opponentId: number | null, games: GamesFilter, opts
             )
           : Promise.resolve([] as SPa[]),
         ids.length ? pageAll<SPitch>((a, b) => sb.from('scout_pitches').select('game_id, pa_number, pitch_number, balls, strikes, result').in('game_id', ids).order('game_id').order('pa_number').order('pitch_number').range(a, b)) : Promise.resolve([] as SPitch[]),
-        sb.from('opp_players').select('name, jersey, bats, throws, position').eq('opponent_id', opponentId),
+        own ? Promise.resolve({ data: [] as OppPlayer[] }) : sb.from('opp_players').select('name, jersey, bats, throws, position').eq('opponent_id', opponentId),
       ])
       if (cancelled) return
+      if (own) for (const p of pas) p.we_batting = !p.we_batting
       const canon = canonicalNames(pas.filter((p) => !p.we_batting).map((p) => ({ name: p.batter, jersey: p.batter_jersey })))
       for (const p of pas) if (!p.we_batting && p.batter && canon.has(p.batter)) p.batter = canon.get(p.batter)!
       const pm = new Map<string, SPitch[]>()
@@ -137,6 +150,7 @@ export function useScoutData(opponentId: number | null, games: GamesFilter, opts
         const last = ps?.[ps.length - 1]
         p.cb = last ? last.balls : null
         p.cs = last ? last.strikes : null
+        p.kl = p.pa_result === 'Strikeout' && last?.result === 'Called Strike'
       }
       const players = new Map(((pl.data as OppPlayer[]) || []).map((p) => [p.name, p]))
       setData({ allGames, games: list, pas, pitches: pm, players, date: new Map(list.map((x) => [x.id, x.game_date])), running: runningOf(pas.filter((p) => !p.we_batting)) })
