@@ -77,11 +77,11 @@ export default function HomePage() {
         onToday={() => setDay(today)}
       />
       {!viewAs.active && <NotificationSetup hideWhenOn />}
-      <AnnouncementsFeed limit={3} dismissible />
+      {!profile.is_alumni && <AnnouncementsFeed limit={3} dismissible />}
       <FocusLine athleteId={profile.id} />
-      <StreakCard athleteId={profile.id} refreshKey={pointsKey} />
-      <DayPlan athleteId={profile.id} date={day} refreshKey={pointsKey} onChange={refresh} />
-      <ClassStandings myClass={profile.grad_year} />
+      {!profile.is_alumni && <StreakCard athleteId={profile.id} refreshKey={pointsKey} />}
+      <DayPlan athleteId={profile.id} date={day} refreshKey={pointsKey} onChange={refresh} alumni={!!profile.is_alumni} />
+      {!profile.is_alumni && <ClassStandings myClass={profile.grad_year} />}
       <BodyWeightCard athleteId={profile.id} date={day} key={day} />
     </div>
   )

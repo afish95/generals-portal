@@ -36,7 +36,7 @@ const VIEW_KEY = 'generals.viewAs'
 const MODE_KEY = 'generals.viewAsMode'
 /** Stand-in id for the parent preview (owns no data, so Messages shows empty) */
 const PREVIEW_PARENT_ID = '00000000-0000-0000-0000-000000000000'
-const PROFILE_COLS = 'id, username, full_name, role, position_group, grad_year, is_active, is_demo, has_login, coach_access'
+const PROFILE_COLS = 'id, username, full_name, role, position_group, grad_year, is_active, is_demo, has_login, coach_access, is_alumni'
 const ProfileContext = createContext<ShellContext | null>(null)
 
 export function useProfile(): ShellContext {

@@ -79,7 +79,7 @@ export async function POST(req: Request) {
     if (convo?.kind === 'direct') {
       recipientIds = [convo.member_a, convo.member_b].filter((x: string) => x && x !== user.id)
     } else if (convo?.kind === 'team') {
-      const { data } = await admin.from('profiles').select('id').eq('is_active', true).in('role', ['player', 'coach'])
+      const { data } = await admin.from('profiles').select('id').eq('is_active', true).eq('is_alumni', false).in('role', ['player', 'coach'])
       recipientIds = (data || []).map((r) => r.id as string)
     } else if (convo?.kind === 'group') {
       const [{ data: members }, { data: coaches }] = await Promise.all([

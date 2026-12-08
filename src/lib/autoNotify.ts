@@ -50,7 +50,7 @@ export type PlannedReminder = { key: string; kind: string; title: string; body: 
 /** Every automatic reminder for one Portland day: who gets what, and at what minute */
 export async function planAutoNotify(admin: SupabaseClient, date: string, s: NotifySettings) {
   const [{ data: players }, { data: coaches }, { data: gm }, { data: events }, { data: wos }, { data: checks }] = await Promise.all([
-    admin.from('profiles').select('id').eq('role', 'player').eq('is_active', true).eq('has_login', true),
+    admin.from('profiles').select('id').eq('role', 'player').eq('is_active', true).eq('has_login', true).eq('is_alumni', false),
     admin.from('profiles').select('id').eq('role', 'coach').eq('is_active', true).eq('has_login', true),
     admin.from('group_members').select('group_id, athlete_id'),
     admin.from('team_schedule').select('id, title, event_type, start_time, location, group_ids, is_cancelled').eq('event_date', date),

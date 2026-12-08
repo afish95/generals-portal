@@ -11,7 +11,7 @@ const loadBase = () =>
   (base ??= (async () => {
     const sb = createClient()
     const [p, g, m] = await Promise.all([
-      sb.from('profiles').select('id, full_name, position_group, grad_year').eq('role', 'player').eq('is_active', true).order('full_name'),
+      sb.from('profiles').select('id, full_name, position_group, grad_year').eq('role', 'player').eq('is_active', true).eq('is_alumni', false).order('full_name'),
       sb.from('team_groups').select('id, name, sort_order').eq('category', 'Team').order('sort_order'),
       sb.from('group_members').select('group_id, athlete_id'),
     ])

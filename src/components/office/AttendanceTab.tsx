@@ -58,7 +58,7 @@ export default function AttendanceTab({ players, groups }: { players: Profile[];
     }
   }
 
-  const active = players.filter((p) => p.is_active && (filter === 'all' || members.some((m) => m.group_id === filter && m.athlete_id === p.id)))
+  const active = players.filter((p) => p.is_active && !p.is_alumni && (filter === 'all' || members.some((m) => m.group_id === filter && m.athlete_id === p.id)))
 
   // Each tap saves just that one athlete's record; tapping the current status clears it (real delete).
   const setStatus = async (athleteId: string, status: AttendanceStatus) => {

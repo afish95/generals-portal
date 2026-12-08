@@ -25,7 +25,7 @@ export async function POST(req: Request) {
 
   const admin = createClient(SUPABASE_URL, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
   const [{ data: players }, { data: logged }] = await Promise.all([
-    admin.from('profiles').select('id').eq('role', 'player').eq('is_active', true).eq('has_login', true),
+    admin.from('profiles').select('id').eq('role', 'player').eq('is_active', true).eq('has_login', true).eq('is_alumni', false),
     admin.from('body_weights').select('athlete_id').gte('measured_on', monday),
   ])
   const done = new Set((logged || []).map((r) => r.athlete_id as string))

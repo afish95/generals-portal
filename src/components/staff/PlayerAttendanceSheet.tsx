@@ -21,7 +21,7 @@ export default function PlayerAttendanceSheet({ e, onClose }: { e: ScheduleEvent
     const supabase = createClient()
     ;(async () => {
       const [{ data: ps }, { data: gm }, { data: att }] = await Promise.all([
-        supabase.from('profiles').select('id, full_name, grad_year').eq('role', 'player').eq('is_active', true).order('full_name'),
+        supabase.from('profiles').select('id, full_name, grad_year').eq('role', 'player').eq('is_active', true).eq('is_alumni', false).order('full_name'),
         e.group_ids?.length ? supabase.from('group_members').select('athlete_id').in('group_id', e.group_ids) : Promise.resolve({ data: null }),
         supabase.from('attendance').select('athlete_id, status').eq('attend_date', date),
       ])

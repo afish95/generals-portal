@@ -79,7 +79,7 @@ export default function CoachHome() {
     const dayEnd = new Date(`${addDays(day, 1)}T00:00:00`).toISOString()
     ;(async () => {
       const [p, g, m, c, f, ev, w, hl, pc, dp, wev, ww] = await Promise.all([
-        sb.from('profiles').select('id, username, full_name, role, position_group, grad_year, is_active, is_demo').eq('role', 'player').eq('is_active', true).eq('has_login', true).order('full_name'),
+        sb.from('profiles').select('id, username, full_name, role, position_group, grad_year, is_active, is_demo').eq('role', 'player').eq('is_active', true).eq('has_login', true).eq('is_alumni', false).order('full_name'),
         sb.from('team_groups').select('*').order('sort_order'),
         sb.from('group_members').select('group_id, athlete_id'),
         sb.from('daily_checkins').select('*').eq('check_date', day),
