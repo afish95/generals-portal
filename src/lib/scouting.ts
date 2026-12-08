@@ -212,6 +212,11 @@ export function parsePitchByPitch(files: { name: string; text: string }[], oppon
     g.pas.sort((a, b) => a.pa_number - b.pa_number)
     const nums = g.pas.map((p) => p.pa_number)
     for (let i = 1; i <= (nums[nums.length - 1] ?? 0); i++) if (!nums.includes(i)) g.warnings.push(`PA ${i} is missing (a part file may not be selected).`)
+    // No-sequence PAs (GameChanger showed no pitches) have a blank pitch_number_in_pa, so they add no scout_pitches
+    // rows — but each still counts as 1 pitch in the game's pitch count, same as the loaded Supabase data.
+    const withPitches = new Set(g.pitches.map((p) => p.pa_number))
+    const placeholders = g.pas.filter((p) => p.sequence_status === 'no_sequence_shown' && !withPitches.has(p.pa_number)).length
+    g.game.pitch_count = g.pitches.length + placeholders
     Object.assign(g, assignSides(g, g.game.opponent_team, opponents))
     if (!g.game.opponent_id) g.warnings.push('Pick the opponent.')
   }
