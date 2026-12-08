@@ -75,6 +75,7 @@ export default function HomePage() {
         onBack={() => setDay((d) => addDays(d, -1))}
         onForward={() => setDay((d) => addDays(d, 1))}
         onToday={() => setDay(today)}
+        alumni={!!profile.is_alumni}
       />
       {!viewAs.active && <NotificationSetup hideWhenOn />}
       {!profile.is_alumni && <AnnouncementsFeed limit={3} dismissible />}
@@ -97,7 +98,9 @@ function PlayerGreeting({
   onBack,
   onForward,
   onToday,
+  alumni = false,
 }: {
+  alumni?: boolean
   name: string
   day: string
   isToday: boolean
@@ -129,7 +132,15 @@ function PlayerGreeting({
       </div>
       <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">{isToday ? `${hello}, ${name}` : isFuture ? 'Looking Ahead' : canLog ? 'Catching Up?' : 'Looking Back'}</h1>
       <p className="text-sm font-semibold text-slate-500">
-        {isToday
+        {alumni
+          ? isToday
+            ? 'Here’s what Coach sent you today.'
+            : canLog && !isFuture
+              ? 'Log anything you forgot for this day.'
+              : isFuture
+                ? 'Here’s what’s planned.'
+                : 'This day is past the 7-day window, so it’s view only.'
+          : isToday
           ? 'Stack your points today and keep the streak alive.'
           : isFuture
             ? 'Here’s what’s planned. You can check things off once the day comes.'
