@@ -177,3 +177,7 @@ label > select {
     padding-bottom: calc(8px - var(--p, 0) * 2px) !important;
   }
 }
+
+/* Player Card (brand: Avenir Next Condensed, Oswald as the Google alternative) */
+.pc-head { font-family: 'Avenir Next Condensed', var(--font-oswald), sans-serif; font-weight: 700; text-transform: uppercase; letter-spacing: 0.01em; }
+.pc-type { font-family: var(--font-courier), 'Courier New', monospace; }

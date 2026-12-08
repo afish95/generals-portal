@@ -27,7 +27,7 @@ const addDays = (d: string, n: number) => {
 }
 
 /** Stats → Training → Tools (coaches): run any training tool live for a player, or schedule it on a day for them to do on their own */
-export default function CoachTools() {
+export default function CoachTools({ initialPlayer = '' }: { initialPlayer?: string }) {
   const [mode, setMode] = useState<'player' | 'group'>('player')
   return (
     <div className="space-y-3">
@@ -38,14 +38,14 @@ export default function CoachTools() {
           </button>
         ))}
       </div>
-      {mode === 'player' ? <PlayerTools /> : <GroupTools />}
+      {mode === 'player' ? <PlayerTools initial={initialPlayer} /> : <GroupTools />}
     </div>
   )
 }
 
-function PlayerTools() {
+function PlayerTools({ initial = '' }: { initial?: string }) {
   const { players } = useCohorts()
-  const [pid, setPid] = useState('')
+  const [pid, setPid] = useState(initial)
   const [running, setRunning] = useState<{ scriptId: number; title: string } | null>(null)
   const [assigning, setAssigning] = useState<{ scriptId: number; title: string } | null>(null)
   const [key, setKey] = useState(0)

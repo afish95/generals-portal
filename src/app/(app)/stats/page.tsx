@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useProfile, useSubnav } from '@/components/shell/AppShell'
 import { PageTitle } from '@/components/ui'
 import GameStatsHub from '@/components/stats/GameStatsHub'
@@ -14,6 +14,11 @@ export default function StatsPage() {
   const deskTabs = isCoach && !isStaff
   type Mode = 'game' | 'percentiles' | 'training'
   const [mode, setMode] = useState<Mode>('game')
+  // Deep link from the Player Card: /stats?mode=training&tile=pct&player=ID
+  useEffect(() => {
+    const m = new URLSearchParams(window.location.search).get('mode') as Mode | null
+    if (m && ['game', 'percentiles', 'training'].includes(m)) setMode(m)
+  }, [])
   // Coaches also get Training (leaderboards and any player's training percentiles); players have these on their Training tab
   const modes: Mode[] = isCoach ? ['game', 'percentiles', 'training'] : ['game', 'percentiles']
   const LABEL: Record<Mode, string> = { game: 'Game Stats', percentiles: 'Percentiles', training: 'Training' }

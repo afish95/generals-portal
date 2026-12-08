@@ -1,5 +1,6 @@
 'use client'
 
+import { PlayerName } from '@/components/player/PlayerCardHost'
 import { useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { addDays, localDate, round1 } from '@/lib/training'
@@ -173,7 +174,7 @@ export default function PositionLeaderboard({ myId, myPosition, onlyIds }: { myI
                   return (
                     <li key={r.athlete_id} className={`flex items-center gap-3 px-4 py-1.5 ${r.athlete_id === myId ? 'bg-blue-50' : ''}`}>
                       <span className="w-6 text-center text-xs font-black text-slate-400">{rank <= 3 ? medal[rank - 1] : rank}</span>
-                      <span className={`flex-1 text-sm truncate ${r.athlete_id === myId ? 'font-black text-[#1746b8]' : 'font-bold text-slate-800'}`}>{r.full_name}</span>
+                      <PlayerName id={r.athlete_id} name={r.full_name} className={`flex-1 min-w-0 text-sm truncate ${r.athlete_id === myId ? 'font-black text-[#1746b8]' : 'font-bold text-slate-800'}`} />
                       <span className="text-sm font-black text-slate-900">{fmt(metric, r.value)}</span>
                     </li>
                   )

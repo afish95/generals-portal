@@ -7,6 +7,7 @@ import { House, MessageCircle, Calendar, Target, TrendingUp, LayoutGrid, Clipboa
 import { createClient, READ_ONLY_EVENT, setReadOnlyMode } from '@/lib/supabase'
 import type { Profile } from '@/lib/training'
 import { PrCelebrationHost } from '@/components/training/PrCelebration'
+import { PlayerCardHost } from '@/components/player/PlayerCardHost'
 import PullToRefresh from '@/components/PullToRefresh'
 import OfflineStatus, { signOutSafely } from '@/components/OfflineStatus'
 import { isOnline, lastUser, startOffline } from '@/lib/offline'
@@ -372,6 +373,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     >
       <div className="min-h-screen bg-[#f3f5f9] text-slate-900">
         <PrCelebrationHost />
+        <PlayerCardHost />
         <PullToRefresh />
         {deskCoach && (
           <DesktopSidebar

@@ -1,5 +1,6 @@
 'use client'
 
+import { PlayerName } from '@/components/player/PlayerCardHost'
 import { useMemo, useState } from 'react'
 import { Award } from 'lucide-react'
 import { findPrs, fmtMark, metricDef, TREND_METRICS, useMarks } from './marks'
@@ -57,7 +58,7 @@ export default function PrWall() {
                 <li key={`${p.athlete_id}-${p.metric}-${p.day}-${i}`} className="py-2 flex items-center gap-2.5">
                   <div className="w-8 h-8 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center shrink-0"><Award className="w-4 h-4" /></div>
                   <div className="flex-1 min-w-0">
-                    <div className="text-sm font-extrabold text-slate-900 truncate">{p.full_name}{!p.is_active && <span className="ml-1.5 text-[10px] font-bold text-slate-400">grad</span>}</div>
+                    <div className="text-sm font-extrabold text-slate-900 truncate"><PlayerName id={p.athlete_id} name={p.full_name} />{!p.is_active && <span className="ml-1.5 text-[10px] font-bold text-slate-400">grad</span>}</div>
                     <div className="text-[11px] font-semibold text-slate-500">{m.label} · {prettyDay(p.day)}</div>
                   </div>
                   <div className="text-right shrink-0">
