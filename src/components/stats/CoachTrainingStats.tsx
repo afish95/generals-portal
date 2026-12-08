@@ -20,7 +20,16 @@ const TITLES: Record<Tile, string> = { arsenals: 'Pitching Arsenals', leaders: '
 /** Stats → Training for coaches: a tile home, each tile opening one training view */
 export default function CoachTrainingStats({ myId }: { myId: string }) {
   const [tile, setTileState] = useState<Tile | null>(null)
+  // A Player Card link can open a tile for one player: ?tile=tools|pct&player=ID
+  const [linkPlayer, setLinkPlayer] = useState('')
   useEffect(() => {
+    const q = new URLSearchParams(window.location.search)
+    const qt = q.get('tile') as Tile | null
+    if (qt && qt in TITLES) {
+      setTileState(qt)
+      setLinkPlayer(q.get('player') || '')
+      return
+    }
     try {
       const t = sessionStorage.getItem(TILE_KEY) as Tile | null
       if (t && t in TITLES) setTileState(t)
@@ -47,9 +56,9 @@ export default function CoachTrainingStats({ myId }: { myId: string }) {
       {tile === 'arsenals' && <Arsenals />}
       {tile === 'leaders' && <Leaders myId={myId} />}
       {tile === 'prs' && <PrWall />}
-      {tile === 'pct' && <Percentiles />}
+      {tile === 'pct' && <Percentiles initial={linkPlayer} />}
       {tile === 'trends' && <ProgramTrends />}
-      {tile === 'tools' && <CoachTools />}
+      {tile === 'tools' && <CoachTools initialPlayer={linkPlayer} />}
     </div>
   )
 }
@@ -118,9 +127,9 @@ function Leaders({ myId }: { myId: string }) {
   )
 }
 
-function Percentiles() {
+function Percentiles({ initial = '' }: { initial?: string }) {
   const { active, filter, players } = useCohorts()
-  const [pick, setPick] = useState('')
+  const [pick, setPick] = useState(initial)
   const shown = players.filter((p) => !active.ids || active.ids.has(p.id))
   const player = players.find((p) => p.id === pick)
   return (

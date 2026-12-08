@@ -1,5 +1,6 @@
 'use client'
 
+import { openPlayerCard } from '@/components/player/PlayerCardHost'
 import { useState } from 'react'
 import { AlertTriangle, BarChart3, KeyRound, Target, Trash2, UserCheck, UserX } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
@@ -187,6 +188,11 @@ export default function PersonSheet({
             <div className="text-xs font-semibold text-slate-500">{person.grad_year ? `Class of ${person.grad_year}` : 'Player'}</div>
           </div>
         </div>
+      )}
+      {!isCoach && (
+        <button type="button" onClick={() => openPlayerCard(person.id)} className="w-full py-2.5 rounded-xl bg-[#1558A2] text-white text-sm font-extrabold cursor-pointer">
+          Open Player Card
+        </button>
       )}
       {person.roster_note && (
         <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 text-xs font-bold text-amber-800 flex gap-2">

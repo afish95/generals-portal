@@ -1,5 +1,6 @@
 'use client'
 
+import { openPlayerCard } from '@/components/player/PlayerCardHost'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ChevronRight, Gauge, LogOut } from 'lucide-react'
@@ -49,6 +50,11 @@ export default function OtherPage() {
         <div className="text-xs font-semibold text-slate-500">
           {isParent ? `Parent · ${family.kids.map((k) => k.full_name).join(', ') || 'No player connected'}` : `@${profile.username} · ${isCoach ? 'Coach' : 'Player'}`}
         </div>
+        {!isCoach && !isParent && (
+          <button type="button" onClick={() => openPlayerCard(profile.id)} className="mt-3 w-full py-2.5 rounded-xl bg-[#1558A2] text-white text-sm font-extrabold flex items-center justify-center gap-1 cursor-pointer">
+            My Player Card <ChevronRight className="w-4 h-4" />
+          </button>
+        )}
       </section>
       {!isCoach && !isParent && !viewAs.active && <InviteParentCard />}
       {isStaff && <MyTeams />}

@@ -1,5 +1,6 @@
 'use client'
 
+import { PlayerName } from '@/components/player/PlayerCardHost'
 import PlayerPhoto from '@/components/PlayerPhoto'
 import { useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp } from 'lucide-react'
@@ -264,7 +265,7 @@ function TeamTable({ lines, myName, career = false }: { lines: GcLine[]; myName?
                 <tr key={l.id} className={me ? 'bg-blue-50' : ''}>
                   <td className={`sticky left-0 z-10 px-3 py-2 whitespace-nowrap font-bold ${me ? 'bg-blue-50 text-[#1746b8]' : 'bg-white text-slate-900'}`}>
                     {!career && <span className="text-slate-400 font-semibold mr-1.5">{l.stats.number ?? ''}</span>}
-                    {l.player_name}
+                    <PlayerName id={l.player_id} name={l.player_name} />
                     {career && <span className="text-slate-400 font-semibold ml-1.5">{String(l.stats.seasons)} szn</span>}
                   </td>
                   {cols.map((k) => (
