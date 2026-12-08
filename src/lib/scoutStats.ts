@@ -4,7 +4,10 @@
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 
-export type SGame = { id: string; game_date: string; opponent_id: number | null; home_away: string | null; our_runs: number | null; opp_runs: number | null }
+export type SGame = { id: string; game_date: string; opponent_id: number | null; home_away: string | null; our_runs: number | null; opp_runs: number | null; grant_game?: boolean | null; our_side_team?: string | null }
+/** Which games feed a report: all, only games vs Grant, or only the opponent's other games. */
+export type GameSource = 'all' | 'grant' | 'other'
+export type GameOpts = { source?: GameSource; exclude?: string[] }
 export type SPa = {
   game_id: string
   pa_number: number
@@ -28,7 +31,7 @@ export type SPa = {
 export type SPitch = { game_id: string; pa_number: number; pitch_number: number; balls: number | null; strikes: number | null; result: string | null }
 export type OppPlayer = { name: string; jersey: string | null; bats: string | null; throws: string | null; position: string | null }
 export type Running = { sb: number; cs: number }
-export type ScoutData = { games: SGame[]; pas: SPa[]; pitches: Map<string, SPitch[]>; players: Map<string, OppPlayer>; date: Map<string, string>; running: Map<string, Running> }
+export type ScoutData = { allGames: SGame[]; games: SGame[]; pas: SPa[]; pitches: Map<string, SPitch[]>; players: Map<string, OppPlayer>; date: Map<string, string>; running: Map<string, Running> }
 export type GamesFilter = 'all' | 5 | 10
 
 /** Steals and caught stealing by runner, from the PA event notes ("stolen_base: X steals 2nd", "caught_stealing: X caught stealing 2nd"). */
@@ -98,7 +101,9 @@ const pageAll = async <T,>(q: (from: number, to: number) => PromiseLike<{ data: 
 }
 
 /** All pitch-by-pitch data for one opponent (their hitters and their pitchers), limited to the last N games. */
-export function useScoutData(opponentId: number | null, games: GamesFilter) {
+export function useScoutData(opponentId: number | null, games: GamesFilter, opts: GameOpts = {}) {
+  const source = opts.source || 'all'
+  const excludeKey = (opts.exclude || []).join('|')
   const [data, setData] = useState<ScoutData | null>(null)
   const [loading, setLoading] = useState(false)
   useEffect(() => {
@@ -107,8 +112,10 @@ export function useScoutData(opponentId: number | null, games: GamesFilter) {
     setLoading(true)
     const sb = createClient()
     ;(async () => {
-      const { data: g } = await sb.from('scout_games').select('id, game_date, opponent_id, home_away, our_runs, opp_runs').eq('opponent_id', opponentId).order('game_date', { ascending: false })
-      let list = (g as SGame[]) || []
+      const { data: g } = await sb.from('scout_games').select('id, game_date, opponent_id, home_away, our_runs, opp_runs, grant_game, our_side_team').eq('opponent_id', opponentId).order('game_date', { ascending: false })
+      const allGames = (g as SGame[]) || []
+      const skip = new Set(excludeKey ? excludeKey.split('|') : [])
+      let list = allGames.filter((x) => (source === 'grant' ? x.grant_game !== false : source === 'other' ? x.grant_game === false : true) && !skip.has(x.id))
       if (games !== 'all') list = list.slice(0, games)
       const ids = list.map((x) => x.id)
       const [pas, pitches, pl] = await Promise.all([
@@ -132,13 +139,13 @@ export function useScoutData(opponentId: number | null, games: GamesFilter) {
         p.cs = last ? last.strikes : null
       }
       const players = new Map(((pl.data as OppPlayer[]) || []).map((p) => [p.name, p]))
-      setData({ games: list, pas, pitches: pm, players, date: new Map(list.map((x) => [x.id, x.game_date])), running: runningOf(pas.filter((p) => !p.we_batting)) })
+      setData({ allGames, games: list, pas, pitches: pm, players, date: new Map(list.map((x) => [x.id, x.game_date])), running: runningOf(pas.filter((p) => !p.we_batting)) })
       setLoading(false)
     })()
     return () => {
       cancelled = true
     }
-  }, [opponentId, games])
+  }, [opponentId, games, source, excludeKey])
   return { data, loading }
 }
 

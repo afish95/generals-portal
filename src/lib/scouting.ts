@@ -19,6 +19,10 @@ export type ScoutGame = {
   opp_runs?: number | null
   pa_count?: number
   pitch_count?: number
+  /** true = Grant played; false = an opponent's game vs someone else (scouting their other games) */
+  grant_game?: boolean
+  /** the non-scouted side: Grant in our games, the other team in opponent games (its PAs are we_batting) */
+  our_side_team?: string | null
 }
 export type ScoutPa = {
   game_id: string
@@ -124,7 +128,11 @@ export function parsePitchByPitch(files: { name: string; text: string }[], oppon
       if (!g) {
         const away = carried.away_team || null
         const home = carried.home_team || null
-        const oppTeam = isGrant(away) ? home : away
+        const grantGame = isGrant(away) || isGrant(home)
+        // Opponent's game vs someone else: scout the team named first in the game id ("2026-05-15-lincoln-vs-cleveland"), else the away team
+        const first = gid.replace(/^\d{4}-\d{2}-\d{2}-/, '').split(/-(?:vs|at)-/)[0]?.replace(/-/g, ' ').toLowerCase() || ''
+        const pickFirst = (t: string | null) => !!t && !!first && t.toLowerCase().startsWith(first.split(' ')[0])
+        const oppTeam = grantGame ? (isGrant(away) ? home : away) : pickFirst(home) && !pickFirst(away) ? home : away
         g = {
           game: {
             id: gid,
@@ -136,6 +144,8 @@ export function parsePitchByPitch(files: { name: string; text: string }[], oppon
             opponent_team: oppTeam,
             opponent_id: oppTeam ? matchOpponent(oppTeam, gid, opponents) : null,
             home_away: isGrant(home) ? 'Home' : isGrant(away) ? 'Away' : null,
+            grant_game: grantGame,
+            our_side_team: grantGame ? (isGrant(home) ? home : away) : oppTeam === home ? away : home,
           },
           pas: [],
           pitches: [],
@@ -202,17 +212,42 @@ export function parsePitchByPitch(files: { name: string; text: string }[], oppon
     g.pas.sort((a, b) => a.pa_number - b.pa_number)
     const nums = g.pas.map((p) => p.pa_number)
     for (let i = 1; i <= (nums[nums.length - 1] ?? 0); i++) if (!nums.includes(i)) g.warnings.push(`PA ${i} is missing (a part file may not be selected).`)
-    // Final score: each side's last known score plus runs scored on that PA.
-    let us = 0
-    let them = 0
-    for (const p of g.pas) {
-      const v = (p.score_batting_before ?? 0) + (p.runs ?? 0)
-      if (p.we_batting) us = Math.max(us, v)
-      else them = Math.max(them, v)
-    }
-    g.game.our_runs = us
-    g.game.opp_runs = them
+    Object.assign(g, assignSides(g, g.game.opponent_team, opponents))
     if (!g.game.opponent_id) g.warnings.push('Pick the opponent.')
   }
   return [...games.values()].sort((a, b) => a.game.game_date.localeCompare(b.game.game_date))
+}
+
+/**
+ * Which side we're scouting. Grant games: the opponent. Opponent games: the chosen team; the other team is stored
+ * as "our side" (its PAs are we_batting), so every report reads the scouted team's hitters and pitchers the same way.
+ */
+export function assignSides(g: ParsedGame, scouted: string | null, opponents: Opponent[]): ParsedGame {
+  const { away_team: away, home_team: home } = g.game
+  const grantGame = isGrant(away) || isGrant(home)
+  const team = grantGame ? (isGrant(away) ? home : away) : scouted || away
+  const other = grantGame ? (isGrant(home) ? home : away) : team === home ? away : home
+  const pas = g.pas.map((p) => ({ ...p, we_batting: grantGame ? isGrant(p.batting_team) : p.batting_team === other }))
+  let us = 0
+  let them = 0
+  for (const p of pas) {
+    const v = (p.score_batting_before ?? 0) + (p.runs ?? 0)
+    if (p.we_batting) us = Math.max(us, v)
+    else them = Math.max(them, v)
+  }
+  const same = team === g.game.opponent_team
+  return {
+    ...g,
+    pas,
+    game: {
+      ...g.game,
+      grant_game: grantGame,
+      opponent_team: team,
+      opponent_id: same && g.game.opponent_id ? g.game.opponent_id : team ? matchOpponent(team, g.game.id, opponents) : null,
+      our_side_team: other,
+      home_away: other === home ? 'Home' : other === away ? 'Away' : null,
+      our_runs: us,
+      opp_runs: them,
+    },
+  }
 }
