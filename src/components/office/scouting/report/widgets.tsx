@@ -160,8 +160,9 @@ export const CATALOG: CatalogItem[] = [
   },
   { type: 'shortgame', label: 'Bunts & Steals', blurb: 'Bunt attempts, bunt hits, sacs, SB attempts and SB%', w: 22, h: 9, sort: 'Lineup Order', kinds: ['defense'], elements: [HEADER, { key: 'num', label: 'Jersey & B/T' }] },
 ]
+/** Offensive and defensive charts work in both of those reports; Pitching keeps its own list. */
 export const typesFor = (kind: 'offense' | 'defense' | 'pitching') =>
-  CATALOG.filter((c) => (c.kinds ? c.kinds.includes(kind) : kind === 'offense' || ['title', 'text', 'spray', 'lineup', 'last10', 'table'].includes(c.type)))
+  CATALOG.filter((c) => (kind === 'pitching' ? c.kinds?.includes('pitching') || ['title', 'text'].includes(c.type) : !c.kinds || c.kinds.includes('offense') || c.kinds.includes('defense')))
 export const catalogOf = (t: WType) => CATALOG.find((c) => c.type === t)!
 export const hiddenOf = (w: Widget) => w.props.hide ?? catalogOf(w.type).elements.filter((e) => e.off).map((e) => e.key)
 export const shows = (w: Widget, key: string) => !hiddenOf(w).includes(key)
@@ -213,8 +214,13 @@ const cellHeat = (m: Metric, L: HitterLine, on: boolean) => {
 }
 
 const TONE: Record<string, string> = { hit: 'bg-red-600 text-white', onbase: 'bg-amber-400 text-amber-950', k: 'bg-emerald-600 text-white', out: 'bg-slate-200 text-slate-700' }
-function Chip({ r }: { r: string | null }) {
-  return <span className={`inline-flex items-center justify-center min-w-[2.3em] px-[0.25em] py-[0.05em] rounded-[0.3em] text-[0.8em] font-extrabold ${TONE[resultTone(r)]}`}>{RESULT_SHORT[r || ''] || r || '?'}</span>
+/** Result chip; a strikeout looking shows a backwards K. */
+function Chip({ r, kl }: { r: string | null; kl?: boolean }) {
+  return (
+    <span className={`inline-flex items-center justify-center min-w-[2.3em] px-[0.25em] py-[0.05em] rounded-[0.3em] text-[0.8em] font-extrabold ${TONE[resultTone(r)]}`} title={kl ? 'Strikeout looking' : undefined}>
+      {kl ? <span className="inline-block -scale-x-100">K</span> : RESULT_SHORT[r || ''] || r || '?'}
+    </span>
+  )
 }
 function FormTag({ L }: { L: HitterLine }) {
   const f = form(L)
@@ -612,7 +618,7 @@ export function WidgetBody({ w, ctx }: { w: Widget; ctx: WidgetCtx }) {
             {sortRows(sel, p.sort).map((L) => (
               <div key={L.name} className="flex items-center gap-[0.4em]">
                 <div className="w-[9em] shrink-0 text-[0.85em] font-extrabold text-slate-900 truncate">{short(L.name)}</div>
-                <div className="flex gap-[0.15em] flex-1 min-w-0 flex-wrap">{L.last.slice(0, n).map((x) => <Chip key={`${x.game_id}${x.pa_number}`} r={x.pa_result} />)}</div>
+                <div className="flex gap-[0.15em] flex-1 min-w-0 flex-wrap">{L.last.slice(0, n).map((x) => <Chip key={`${x.game_id}${x.pa_number}`} r={x.pa_result} kl={x.kl} />)}</div>
                 {on('form') && <div className="w-[4.5em] text-right shrink-0"><FormTag L={L} /></div>}
               </div>
             ))}
@@ -722,7 +728,7 @@ export function WidgetBody({ w, ctx }: { w: Widget; ctx: WidgetCtx }) {
                 </table>
               )}
               {on('line') && <div className="text-[0.75em] font-bold text-slate-600 mt-[0.3em]">BB% {pct(L.bbPct)} · GB% {pct(L.gbPct)} · Contact {pct(L.contactPct)} · 1st Sw {pct(L.firstPitchSwing)}</div>}
-              {on('last') && <div className="flex flex-wrap gap-[0.15em] mt-[0.3em]">{L.last.slice(0, n).map((x) => <Chip key={`${x.game_id}${x.pa_number}`} r={x.pa_result} />)}</div>}
+              {on('last') && <div className="flex flex-wrap gap-[0.15em] mt-[0.3em]">{L.last.slice(0, n).map((x) => <Chip key={`${x.game_id}${x.pa_number}`} r={x.pa_result} kl={x.kl} />)}</div>}
               {on('tags') && (
                 <div className="flex flex-wrap gap-[0.2em] mt-[0.3em]">
                   {approach(L).map((t) => (
