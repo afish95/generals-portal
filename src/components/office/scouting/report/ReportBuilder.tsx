@@ -3,12 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpToLine, BoxSelect, Copy, CopyPlus, LayoutGrid, Maximize2, Minimize2, Plus, Printer, RotateCcw, Save, Trash2, Undo2, Users, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
-import { POCKET_POS, SCENARIOS } from '@/lib/scoutStats'
+import { POCKET_POS, SCENARIOS, type SGame } from '@/lib/scoutStats'
 import { useOpponents } from '@/lib/opponents'
 import { inputSm } from '@/components/ui'
 import ReportPage, { type DropOut } from './ReportPage'
 import { ACCENTS, BGS, catalogOf, typesFor, colKeys, GU, hiddenOf, METRICS, metricOf, pageInches, SIZES, type HeaderStyle, type Page, type PageSize, type ReportDoc, type Widget, type WType } from './widgets'
-import { defaultDoc, pocketSheets, PRINT_KEY, uid, useFilters, useReportDoc, useWidgetCtx, type ReportKind } from './model'
+import { defaultDoc, pocketSheets, PRINT_KEY, uid, useFilters, useReportDoc, useWidgetCtx, type Filters, type ReportKind } from './model'
 import { arrange, bottomOf, placeOn } from './layout'
 
 const h = 'text-[11px] font-extrabold uppercase tracking-wider text-slate-400'
@@ -21,7 +21,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
   const opps = useOpponents()
   const [f, setF] = useFilters(kind)
   const { doc, update, save: saveDoc, state } = useReportDoc(kind)
-  const { ctx, hitters, loading } = useWidgetCtx(f, doc?.rowSort)
+  const { ctx, hitters, loading, data } = useWidgetCtx(f, doc?.rowSort)
   // New team: fill the lineup with its top 9 by plate appearances so lineup-spot charts fill in right away
   const lastOpp = useRef<number | null>(f.opp)
   useEffect(() => {
@@ -371,7 +371,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
     try {
       localStorage.setItem(PRINT_KEY, JSON.stringify({ kind, doc }))
     } catch {}
-    const q = new URLSearchParams({ kind, opp: String(f.opp ?? ''), games: String(f.games), players: f.players.join('|') })
+    const q = new URLSearchParams({ kind, opp: String(f.opp ?? ''), games: String(f.games), players: f.players.join('|'), source: f.source || 'all', exclude: (f.exclude || []).join('|') })
     window.open(`/scout-print?${q}`, '_blank')
   }
 
@@ -387,7 +387,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
         {/* Filters + actions */}
         <section className="bg-white rounded-3xl border border-slate-200/90 p-3 shadow-xs space-y-2">
           <div className="grid grid-cols-[1fr_110px] gap-2">
-            <select value={f.opp ?? ''} onChange={(e) => setF({ opp: e.target.value ? Number(e.target.value) : null, players: [] })} className={inputSm}>
+            <select value={f.opp ?? ''} onChange={(e) => setF({ opp: e.target.value ? Number(e.target.value) : null, players: [], exclude: [] })} className={inputSm}>
               <option value="">Choose a team…</option>
               {teamList.map((o) => (
                 <option key={o.id} value={o.id}>
@@ -402,6 +402,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
               <option value="10">Last 10</option>
             </select>
           </div>
+          {f.opp && <GamePicker f={f} setF={setF} games={data?.allGames ?? []} used={new Set((data?.games ?? []).map((g) => g.id))} />}
           <div className="flex items-center gap-1.5 flex-wrap">
             <button type="button" onClick={() => setAdding(!adding)} className={`${btn} !bg-[#1746b8] !text-white !border-[#1746b8]`}>
               <Plus className="w-3.5 h-3.5" /> Chart
@@ -914,6 +915,66 @@ function ColumnPicker({ keys, onChange }: { keys: string[]; onChange: (k: string
             </button>
           ))}
         </div>
+      )}
+    </div>
+  )
+}
+
+/** Which of this team's games feed the report: Grant games, their other games, or hand-picked (tap a game to leave it out). */
+function GamePicker({ f, setF, games, used }: { f: Filters; setF: (p: Partial<Filters>) => void; games: SGame[]; used: Set<string> }) {
+  const [open, setOpen] = useState(false)
+  const source = f.source || 'all'
+  const exclude = new Set(f.exclude || [])
+  const ours = games.filter((g) => g.grant_game !== false).length
+  const other = games.length - ours
+  const toggle = (id: string) => {
+    const next = new Set(exclude)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    setF({ exclude: [...next] })
+  }
+  const short = (t: string | null | undefined) => (t || '').replace(/\s+(Varsity|JV|Junior Varsity).*$/i, '')
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center gap-1.5 flex-wrap">
+        {(
+          [
+            ['all', `All (${games.length})`],
+            ['grant', `vs Grant (${ours})`],
+            ['other', `Their Other Games (${other})`],
+          ] as const
+        ).map(([k, l]) => (
+          <button key={k} type="button" onClick={() => setF({ source: k })} className={`px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold cursor-pointer ${source === k ? 'bg-[#1746b8] text-white' : 'bg-slate-100 text-slate-600'}`}>
+            {l}
+          </button>
+        ))}
+        <button type="button" onClick={() => setOpen(!open)} className="ml-auto px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold cursor-pointer bg-white border border-slate-200 text-slate-700">
+          Using {used.size} of {games.length} Games {open ? '▴' : '▾'}
+        </button>
+      </div>
+      {open && (
+        <ul className="rounded-xl border border-slate-200 divide-y divide-slate-100 max-h-72 overflow-y-auto">
+          {games.length === 0 && <li className="px-3 py-2 text-xs text-slate-500">No games loaded for this team.</li>}
+          {games.map((g) => {
+            const grant = g.grant_game !== false
+            const inSource = source === 'all' || (source === 'grant' ? grant : !grant)
+            const on = !exclude.has(g.id)
+            return (
+              <li key={g.id} className={`flex items-center gap-2 px-3 py-1.5 ${inSource ? '' : 'opacity-40'}`}>
+                <input type="checkbox" checked={on} disabled={!inSource} onChange={() => toggle(g.id)} className="w-4 h-4 accent-[#1746b8]" />
+                <span className={`shrink-0 px-1.5 py-0.5 rounded-md text-[10px] font-black uppercase ${grant ? 'bg-blue-100 text-[#1746b8]' : 'bg-amber-100 text-amber-800'}`}>{grant ? 'Grant' : 'Other'}</span>
+                <span className="flex-1 min-w-0 truncate text-xs font-bold text-slate-800">
+                  {new Date(g.game_date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} · {grant ? (g.home_away === 'Away' ? 'vs Grant' : '@ Grant') : `${g.home_away === 'Home' ? '@' : 'vs'} ${short(g.our_side_team)}`}
+                </span>
+                {g.our_runs != null && g.opp_runs != null && (
+                  <span className={`text-[11px] font-black tabular-nums ${g.opp_runs > g.our_runs ? 'text-emerald-600' : g.opp_runs < g.our_runs ? 'text-red-600' : 'text-slate-500'}`}>
+                    {g.opp_runs > g.our_runs ? 'W' : g.opp_runs < g.our_runs ? 'L' : 'T'} {g.opp_runs}-{g.our_runs}
+                  </span>
+                )}
+              </li>
+            )
+          })}
+        </ul>
       )}
     </div>
   )

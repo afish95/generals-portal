@@ -14,7 +14,7 @@ export default function ScoutPrintPage() {
     const g = u.get('games')
     setQ({
       kind: (u.get('kind') as ReportKind) || 'offense',
-      f: { opp: Number(u.get('opp')) || null, games: g === '5' ? 5 : g === '10' ? 10 : 'all', players: (u.get('players') || '').split('|').filter(Boolean) },
+      f: { opp: Number(u.get('opp')) || null, games: g === '5' ? 5 : g === '10' ? 10 : 'all', players: (u.get('players') || '').split('|').filter(Boolean), source: (u.get('source') as Filters['source']) || 'all', exclude: (u.get('exclude') || '').split('|').filter(Boolean) },
     })
   }, [])
   if (!q) return null

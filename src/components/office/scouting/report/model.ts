@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { useOpponents } from '@/lib/opponents'
-import { hitterLine, hittersOf, oppPas, teamLine, useScoutData, type GamesFilter, type HitterLine } from '@/lib/scoutStats'
+import { hitterLine, hittersOf, oppPas, teamLine, useScoutData, type GameSource, type GamesFilter, type HitterLine } from '@/lib/scoutStats'
 import { catalogOf, type ReportDoc, type RowSort, type WidgetCtx, type WType } from './widgets'
 
 export type ReportKind = 'offense' | 'defense' | 'pitching'
@@ -113,7 +113,8 @@ export function useReportDoc(kind: ReportKind) {
   return { doc, update, save, state }
 }
 
-export type Filters = { opp: number | null; games: GamesFilter; players: string[] }
+/** exclude = game ids left out of this report; source = all games, only vs Grant, or only the opponent's other games */
+export type Filters = { opp: number | null; games: GamesFilter; players: string[]; source?: GameSource; exclude?: string[] }
 const FKEY = (k: ReportKind) => `generals.scout.${k}`
 
 export function useFilters(kind: ReportKind) {
@@ -138,7 +139,7 @@ export function useFilters(kind: ReportKind) {
 /** Everything a widget needs: per-hitter lines for the chosen team/games plus the picked hitters. */
 export function useWidgetCtx(f: Filters, rowSort: RowSort = 'lineup') {
   const opps = useOpponents()
-  const { data, loading } = useScoutData(f.opp, f.games)
+  const { data, loading } = useScoutData(f.opp, f.games, { source: f.source, exclude: f.exclude })
   const hitters = useMemo(() => hittersOf(data), [data])
   const lines = useMemo(() => {
     const m = new Map<string, HitterLine>()
@@ -160,13 +161,22 @@ export function useWidgetCtx(f: Filters, rowSort: RowSort = 'lineup') {
         : selected
   const ctx: WidgetCtx = {
     teamName: oppName,
-    gamesLabel: data ? `${nGames} game${nGames === 1 ? '' : 's'} vs Grant${f.games === 'all' ? '' : ` (last ${f.games})`}` : '',
+    gamesLabel: data ? gamesLabelOf(data.games, f.games) : '',
     selected,
     rowOrder,
     lines,
     team,
   }
   return { ctx, hitters, loading, data }
+}
+
+/** "5 games: 3 vs Grant, 2 other" / "3 games vs Grant" / "2 other games" (+ "last N"). */
+function gamesLabelOf(games: { grant_game?: boolean | null }[], last: Filters['games']) {
+  const n = games.length
+  const ours = games.filter((g) => g.grant_game !== false).length
+  const other = n - ours
+  const base = !other ? `${n} game${n === 1 ? '' : 's'} vs Grant` : !ours ? `${n} other game${n === 1 ? '' : 's'}` : `${n} games: ${ours} vs Grant, ${other} other`
+  return base + (last === 'all' ? '' : ` (last ${last})`)
 }
 
 export { catalogOf }

@@ -5,7 +5,7 @@ import { FileUp, Trash2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { useOpponents } from '@/lib/opponents'
 import { parseGameChangerFull, type GcRow } from '@/lib/gcImport'
-import { isPitchByPitch, parsePitchByPitch, type ParsedGame, type ScoutGame } from '@/lib/scouting'
+import { assignSides, isPitchByPitch, parsePitchByPitch, type ParsedGame, type ScoutGame } from '@/lib/scouting'
 import { prettyDate } from '@/lib/training'
 import { canonicalNames } from '@/lib/scoutStats'
 import { inputSm } from '@/components/ui'
@@ -53,11 +53,13 @@ function Games() {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const [key, setKey] = useState(0)
+  const [show, setShow] = useState<'all' | 'grant' | 'other'>('all')
+  const [team, setTeam] = useState<number | ''>('')
 
   useEffect(() => {
     createClient()
       .from('scout_games')
-      .select('id, gc_game_id, game_date, venue, away_team, home_team, opponent_id, opponent_team, pa_count, pitch_count, home_away, our_runs, opp_runs')
+      .select('id, gc_game_id, game_date, venue, away_team, home_team, opponent_id, opponent_team, pa_count, pitch_count, home_away, our_runs, opp_runs, grant_game, our_side_team')
       .order('game_date', { ascending: false })
       .then(({ data }) => setGames((data as ScoutGame[]) || []))
   }, [key])
@@ -90,20 +92,29 @@ function Games() {
   }
 
   const remove = async (g: ScoutGame) => {
-    if (!window.confirm(`Delete ${prettyDate(g.game_date)} vs ${g.opponent_team}? Its ${g.pa_count} plate appearances are removed from scouting.`)) return
+    if (!window.confirm(`Delete ${prettyDate(g.game_date)} · ${titleOf(g)}? Its ${g.pa_count} plate appearances are removed from scouting.`)) return
     await createClient().from('scout_games').delete().eq('id', g.id)
     setKey((k) => k + 1)
   }
 
   const oppName = (id: number | null) => opponents.find((o) => o.id === id)?.name ?? 'No opponent'
-  const pas = (games || []).reduce((s, g) => s + (g.pa_count || 0), 0)
-  const pitches = (games || []).reduce((s, g) => s + (g.pitch_count || 0), 0)
+  const shortTeam = (t: string | null | undefined) => (t || '').replace(/\s+(Varsity|JV|Junior Varsity).*$/i, '')
+  const isGrantGame = (g: ScoutGame) => g.grant_game !== false
+  /** Grant games: "@ Lincoln" / "Lincoln". Opponent games (scouted team first): "Lincoln @ McDaniel" / "Lincoln vs Jefferson". */
+  const titleOf = (g: ScoutGame) =>
+    isGrantGame(g) ? `${g.home_away === 'Away' ? '@ ' : ''}${oppName(g.opponent_id)}` : `${oppName(g.opponent_id)} ${g.home_away === 'Home' ? '@' : 'vs'} ${shortTeam(g.our_side_team)}`
+  const shown = (games || []).filter((g) => (show === 'all' || (show === 'grant') === isGrantGame(g)) && (team === '' || g.opponent_id === team))
+  const nGrant = (games || []).filter(isGrantGame).length
+  const nOther = (games || []).length - nGrant
+  const teamsLoaded = [...new Set((games || []).map((g) => g.opponent_id).filter((x): x is number => x != null))].sort((a, b) => oppName(a).localeCompare(oppName(b)))
+  const pas = shown.reduce((s, g) => s + (g.pa_count || 0), 0)
+  const pitches = shown.reduce((s, g) => s + (g.pitch_count || 0), 0)
 
   return (
     <>
       <section className={card}>
         <div className={h}>Import Pitch-by-Pitch</div>
-        <p className="text-xs text-slate-500">Pick every CSV for the games at once (part 1 and part 2 files merge). Notes files are skipped. Re-importing a game replaces it.</p>
+        <p className="text-xs text-slate-500">Pick every CSV for the games at once (part 1 and part 2 files merge). Notes files are skipped. Re-importing a game replaces it. Works for our games and for an opponent&apos;s games vs other teams (pick which team you&apos;re scouting).</p>
         <label className={`${btn} inline-flex items-center gap-1.5 bg-[#1746b8] text-white`}>
           <FileUp className="w-4 h-4" /> Choose CSV Files
           <input type="file" multiple accept=".csv,text/csv" className="hidden" onChange={(e) => onFiles(e.target.files)} />
@@ -116,7 +127,10 @@ function Games() {
                 <li key={g.game.id} className="py-2 space-y-1">
                   <div className="flex items-center gap-2">
                     <div className="flex-1 min-w-0">
-                      <div className="text-sm font-extrabold text-slate-900 truncate">{prettyDate(g.game.game_date)} · {g.game.opponent_team}</div>
+                      <div className="text-sm font-extrabold text-slate-900 truncate flex items-center gap-1.5">
+                        <GameTag grant={g.game.grant_game !== false} />
+                        {prettyDate(g.game.game_date)} · {g.game.grant_game !== false ? g.game.opponent_team : `${g.game.away_team} @ ${g.game.home_team}`}
+                      </div>
                       <div className="text-[11px] font-semibold text-slate-500">
                         {g.pas.length} PA · {g.pitches.length} pitches · {g.files.length} file{g.files.length === 1 ? '' : 's'}
                       </div>
@@ -132,6 +146,21 @@ function Games() {
                       ))}
                     </select>
                   </div>
+                  {g.game.grant_game === false && (
+                    <label className="flex items-center gap-2 text-[11px] font-bold text-slate-600">
+                      Scouting
+                      <select
+                        value={g.game.opponent_team ?? ''}
+                        onChange={(e) => setParsed((p) => p.map((x, j) => (j === i ? { ...assignSides(x, e.target.value, opponents), warnings: x.warnings } : x)))}
+                        className={`${inputSm} !w-auto`}
+                      >
+                        {[g.game.away_team, g.game.home_team].filter(Boolean).map((t) => (
+                          <option key={t!} value={t!}>{t}</option>
+                        ))}
+                      </select>
+                      <span className="text-slate-400">their hitters and pitchers</span>
+                    </label>
+                  )}
                   {g.warnings.length > 0 && <p className="text-[11px] font-bold text-amber-700">{g.warnings.slice(0, 3).join(' · ')}{g.warnings.length > 3 ? ` · +${g.warnings.length - 3} more` : ''}</p>}
                 </li>
               ))}
@@ -146,25 +175,52 @@ function Games() {
       <section className={card}>
         <div className="flex items-center">
           <div className={`${h} flex-1`}>Games Loaded</div>
-          {games && <span className="text-[11px] font-bold text-slate-400">{games.length} games · {pas} PA · {pitches} pitches</span>}
+          {games && <span className="text-[11px] font-bold text-slate-400">{shown.length} games · {pas} PA · {pitches} pitches</span>}
         </div>
+        {games && games.length > 0 && (
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {(
+              [
+                ['all', `All (${games.length})`],
+                ['grant', `Grant Games (${nGrant})`],
+                ['other', `Opponent Games (${nOther})`],
+              ] as const
+            ).map(([k, l]) => (
+              <button key={k} type="button" onClick={() => setShow(k)} className={`px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold cursor-pointer ${show === k ? 'bg-[#1746b8] text-white' : 'bg-slate-100 text-slate-600'}`}>
+                {l}
+              </button>
+            ))}
+            <select value={team} onChange={(e) => setTeam(e.target.value ? Number(e.target.value) : '')} className={`${inputSm} !w-auto ml-auto`}>
+              <option value="">All Teams</option>
+              {teamsLoaded.map((id) => (
+                <option key={id} value={id}>{oppName(id)}</option>
+              ))}
+            </select>
+          </div>
+        )}
         {games === null ? (
           <div className="h-16 rounded-xl bg-slate-50 animate-pulse" />
         ) : games.length === 0 ? (
           <p className="text-xs text-slate-500">No games yet. Import the pitch-by-pitch CSVs above.</p>
         ) : (
           <ul className="divide-y divide-slate-100">
-            {games.map((g) => (
+            {shown.map((g) => (
               <li key={g.id} className="py-2 flex items-center gap-2">
+                <GameTag grant={isGrantGame(g)} />
                 <div className="flex-1 min-w-0">
-                  <div className="text-sm font-extrabold text-slate-900 truncate">{g.home_away === 'Away' ? '@ ' : ''}{oppName(g.opponent_id)}</div>
+                  <div className="text-sm font-extrabold text-slate-900 truncate">{titleOf(g)}</div>
                   <div className="text-[11px] font-semibold text-slate-500">{prettyDate(g.game_date, { month: 'short', day: 'numeric', year: 'numeric' })} · {g.pa_count} PA · {g.pitch_count} pitches</div>
                 </div>
-                {g.our_runs != null && g.opp_runs != null && (
+                {g.our_runs != null && g.opp_runs != null && (isGrantGame(g) ? (
                   <span className={`text-sm font-black tabular-nums ${g.our_runs > g.opp_runs ? 'text-emerald-600' : g.our_runs < g.opp_runs ? 'text-red-600' : 'text-slate-500'}`}>
                     {g.our_runs > g.opp_runs ? 'W' : g.our_runs < g.opp_runs ? 'L' : 'T'} {g.our_runs}-{g.opp_runs}
                   </span>
-                )}
+                ) : (
+                  <span className="text-sm font-black tabular-nums text-slate-500 text-right leading-tight">
+                    {g.opp_runs > g.our_runs ? 'W' : g.opp_runs < g.our_runs ? 'L' : 'T'} {g.opp_runs}-{g.our_runs}
+                    <span className="block text-[10px] font-bold text-slate-400">{oppName(g.opponent_id)}</span>
+                  </span>
+                ))}
                 <button type="button" onClick={() => remove(g)} aria-label="Delete game" className="w-8 h-8 rounded-lg text-slate-400 hover:text-red-600 flex items-center justify-center cursor-pointer">
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -175,6 +231,11 @@ function Games() {
       </section>
     </>
   )
+}
+
+/** Blue GRANT chip for our games, amber OTHER chip for an opponent's games vs other teams. */
+function GameTag({ grant }: { grant: boolean }) {
+  return <span className={`shrink-0 px-1.5 py-0.5 rounded-md text-[10px] font-black uppercase ${grant ? 'bg-blue-100 text-[#1746b8]' : 'bg-amber-100 text-amber-800'}`}>{grant ? 'Grant' : 'Other'}</span>
 }
 
 // ---------------------------------------------------------------- Rosters
