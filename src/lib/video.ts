@@ -41,3 +41,18 @@ export function parseVideo(raw: string | null | undefined): VideoInfo | null {
   const label = host.includes('instagram') ? 'Instagram' : host.includes('tiktok') ? 'TikTok' : host.includes('hudl') ? 'Hudl' : host
   return { kind: 'link', href: u.toString(), host: label }
 }
+
+/** A still image for a drill's video: YouTube and Vimeo thumbnails, Google Drive's preview image. Null for video files (show the first frame instead) and other hosts. */
+export function videoThumb(raw: string | null | undefined): { img?: string; file?: string } | null {
+  const v = parseVideo(raw)
+  if (!v) return null
+  if (v.kind === 'file') return { file: v.src }
+  if (v.kind !== 'iframe') return null
+  const yt = v.src.match(/youtube-nocookie\.com\/embed\/([\w-]+)/)?.[1]
+  if (yt) return { img: `https://i.ytimg.com/vi/${yt}/mqdefault.jpg` }
+  const vm = v.src.match(/player\.vimeo\.com\/video\/(\d+)/)?.[1]
+  if (vm) return { img: `https://vumbnail.com/${vm}.jpg` }
+  const gd = v.src.match(/drive\.google\.com\/file\/d\/([\w-]+)/)?.[1]
+  if (gd) return { img: `https://drive.google.com/thumbnail?id=${gd}&sz=w320` }
+  return null
+}

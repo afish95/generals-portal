@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { ChevronDown, ExternalLink, PlayCircle } from 'lucide-react'
-import { parseVideo } from '@/lib/video'
+import { videoThumb, parseVideo } from '@/lib/video'
 
 /** Plays a drill video inside the app (YouTube, Vimeo, Drive, uploaded files); other sites get an Open button. */
 export default function VideoEmbed({ url, title }: { url: string | null | undefined; title?: string }) {
@@ -114,5 +114,22 @@ export function DrillHowTo({ url, notes, name }: { url?: string | null; notes?: 
         </div>
       )}
     </div>
+  )
+}
+
+/** Small video thumbnail for drill rows (falls back to a play icon when there's no image). */
+export function VideoThumb({ url, className = 'w-16 h-10' }: { url?: string | null; className?: string }) {
+  const t = videoThumb(url)
+  const [bad, setBad] = useState(false)
+  return (
+    <span className={`relative shrink-0 rounded-md overflow-hidden bg-slate-200 flex items-center justify-center ${className}`} aria-hidden="true">
+      {t?.img && !bad ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={t.img} alt="" loading="lazy" onError={() => setBad(true)} className="w-full h-full object-cover" />
+      ) : t?.file ? (
+        <video src={`${t.file}#t=0.5`} preload="metadata" muted playsInline className="w-full h-full object-cover" />
+      ) : null}
+      {url ? <PlayCircle className="absolute w-4 h-4 text-white drop-shadow" /> : <span className="text-[9px] font-bold text-slate-400">No video</span>}
+    </span>
   )
 }
