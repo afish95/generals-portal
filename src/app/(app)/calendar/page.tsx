@@ -67,6 +67,7 @@ function FullCalendar() {
         )}
         <DayPlan
           athleteId={profile.id}
+          alumni={!isCoach && !!profile.is_alumni}
           date={date}
           isCoach={isCoach}
           showHeader={false}

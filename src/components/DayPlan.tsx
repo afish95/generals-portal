@@ -51,6 +51,7 @@ export default function DayPlan({
   showHeader = true,
   onStartTool,
   renderWorkout,
+  alumni = false,
 }: {
   athleteId: string
   date?: string
@@ -62,6 +63,8 @@ export default function DayPlan({
   onStartTool?: (scriptId: number, workoutId: number, title: string) => void
   /** Replaces the simple drill list inside an open workout (the Training tab uses this for set logging) */
   renderWorkout?: (workout: Workout, items: WorkoutItem[]) => React.ReactNode
+  /** Alumni: only workouts sent to them (no team programming, points, class, lift or check-in rows) */
+  alumni?: boolean
 }) {
   const day = date ?? localDate()
   const today = localDate()
@@ -111,8 +114,8 @@ export default function DayPlan({
       if (!isCoach) {
         const { data: gm } = await supabase.from('group_members').select('group_id').eq('athlete_id', athleteId)
         const mine = new Set(((gm as { group_id: number }[]) || []).map((g) => g.group_id))
-        wList = wList.filter((x) => x.group_id == null || mine.has(x.group_id))
-        evList = evList.filter((e) => visibleTo(e, mine))
+        wList = wList.filter((x) => (x.group_id == null ? !alumni : mine.has(x.group_id)))
+        evList = alumni ? [] : evList.filter((e) => visibleTo(e, mine))
       }
       evList.sort((a, b) => (minutesOf(a.start_time) ?? -1) - (minutesOf(b.start_time) ?? -1))
       const ids = wList.map((x) => x.id)
@@ -174,7 +177,7 @@ export default function DayPlan({
     return () => {
       cancelled = true
     }
-  }, [athleteId, day, isCoach, refreshKey, reload])
+  }, [athleteId, day, isCoach, refreshKey, reload, alumni])
 
   // Plays the "+N point" animation only when the check-off actually earned points.
   const celebrate = (key: string, amount: number) => {
@@ -320,14 +323,14 @@ export default function DayPlan({
             </span>
             <div className="flex items-center gap-2">
               <span className="text-[10px] font-bold text-slate-400">{prettyDate(day, { weekday: 'short', month: 'short', day: 'numeric' })}</span>
-              {!isCoach && pts && (
+              {!isCoach && !alumni && pts && (
                 <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${perfect ? 'bg-emerald-500 text-white' : 'bg-slate-100 text-slate-600'}`}>
                   {earned}/{available} pts
                 </span>
               )}
             </div>
           </div>
-          {!isCoach && pts && (
+          {!isCoach && !alumni && pts && (
             <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
               <div className={`h-full transition-all ${perfect ? 'bg-emerald-500' : 'bg-[#1746b8]'}`} style={{ width: `${available ? Math.round((100 * earned) / available) : 0}%` }} />
             </div>
@@ -397,7 +400,7 @@ export default function DayPlan({
         })}
 
 
-        {!isCoach && (
+        {!isCoach && !alumni && (
           <>
             {/* 1. Sleep */}
             <li className="border-l-4 border-l-indigo-500">
@@ -463,7 +466,7 @@ export default function DayPlan({
         )}
 
         {/* 3. Lift (Offseason Lifting Program in the Driveline Baseball app; Team Lift on Tue/Thu) */}
-        {liftDay && (
+        {liftDay && !alumni && (
         <li className={`border-l-4 ${TRAINING.stripe}`}>
           <Row
             icon={<Dumbbell className="w-4 h-4" />}
@@ -652,7 +655,7 @@ export default function DayPlan({
               subtitle={trainingRest ? 'Rest Day' : <Txt k="dayplan.training.sub" />}
               open={open === 'training'}
               onClick={() => toggle('training')}
-              showCheck={showCheck && !trainingRest}
+              showCheck={showCheck && !trainingRest && !alumni}
               interactive={interactive}
               idleLabel={idleLabel}
               checked={checks.has('training:0')}
@@ -671,7 +674,7 @@ export default function DayPlan({
         )}
 
         {/* 5. Readiness check-in */}
-        {!isCoach && (
+        {!isCoach && !alumni && (
           <li className="border-l-4 border-l-emerald-500">
             <Row
               icon={<HeartPulse className="w-4 h-4" />}

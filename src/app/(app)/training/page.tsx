@@ -110,6 +110,7 @@ export default function TrainingPage() {
             <DateStepper value={date} onChange={setDate} />
             <DayPlan
               athleteId={profile.id}
+              alumni={!!profile.is_alumni}
               date={date}
               refreshKey={refreshKey}
               onChange={refresh}

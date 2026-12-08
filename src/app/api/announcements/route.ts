@@ -80,7 +80,7 @@ export async function POST(req: Request) {
   let recipientIds: string[]
   if (targeted) recipientIds = targeted
   else {
-    let recipientsQuery = admin.from('profiles').select('id').eq('is_active', true)
+    let recipientsQuery = admin.from('profiles').select('id').eq('is_active', true).eq('is_alumni', false)
     if (audience !== 'everyone') recipientsQuery = recipientsQuery.eq('role', ROLE_FOR[audience])
     const { data: recipients } = await recipientsQuery
     recipientIds = (recipients || []).map((r) => r.id as string)

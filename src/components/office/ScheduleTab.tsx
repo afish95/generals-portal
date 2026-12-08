@@ -199,7 +199,7 @@ export function EventSheet({ row, groups, onClose, onSaved, initialDate }: { row
       const sb = createClient()
       const { data: gm } = await sb.from('group_members').select('athlete_id').in('group_id', f.group_ids)
       const ids = [...new Set(((gm as { athlete_id: string }[]) || []).map((m) => m.athlete_id))]
-      const { data: pl } = ids.length ? await sb.from('profiles').select('id').in('id', ids).eq('role', 'player').eq('is_active', true) : { data: [] }
+      const { data: pl } = ids.length ? await sb.from('profiles').select('id').in('id', ids).eq('role', 'player').eq('is_active', true).eq('is_alumni', false) : { data: [] }
       recipientIds = ((pl as { id: string }[]) || []).map((p) => p.id)
       if (!recipientIds.length) return
     }

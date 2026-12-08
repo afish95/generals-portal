@@ -20,7 +20,7 @@ export async function GET(req: Request) {
   const admin = createClient(SUPABASE_URL, key, { auth: { persistSession: false, autoRefreshToken: false } })
   const { data: feed } = await admin.from('calendar_feeds').select('user_id').eq('token', token).maybeSingle()
   if (!feed) return new Response('Not found', { status: 404 })
-  const { data: me } = await admin.from('profiles').select('id, role, coach_access, is_active').eq('id', feed.user_id).single()
+  const { data: me } = await admin.from('profiles').select('id, role, coach_access, is_active, is_alumni').eq('id', feed.user_id).single()
   if (!me?.is_active || !['coach', 'player'].includes(me.role)) return new Response('Not found', { status: 404 })
 
   const from = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10)
@@ -34,6 +34,7 @@ export async function GET(req: Request) {
   const mine = new Set((gm || []).map((g) => g.group_id as number))
   const cat = new Map((gs || []).map((g) => [g.id as number, g.category as string]))
   const fits = (groups: number[] | null) =>
+    me.is_alumni ? false :
     me.role === 'player' ? visibleTo({ group_ids: groups }, mine) : me.coach_access === 'full' ? true : coachInvited(groups, mine, cat)
   const liftDays = new Set((events || []).filter((e) => /lift/i.test(e.event_type as string) && !e.is_cancelled).map((e) => e.event_date as string))
   const list: Ev[] = [
