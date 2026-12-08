@@ -132,7 +132,7 @@ function Games() {
                         {prettyDate(g.game.game_date)} · {g.game.grant_game !== false ? g.game.opponent_team : `${g.game.away_team} @ ${g.game.home_team}`}
                       </div>
                       <div className="text-[11px] font-semibold text-slate-500">
-                        {g.pas.length} PA · {g.pitches.length} pitches · {g.files.length} file{g.files.length === 1 ? '' : 's'}
+                        {g.pas.length} PA · {g.game.pitch_count ?? g.pitches.length} pitches · {g.files.length} file{g.files.length === 1 ? '' : 's'}
                       </div>
                     </div>
                     <select
