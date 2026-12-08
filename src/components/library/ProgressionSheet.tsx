@@ -6,7 +6,7 @@ import { createClient } from '@/lib/supabase'
 import { inputClass, SectionLabel } from '@/components/ui'
 import { SheetFrame } from '@/components/office/roster/shared'
 import { folderPath, prescription, type Drill, type Folder, type Progression, type ProgressionItem } from '@/lib/library'
-import { DrillReveal, VideoThumb } from './VideoEmbed'
+import VideoEmbed, { DrillReveal, VideoThumb } from './VideoEmbed'
 import AssignPanel from './AssignPanel'
 import DrillSheet from './DrillSheet'
 
@@ -63,6 +63,7 @@ export default function ProgressionSheet({
   const [assigning, setAssigning] = useState(false)
   const [adding, setAdding] = useState<string | null>(null) // block key whose drill search is open
   const [find, setFind] = useState('')
+  const [preview, setPreview] = useState<number | null>(null) // drill whose video is open in search
   const [drillSheet, setDrillSheet] = useState<{ drill: Drill | null; slot?: string; block?: string } | null>(null)
   const [extra, setExtra] = useState<Drill[]>([]) // drills created/edited here, before the library reloads
   const [busy, setBusy] = useState(false)
@@ -340,8 +341,8 @@ export default function ProgressionSheet({
                               <button type="button" onClick={() => setDrillSheet({ drill: d ?? null, slot: s.key })} aria-label="Edit drill" title={d ? 'Edit this drill' : 'Make it a library drill'} className="p-1.5 rounded-lg bg-slate-100 text-slate-600 cursor-pointer">
                                 <Pencil className="w-3.5 h-3.5" />
                               </button>
-                              <button type="button" onClick={() => removeSlot(s.key)} aria-label="Remove" className="p-1.5 rounded-lg bg-red-50 text-red-600 cursor-pointer">
-                                <X className="w-3.5 h-3.5" />
+                              <button type="button" onClick={() => removeSlot(s.key)} aria-label="Delete drill from progression" title="Delete from progression" className="p-1.5 rounded-lg bg-red-50 text-red-600 cursor-pointer">
+                                <Trash2 className="w-3.5 h-3.5" />
                               </button>
                             </div>
                             {(s.noteOpen || s.notes) && (
@@ -370,13 +371,32 @@ export default function ProgressionSheet({
                     {matches.length > 0 && (
                       <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 max-h-72 overflow-y-auto">
                         {matches.map((d) => (
-                          <button key={d.id} type="button" onClick={() => addDrill(b.key, d)} className="w-full text-left px-2 py-1.5 flex items-center gap-2 hover:bg-slate-50 cursor-pointer">
-                            <VideoThumb url={d.video_url} className="w-12 h-8" />
-                            <span className="min-w-0">
-                              <span className="block text-sm font-bold text-slate-800 truncate">{d.name}</span>
-                              <span className="block text-[10px] text-slate-400 font-semibold truncate">{folderPath(folders, d.folder_id)}</span>
-                            </span>
-                          </button>
+                          <div key={d.id}>
+                            <div className="flex items-center gap-1 pr-1.5">
+                              <button type="button" onClick={() => addDrill(b.key, d)} className="flex-1 min-w-0 text-left px-2 py-1.5 flex items-center gap-2 hover:bg-slate-50 cursor-pointer">
+                                <VideoThumb url={d.video_url} className="w-12 h-8" />
+                                <span className="min-w-0">
+                                  <span className="block text-sm font-bold text-slate-800 truncate">{d.name}</span>
+                                  <span className="block text-[10px] text-slate-400 font-semibold truncate">{folderPath(folders, d.folder_id)}</span>
+                                </span>
+                              </button>
+                              {d.video_url && (
+                                <button type="button" onClick={() => setPreview(preview === d.id ? null : d.id)} className={`shrink-0 px-2 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer ${preview === d.id ? 'bg-[#1746b8] text-white' : 'bg-slate-100 text-[#1746b8]'}`}>
+                                  {preview === d.id ? 'Hide' : '▶ Video'}
+                                </button>
+                              )}
+                              <button type="button" onClick={() => addDrill(b.key, d)} aria-label={`Add ${d.name}`} className="shrink-0 p-1.5 rounded-lg bg-[#1746b8]/10 text-[#1746b8] cursor-pointer">
+                                <Plus className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                            {preview === d.id && (
+                              <div className="px-2 pb-2 space-y-1.5">
+                                <VideoEmbed url={d.video_url} title={d.name} />
+                                {d.notes && <p className="text-[11px] text-slate-600 whitespace-pre-line line-clamp-4">{d.notes}</p>}
+                                <button type="button" onClick={() => (addDrill(b.key, d), setPreview(null))} className="w-full py-1.5 rounded-lg bg-[#1746b8] text-white text-xs font-extrabold cursor-pointer">Add to Block {letterOf(bi)}</button>
+                              </div>
+                            )}
+                          </div>
                         ))}
                       </div>
                     )}
