@@ -82,7 +82,7 @@ export default function ProgramsPanel({ progressions, onChanged, openProgramId }
           })}
         </div>
       )}
-      {open && <ProgramSheet program={open === 'new' ? null : open} progressions={progressions} onClose={() => { setOpen(null); refresh() }} onChanged={refresh} />}
+      {open && <ProgramSheet key={open === 'new' ? 'new' : open.id} program={open === 'new' ? null : open} progressions={progressions} onClose={() => { setOpen(null); refresh() }} onChanged={refresh} onDuplicated={(c) => setOpen(c)} />}
     </div>
   )
 }

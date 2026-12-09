@@ -1,8 +1,9 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowDown, ArrowUp, ChevronRight, Layers, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronRight, Copy as CopyIcon, Layers, Pencil, Plus, Trash2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
+import { duplicateWorkout } from '@/lib/duplicate'
 import { inputSm, SectionLabel } from '@/components/ui'
 import { prescription } from '@/lib/library'
 import { SheetFrame } from '@/components/office/roster/shared'
@@ -42,6 +43,7 @@ export default function WorkoutTemplates({ progressions }: { progressions: Opt[]
   const [usedIn, setUsedIn] = useState<Record<number, number>>({})
   const [kind, setKind] = useState<TemplateKind | 'all'>('all')
   const [open, setOpen] = useState<WorkoutTemplate | 'new' | null>(null)
+  const [openEdit, setOpenEdit] = useState(false)
   const [version, setVersion] = useState(0)
 
   useEffect(() => {
@@ -96,11 +98,21 @@ export default function WorkoutTemplates({ progressions }: { progressions: Opt[]
       </section>
       {open && (
         <TemplateSheet
+          key={open === 'new' ? 'new' : `${open.id}-${openEdit}`}
+          startEditing={open === 'new' || openEdit}
+          onDuplicate={async (copy) => {
+            const { data } = await createClient().from('workout_template_items').select('*').eq('template_id', copy.id)
+            setItems((xs) => [...xs, ...((data as TemplateItem[]) || [])])
+            setVersion((v) => v + 1)
+            setOpenEdit(true)
+            setOpen(copy)
+          }}
           template={open === 'new' ? null : open}
           initialItems={open === 'new' ? [] : items.filter((i) => i.template_id === open.id)}
           progressions={progressions}
           onClose={(changed) => {
             setOpen(null)
+            setOpenEdit(false)
             if (changed) setVersion((v) => v + 1)
           }}
         />
@@ -114,8 +126,14 @@ export function TemplateSheet({
   initialItems,
   progressions,
   defaultKind = 'throwing',
+  startEditing = true,
+  onDuplicate,
   onClose,
 }: {
+  /** false = open read-only (tap a workout in the library); Edit switches to the form */
+  startEditing?: boolean
+  /** Called with the new copy after Duplicate */
+  onDuplicate?: (copy: WorkoutTemplate) => void
   template: WorkoutTemplate | null
   initialItems: TemplateItem[]
   progressions: Opt[]
@@ -138,6 +156,7 @@ export function TemplateSheet({
   const [showDrills, setShowDrills] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [editing, setEditing] = useState(!template || startEditing)
 
   useEffect(() => {
     createClient()
@@ -238,10 +257,72 @@ export function TemplateSheet({
     onClose(true, id)
   }
 
+  const duplicate = async () => {
+    if (!template) return
+    setBusy(true)
+    try {
+      const copy = await duplicateWorkout(template.id)
+      onDuplicate?.(copy as unknown as WorkoutTemplate)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+    setBusy(false)
+  }
+
   const remove = async () => {
     if (!template || !window.confirm(`Delete "${template.name}"? Programs using it will need a new workout on those days. Days already on players' calendars stay.`)) return
     await createClient().from('workout_templates').delete().eq('id', template.id)
     onClose(true)
+  }
+
+  if (!editing && template) {
+    const kindLabel = TEMPLATE_KINDS.find((k) => k.key === template.kind)?.label
+    const pen = scripts.find((x) => x.id === template.script_id)?.name
+    return (
+      <SheetFrame title={template.name} subtitle={[kindLabel, template.intent && `${INTENT_LABEL[template.intent]} intent`].filter(Boolean).join(' · ')} onClose={() => onClose(false)}>
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" onClick={() => setEditing(true)} className="min-h-11 rounded-xl bg-[#1746b8] text-white text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer">
+            <Pencil className="w-4 h-4" /> Edit
+          </button>
+          <button type="button" onClick={duplicate} disabled={busy} className="min-h-11 rounded-xl bg-white border border-slate-200 text-sm font-extrabold text-slate-700 flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer">
+            <CopyIcon className="w-4 h-4" /> Duplicate
+          </button>
+        </div>
+        <section className="bg-white rounded-2xl border border-slate-200 p-3 space-y-2">
+          <SectionLabel>Progressions</SectionLabel>
+          {rows.length === 0 && <p className="text-xs text-slate-400">No progressions yet</p>}
+          {rows.map((r, i) => (
+            <div key={i} className="rounded-xl border border-slate-200 px-2.5 py-2">
+              <div className="flex items-center gap-1.5">
+                <span className="w-5 h-5 rounded-md bg-indigo-50 text-indigo-600 text-[10px] font-extrabold flex items-center justify-center shrink-0">{i + 1}</span>
+                {r.label && <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">{r.label}</span>}
+                <span className="text-sm font-extrabold text-slate-900 truncate">{progressions.find((p) => p.id === r.progression_id)?.name || 'Progression'}</span>
+              </div>
+              {(drillsOf[r.progression_id] || []).length > 0 && (
+                <ul className="mt-1 pl-6 space-y-px">
+                  {drillsOf[r.progression_id].map((d, k) => (
+                    <li key={k} className="flex items-center gap-1.5 text-[11px] leading-4">
+                      <span className="w-6 shrink-0 text-[9px] font-extrabold text-slate-400">{d.block || ''}</span>
+                      <span className="flex-1 min-w-0 truncate font-semibold text-slate-700">{d.name}</span>
+                      <span className="shrink-0 text-slate-400">{d.rx}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ))}
+        </section>
+        {(template.notes || pen || template.start_time || template.location) && (
+          <section className="bg-white rounded-2xl border border-slate-200 p-3 space-y-1 text-sm">
+            {template.notes && <p className="text-slate-700"><span className="font-extrabold text-slate-500">Note · </span>{template.notes}</p>}
+            {pen && <p className="text-slate-700"><span className="font-extrabold text-slate-500">Bullpen · </span>{pen}</p>}
+            {(template.start_time || template.location) && <p className="text-slate-700"><span className="font-extrabold text-slate-500">Team Lift · </span>{[template.start_time && `${template.start_time}${template.end_time ? ` – ${template.end_time}` : ''}`, template.location].filter(Boolean).join(' · ')}</p>}
+          </section>
+        )}
+        {error && <p className="text-xs font-bold text-red-600">{error}</p>}
+        <button type="button" onClick={remove} className="self-start px-1 py-2 text-sm font-extrabold text-red-600 cursor-pointer">Delete Workout</button>
+      </SheetFrame>
+    )
   }
 
   return (
@@ -263,7 +344,7 @@ export function TemplateSheet({
             </button>
           ))}
         </div>
-        {kind === 'throwing' && <p className="text-[10px] leading-snug text-slate-400">Intent fills Activation + the matching post-throw. Put W2 in the name for week 2 versions.</p>}
+        {kind === 'throwing' && <p className="text-[10px] leading-snug text-slate-400">Intent fills Activation + the matching post-throw. For a week 2 version, Duplicate this workout and put W2 in the name.</p>}
         {kind === 'lifting' && (
           <div className="space-y-1.5 pt-1">
             <div className="text-[11px] font-bold text-slate-500">Team Lift time & place <span className="font-semibold text-slate-400">(leave blank for Lift/Mobility on your own)</span></div>
@@ -339,12 +420,18 @@ export function TemplateSheet({
       </section>
 
       {error && <p className="text-xs font-bold text-red-600">{error}</p>}
-      <button type="button" onClick={save} disabled={busy} className="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-extrabold disabled:opacity-40 cursor-pointer">
-        {busy ? 'Saving…' : 'Save Workout'}
-      </button>
-      {template && (
-        <button type="button" onClick={remove} className="w-full py-3 rounded-xl bg-red-50 text-red-700 text-sm font-extrabold cursor-pointer">Delete Workout</button>
-      )}
+      <div className="flex items-center gap-2">
+        {template && (
+          <button type="button" onClick={remove} className="px-1 py-2 text-sm font-extrabold text-red-600 cursor-pointer">Delete Workout</button>
+        )}
+        <span className="flex-1" />
+        {template && !startEditing && (
+          <button type="button" onClick={() => setEditing(false)} className="px-3 py-2.5 text-sm font-extrabold text-slate-600 cursor-pointer">Cancel</button>
+        )}
+        <button type="button" onClick={save} disabled={busy || !name.trim()} className="px-5 py-2.5 rounded-xl bg-[#1746b8] text-white text-sm font-extrabold disabled:opacity-40 cursor-pointer">
+          {busy ? 'Saving…' : 'Save Workout'}
+        </button>
+      </div>
     </SheetFrame>
   )
 }

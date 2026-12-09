@@ -1,7 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { Eye, EyeOff, Trash2, Upload } from 'lucide-react'
+import { Copy, Eye, EyeOff, Pencil, Trash2, Upload } from 'lucide-react'
+import { duplicateDrill } from '@/lib/duplicate'
 import { createClient } from '@/lib/supabase'
 import { inputClass, SectionLabel } from '@/components/ui'
 import { SheetFrame } from '@/components/office/roster/shared'
@@ -23,7 +24,7 @@ export async function uploadDrillVideo(drillId: number, file: File) {
 }
 
 /** One drill: its video plays right here, plus how-to, defaults and editing. */
-export default function DrillSheet({ drill, folders, onClose, onChanged, onSaved, defaultFolder = null, startEditing = false }: { drill: Drill | null; folders: Folder[]; onClose: () => void; onChanged: () => void; /** gets the saved drill (new or edited), e.g. to drop it into a progression */ onSaved?: (d: Drill) => void; defaultFolder?: number | null; startEditing?: boolean }) {
+export default function DrillSheet({ drill, folders, onClose, onChanged, onSaved, onDuplicated, defaultFolder = null, startEditing = false }: { drill: Drill | null; folders: Folder[]; onClose: () => void; onChanged: () => void; /** opens the new copy (Duplicate) */ onDuplicated?: (d: Drill) => void; /** gets the saved drill (new or edited), e.g. to drop it into a progression */ onSaved?: (d: Drill) => void; defaultFolder?: number | null; startEditing?: boolean }) {
   const isNew = !drill
   const [f, setF] = useState({
     name: drill?.name || '',
@@ -118,7 +119,25 @@ export default function DrillSheet({ drill, folders, onClose, onChanged, onSaved
             </div>
           )}
           {drill.notes ? <p className="text-sm text-slate-700 whitespace-pre-line">{fmtNotes(drill.notes)}</p> : <p className="text-xs text-slate-400">No instructions yet.</p>}
-          <button type="button" onClick={() => setEditing(true)} className="w-full py-2.5 rounded-xl bg-slate-100 text-sm font-extrabold text-slate-700 cursor-pointer">Edit Drill</button>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => setEditing(true)} className="min-h-11 rounded-xl bg-[#1746b8] text-white text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"><Pencil className="w-4 h-4" /> Edit</button>
+            <button
+              type="button"
+              onClick={async () => {
+                if (!drill) return
+                try {
+                  const copy = (await duplicateDrill(drill.id)) as unknown as Drill
+                  onChanged()
+                  onDuplicated?.({ ...copy, tags: copy.tags || [] })
+                } catch (e) {
+                  setError((e as Error).message)
+                }
+              }}
+              className="min-h-11 rounded-xl bg-white border border-slate-200 text-sm font-extrabold text-slate-700 flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Copy className="w-4 h-4" /> Duplicate
+            </button>
+          </div>
         </section>
       )}
 
