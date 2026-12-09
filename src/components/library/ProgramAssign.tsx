@@ -16,8 +16,7 @@ const parse = (s: string) => new Date(`${s}T12:00:00`)
 const short = (s: string) => parse(s).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 const endOf = (start: string, weeks: number) => {
   const d = parse(start)
-  const dow = (d.getDay() + 6) % 7 // days since Monday
-  d.setDate(d.getDate() - dow + weeks * 7 - 1)
+  d.setDate(d.getDate() + weeks * 7 - 1) // end = start + weeks×7 − 1
   return ymd(d)
 }
 

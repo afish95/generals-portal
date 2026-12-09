@@ -44,7 +44,7 @@ const short = (s: string) => parse(s).toLocaleDateString(undefined, { month: 'sh
 const day = (s: string) => parse(s).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
 const endOf = (start: string, weeks: number) => {
   const d = parse(start)
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + weeks * 7 - 1)
+  d.setDate(d.getDate() + weeks * 7 - 1) // end = start + weeks×7 − 1
   return ymd(d)
 }
 const ISO_DOW = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
