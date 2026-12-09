@@ -66,83 +66,88 @@ export default function ScheduleCalendarView({
     if (initialEvents?.length) setEvents(initialEvents)
   }, [initialEvents])
 
+  const [loadState, setLoadState] = useState<'loading' | 'ok' | 'error'>('loading')
+
   const loadRangeData = useCallback(async () => {
     const y = currentMonth.getFullYear()
     const m = currentMonth.getMonth()
     const start = formatDateKey(new Date(y, m, -7))
     const end = formatDateKey(new Date(y, m + 1, 14))
+    setLoadState('loading')
+    try {
+      // Events and workouts load together and show first; drill details (only for the built-in day list) come after.
+      // Parents (eventsOnly) only get the lifting program, for Team Lift days
+      let wq = supabase
+        .from('workouts')
+        .select('id, title, workout_date, group_id, sort_order, intent, program_kind, start_time, end_time, location, location_url, notes')
+        .gte('workout_date', start)
+        .lte('workout_date', end)
+        .order('sort_order', { ascending: true })
+      if (eventsOnly) wq = wq.eq('program_kind', 'lifting')
+      const [{ data: workoutRows, error: wErr }, { data: eventRows, error: eErr }, { data: groupRows }, gmRes] = await Promise.all([
+        wq,
+        supabase.from('team_schedule').select('*').gte('event_date', start).lte('event_date', end).order('event_date', { ascending: true }),
+        supabase.from('team_groups').select('id, name'),
+        athleteId ? supabase.from('group_members').select('group_id').eq('athlete_id', athleteId) : Promise.resolve({ data: null }),
+      ])
+      if (wErr && eErr) throw wErr
+      let wList = (workoutRows as AgendaWorkout[]) || []
+      let mine: Set<number> | null = null
+      if (athleteId) {
+        mine = new Set((((gmRes as { data: { group_id: number }[] | null }).data) || []).map((g) => g.group_id))
+        const mm = mine
+        wList = wList.filter((w) => w.group_id == null || mm.has(w.group_id))
+      }
+      const gName = new Map(((groupRows as { id: number; name: string }[]) || []).map((g) => [g.id, g.name]))
+      setMyGroups(mine)
+      setWeekWorkouts(wList)
+      setGroupNames(gName)
+      const titles: Record<string, string> = {}
+      wList.forEach((w) => {
+        titles[`w${w.id}`] = w.group_id ? `${w.title} · ${gName.get(w.group_id) ?? 'Group'}` : w.title
+      })
+      setWorkoutTitles(titles)
+      setEvents(mergeTeamLifts(((eventRows as CalendarEvent[]) || []).filter((e) => !e.is_cancelled), wList as unknown as LiftWorkout[]) as CalendarEvent[])
+      setLoadState('ok')
 
-    // Throwing & hitting workouts the signed-in user can see (players: their groups; coaches: all)
-    const { data: { user: authUser } } = await supabase.auth.getUser()
-    // Offline: fall back to the last signed-in person
-    const lu = authUser ? null : lastUser()
-    const user = authUser ?? (lu ? { id: lu } : null)
-    // Parents (eventsOnly) only get the lifting program, for Team Lift days
-    let wq = supabase
-      .from('workouts')
-      .select('id, title, workout_date, group_id, sort_order, intent, program_kind, start_time, end_time, location, location_url, notes')
-      .gte('workout_date', start)
-      .lte('workout_date', end)
-      .order('sort_order', { ascending: true })
-    if (eventsOnly) wq = wq.eq('program_kind', 'lifting')
-    const { data: workoutRows } = await wq
-    let wList = (workoutRows as AgendaWorkout[]) || []
-    let mine: Set<number> | null = null
-    if (athleteId) {
-      const { data: gm } = await supabase.from('group_members').select('group_id').eq('athlete_id', athleteId)
-      mine = new Set(((gm as { group_id: number }[]) || []).map((g) => g.group_id))
-      const m = mine
-      wList = wList.filter((w) => w.group_id == null || m.has(w.group_id))
+      // The built-in day list needs each workout's drills; the Day Plan (renderDay) loads its own.
+      if (renderDay) return setMonthDrills([])
+      const wIds = wList.map((w) => w.id)
+      const [{ data: itemRows }, { data: exRows }] = await Promise.all([
+        wIds.length
+          ? supabase.from('workout_items').select('id, workout_id, exercise_id, block_index, item_index, sets, reps, notes').in('workout_id', wIds)
+          : Promise.resolve({ data: [] }),
+        supabase.from('exercises').select('id, name'),
+      ])
+      const items = (itemRows as { id: number; workout_id: number; exercise_id: number; block_index: number; item_index: number; sets: number; reps: string | null; notes: string | null }[]) || []
+      const { data: { user: authUser } } = await supabase.auth.getUser()
+      const lu = authUser ? null : lastUser() // offline: last signed-in person
+      const who = athleteId || authUser?.id || lu
+      const loggedSets = new Map<number, number>()
+      const itemIds = items.map((i) => i.id)
+      for (let i = 0; who && i < itemIds.length; i += 300) {
+        const { data: logRows } = await supabase.from('set_logs').select('workout_item_id').eq('athlete_id', who).in('workout_item_id', itemIds.slice(i, i + 300))
+        for (const l of (logRows as { workout_item_id: number }[]) || []) loggedSets.set(l.workout_item_id, (loggedSets.get(l.workout_item_id) || 0) + 1)
+      }
+      const exName = new Map(((exRows as { id: number; name: string }[]) || []).map((e) => [e.id, e.name]))
+      const byWorkout = new Map(wList.map((w) => [w.id, w]))
+      setMonthDrills(
+        items
+          .sort((a, b) => a.workout_id - b.workout_id || a.block_index - b.block_index || a.item_index - b.item_index)
+          .map((i) => ({
+            id: i.id,
+            phase: `w${i.workout_id}`,
+            drill_name: exName.get(i.exercise_id) ?? 'Drill',
+            sets: i.sets,
+            reps: i.reps,
+            scheduled_date: byWorkout.get(i.workout_id)?.workout_date ?? '',
+            notes: i.notes,
+            is_completed: (loggedSets.get(i.id) || 0) >= i.sets,
+          }))
+      )
+    } catch {
+      setLoadState('error')
     }
-    setMyGroups(mine)
-    setWeekWorkouts(wList)
-    const wIds = wList.map((w) => w.id)
-    const [{ data: itemRows }, { data: exRows }, { data: groupRows }] = await Promise.all([
-      wIds.length
-        ? supabase.from('workout_items').select('id, workout_id, exercise_id, block_index, item_index, sets, reps, notes').in('workout_id', wIds)
-        : Promise.resolve({ data: [] }),
-      supabase.from('exercises').select('id, name'),
-      supabase.from('team_groups').select('id, name'),
-    ])
-    const items = (itemRows as { id: number; workout_id: number; exercise_id: number; block_index: number; item_index: number; sets: number; reps: string | null; notes: string | null }[]) || []
-    const itemIds = items.map((i) => i.id)
-    const { data: logRows } =
-      (athleteId || user) && itemIds.length
-        ? await supabase.from('set_logs').select('workout_item_id').eq('athlete_id', athleteId || user!.id).in('workout_item_id', itemIds)
-        : { data: [] }
-    const loggedSets = new Map<number, number>()
-    for (const l of (logRows as { workout_item_id: number }[]) || []) loggedSets.set(l.workout_item_id, (loggedSets.get(l.workout_item_id) || 0) + 1)
-    const exName = new Map(((exRows as { id: number; name: string }[]) || []).map((e) => [e.id, e.name]))
-    const gName = new Map(((groupRows as { id: number; name: string }[]) || []).map((g) => [g.id, g.name]))
-    setGroupNames(gName)
-    const byWorkout = new Map(wList.map((w) => [w.id, w]))
-    const titles: Record<string, string> = {}
-    wList.forEach((w) => {
-      titles[`w${w.id}`] = w.group_id ? `${w.title} · ${gName.get(w.group_id) ?? 'Group'}` : w.title
-    })
-    setWorkoutTitles(titles)
-    setMonthDrills(
-      items
-        .sort((a, b) => a.workout_id - b.workout_id || a.block_index - b.block_index || a.item_index - b.item_index)
-        .map((i) => ({
-          id: i.id,
-          phase: `w${i.workout_id}`,
-          drill_name: exName.get(i.exercise_id) ?? 'Drill',
-          sets: i.sets,
-          reps: i.reps,
-          scheduled_date: byWorkout.get(i.workout_id)?.workout_date ?? '',
-          notes: i.notes,
-          is_completed: (loggedSets.get(i.id) || 0) >= i.sets,
-        }))
-    )
-
-    const { data: eventRows } = await supabase
-      .from('team_schedule')
-      .select('*')
-      .gte('event_date', start)
-      .lte('event_date', end)
-      .order('event_date', { ascending: true })
-    if (eventRows) setEvents(mergeTeamLifts((eventRows as CalendarEvent[]).filter((e) => !e.is_cancelled), wList as unknown as LiftWorkout[]) as CalendarEvent[])
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentMonth, supabase, athleteId, eventsOnly, refreshKey])
 
@@ -226,12 +231,12 @@ export default function ScheduleCalendarView({
             </button>
           </div>
 
-          <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
+          <div className="inline-flex rounded-xl bg-slate-100 p-1">
             <button
               type="button"
               onClick={() => setViewMode('month')}
               className={`px-3 py-1 rounded-lg text-xs font-extrabold transition cursor-pointer ${
-                viewMode === 'month' ? 'bg-amber-500 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                viewMode === 'month' ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-500 hover:text-slate-900'
               }`}
             >
               Month
@@ -240,7 +245,7 @@ export default function ScheduleCalendarView({
               type="button"
               onClick={() => setViewMode('week')}
               className={`px-3 py-1 rounded-lg text-xs font-extrabold transition cursor-pointer ${
-                viewMode === 'week' ? 'bg-amber-500 text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                viewMode === 'week' ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-500 hover:text-slate-900'
               }`}
             >
               Week
@@ -257,6 +262,13 @@ export default function ScheduleCalendarView({
           ))}
         </div>
 
+        {loadState === 'error' && (
+          <div className="mb-3 flex items-center justify-between gap-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2">
+            <span className="text-xs font-bold text-amber-900">Couldn’t load the calendar.</span>
+            <button type="button" onClick={() => loadRangeData()} className="px-3 py-1.5 rounded-lg bg-[#1746b8] text-white text-xs font-extrabold cursor-pointer">Retry</button>
+          </div>
+        )}
+        {loadState === 'loading' && <div className="mb-2 h-1 rounded-full bg-slate-100 overflow-hidden"><div className="h-full w-1/3 bg-[#1746b8]/40 animate-pulse" /></div>}
         <div className="grid grid-cols-7 text-center text-[11px] font-bold text-slate-400 pb-2">
           {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
             <div key={day}>{day}</div>
@@ -270,19 +282,25 @@ export default function ScheduleCalendarView({
             const isToday = key === today
             const kinds = Array.from(new Set(shownEvents.filter((e) => e.event_date === key).map((e) => kindOf(e.event_type))))
             if (!kinds.includes('lift') && weekWorkouts.some((w) => w.workout_date === key && w.program_kind === 'lifting')) kinds.push('lift')
-            const hasWorkout = monthDrills.some((d) => d.scheduled_date === key)
+            const dayWorkouts = weekWorkouts.filter((w) => w.workout_date === key && w.program_kind !== 'lifting')
+            const hasWorkout = dayWorkouts.length > 0
+            const dayEvents = shownEvents.filter((e) => e.event_date === key)
+            const labels = [
+              ...dayEvents.map((e) => ({ t: e.title, k: kindOf(e.event_type) })),
+              ...[...new Set(dayWorkouts.map((w) => w.title))].map((t) => ({ t, k: 'training' as const })),
+            ]
 
             return (
               <button
                 key={key}
                 type="button"
                 onClick={() => setSelectedDate(key)}
-                className="flex flex-col items-center justify-center py-1.5 rounded-xl hover:bg-slate-50 transition cursor-pointer"
+                className="flex flex-col items-center justify-start py-1.5 sm:min-h-[76px] rounded-xl hover:bg-slate-50 transition cursor-pointer min-w-0"
               >
                 <span
                   className={`w-8 h-8 flex items-center justify-center rounded-full text-xs font-extrabold transition ${
                     isSelected
-                      ? 'bg-amber-500 text-white shadow-sm'
+                      ? 'bg-[#1746b8] text-white shadow-sm'
                       : isToday
                       ? 'bg-blue-50 text-blue-700 ring-1 ring-blue-300'
                       : inCurrentMonth
@@ -295,6 +313,13 @@ export default function ScheduleCalendarView({
                 <div className="flex items-center justify-center gap-1 h-2 mt-1">
                   {kinds.map((k) => <span key={k} className={`w-1.5 h-1.5 rounded-full ${KIND_STYLE[k].dot}`} />)}
                   {hasWorkout && <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />}
+                </div>
+                {/* Wider screens: the day's events and workouts by name */}
+                <div className="hidden sm:block w-full px-0.5 mt-0.5 space-y-px text-left">
+                  {labels.slice(0, 2).map((l, i) => (
+                    <div key={i} className={`truncate rounded px-1 text-[9px] leading-[14px] font-bold ${KIND_STYLE[l.k].block} ${KIND_STYLE[l.k].text}`}>{l.t}</div>
+                  ))}
+                  {labels.length > 2 && <div className="px-1 text-[9px] font-bold text-slate-400">+{labels.length - 2} more</div>}
                 </div>
               </button>
             )
