@@ -56,8 +56,8 @@ export default function DrillLibrary({ onChanged, initialSub, only, openProgramI
 
   const kind = sub === 'progressions' ? 'progression' : 'drill'
   const treeItems: TreeItem[] = kind === 'drill'
-    ? drills.map((d) => ({ id: d.id, name: d.name, folder_id: d.folder_id, is_active: d.is_active !== false, sub: d.tags.slice(0, 3).join(', '), video: !!d.video_url }))
-    : progs.map((p) => ({ id: p.id, name: p.name, folder_id: p.folder_id, is_active: p.is_active, sub: [`${p.n} drills`, ...(p.tags || []).slice(0, 3)].join(' · ') }))
+    ? drills.map((d) => ({ id: d.id, name: d.name, folder_id: d.folder_id, is_active: d.is_active !== false, sub: d.tags.slice(0, 3).join(', '), video: !!d.video_url, tags: d.tags }))
+    : progs.map((p) => ({ id: p.id, name: p.name, folder_id: p.folder_id, is_active: p.is_active, sub: [`${p.n} drills`, ...(p.tags || []).slice(0, 3)].join(' · '), tags: p.tags || [] }))
 
   return (
     <div>
