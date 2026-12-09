@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { Archive, ArchiveRestore, ChevronDown, ChevronRight, Folder as FolderIcon, FolderInput, FolderPlus, Inbox, Layers, Move, Pencil, PlayCircle, Plus, Search, Trash2 } from 'lucide-react'
+import { Copy as CopyIcon, EyeOff, Archive, ArchiveRestore, ChevronDown, ChevronRight, Folder as FolderIcon, FolderInput, FolderPlus, Inbox, Layers, Move, Pencil, PlayCircle, Plus, Search, Trash2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { inputClass } from '@/components/ui'
 import { folderPath, subtree, type Folder, type FolderKind } from '@/lib/library'
@@ -36,7 +36,10 @@ export default function LibraryTree({
   onNew,
   onFoldersChanged,
   onItemsChanged,
+  onDuplicate,
 }: {
+  /** ⋮ → Duplicate */
+  onDuplicate?: (id: number) => void
   kind: FolderKind
   folders: Folder[]
   items: TreeItem[]
@@ -288,10 +291,11 @@ export default function LibraryTree({
           onClose={() => setItemMenu(null)}
           actions={[
             { label: 'Edit', icon: Pencil, onClick: () => onOpen(itemMenu.id, true) },
+            ...(onDuplicate ? [{ label: 'Duplicate', icon: CopyIcon, onClick: () => onDuplicate(itemMenu.id) }] : []),
             { label: 'Move to Folder', icon: FolderInput, onClick: () => setMoving({ type: 'item', it: itemMenu }) },
             itemMenu.is_active
-              ? { label: 'Archive', icon: Archive, onClick: () => setItemActive(itemMenu, false) }
-              : { label: 'Restore', icon: ArchiveRestore, onClick: () => setItemActive(itemMenu, true) },
+              ? { label: `Hide ${noun}`, icon: EyeOff, onClick: () => setItemActive(itemMenu, false) }
+              : { label: `Unhide ${noun}`, icon: ArchiveRestore, onClick: () => setItemActive(itemMenu, true) },
           ]}
         />
       )}

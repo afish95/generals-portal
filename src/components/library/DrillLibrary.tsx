@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { SubTabs } from '@/components/office/roster/shared'
 import type { Drill, Folder, Progression } from '@/lib/library'
+import { duplicateDrill, duplicateProgression } from '@/lib/duplicate'
 import LibraryTree, { type TreeItem } from './LibraryTree'
 import DrillSheet from './DrillSheet'
 import ProgressionSheet from './ProgressionSheet'
@@ -98,11 +99,27 @@ export default function DrillLibrary({ onChanged, initialSub, only, openProgramI
           }}
           onFoldersChanged={refresh}
           onItemsChanged={refresh}
+          onDuplicate={async (id) => {
+            try {
+              if (kind === 'drill') {
+                const c = (await duplicateDrill(id)) as unknown as Drill
+                setStartEdit(true)
+                setOpenDrill({ ...c, tags: c.tags || [] })
+              } else {
+                const c = (await duplicateProgression(id)) as unknown as Progression
+                setStartEdit(true)
+                setOpenProg({ ...c, tags: c.tags || [] } as typeof progs[number])
+              }
+              refresh()
+            } catch (e) {
+              window.alert((e as Error).message)
+            }
+          }}
         />
       )}
 
-      {openDrill && <DrillSheet key={openDrill === 'new' ? 'new' : openDrill.id} drill={openDrill === 'new' ? null : openDrill} defaultFolder={newFolderId} startEditing={startEdit} folders={folders} onClose={() => setOpenDrill(null)} onChanged={refresh} />}
-      {openProg && <ProgressionSheet key={openProg === 'new' ? 'new' : openProg.id} progression={openProg === 'new' ? null : openProg} defaultFolder={newFolderId} startEditing={startEdit} drills={drills} folders={folders} onClose={() => setOpenProg(null)} onChanged={refresh} />}
+      {openDrill && <DrillSheet key={openDrill === 'new' ? 'new' : openDrill.id} drill={openDrill === 'new' ? null : openDrill} defaultFolder={newFolderId} startEditing={startEdit} folders={folders} onClose={() => setOpenDrill(null)} onChanged={refresh} onDuplicated={(c) => (setStartEdit(true), setOpenDrill(c))} />}
+      {openProg && <ProgressionSheet key={openProg === 'new' ? 'new' : openProg.id} progression={openProg === 'new' ? null : openProg} defaultFolder={newFolderId} startEditing={startEdit} drills={drills} folders={folders} onClose={() => setOpenProg(null)} onChanged={refresh} onDuplicated={(c) => (setStartEdit(true), setOpenProg(c as typeof progs[number]))} />}
     </div>
   )
 }

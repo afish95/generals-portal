@@ -88,7 +88,7 @@ export default function AssignmentsTab({ exercises, onOpenLibrary }: { exercises
       sb.from('progressions').select('id, name, is_active').order('name'),
       sb.from('program_days').select('program_id, week, dow'),
       sb.from('team_groups').select('*').order('sort_order').order('name'),
-      sb.from('profiles').select('id, username, full_name, role, position_group, grad_year, is_active, is_demo').eq('role', 'player').eq('is_active', true).order('full_name'),
+      sb.from('profiles').select('id, username, full_name, role, position_group, grad_year, is_active, is_demo, is_alumni').eq('role', 'player').eq('is_active', true).order('full_name'),
       sb.from('workouts').select('id, title, workout_date, group_id').is('assignment_id', null).is('program_assignment_id', null).gte('workout_date', today).order('workout_date').limit(60),
     ]).then(async ([pa, pr, pg, ps, pd, g, p, w]) => {
       const progs = (pg.data as Item[]) || []
@@ -146,10 +146,14 @@ export default function AssignmentsTab({ exercises, onOpenLibrary }: { exercises
 
   const isLive = (r: Row) => r.status === 'active' && r.end >= today
   const groupName = (id: number | null) => groups.find((g) => g.id === id)
+  // Players an assignment reaches: active players in its group (coaches, demo and inactive people don't count);
+  // a whole-program assignment reaches every current (non-alumni) player. Same rule as By Player.
+  const playerIds = useMemo(() => new Set(players.map((p) => p.id)), [players])
+  const reach = (r: Row) => (r.groupId == null ? players.filter((p) => !p.is_alumni).map((p) => p.id) : (members[r.groupId] || []).filter((id) => playerIds.has(id)))
   const whoText = (r: Row) => {
     const g = groupName(r.groupId)
-    const n = r.groupId != null ? members[r.groupId]?.length || 0 : 0
-    const who = r.sources?.length ? r.sources.map((id) => groupName(id)?.name).filter(Boolean).join(' + ') : isAdhoc(g) ? r.label : g?.name || r.label
+    const n = reach(r).length
+    const who = r.sources?.length ? r.sources.map((id) => groupName(id)?.name).filter(Boolean).join(' + ') : isAdhoc(g) ? r.label : r.groupId == null ? 'Whole Program' : g?.name || r.label
     return `${who} · ${n} player${n === 1 ? '' : 's'}`
   }
   const q = find.trim().toLowerCase()
@@ -161,7 +165,7 @@ export default function AssignmentsTab({ exercises, onOpenLibrary }: { exercises
     const live = rows.filter((r) => r.status === 'active' && r.end >= today)
     return players
       .filter((p) => !q || p.full_name.toLowerCase().includes(q))
-      .map((p) => ({ p, list: live.filter((r) => r.groupId != null && (members[r.groupId] || []).includes(p.id)) }))
+      .map((p) => ({ p, list: live.filter((r) => (r.groupId == null ? !p.is_alumni : (members[r.groupId] || []).includes(p.id))) }))
   }, [rows, players, members, q, today])
 
   const oneOffByTitle = useMemo(() => {
@@ -218,6 +222,9 @@ export default function AssignmentsTab({ exercises, onOpenLibrary }: { exercises
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-extrabold text-slate-900 truncate">{r.name}</div>
                   <div className="text-[11px] font-semibold text-slate-500 truncate flex items-center gap-1"><Users className="w-3 h-3 shrink-0" />{whoText(r)}</div>
+                  {isLive(r) && reach(r).length === 0 && (
+                    <div className="mt-0.5 inline-flex items-center gap-1 rounded-md bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-800">No players: active but nobody gets it</div>
+                  )}
                   <div className="text-[11px] font-semibold text-slate-400 truncate">{r.freq} · {short(r.start)} – {short(r.end)}{r.status === 'stopped' ? ' · Stopped' : ''}</div>
                 </div>
                 <ChevronRight className="w-4 h-4 text-slate-300 shrink-0" />
@@ -499,7 +506,7 @@ function AssignmentSheet({
   const shownPlayers = players.filter((p) => !findP || p.full_name.toLowerCase().includes(findP.toLowerCase()))
 
   return (
-    <SheetFrame title={row ? row.name : kind === 'program' ? 'Assign a Program' : 'Assign a Progression'} subtitle={row ? 'Changes apply from tomorrow · logged days are kept' : undefined} onClose={() => onClose(false)}>
+    <SheetFrame title={row ? row.name : kind === 'program' ? 'Assign a Program' : 'Assign a Progression'} subtitle={row ? 'Changes apply from today · logged days are kept' : undefined} onClose={() => onClose(false)}>
       <section className="bg-white rounded-3xl border border-slate-200 p-5 space-y-3">
         <SectionLabel>What</SectionLabel>
         {row ? (
@@ -617,7 +624,7 @@ function AssignmentSheet({
 
       <SendNotification checked={notify} onChange={setNotify} />
       {error && <p className="text-xs font-bold text-red-600">{error}</p>}
-      <button type="button" onClick={save} disabled={busy || !ready} className="w-full py-3 rounded-xl bg-emerald-600 text-white text-sm font-extrabold disabled:opacity-40 cursor-pointer">
+      <button type="button" onClick={save} disabled={busy || !ready} className="w-full py-3 rounded-xl bg-[#1746b8] text-white text-sm font-extrabold disabled:opacity-40 cursor-pointer">
         {busy ? 'Saving…' : row ? 'Save Changes' : label ? `Assign to ${label}` : 'Assign'}
       </button>
       {row && row.status === 'active' && row.end >= ymd(new Date()) && (

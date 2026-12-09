@@ -8,6 +8,7 @@ import { SheetFrame } from '@/components/office/roster/shared'
 import type { Group } from '@/lib/training'
 import { DOW_SHORT, INTENT_LABEL, INTENT_STYLE, INTENTS, KIND_INFO, PROGRAM_KINDS, type Intent, type ProgramKind, type Program, type ProgramAddon, type ProgramDay } from '@/lib/programs'
 import ProgramAssign from './ProgramAssign'
+import { duplicateProgram } from '@/lib/duplicate'
 import { TemplateSheet, type TemplateItem, type WorkoutTemplate } from './WorkoutTemplates'
 
 type Opt = { id: number; name: string }
@@ -24,7 +25,7 @@ const blankDay = (week: number, dow: number, intent: Intent): ProgramDay => ({
 })
 
 /** One program (throwing, hitting or catching): a week-by-week layout of Low / Med / High days, each with before, main and after progressions. */
-export default function ProgramSheet({ program, progressions, onClose, onChanged }: { program: Program | null; progressions: Opt[]; onClose: () => void; onChanged: () => void }) {
+export default function ProgramSheet({ program, progressions, onClose, onChanged, onDuplicated }: { program: Program | null; progressions: Opt[]; onClose: () => void; onChanged: () => void; /** opens the new copy (Duplicate) */ onDuplicated?: (p: Program) => void }) {
   const isNew = !program
   const [name, setName] = useState(program?.name || '')
   const [kind, setKind] = useState<ProgramKind>(program?.kind || 'throwing')
@@ -388,6 +389,24 @@ export default function ProgramSheet({ program, progressions, onClose, onChanged
             className="px-4 rounded-xl bg-[#1746b8] text-white text-sm font-extrabold flex items-center gap-1.5 cursor-pointer"
           >
             <CalendarPlus className="w-4 h-4" /> Assign
+          </button>
+        )}
+        {savedId && onDuplicated && (
+          <button
+            type="button"
+            onClick={async () => {
+              if (dirty && base !== null && !window.confirm('The copy is made from the last saved version. Duplicate anyway?')) return
+              try {
+                const copy = (await duplicateProgram(savedId)) as unknown as Program
+                onChanged()
+                onDuplicated(copy)
+              } catch (e) {
+                setError((e as Error).message)
+              }
+            }}
+            className="px-3 rounded-xl bg-white border border-slate-200 text-sm font-extrabold text-slate-700 flex items-center gap-1.5 cursor-pointer"
+          >
+            <Copy className="w-4 h-4" /> Duplicate
           </button>
         )}
         {savedId && (

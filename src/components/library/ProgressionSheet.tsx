@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, CalendarPlus, Eye, EyeOff, GripVertical, Pencil, Plus, StickyNote, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, CalendarPlus, Copy, Eye, EyeOff, GripVertical, Pencil, Plus, StickyNote, Trash2, X } from 'lucide-react'
+import { duplicateProgression } from '@/lib/duplicate'
 import { createClient } from '@/lib/supabase'
 import { inputClass, SectionLabel } from '@/components/ui'
 import { SheetFrame } from '@/components/office/roster/shared'
@@ -44,7 +45,10 @@ export default function ProgressionSheet({
   onChanged,
   defaultFolder = null,
   startEditing = false,
+  onDuplicated,
 }: {
+  /** opens the new copy (Duplicate) */
+  onDuplicated?: (p: Progression) => void
   defaultFolder?: number | null
   startEditing?: boolean
   progression: Progression | null
@@ -433,7 +437,25 @@ export default function ProgressionSheet({
           {busy ? 'Saving…' : isNew ? 'Create Progression' : 'Save Progression'}
         </button>
       ) : (
-        <button type="button" onClick={() => setEditing(true)} className="w-full py-2.5 rounded-xl bg-slate-100 text-sm font-extrabold text-slate-700 cursor-pointer">Edit Progression</button>
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" onClick={() => setEditing(true)} className="min-h-11 rounded-xl bg-[#1746b8] text-white text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"><Pencil className="w-4 h-4" /> Edit</button>
+          <button
+            type="button"
+            onClick={async () => {
+              if (!progression) return
+              try {
+                const copy = (await duplicateProgression(progression.id)) as unknown as Progression
+                onChanged()
+                onDuplicated?.({ ...copy, tags: copy.tags || [] })
+              } catch (e) {
+                setError((e as Error).message)
+              }
+            }}
+            className="min-h-11 rounded-xl bg-white border border-slate-200 text-sm font-extrabold text-slate-700 flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <Copy className="w-4 h-4" /> Duplicate
+          </button>
+        </div>
       )}
       {progression && (
         <div className="grid grid-cols-2 gap-2">
