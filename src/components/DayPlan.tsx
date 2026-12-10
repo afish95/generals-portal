@@ -2,7 +2,7 @@
 
 import BaseballIcon from '@/components/BaseballIcon'
 import CoachEdit from '@/components/CoachEdit'
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Check, ChevronDown, Crosshair, FileDown, Pencil, Dumbbell, ExternalLink, GraduationCap, HeartPulse, MapPin, Moon, Play, Target, Trophy, Users } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
@@ -33,7 +33,8 @@ type Tool = { id: number; workout_id: number; script_id: number; notes: string |
 type Script = { id: number; title: string; pitch_count: number }
 
 // Two color families, used on Home and Calendar:
-//   Games & Practice (schedule + attendance) = indigo, Training & Workouts = amber
+//   Events use the calendar colors (KIND_STYLE): games red, practice indigo, Training (lifts) purple, program events sky, workouts amber;
+//   throwing-program workouts use their High/Med/Low intent color. Sleep and class rows stay indigo.
 const SCHEDULE = { stripe: 'border-l-indigo-500', tone: 'bg-indigo-100 text-indigo-700' }
 const TRAINING = { stripe: 'border-l-amber-500', tone: 'bg-amber-100 text-amber-700' }
 
@@ -312,6 +313,16 @@ export default function DayPlan({
   const available = pts?.available ?? 0
   const perfect = available > 0 && earned >= available
   const trainingRest = liftStatus === 'rest' && workouts.length === 0
+  // Coaches: one row per workout (same title + intent), listing every group that has it, instead of one copy per group
+  const coachWorkouts: { w: Workout; groups: string[] }[] = []
+  for (const w of workouts) {
+    const key = `${w.title.trim().toLowerCase()}|${w.intent || ''}`
+    const name = w.group_id ? groups.get(w.group_id) || 'Group' : 'Whole Team'
+    const hit = coachWorkouts.find((c) => `${c.w.title.trim().toLowerCase()}|${c.w.intent || ''}` === key)
+    if (hit) {
+      if (!hit.groups.includes(name)) hit.groups.push(name)
+    } else coachWorkouts.push({ w, groups: [name] })
+  }
 
   return (
     <section className="bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden">
@@ -340,14 +351,18 @@ export default function DayPlan({
       )}
       <ul className="divide-y divide-slate-100">
         {/* ---- Schedule: games & practices (info only) ---- */}
-        {events.filter((e) => kindOf(e.event_type) !== 'lift').map((e) => {
+        {events.filter((e) => kindOf(e.event_type) !== 'lift').sort((a, b) => KIND_ORDER.indexOf(kindOf(a.event_type)) - KIND_ORDER.indexOf(kindOf(b.event_type))).map((e, i, arr) => {
           const k = `e${e.id}`
           const isGame = /game/i.test(e.event_type)
+          const ks = KIND_STYLE[kindOf(e.event_type)]
+          const firstOfKind = i === 0 || kindOf(arr[i - 1].event_type) !== kindOf(e.event_type)
           return (
-            <li key={k} className={`border-l-4 ${SCHEDULE.stripe}`}>
+            <Fragment key={k}>
+            {isCoach && firstOfKind && <SectionHead kind={kindOf(e.event_type)} />}
+            <li className={`border-l-4 ${ks.stripe}`}>
               <Row
                 icon={e.opponent_id && opps.get(e.opponent_id) ? <OpponentBadge opp={opps.get(e.opponent_id)} size={36} /> : isGame ? <Trophy className="w-4 h-4" /> : <Users className="w-4 h-4" />}
-                tone={SCHEDULE.tone}
+                tone={ks.tone}
                 title={e.title}
                 subtitle={[KIND_STYLE[kindOf(e.event_type)].label, e.start_time ? timeRange(e) : null, e.location].filter(Boolean).join(' · ')}
                 open={open === k}
@@ -397,6 +412,7 @@ export default function DayPlan({
                 </div>
               )}
             </li>
+            </Fragment>
           )
         })}
 
@@ -467,11 +483,12 @@ export default function DayPlan({
         )}
 
         {/* 3. Lift (Offseason Lifting Program in the Driveline Baseball app; Team Lift on Tue/Thu) */}
+        {liftDay && !alumni && isCoach && <SectionHead kind="lift" />}
         {liftDay && !alumni && (
-        <li className={`border-l-4 ${TRAINING.stripe}`}>
+        <li className={`border-l-4 ${KIND_STYLE.lift.stripe}`}>
           <Row
             icon={<Dumbbell className="w-4 h-4" />}
-            tone={TRAINING.tone}
+            tone={KIND_STYLE.lift.tone}
             title={teamLift ? 'Team Lift' : 'Lift/Mobility'}
             subtitle={liftStatus === 'rest' ? 'Rest Day' : teamLift ? `${timeRange(teamLift)}${teamLift.location ? ` · ${teamLift.location}` : ''}` : null}
             open={open === 'driveline'}
@@ -517,21 +534,23 @@ export default function DayPlan({
         )}
 
         {/* 4. Baseball training: assigned throwing / hitting work, or your own on the honor system */}
-        {workouts.map((w) => {
+        {isCoach && coachWorkouts.length > 0 && <SectionHead kind="training" />}
+        {(isCoach ? coachWorkouts.map((c) => c.w) : workouts).map((w) => {
           const k = `w${w.id}`
+          const sameAs = isCoach ? coachWorkouts.find((c) => c.w.id === w.id)?.groups ?? [] : []
           const its = items.filter((i) => i.workout_id === w.id).sort((a, b) => a.block_index - b.block_index || a.item_index - b.item_index)
           const counts = new Map<number, number>()
           its.forEach((i) => counts.set(i.block_index, (counts.get(i.block_index) || 0) + 1))
           const labels = itemLabels(its)
           const total = its.reduce((n, i) => n + i.sets, 0)
           const done = its.reduce((n, i) => n + Math.min(i.sets, logged.get(i.id) || 0), 0)
-          const group = w.group_id ? groups.get(w.group_id) : 'Whole Team'
+          const group = isCoach && sameAs.length > 1 ? `${sameAs.slice(0, 2).join(', ')}${sameAs.length > 2 ? ` +${sameAs.length - 2} more` : ''}` : w.group_id ? groups.get(w.group_id) : 'Whole Team'
           const wTools = tools.filter((t) => t.workout_id === w.id)
           const toolsDone = wTools.filter((t) => toolDone.has(`${w.id}:${t.script_id}`)).length
           const offDay = checks.has(`off_day:${w.id}`)
           const canOff = !isCoach && w.intent === 'low' && (w as Workout & { program_kind?: string | null }).program_kind === 'throwing'
           return (
-            <li key={k} className={`border-l-4 ${w.intent ? INTENT_STYLE[w.intent].stripe : TRAINING.stripe}`}>
+            <li key={k} className={`border-l-4 ${w.intent ? INTENT_STYLE[w.intent].stripe : KIND_STYLE.training.stripe}`}>
               <Row
                 icon={w.intent ? <Target className="w-4 h-4" /> : <BaseballIcon className="w-4 h-4" />}
                 tone={w.intent ? INTENT_STYLE[w.intent].chip : TRAINING.tone}
@@ -778,5 +797,18 @@ function Row({
         </button>
       )}
     </div>
+  )
+}
+
+/** Calendar order for the coach Day Plan sections */
+const KIND_ORDER = ['game', 'practice', 'lift', 'program', 'deadline', 'training'] as const
+/** Coach Day Plan: a section title in the calendar color (Games, Practice, Training, Program Events, Workouts) */
+function SectionHead({ kind }: { kind: keyof typeof KIND_STYLE }) {
+  const ks = KIND_STYLE[kind]
+  return (
+    <li className="px-4 pt-3 pb-1.5 bg-slate-50 flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+      <span className={`w-2 h-2 rounded-full ${ks.dot}`} />
+      {ks.group}
+    </li>
   )
 }
