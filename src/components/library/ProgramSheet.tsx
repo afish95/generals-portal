@@ -251,6 +251,13 @@ export default function ProgramSheet({ program, progressions, onClose, onChanged
             </ul>
           </div>
         )}
+        <div className="flex items-center gap-2.5 text-[10px] font-bold text-slate-500" aria-label="Intensity colors">
+          <span className="font-extrabold text-slate-400">Intensity:</span>
+          {INTENTS.map((it) => (
+            <span key={it} className="flex items-center gap-1"><span className={`w-2.5 h-2.5 rounded-sm ${INTENT_STYLE[it].dot}`} />{INTENT_LABEL[it]}</span>
+          ))}
+          <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-slate-200" />Off</span>
+        </div>
         {days === null ? (
           <div className="h-40 rounded-2xl bg-slate-50 animate-pulse" />
         ) : (

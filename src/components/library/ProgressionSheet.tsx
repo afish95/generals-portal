@@ -259,7 +259,7 @@ export default function ProgressionSheet({
   return (
     <SheetFrame title={isNew ? 'New Progression' : progression!.name} subtitle={`${folderPath(folders, folderId) || 'Unfiled'}${blocks ? ` · ${nDrills} drills` : ''}`} onClose={onClose}>
       {!editing && progression && (
-        <button type="button" onClick={() => setAssigning((a) => !a)} className="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer">
+        <button type="button" onClick={() => setAssigning((a) => !a)} className="w-full py-2.5 rounded-xl bg-[#1746b8] text-white text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer">
           <CalendarPlus className="w-4 h-4" /> {assigning ? 'Hide Assigning' : 'Assign to players or a group'}
         </button>
       )}

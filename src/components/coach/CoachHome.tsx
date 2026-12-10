@@ -6,6 +6,7 @@ import { BellRing, CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, Clipboa
 import { createClient } from '@/lib/supabase'
 import { addDays, localDate, prettyDate, type Group, type Profile, type Workout } from '@/lib/training'
 import { needsAttention, type Checkin } from '@/lib/wellness'
+import KindLegend from '@/components/KindLegend'
 import { kindOf, KIND_STYLE, minutesOf, timeRange, type ScheduleEvent, mergeTeamLifts, type LiftWorkout } from '@/lib/schedule'
 import { INTENT_LABEL, INTENT_STYLE } from '@/lib/programs'
 import { useOpponents } from '@/lib/opponents'
@@ -301,6 +302,7 @@ export default function CoachHome() {
             )
           })}
         </div>
+        <KindLegend kinds={['game', 'practice', 'lift', 'training']} className="mt-2" />
       </section>
 
       {!loaded ? (

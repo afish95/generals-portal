@@ -229,7 +229,7 @@ export default function AssignPanel({ progressionId, progressionName }: { progre
         </div>
 
         <SendNotification checked={notify} onChange={setNotify} />
-        <button type="button" onClick={assign} disabled={!!busy || !target || !dates.length} className="w-full py-3 rounded-xl bg-emerald-600 text-white text-sm font-extrabold flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer">
+        <button type="button" onClick={assign} disabled={!!busy || !target || !dates.length} className="w-full py-3 rounded-xl bg-[#1746b8] text-white text-sm font-extrabold flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer">
           <CalendarCheck className="w-4 h-4" /> {busy || (target ? `Assign to ${target}` : 'Assign')}
         </button>
         {msg && <p className="text-xs font-extrabold text-emerald-700">{msg}</p>}

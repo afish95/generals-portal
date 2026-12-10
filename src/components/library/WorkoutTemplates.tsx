@@ -66,12 +66,15 @@ export default function WorkoutTemplates({ progressions }: { progressions: Opt[]
 
   return (
     <div className="space-y-3">
-      <button type="button" onClick={() => setOpen('new')} className="w-full py-3 rounded-2xl bg-[#1746b8] text-white text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer">
-        <Plus className="w-4 h-4" /> New Workout
-      </button>
-      <div className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-white border border-slate-200">
+      <div className="flex items-center gap-2">
+        <h2 className="flex-1 text-[17px] font-bold text-slate-900">Workouts <span className="text-[13px] font-semibold text-slate-400">{shown.length}</span></h2>
+        <button type="button" onClick={() => setOpen('new')} className="min-h-11 px-4 rounded-full bg-[#1746b8] text-white text-[15px] font-semibold flex items-center gap-1.5 cursor-pointer">
+          <Plus className="w-4 h-4" /> New Workout
+        </button>
+      </div>
+      <div className="flex gap-1.5 overflow-x-auto pb-0.5">
         {(['all', ...TEMPLATE_KINDS.map((k) => k.key)] as const).map((k) => (
-          <button key={k} type="button" onClick={() => setKind(k)} className={`py-1.5 rounded-lg text-[11px] font-extrabold cursor-pointer ${kind === k ? 'bg-[#1746b8] text-white' : 'text-slate-500'}`}>
+          <button key={k} type="button" onClick={() => setKind(k)} className={`shrink-0 min-h-9 px-3 rounded-full text-xs font-extrabold border cursor-pointer ${kind === k ? 'bg-[#1746b8] border-[#1746b8] text-white' : 'bg-white border-slate-200 text-slate-600'}`}>
             {k === 'all' ? 'All' : TEMPLATE_KINDS.find((x) => x.key === k)!.label}
           </button>
         ))}

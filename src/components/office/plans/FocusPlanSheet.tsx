@@ -358,7 +358,7 @@ export default function FocusPlanSheet({
         <button type="button" onClick={() => save(false)} disabled={busy} className="flex-1 py-3 rounded-xl bg-white border border-slate-200 text-sm font-extrabold text-slate-700 disabled:opacity-50 cursor-pointer">
           Save
         </button>
-        <button type="button" onClick={() => save(true)} disabled={busy || !items.length} className="flex-1 py-3 rounded-xl bg-emerald-600 text-white text-sm font-extrabold disabled:opacity-50 cursor-pointer">
+        <button type="button" onClick={() => save(true)} disabled={busy || !items.length} className="flex-1 py-3 rounded-xl bg-[#1746b8] text-white text-sm font-extrabold disabled:opacity-50 cursor-pointer">
           {busy ? 'Saving…' : drafts ? `Save & publish ${drafts}` : 'Save'}
         </button>
       </div>
