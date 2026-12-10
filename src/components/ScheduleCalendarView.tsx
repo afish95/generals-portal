@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { createClient } from '@/lib/supabase'
 import { lastUser } from '@/lib/offline'
 import { ChevronLeft, ChevronRight, ChevronDown, ChevronUp, MapPin, Clock, CheckCircle2 } from 'lucide-react'
@@ -160,6 +160,66 @@ export default function ScheduleCalendarView({
     setExpandedCards((prev) => ({ ...prev, [key]: !prev[key] }))
   }
 
+  // ---- swipe between months/weeks
+  const [swipeX, setSwipeX] = useState(0)
+  const [swipeAnim, setSwipeAnim] = useState(false)
+  const swipe = useRef<{ x: number; y: number; t: number; dir: 'h' | 'v' | null; w: number } | null>(null)
+  const swiped = useRef(false)
+  const swipeStart = (e: React.TouchEvent) => {
+    if (swipeAnim) return
+    const t = e.touches[0]
+    swipe.current = { x: t.clientX, y: t.clientY, t: Date.now(), dir: null, w: (e.currentTarget as HTMLElement).clientWidth || 320 }
+    swiped.current = false
+  }
+  const swipeMove = (e: React.TouchEvent) => {
+    const s0 = swipe.current
+    if (!s0) return
+    const t = e.touches[0]
+    const dx = t.clientX - s0.x
+    const dy = t.clientY - s0.y
+    if (!s0.dir && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) s0.dir = Math.abs(dx) > Math.abs(dy) ? 'h' : 'v'
+    if (s0.dir !== 'h') return
+    swiped.current = true
+    setSwipeX(dx)
+  }
+  const swipeEnd = () => {
+    const s0 = swipe.current
+    swipe.current = null
+    if (!s0 || s0.dir !== 'h') return setSwipeX(0)
+    const dx = swipeX
+    const fast = Math.abs(dx) / Math.max(1, Date.now() - s0.t) > 0.5
+    if (Math.abs(dx) < s0.w * 0.22 && !(fast && Math.abs(dx) > 30)) {
+      setSwipeAnim(true)
+      setSwipeX(0)
+      setTimeout(() => setSwipeAnim(false), 230)
+      return
+    }
+    const next = dx < 0
+    setSwipeAnim(true)
+    setSwipeX(next ? -s0.w : s0.w) // slide out
+    setTimeout(() => {
+      if (next) navigateNext()
+      else navigatePrev()
+      setSwipeAnim(false)
+      setSwipeX(next ? s0.w : -s0.w) // new month starts off the other side…
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          setSwipeAnim(true)
+          setSwipeX(0) // …and slides in
+          setTimeout(() => setSwipeAnim(false), 230)
+        })
+      )
+    }, 200)
+  }
+  // A swipe isn't a tap on a day
+  const swipeClick = (e: React.MouseEvent) => {
+    if (swiped.current) {
+      e.stopPropagation()
+      e.preventDefault()
+      swiped.current = false
+    }
+  }
+
   const navigatePrev = () => {
     if (viewMode === 'month') {
       setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 1, 1))
@@ -293,7 +353,9 @@ export default function ScheduleCalendarView({
           ))}
         </div>
 
-        <div className="grid grid-cols-7 gap-y-1.5 text-center">
+        {/* Swipe left/right to change month (or week). The grid follows the finger, then slides to the next one. */}
+        <div className="overflow-hidden" style={{ touchAction: 'pan-y' }} onTouchStart={swipeStart} onTouchMove={swipeMove} onTouchEnd={swipeEnd} onTouchCancel={swipeEnd} onClickCapture={swipeClick}>
+        <div className="grid grid-cols-7 gap-y-1.5 text-center will-change-transform" style={{ transform: `translateX(${swipeX}px)`, transition: swipeAnim ? 'transform 220ms ease-out' : 'none' }}>
           {visibleDays.map(({ date, inCurrentMonth }) => {
             const key = formatDateKey(date)
             const isSelected = key === selectedDate
@@ -342,6 +404,7 @@ export default function ScheduleCalendarView({
               </button>
             )
           })}
+        </div>
         </div>
       </div>
 
