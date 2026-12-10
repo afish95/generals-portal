@@ -7,6 +7,7 @@ import { inputClass } from '@/components/ui'
 import { PROFILE_FIELDS, type Group, type Profile } from '@/lib/training'
 import { focusKind, snapshot, type PlayerFocus } from '@/lib/focus'
 import KindBadge from '@/components/plan/KindBadge'
+import LoadRetry from '@/components/LoadRetry'
 import { useFocusData } from '@/components/plan/useFocusData'
 import { Avatar, NoLoginBadge, TagChip } from '@/components/office/roster/shared'
 import FocusPlanSheet from './FocusPlanSheet'
@@ -19,7 +20,7 @@ const POS: Record<string, string> = { pitcher: 'PO', two_way: '2-Way', hitter: '
 
 /** Coach Office → Player plans: every player's focus areas, with suggestions to approve and publish. */
 export default function PlayerPlansTab({ initialPlayer = null }: { initialPlayer?: string | null }) {
-  const { lines, ea, training, drills, ready } = useFocusData()
+  const { lines, ea, training, drills, ready, error: loadError, retry } = useFocusData()
   const [players, setPlayers] = useState<Profile[]>([])
   const [focus, setFocus] = useState<PlayerFocus[]>([])
   const [teams, setTeams] = useState<Group[]>([])
@@ -118,6 +119,7 @@ export default function PlayerPlansTab({ initialPlayer = null }: { initialPlayer
 
   return (
     <div className="space-y-3">
+      {loadError && <LoadRetry what="player stats" onRetry={retry} />}
       {ready && lines && <ProfileCard coach data={{ lines, ea }} onPickPlayer={(id) => setOpenId(id)} />}
       <div className="rounded-2xl bg-blue-50 border border-blue-100 px-4 py-2.5 text-[11px] font-semibold text-[#113694]">
         Each player gets 2–3 focus areas with a goal and drills. The app suggests them from game stats and training numbers; you edit and publish. Players see them at the top of Training.
@@ -129,7 +131,7 @@ export default function PlayerPlansTab({ initialPlayer = null }: { initialPlayer
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search players" className={`${inputClass} pl-9`} />
         </div>
         <button type="button" onClick={suggestAll} disabled={!ready || !noPlan.length || !!busy} className="px-4 py-2.5 rounded-xl bg-[#1746b8] text-white text-sm font-extrabold flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer">
-          <Sparkles className="w-4 h-4" /> {ready ? `Suggest plans (${noPlan.length})` : 'Loading stats…'}
+          <Sparkles className="w-4 h-4" /> {ready ? `Suggest plans (${noPlan.length})` : loadError ? 'Stats didn’t load' : 'Loading stats…'}
         </button>
         <button type="button" onClick={publishAll} disabled={!draftCount || !!busy} className="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-extrabold flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer">
           <Send className="w-4 h-4" /> Publish drafts ({draftCount})

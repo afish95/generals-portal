@@ -1,5 +1,6 @@
 'use client'
 
+import { withTimeout } from '@/components/LoadRetry'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { addDays, localDate } from '@/lib/training'
@@ -70,12 +71,15 @@ const cupRows = (data: unknown) => {
 /** Everything the Graphics templates draw from, loaded once when the tab opens. */
 export function useGraphicsData() {
   const [d, setD] = useState<GfxData | null>(null)
+  const [error, setError] = useState(false)
+  const [nonce, setNonce] = useState(0)
   useEffect(() => {
     let cancelled = false
+    setError(false)
     const sb = createClient()
     const today = localDate()
     const wk = weekStart(today)
-    ;(async () => {
+    const load = async () => {
       const lines: GcLine[] = []
       for (let from = 0; ; from += 1000) {
         const { data, error } = await sb.from('gc_season_stats').select('id, player_id, player_name, season_year, season_type, stat_type, stats').order('id').range(from, from + 999)
@@ -108,10 +112,13 @@ export function useGraphicsData() {
         logo,
         weekOf: wk,
       })
-    })()
+    }
+    withTimeout(load(), 45000).catch(() => {
+      if (!cancelled) setError(true)
+    })
     return () => {
       cancelled = true
     }
-  }, [])
-  return d
+  }, [nonce])
+  return { d, error: error && d === null, retry: () => setNonce((n) => n + 1) }
 }

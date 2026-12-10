@@ -1,5 +1,6 @@
 'use client'
 
+import { withTimeout } from '@/components/LoadRetry'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import type { EarlyAhead, GcLine, SeasonType } from '@/lib/gcStats'
@@ -11,9 +12,12 @@ export type EarlyAheadRow = EarlyAhead & { season_year: number; season_type: Sea
 export function useGcData(skip = false, forPlayer?: string) {
   const [lines, setLines] = useState<GcLine[] | null>(null)
   const [ea, setEa] = useState<EarlyAheadRow[]>([])
+  const [error, setError] = useState(false)
+  const [nonce, setNonce] = useState(0)
   useEffect(() => {
     if (skip) return
     let cancelled = false
+    setError(false)
     const supabase = createClient()
     const load = async () => {
       if (forPlayer) {
@@ -41,12 +45,14 @@ export function useGcData(skip = false, forPlayer?: string) {
       setLines(all)
       setEa((e as EarlyAheadRow[]) || [])
     }
-    load()
+    withTimeout(load(), 30000).catch(() => {
+      if (!cancelled) setError(true)
+    })
     return () => {
       cancelled = true
     }
-  }, [skip, forPlayer])
-  return { lines, ea }
+  }, [skip, forPlayer, nonce])
+  return { lines, ea, error: error && lines === null, retry: () => setNonce((n) => n + 1) }
 }
 
 export const TYPE_ORDER: SeasonType[] = ['Spring', 'JV', 'JV2', 'Summer']
