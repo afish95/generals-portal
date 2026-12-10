@@ -4,6 +4,7 @@ export const READ_RPCS = new Set([
   'athlete_points',
   'class_points',
   'class_points_cached',
+  'app_use_cached',
   'leaderboard',
   'position_leaderboard',
   'progressions',

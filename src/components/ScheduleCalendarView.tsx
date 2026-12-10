@@ -59,6 +59,7 @@ export default function ScheduleCalendarView({
   const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({})
   const [workoutTitles, setWorkoutTitles] = useState<Record<string, string>>({})
   const [weekWorkouts, setWeekWorkouts] = useState<AgendaWorkout[]>([])
+  const [hiddenKinds, setHiddenKinds] = useState<Set<string>>(new Set())
   const [groupNames, setGroupNames] = useState<Map<number, string>>(new Map())
   const [myGroups, setMyGroups] = useState<Set<number> | null>(null)
 
@@ -209,7 +210,9 @@ export default function ScheduleCalendarView({
   }
 
   const monthLabel = currentMonth.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
-  const shownEvents = events.filter((e) => visibleTo(e, myGroups))
+  // Category filter (legend chips): everything shows each time the calendar opens
+  const shownEvents = events.filter((e) => visibleTo(e, myGroups) && !hiddenKinds.has(kindOf(e.event_type)))
+  const shownWorkouts = weekWorkouts.filter((w) => !hiddenKinds.has(w.program_kind === 'lifting' ? 'lift' : 'training'))
   const selectedDayEvents = shownEvents.filter((e) => e.event_date === selectedDate)
   const selectedDayDrills = monthDrills.filter((d) => d.scheduled_date === selectedDate)
   const groupedPhases = Array.from(new Set(selectedDayDrills.map((d) => d.phase))).map((phase) => ({
@@ -253,13 +256,26 @@ export default function ScheduleCalendarView({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[10px] font-bold text-slate-500 mb-3 px-1 whitespace-nowrap">
-          {(eventsOnly ? (['game', 'practice', 'lift', 'program'] as const) : (['game', 'practice', 'lift', 'program', 'training'] as const)).map((k) => (
-            <span key={k} className="flex items-center gap-1">
-              <span className={`w-2 h-2 rounded-full inline-block ${KIND_STYLE[k].dot}`} />
-              {KIND_STYLE[k].label}
-            </span>
-          ))}
+        {/* Legend doubles as the filter: tap a category to hide or show it */}
+        <div className="flex flex-wrap items-center justify-center gap-1.5 mb-3 px-1">
+          {(eventsOnly ? (['game', 'practice', 'lift', 'program'] as const) : (['game', 'practice', 'lift', 'program', 'training'] as const)).map((k) => {
+            const off = hiddenKinds.has(k)
+            return (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={!off}
+                onClick={() => setHiddenKinds((h) => { const n = new Set(h); if (off) n.delete(k); else n.add(k); return n })}
+                className={`min-h-8 px-2.5 rounded-full border text-[11px] font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${off ? 'bg-white border-slate-200 text-slate-400 line-through' : 'bg-slate-50 border-slate-200 text-slate-700'}`}
+              >
+                <span className={`w-2 h-2 rounded-full inline-block ${off ? 'bg-slate-300' : KIND_STYLE[k].dot}`} />
+                {KIND_STYLE[k].label}
+              </button>
+            )
+          })}
+          {hiddenKinds.size > 0 && (
+            <button type="button" onClick={() => setHiddenKinds(new Set())} className="min-h-8 px-2 text-[11px] font-extrabold text-[#1746b8] cursor-pointer">Show All</button>
+          )}
         </div>
 
         {loadState === 'error' && (
@@ -281,8 +297,8 @@ export default function ScheduleCalendarView({
             const isSelected = key === selectedDate
             const isToday = key === today
             const kinds = Array.from(new Set(shownEvents.filter((e) => e.event_date === key).map((e) => kindOf(e.event_type))))
-            if (!kinds.includes('lift') && weekWorkouts.some((w) => w.workout_date === key && w.program_kind === 'lifting')) kinds.push('lift')
-            const dayWorkouts = weekWorkouts.filter((w) => w.workout_date === key && w.program_kind !== 'lifting')
+            if (!kinds.includes('lift') && shownWorkouts.some((w) => w.workout_date === key && w.program_kind === 'lifting')) kinds.push('lift')
+            const dayWorkouts = shownWorkouts.filter((w) => w.workout_date === key && w.program_kind !== 'lifting')
             const hasWorkout = dayWorkouts.length > 0
             const dayEvents = shownEvents.filter((e) => e.event_date === key)
             const labels = [
@@ -334,7 +350,7 @@ export default function ScheduleCalendarView({
             days={visibleDays.map((v) => formatDateKey(v.date))}
             today={today}
             events={shownEvents}
-            workouts={weekWorkouts}
+            workouts={shownWorkouts}
             groups={groupNames}
             isCoach={!athleteId}
             onPickDay={(d) => {

@@ -10,7 +10,7 @@ import { BreakdownPlayer, BreakdownStudio, type BreakdownData } from './Breakdow
 
 type Attachment = { type: 'image' | 'video' | 'file' | 'gif' | 'breakdown'; path?: string; url?: string; name?: string; mime?: string; w?: number; h?: number; expired?: boolean } & Partial<Omit<BreakdownData, 'type'>>
 type Reaction = { profile_id: string; emoji: string }
-type Msg = { id: number; sender_id: string; body: string; created_at: string; attachment: Attachment | null; message_reactions?: Reaction[] }
+type Msg = { id: number; sender_id: string; body: string; created_at: string; attachment: Attachment | null; reply_to?: number | null; message_reactions?: Reaction[] }
 const REACTIONS = ['❤️', '👍', '😂', '‼️', '🔥', '⚾']
 /** First emoji in what was typed (handles skin tones, flags and combined emoji) */
 function firstEmoji(text: string): string | null {
@@ -30,6 +30,9 @@ function stamp(iso: string) {
     ? d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
     : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
 }
+
+const preview = (m: { body: string; attachment: Attachment | null }) =>
+  m.body || (m.attachment ? ({ image: '📷 Photo', video: '🎬 Video', gif: 'GIF', breakdown: '🎥 Video Breakdown', file: `📎 ${m.attachment.name || 'File'}` } as Record<string, string>)[m.attachment.type] || 'Attachment' : '')
 
 export default function ChatThread({
   conversationId,
@@ -78,6 +81,8 @@ export default function ChatThread({
   const fileRef = useRef<HTMLInputElement>(null)
   // Press and hold (or right-click) a message: reaction bar + actions, like iMessage
   const [menuFor, setMenuFor] = useState<Msg | null>(null)
+  const [replyTo, setReplyTo] = useState<Msg | null>(null)
+  const [flash, setFlash] = useState<number | null>(null)
   const [picking, setPicking] = useState(false)
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const held = useRef(false)
@@ -109,7 +114,7 @@ export default function ChatThread({
     const supabase = createClient()
     const { data } = await supabase
       .from('messages')
-      .select('id, sender_id, body, created_at, attachment, message_reactions(profile_id, emoji)')
+      .select('id, sender_id, body, created_at, attachment, reply_to, message_reactions(profile_id, emoji)')
       .eq('conversation_id', conversationId)
       .order('created_at', { ascending: false })
       .limit(150)
@@ -161,10 +166,11 @@ export default function ChatThread({
     if (!body) return
     setSending(true)
     setError(null)
-    const res = await callApi('/api/messages', { body: { conversation_id: conversationId, body } })
+    const res = await callApi('/api/messages', { body: { conversation_id: conversationId, body, ...(replyTo ? { reply_to: replyTo.id } : {}) } })
     setSending(false)
     if (!res.ok) return setError(res.error)
     setText('')
+    setReplyTo(null)
     load()
   }
 
@@ -281,8 +287,26 @@ export default function ChatThread({
             const mine = m.sender_id === myId
             const showName = !mine && (i === 0 || messages[i - 1].sender_id !== m.sender_id)
             return (
-              <div key={m.id} className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
+              <div key={m.id} id={`msg-${m.id}`} className={`flex flex-col ${mine ? 'items-end' : 'items-start'} ${flash === m.id ? 'animate-pulse' : ''}`}>
                 {showName && <span className="text-[10px] font-bold text-slate-400 px-2 mb-0.5">{names.get(m.sender_id) ?? 'Teammate'}</span>}
+                {m.reply_to != null && (() => {
+                  const o = messages.find((x) => x.id === m.reply_to)
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!o) return
+                        document.getElementById(`msg-${o.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                        setFlash(o.id)
+                        setTimeout(() => setFlash(null), 1600)
+                      }}
+                      className={`max-w-[80%] mb-0.5 px-3 py-1.5 rounded-2xl border-l-4 border-slate-300 bg-slate-100 text-left text-[11px] text-slate-500 cursor-pointer ${mine ? 'mr-1' : 'ml-1'}`}
+                    >
+                      <span className="block font-extrabold text-slate-600">{o ? (o.sender_id === myId ? 'You' : names.get(o.sender_id) ?? 'Teammate') : 'Reply'}</span>
+                      <span className="block truncate">{o ? preview(o) : 'Original message'}</span>
+                    </button>
+                  )
+                })()}
                 {m.attachment && (() => {
                   const a = m.attachment
                   const src = a.type === 'gif' ? a.url : a.path ? media.get(a.path) : undefined
@@ -367,6 +391,15 @@ export default function ChatThread({
         </div>
       ) : (
       <div className="shrink-0 bg-white border-t border-slate-200" style={embedded ? undefined : { paddingBottom: 'env(safe-area-inset-bottom)' }}>
+        {replyTo && (
+          <div className={`${embedded ? 'max-w-3xl' : 'max-w-xl'} mx-auto px-3 pt-2 flex items-center gap-2`}>
+            <div className="flex-1 min-w-0 border-l-4 border-[#1746b8] bg-slate-50 rounded-lg px-3 py-1.5">
+              <div className="text-[11px] font-extrabold text-[#1746b8]">Replying to {replyTo.sender_id === myId ? 'yourself' : names.get(replyTo.sender_id) ?? 'Teammate'}</div>
+              <div className="text-[11px] text-slate-500 truncate">{preview(replyTo)}</div>
+            </div>
+            <button type="button" onClick={() => setReplyTo(null)} aria-label="Cancel reply" className="w-9 h-9 rounded-full text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer">×</button>
+          </div>
+        )}
         <div className={`${embedded ? 'max-w-3xl' : 'max-w-xl'} mx-auto px-3 py-2.5 flex items-end gap-2`}>
           <input
             ref={fileRef}
@@ -460,6 +493,19 @@ export default function ChatThread({
               </div>
             </div>
             <div className="bg-white rounded-2xl shadow-xl overflow-hidden divide-y divide-slate-100">
+              {!readOnly && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReplyTo(menuFor)
+                    setMenuFor(null)
+                    setTimeout(() => (document.querySelector('textarea[placeholder="Message"]') as HTMLTextAreaElement | null)?.focus(), 50)
+                  }}
+                  className="w-full px-4 py-3 text-left text-sm font-bold text-slate-800 cursor-pointer"
+                >
+                  Reply
+                </button>
+              )}
               {menuFor.body && (
                 <button
                   type="button"
