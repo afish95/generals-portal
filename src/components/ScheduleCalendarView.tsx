@@ -257,7 +257,7 @@ export default function ScheduleCalendarView({
         </div>
 
         {/* Legend doubles as the filter: tap a category to hide or show it */}
-        <div className="flex flex-wrap items-center justify-center gap-1.5 mb-3 px-1">
+        <div className={`grid ${eventsOnly ? 'grid-cols-4' : 'grid-cols-5'} gap-1 mb-1`}>
           {(eventsOnly ? (['game', 'practice', 'lift', 'program'] as const) : (['game', 'practice', 'lift', 'program', 'training'] as const)).map((k) => {
             const off = hiddenKinds.has(k)
             return (
@@ -266,15 +266,17 @@ export default function ScheduleCalendarView({
                 type="button"
                 aria-pressed={!off}
                 onClick={() => setHiddenKinds((h) => { const n = new Set(h); if (off) n.delete(k); else n.add(k); return n })}
-                className={`min-h-8 px-2.5 rounded-full border text-[11px] font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${off ? 'bg-white border-slate-200 text-slate-400 line-through' : 'bg-slate-50 border-slate-200 text-slate-700'}`}
+                className={`min-w-0 h-7 px-0.5 rounded-full border text-[9px] min-[360px]:text-[10px] font-bold tracking-tight flex items-center justify-center gap-[3px] cursor-pointer whitespace-nowrap overflow-hidden ${off ? 'bg-white border-slate-200 text-slate-400 line-through' : 'bg-slate-50 border-slate-200 text-slate-700'}`}
               >
-                <span className={`w-2 h-2 rounded-full inline-block ${off ? 'bg-slate-300' : KIND_STYLE[k].dot}`} />
+                <span className={`w-1.5 h-1.5 shrink-0 rounded-full inline-block ${off ? 'bg-slate-300' : KIND_STYLE[k].dot}`} />
                 {KIND_STYLE[k].label}
               </button>
             )
           })}
+        </div>
+        <div className="h-5 mb-1.5 flex justify-center">
           {hiddenKinds.size > 0 && (
-            <button type="button" onClick={() => setHiddenKinds(new Set())} className="min-h-8 px-2 text-[11px] font-extrabold text-[#1746b8] cursor-pointer">Show All</button>
+            <button type="button" onClick={() => setHiddenKinds(new Set())} className="px-2 text-[10px] font-extrabold text-[#1746b8] cursor-pointer">Show All</button>
           )}
         </div>
 
