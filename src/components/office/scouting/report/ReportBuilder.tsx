@@ -6,10 +6,10 @@ import { createClient } from '@/lib/supabase'
 import { GRANT_TEAM, POCKET_POS, SCENARIOS, type SGame } from '@/lib/scoutStats'
 import { useOpponents } from '@/lib/opponents'
 import { inputSm } from '@/components/ui'
-import ReportPage, { type DropOut } from './ReportPage'
+import ReportPage, { pageFrame, type DropOut } from './ReportPage'
 import ChartThumb from './ChartThumb'
-import { ACCENTS, BGS, catalogOf, typesFor, colKeys, GU, hiddenOf, METRICS, metricOf, pageInches, SIZES, type HeaderStyle, type Page, type PageSize, type ReportDoc, type Widget, type WType } from './widgets'
-import { pocketSheets, PRINT_KEY, uid, useFilters, useReportDoc, useWidgetCtx, type Filters, type ReportKind } from './model'
+import { ACCENTS, BGS, catalogOf, typesFor, colKeys, hiddenOf, METRICS, metricOf, pageInches, SIZES, type HeaderStyle, type Page, type PageSize, type ReportDoc, type Widget, type WType } from './widgets'
+import { pocketSheets, PRINT_KEY, uid, useFilters, useReportDoc, useSavedLineups, useWidgetCtx, type Filters, type ReportKind } from './model'
 import { arrange, bottomOf, placeOn } from './layout'
 
 const h = 'text-[11px] font-extrabold uppercase tracking-wider text-slate-400'
@@ -23,17 +23,24 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
   const [f, setF] = useFilters(kind)
   const { doc, update, save: saveDoc, state, revert } = useReportDoc(kind)
   const { ctx, hitters, loading, data } = useWidgetCtx(f, doc?.rowSort)
-  // New team: fill the lineup with its top 9 by plate appearances so lineup-spot charts fill in right away
-  const lastOpp = useRef<number | null>(f.opp)
+  const { saved: savedLineups, saveLineup } = useSavedLineups()
+  // A team with no picks yet: its saved hitters, else its top 9 by plate appearances (so lineup-spot charts fill in)
+  const filledFor = useRef<number | null>(null)
   useEffect(() => {
-    if (f.opp !== lastOpp.current && hitters.length) {
-      lastOpp.current = f.opp
-      if (!f.players.length) setF({ players: hitters.slice(0, 9).map((x) => x.name) })
+    if (f.opp == null || !hitters.length || savedLineups === null || filledFor.current === f.opp) return
+    filledFor.current = f.opp
+    if (!f.players.length) {
+      const known = new Set(hitters.map((x) => x.name))
+      const mine = (savedLineups[String(f.opp)] || []).filter((n) => known.has(n))
+      setF({ players: mine.length ? mine : hitters.slice(0, 9).map((x) => x.name) })
     }
-  }, [f.opp, hitters, f.players.length, setF])
+  }, [f.opp, hitters, f.players.length, setF, savedLineups])
+  const lineupDirty = f.opp != null && savedLineups !== null && JSON.stringify(savedLineups[String(f.opp)] ?? null) !== JSON.stringify(f.players)
   /** Templates work for every team: hitter-specific charts are saved as lineup spots, not names. */
-  const save = () =>
-    saveDoc((d) => ({
+  const save = () => {
+    if (f.opp != null && lineupDirty) saveLineup(f.opp, f.players)
+    if (state === 'saved') return
+    return saveDoc((d) => ({
       ...d,
       pages: d.pages.map((p) => ({
         ...p,
@@ -44,6 +51,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
         }),
       })),
     }))
+  }
   const [sel, setSel] = useState<{ page: string; ids: string[] } | null>(null)
   const [multi, setMulti] = useState(false)
   const [hoverPage, setHoverPage] = useState<string | null>(null)
@@ -371,8 +379,9 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
     if (!target) return false
     const cols = pageInches(target).w * 4
     const w = Math.min(d.chart.w, cols)
-    const x = Math.max(0, Math.min(cols - w, Math.floor((d.clientX - t.rect.left) / (GU * scale)) - d.gx))
-    const y = Math.max(0, Math.floor((d.clientY - t.rect.top) / (GU * scale)) - d.gy)
+    const fr = pageFrame(target, scale)
+    const x = Math.max(0, Math.min(cols - w, Math.floor((d.clientX - t.rect.left - fr.pad) / fr.unit) - d.gx))
+    const y = Math.max(0, Math.floor((d.clientY - t.rect.top - fr.pad) / fr.unit) - d.gy)
     const moved = { ...d.chart, x, y, w }
     update((doc2) => ({ pages: doc2.pages.map((p) => (p.id === fromId ? { ...p, widgets: d.rest } : p.id === t.id ? { ...p, widgets: placeOn(p.widgets, moved) } : p)) }))
     setSel({ page: t.id, ids: [moved.id] })
@@ -399,7 +408,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
         {/* Filters + actions */}
         <section className="bg-white rounded-3xl border border-slate-200/90 p-3 shadow-xs space-y-2">
           <div className="grid grid-cols-[1fr_110px] gap-2">
-            <select value={f.opp ?? ''} onChange={(e) => setF({ opp: e.target.value ? Number(e.target.value) : null, players: [], exclude: [] })} className={inputSm}>
+            <select value={f.opp ?? ''} onChange={(e) => setF({ opp: e.target.value ? Number(e.target.value) : null, exclude: [] })} className={inputSm}>
               <option value="">Choose a team…</option>
               <option value={GRANT_TEAM}>Grant (Our Team) ●</option>
               {teamList.map((o) => (
@@ -431,8 +440,8 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
             <button type="button" onClick={resetDefault} disabled={state === 'saved'} className={btn} title="Throw away changes since your last Save">
               <RotateCcw className="w-3.5 h-3.5" /> Reset to Last Save
             </button>
-            <button type="button" onClick={() => save()} disabled={state === 'saved' || state === 'saving'} className={`${btn} ${state === 'dirty' || state === 'error' ? '!bg-[#1746b8] !text-white !border-emerald-600' : ''}`}>
-              <Save className="w-3.5 h-3.5" /> {state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved' : state === 'error' ? 'Retry Save' : 'Save'}
+            <button type="button" onClick={() => save()} disabled={(state === 'saved' && !lineupDirty) || state === 'saving'} className={`${btn} ${state === 'dirty' || state === 'error' || lineupDirty ? '!bg-[#1746b8] !text-white !border-[#1746b8]' : ''}`}>
+              <Save className="w-3.5 h-3.5" /> {state === 'saving' ? 'Saving…' : state === 'saved' && !lineupDirty ? 'Saved' : state === 'error' ? 'Retry Save' : 'Save'}
             </button>
             <span className="w-px h-6 bg-slate-200 mx-0.5" />
             <button type="button" onClick={() => setPickPlayers(!pickPlayers)} className={btn} disabled={!f.opp}>

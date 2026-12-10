@@ -118,26 +118,57 @@ export function useReportDoc(kind: ReportKind) {
 }
 
 /** exclude = game ids left out of this report; source = all games, only vs Grant, or only the opponent's other games */
-export type Filters = { opp: number | null; games: GamesFilter; players: string[]; source?: GameSource; exclude?: string[] }
-const FKEY = (k: ReportKind) => `generals.scout.${k}`
+export type Filters = { opp: number | null; games: GamesFilter; players: string[]; source?: GameSource; exclude?: string[]; byTeam?: Record<string, string[]> }
+/** One set of filters for every report tab (team, games, hitters), remembered on this device */
+const FKEY = 'generals.scout.filters'
 
-export function useFilters(kind: ReportKind) {
+export function useFilters(_kind?: ReportKind) {
   const [f, setF] = useState<Filters>({ opp: null, games: 'all', players: [] })
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(FKEY(kind))
+      const raw = localStorage.getItem(FKEY) ?? localStorage.getItem('generals.scout.offense') ?? localStorage.getItem('generals.scout.defense')
       if (raw) setF(JSON.parse(raw))
     } catch {}
-  }, [kind])
+    // Another report tab changed the filters: follow it
+    const on = (e: StorageEvent) => {
+      if (e.key === FKEY && e.newValue) {
+        try {
+          setF(JSON.parse(e.newValue))
+        } catch {}
+      }
+    }
+    window.addEventListener('storage', on)
+    return () => window.removeEventListener('storage', on)
+  }, [])
   const set = (patch: Partial<Filters>) =>
     setF((cur) => {
-      const next = { ...cur, ...patch }
+      const next = { ...cur, ...patch, byTeam: { ...(cur.byTeam || {}) } }
+      // Hitters are kept per team: switching teams brings back that team's picks
+      if ('opp' in patch && patch.opp !== cur.opp && !('players' in patch)) next.players = next.opp != null ? next.byTeam[String(next.opp)] ?? [] : []
+      if (next.opp != null) next.byTeam[String(next.opp)] = next.players
       try {
-        localStorage.setItem(FKEY(kind), JSON.stringify(next))
+        localStorage.setItem(FKEY, JSON.stringify(next))
       } catch {}
       return next
     })
   return [f, set] as const
+}
+
+/** Hitters saved per team in the database (the report's Save button), shared by every tab and device */
+export function useSavedLineups() {
+  const [saved, setSaved] = useState<Record<string, string[]> | null>(null)
+  useEffect(() => {
+    createClient()
+      .from('scout_lineups')
+      .select('opp_id, players')
+      .then(({ data }) => setSaved(Object.fromEntries(((data as { opp_id: number; players: string[] }[]) || []).map((r) => [String(r.opp_id), r.players]))))
+  }, [])
+  const saveLineup = async (opp: number, players: string[]) => {
+    const { error } = await createClient().from('scout_lineups').upsert({ opp_id: opp, players, updated_at: new Date().toISOString() })
+    if (!error) setSaved((s) => ({ ...(s || {}), [String(opp)]: players }))
+    return !error
+  }
+  return { saved, saveLineup }
 }
 
 /** Everything a widget needs: per-hitter lines for the chosen team/games plus the picked hitters. */
