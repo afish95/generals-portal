@@ -7,7 +7,7 @@ import { inputClass } from '@/components/ui'
 import { folderPath, subtree, type Folder, type FolderKind } from '@/lib/library'
 import ActionSheet from './ActionSheet'
 
-export type TreeItem = { id: number; name: string; folder_id: number | null; is_active: boolean; sub: string; video?: boolean }
+export type TreeItem = { id: number; name: string; folder_id: number | null; is_active: boolean; sub: string; video?: boolean; tags?: string[] }
 
 /** Folder colors coaches can pick (stored by key in library_folders.color) */
 export const FOLDER_COLORS: { key: string; label: string; text: string; bg: string }[] = [
@@ -52,6 +52,9 @@ export default function LibraryTree({
   const table = kind === 'drill' ? 'exercises' : 'progressions'
   const [query, setQuery] = useState('')
   const [archived, setArchived] = useState(false)
+  const [tagSel, setTagSel] = useState<Set<string>>(new Set())
+  const [allTags, setAllTags] = useState(false)
+  const [sort, setSort] = useState<'folder' | 'name' | 'recent'>('folder')
   const [open, setOpen] = useState<Set<number>>(new Set())
   const [folderMenu, setFolderMenu] = useState<Folder | null>(null)
   const [itemMenu, setItemMenu] = useState<TreeItem | null>(null)
@@ -160,8 +163,9 @@ export default function LibraryTree({
           <div className="text-[11px] font-semibold text-slate-400 truncate">{[showPath ? folderPath(folders, it.folder_id) || 'Unfiled' : null, it.sub].filter(Boolean).join(' · ')}</div>
         </div>
       </button>
+      <ChevronRight className="w-4 h-4 text-slate-300 shrink-0" aria-hidden="true" />
       <button type="button" onClick={() => setItemMenu(it)} aria-label={`${it.name} options`} className="w-9 h-9 shrink-0 rounded-full text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer text-lg font-black leading-none">
-        ⋯
+        ⋮
       </button>
     </div>
   )
@@ -217,7 +221,20 @@ export default function LibraryTree({
 
   const unfiled = active.filter((x) => x.folder_id == null)
   const archivedList = items.filter((x) => !x.is_active)
-  const results = q ? (archived ? archivedList : active).filter((x) => x.name.toLowerCase().includes(q) || x.sub.toLowerCase().includes(q)) : []
+  // Tag chips (most used first) + sort. Any search, tag or non-folder sort shows a flat list.
+  const tagCounts = useMemo(() => {
+    const m = new Map<string, number>()
+    for (const it of items) if (it.is_active) for (const t of it.tags || []) m.set(t, (m.get(t) || 0) + 1)
+    return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+  }, [items])
+  const flat = !!q || tagSel.size > 0 || sort !== 'folder'
+  const results = flat
+    ? (archived ? archivedList : active)
+        .filter((x) => !q || x.name.toLowerCase().includes(q) || x.sub.toLowerCase().includes(q))
+        .filter((x) => [...tagSel].every((t) => (x.tags || []).includes(t)))
+        .sort((a, b) => (sort === 'recent' ? b.id - a.id : sort === 'folder' ? (folderPath(folders, a.folder_id) || '~').localeCompare(folderPath(folders, b.folder_id) || '~') || a.name.localeCompare(b.name) : a.name.localeCompare(b.name)))
+    : []
+  const clearFilters = () => (setQuery(''), setTagSel(new Set()), setSort('folder'))
 
   const iconBtn = (on = false) => `w-11 h-11 shrink-0 rounded-xl border flex items-center justify-center cursor-pointer ${on ? 'bg-[#1746b8] border-[#1746b8] text-white' : 'bg-white border-slate-200 text-slate-600'}`
   return (
@@ -225,7 +242,10 @@ export default function LibraryTree({
       <div className="flex gap-2">
         <div className="relative flex-1 min-w-0">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`Search ${noun}s`} className={`${inputClass} pl-9`} />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`Search ${noun.toLowerCase()}s…`} className={`${inputClass} pl-9 pr-9`} />
+          {query && (
+            <button type="button" onClick={() => setQuery('')} aria-label="Clear search" className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer">×</button>
+          )}
         </div>
         <button type="button" onClick={() => setArchived((a) => !a)} aria-label="Archived" title="Archived" className={iconBtn(archived)}>
           <Archive className="w-5 h-5" />
@@ -238,6 +258,33 @@ export default function LibraryTree({
         </button>
       </div>
 
+      {tagCounts.length > 0 && (
+        <div className="flex items-start gap-2">
+          <div className={`flex-1 min-w-0 flex gap-1.5 ${allTags ? 'flex-wrap' : 'overflow-x-auto'} pb-0.5`}>
+            <button type="button" onClick={() => setTagSel(new Set())} className={`shrink-0 min-h-9 px-3 rounded-full text-xs font-extrabold border cursor-pointer ${tagSel.size === 0 ? 'bg-[#1746b8] border-[#1746b8] text-white' : 'bg-white border-slate-200 text-slate-600'}`}>All</button>
+            {(allTags ? tagCounts : tagCounts.slice(0, 14)).map(([t, n]) => {
+              const on = tagSel.has(t)
+              return (
+                <button key={t} type="button" onClick={() => setTagSel((s) => { const x = new Set(s); if (on) x.delete(t); else x.add(t); return x })} className={`shrink-0 min-h-9 px-3 rounded-full text-xs font-extrabold border cursor-pointer ${on ? 'bg-[#1746b8] border-[#1746b8] text-white' : 'bg-white border-slate-200 text-slate-600'}`}>
+                  {t} <span className={on ? 'text-white/70' : 'text-slate-400'}>{n}</span>
+                </button>
+              )
+            })}
+            {tagCounts.length > 14 && (
+              <button type="button" onClick={() => setAllTags((v) => !v)} className="shrink-0 min-h-9 px-3 rounded-full text-xs font-extrabold text-[#1746b8] cursor-pointer">{allTags ? 'Fewer' : `All ${tagCounts.length} Tags`}</button>
+            )}
+          </div>
+          <label className="shrink-0 flex flex-col text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+            Sort
+            <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} className="mt-0.5 min-h-9 px-2 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-700 normal-case tracking-normal">
+              <option value="folder">Folder</option>
+              <option value="name">Name A–Z</option>
+              <option value="recent">Recently added</option>
+            </select>
+          </label>
+        </div>
+      )}
+
       {archived && (
         <div className="flex items-center justify-between px-1 text-xs font-extrabold text-slate-500">
           <span>Archived {noun}s · {archivedList.length}</span>
@@ -246,10 +293,18 @@ export default function LibraryTree({
       )}
 
       <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
-        {q ? (
+        {flat ? (
           <>
-            {results.slice(0, 300).map((it) => itemRow(it, 0, true))}
-            {results.length === 0 && <p className="px-4 py-6 text-center text-xs font-semibold text-slate-500">No matches.</p>}
+            <div className="px-3 py-1.5 bg-slate-50 text-[11px] font-extrabold text-slate-500 flex items-center gap-2">
+              <span className="flex-1">{results.length} {noun.toLowerCase()}{results.length === 1 ? '' : 's'}{tagSel.size ? ` · ${[...tagSel].join(' + ')}` : ''}</span>
+              <button type="button" onClick={clearFilters} className="text-[#1746b8] cursor-pointer">Clear</button>
+            </div>
+            {results.slice(0, 400).map((it) => itemRow(it, 0, true))}
+            {results.length === 0 && (
+              <p className="px-4 py-6 text-center text-xs font-semibold text-slate-500">
+                No {noun.toLowerCase()}s match. <button type="button" onClick={clearFilters} className="text-[#1746b8] font-extrabold cursor-pointer">Clear filters</button>
+              </p>
+            )}
           </>
         ) : archived ? (
           <>
@@ -271,6 +326,15 @@ export default function LibraryTree({
           </>
         )}
       </div>
+
+      {!flat && !archived && kids(null).length > 0 && (
+        <div className="flex flex-wrap gap-x-3 gap-y-1 px-1 text-[11px] font-semibold text-slate-500" aria-label="Folder colors">
+          <span className="font-extrabold text-slate-400">Folder colors:</span>
+          {kids(null).map((f) => (
+            <span key={f.id} className="flex items-center gap-1"><FolderIcon className={`w-3.5 h-3.5 ${topColor(f)}`} />{f.name}</span>
+          ))}
+        </div>
+      )}
 
       {folderMenu && (
         <ActionSheet
