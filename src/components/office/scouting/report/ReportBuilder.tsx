@@ -431,7 +431,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
             <button type="button" onClick={resetDefault} disabled={state === 'saved'} className={btn} title="Throw away changes since your last Save">
               <RotateCcw className="w-3.5 h-3.5" /> Reset to Last Save
             </button>
-            <button type="button" onClick={() => save()} disabled={state === 'saved' || state === 'saving'} className={`${btn} ${state === 'dirty' || state === 'error' ? '!bg-emerald-600 !text-white !border-emerald-600' : ''}`}>
+            <button type="button" onClick={() => save()} disabled={state === 'saved' || state === 'saving'} className={`${btn} ${state === 'dirty' || state === 'error' ? '!bg-[#1746b8] !text-white !border-emerald-600' : ''}`}>
               <Save className="w-3.5 h-3.5" /> {state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved' : state === 'error' ? 'Retry Save' : 'Save'}
             </button>
             <span className="w-px h-6 bg-slate-200 mx-0.5" />

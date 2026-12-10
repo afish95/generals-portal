@@ -247,14 +247,14 @@ export default function LibraryTree({
             <button type="button" onClick={() => setQuery('')} aria-label="Clear search" className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer">×</button>
           )}
         </div>
-        <button type="button" onClick={() => setArchived((a) => !a)} aria-label="Archived" title="Archived" className={iconBtn(archived)}>
+        <button type="button" onClick={() => setArchived((a) => !a)} aria-label="Hidden" title="Hidden" className={iconBtn(archived)}>
           <Archive className="w-5 h-5" />
         </button>
         <button type="button" onClick={() => newFolder(null)} aria-label="New Folder" title="New Folder" className={iconBtn()}>
           <FolderPlus className="w-5 h-5" />
         </button>
-        <button type="button" onClick={() => onNew(null)} aria-label={`New ${noun}`} title={`New ${noun}`} className="w-11 h-11 shrink-0 rounded-xl bg-[#1746b8] text-white flex items-center justify-center cursor-pointer">
-          <Plus className="w-5 h-5" />
+        <button type="button" onClick={() => onNew(null)} className="min-h-11 shrink-0 px-4 rounded-full bg-[#1746b8] text-white text-[15px] font-semibold flex items-center gap-1.5 cursor-pointer">
+          <Plus className="w-4 h-4" /> <span className="hidden sm:inline">New {noun}</span><span className="sm:hidden">New</span>
         </button>
       </div>
 
@@ -287,7 +287,7 @@ export default function LibraryTree({
 
       {archived && (
         <div className="flex items-center justify-between px-1 text-xs font-extrabold text-slate-500">
-          <span>Archived {noun}s · {archivedList.length}</span>
+          <span>Hidden {noun}s · {archivedList.length}</span>
           <button type="button" onClick={() => setArchived(false)} className="text-[#1746b8] cursor-pointer">Done</button>
         </div>
       )}
@@ -309,7 +309,7 @@ export default function LibraryTree({
         ) : archived ? (
           <>
             {archivedList.map((it) => itemRow(it, 0, true))}
-            {archivedList.length === 0 && <p className="px-4 py-6 text-center text-xs font-semibold text-slate-500">Nothing archived.</p>}
+            {archivedList.length === 0 && <p className="px-4 py-6 text-center text-xs font-semibold text-slate-500">Nothing hidden.</p>}
           </>
         ) : (
           <>

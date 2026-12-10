@@ -195,9 +195,9 @@ export default function AssignmentsTab({ exercises, onOpenLibrary }: { exercises
       </div>
 
       <div className="flex items-center gap-2">
-        <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white border border-slate-200 flex-1">
+        <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 flex-1">
           {(['list', 'players'] as const).map((v) => (
-            <button key={v} type="button" onClick={() => setView(v)} className={`py-1.5 rounded-lg text-xs font-extrabold cursor-pointer ${view === v ? 'bg-[#1746b8] text-white' : 'text-slate-500'}`}>
+            <button key={v} type="button" onClick={() => setView(v)} className={`min-h-9 rounded-lg text-xs font-extrabold cursor-pointer ${view === v ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-500'}`}>
               {v === 'list' ? 'By Assignment' : 'By Player'}
             </button>
           ))}
