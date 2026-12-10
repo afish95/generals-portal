@@ -2,6 +2,7 @@
 
 // Coach Office → Content → Graphics: pick a template, tweak it, then download, share or post it to a chat.
 
+import LoadRetry from '@/components/LoadRetry'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, Download, MessageSquare, Share2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
@@ -290,7 +291,7 @@ async function toPng(svg: SVGSVGElement, w: number, h: number): Promise<Blob> {
 type Channel = { id: number; kind: string; title: string | null }
 
 export default function GraphicsTab() {
-  const d = useGraphicsData()
+  const { d, error: gfxError, retry: gfxRetry } = useGraphicsData()
   const { profile } = useProfile()
   const [open, setOpen] = useState<Tpl | null>(null)
   const [o, setO] = useState<Opts>({})
@@ -389,6 +390,7 @@ export default function GraphicsTab() {
 
   const gallery = useMemo(() => TEMPLATES, [])
 
+  if (!d && gfxError) return <LoadRetry what="stats for your graphics" onRetry={gfxRetry} className="my-6" />
   if (!d)
     return (
       <div className="py-16 text-center text-sm font-bold text-slate-400">

@@ -1,5 +1,6 @@
 'use client'
 
+import LoadRetry from '@/components/LoadRetry'
 import { useMemo, useState } from 'react'
 import { useGcData } from './useGcData'
 import PlayerPhoto from '@/components/PlayerPhoto'
@@ -37,7 +38,7 @@ export default function PercentileRankings({
   /** Controlled season (hides this page's own season filter) */
   season?: { type: SeasonType; period: Period }
 }) {
-  const { lines: all, ea } = useGcData(false, forPlayer)
+  const { lines: all, ea, error: gcError, retry: gcRetry } = useGcData(false, forPlayer)
   const locked = !!forPlayer
   const [typePick, setSeasonType] = useState<SeasonType | null>(null)
   const [period, setPeriod] = useState<Period | null>(null)
@@ -76,6 +77,7 @@ export default function PercentileRankings({
   const player = locked ? pool.find((l) => l.player_name === myName) : pool.find((l) => l.player_name === who) ?? pool.find((l) => l.player_name === myName) ?? pool[0]
   const other = pool.find((l) => l.player_name === compare && l.player_name !== player?.player_name)
 
+  if (gcError) return <LoadRetry what="game stats" onRetry={gcRetry} />
   if (!merged || !lines) return <div className="h-64 rounded-3xl bg-white/60 animate-pulse" />
   if (!merged.length) return <section className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs text-sm text-slate-600">No game stats yet.</section>
 

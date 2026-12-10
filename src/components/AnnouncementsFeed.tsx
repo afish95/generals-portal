@@ -5,8 +5,9 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase'
 import { useProfile } from '@/components/shell/AppShell'
-import { Megaphone, Pin, ExternalLink, Play } from 'lucide-react'
+import { Megaphone, Pin, ExternalLink, Pencil, Play } from 'lucide-react'
 import VideoEmbed from '@/components/library/VideoEmbed'
+import { inputClass } from '@/components/ui'
 import { SwipeRow, useDismissals } from '@/components/Dismissible'
 
 type Announcement = {
@@ -39,6 +40,24 @@ export default function AnnouncementsFeed({ limit = 5, refreshKey = 0, topSlot, 
   const { dismissed, dismiss } = useDismissals('announcement', dismissible ? profile.id : null)
   const asCoach = isCoach && !viewAs.active
   const [playing, setPlaying] = useState<number | null>(null)
+  // Coaches: fix or remove a posted announcement
+  const [edit, setEdit] = useState<{ id: number; title: string; body: string } | null>(null)
+  const [savingEdit, setSavingEdit] = useState(false)
+  const saveEdit = async () => {
+    if (!edit || !edit.title.trim()) return
+    setSavingEdit(true)
+    const { error } = await createClient().from('announcements').update({ title: edit.title.trim(), body: edit.body.trim() || null }).eq('id', edit.id)
+    setSavingEdit(false)
+    if (error) return window.alert(error.message)
+    setItems((xs) => (xs || []).map((a) => (a.id === edit.id ? { ...a, title: edit.title.trim(), body: edit.body.trim() || null } : a)))
+    setEdit(null)
+  }
+  const removeAnn = async (a: Announcement) => {
+    if (!window.confirm(`Delete "${a.title}"? It's removed for everyone.`)) return
+    const { error } = await createClient().from('announcements').delete().eq('id', a.id)
+    if (error) return window.alert(error.message)
+    setItems((xs) => (xs || []).filter((x) => x.id !== a.id))
+  }
 
   // Opened from a notification (/messages?tab=announcements&open=ID): expand that video and scroll to it
   useEffect(() => {
@@ -93,6 +112,23 @@ export default function AnnouncementsFeed({ limit = 5, refreshKey = 0, topSlot, 
       ) : (
         <ul className="divide-y divide-slate-100">
           {shown.map((a) => {
+            if (edit?.id === a.id)
+              return (
+                <li key={a.id} id={`ann-${a.id}`} className="py-3 first:pt-0 last:pb-0 space-y-2">
+                  <label className="block text-[11px] font-bold text-slate-500">
+                    Title
+                    <input value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} className={`${inputClass} mt-1`} />
+                  </label>
+                  <label className="block text-[11px] font-bold text-slate-500">
+                    Message
+                    <textarea value={edit.body} onChange={(e) => setEdit({ ...edit, body: e.target.value })} rows={3} className={`${inputClass} mt-1`} />
+                  </label>
+                  <div className="flex items-center justify-end gap-2">
+                    <button type="button" onClick={() => setEdit(null)} className="px-3 py-2 text-sm font-extrabold text-slate-600 cursor-pointer">Cancel</button>
+                    <button type="button" onClick={saveEdit} disabled={savingEdit || !edit.title.trim()} className="px-4 py-2 rounded-xl bg-[#1746b8] text-white text-sm font-extrabold disabled:opacity-40 cursor-pointer">{savingEdit ? 'Saving…' : 'Save Changes'}</button>
+                  </div>
+                </li>
+              )
             const body = (
               <div className="space-y-1">
                 <div className="flex items-start justify-between gap-3">
@@ -119,6 +155,12 @@ export default function AnnouncementsFeed({ limit = 5, refreshKey = 0, topSlot, 
                   <a href={a.link_url} className="inline-flex items-center gap-1 text-xs font-bold text-[#1746b8]">
                     Open <ExternalLink className="w-3 h-3" />
                   </a>
+                )}
+                {asCoach && (
+                  <div className="flex items-center gap-3 pt-0.5">
+                    <button type="button" onClick={() => setEdit({ id: a.id, title: a.title, body: a.body || '' })} className="min-h-8 text-[11px] font-extrabold text-[#1746b8] flex items-center gap-1 cursor-pointer"><Pencil className="w-3 h-3" /> Edit</button>
+                    <button type="button" onClick={() => removeAnn(a)} className="min-h-8 text-[11px] font-extrabold text-red-600 cursor-pointer">Delete</button>
+                  </div>
                 )}
               </div>
             )

@@ -1,5 +1,6 @@
 'use client'
 
+import LoadRetry from '@/components/LoadRetry'
 import { PlayerName } from '@/components/player/PlayerCardHost'
 import PlayerPhoto from '@/components/PlayerPhoto'
 import { useMemo, useState } from 'react'
@@ -13,7 +14,7 @@ import Trend from '@/components/Trend'
 
 /** Game stats from GameChanger: my season (players), team leaders, and the full team table. */
 export default function GameStatsHub({ myId, isCoach }: { myId: string; isCoach: boolean }) {
-  const { lines: all, ea } = useGcData()
+  const { lines: all, ea, error: gcError, retry: gcRetry } = useGcData()
   const [typePick, setType] = useState<SeasonType | null>(null)
   const [period, setPeriod] = useState<Period | null>(null)
 
@@ -31,6 +32,7 @@ export default function GameStatsHub({ myId, isCoach }: { myId: string; isCoach:
   const p: Period = period ?? (!typePick && recent ? recent.year : latest || 'all')
   const lines = useMemo(() => (merged ? linesFor(merged, type, p) : null), [merged, type, p])
 
+  if (gcError) return <LoadRetry what="game stats" onRetry={gcRetry} />
   if (!merged || !lines) return <div className="h-40 rounded-3xl bg-white/60 animate-pulse" />
   if (merged.length === 0)
     return (
