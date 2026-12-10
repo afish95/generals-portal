@@ -7,7 +7,10 @@ export type PlanBlock = {
   details: string
   /** Runs at the same time as the block before it (e.g. pitchers and position players split) */
   with_previous?: boolean
+  /** Training content attached to the block (picked from the library, stored as a link) */
+  links?: PlanLink[]
 }
+export type PlanLink = { type: 'drill' | 'progression' | 'workout'; id: number; name: string }
 export type PracticePlan = { focus: string; equipment: string; blocks: PlanBlock[] }
 export type PracticeTemplate = { id: number; name: string; plan: PracticePlan; sort_order: number }
 
@@ -27,6 +30,7 @@ export function normalizePlan(raw: unknown): PracticePlan | null {
           who: b?.who ?? '',
           details: b?.details ?? '',
           with_previous: !!b?.with_previous,
+          links: Array.isArray(b?.links) ? b.links.filter((l) => l && typeof l.id === 'number' && ['drill', 'progression', 'workout'].includes(l.type)) : [],
         }))
       : [],
   }

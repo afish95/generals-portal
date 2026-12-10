@@ -90,7 +90,7 @@ export default function PracticePrintPage() {
                 <td className="py-1.5 px-2 font-bold">{b.minutes}</td>
                 <td className="py-1.5 px-2 font-extrabold">{b.with_previous ? '↳ ' : ''}{b.title}</td>
                 <td className="py-1.5 px-2 font-semibold text-slate-600">{b.who}</td>
-                <td className="py-1.5 px-2 text-slate-700">{b.details}</td>
+                <td className="py-1.5 px-2 text-slate-700">{b.details}{!!b.links?.length && <div className="text-[10px] font-semibold text-slate-500">Uses: {b.links.map((l) => l.name).join(', ')}</div>}</td>
               </tr>
             ))}
           </tbody>

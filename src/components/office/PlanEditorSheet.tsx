@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { ArrowDown, ArrowUp, Plus, Trash2, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { inputClass } from '@/components/ui'
+import BlockLinks from '@/components/practice/BlockLinks'
 import SendNotification from '@/components/SendNotification'
 import { notifyPlayers } from '@/lib/notify'
 import {
@@ -80,6 +81,7 @@ export default function PlanEditorSheet({
         who: b.who.trim(),
         details: b.details.trim(),
         ...(b.with_previous && i > 0 ? { with_previous: true } : {}),
+        ...(b.links?.length ? { links: b.links } : {}),
       })),
   })
 
@@ -225,6 +227,7 @@ export default function PlanEditorSheet({
               </label>
             </div>
             <textarea value={b.details} onChange={(e) => setBlock(i, { details: e.target.value })} rows={2} placeholder="Details, stations, coaching points" className={inputClass} />
+            <BlockLinks links={b.links || []} onChange={(links) => setBlock(i, { links })} />
             <div className="flex items-center justify-between">
               {i > 0 ? (
                 <label className="flex items-center gap-2 text-[11px] font-bold text-slate-600 cursor-pointer">

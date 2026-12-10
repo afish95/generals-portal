@@ -1,5 +1,6 @@
 'use client'
 
+import { BlockLinksView } from './BlockLinks'
 import { blockTimes, formatClock, parseClock, type PracticePlan } from '@/lib/practicePlan'
 
 /** Compact practice outline: clock time, block, who, details. */
@@ -28,6 +29,7 @@ export default function PracticePlanView({ plan, startTime }: { plan: PracticePl
                 {b.who && <span className="ml-1.5 text-[10px] font-bold text-slate-500">{b.who}</span>}
               </div>
               {b.details && <p className="text-[11px] text-slate-600 leading-snug">{b.details}</p>}
+              {!!b.links?.length && <BlockLinksView links={b.links} />}
             </div>
           </li>
         ))}
