@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { Copy, Eye, EyeOff, Pencil, Trash2, Upload } from 'lucide-react'
 import { duplicateDrill } from '@/lib/duplicate'
+import { clearExerciseCache } from '@/lib/exerciseCache'
 import { createClient } from '@/lib/supabase'
 import { inputClass, SectionLabel } from '@/components/ui'
 import { SheetFrame } from '@/components/office/roster/shared'
@@ -65,6 +66,7 @@ export default function DrillSheet({ drill, folders, onClose, onChanged, onSaved
     const sb = createClient()
     const { data: saved, error: e } = isNew ? await sb.from('exercises').insert(row).select('*').single() : await sb.from('exercises').update(row).eq('id', drill!.id).select('*').single()
     setBusy(null)
+    clearExerciseCache()
     if (e) return setError(e.message)
     if (saved && onSaved) onSaved({ ...(saved as Drill), tags: (saved as Drill).tags || [] })
     onChanged()

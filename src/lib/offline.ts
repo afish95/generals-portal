@@ -30,7 +30,7 @@ type QItem = {
   fakeIds?: number[]
 }
 type Cached = { k: string; ts: number; status: number; headers: Record<string, string>; body: string }
-export type OfflineState = { online: boolean; pending: number; failed: number; syncing: boolean; justSynced: boolean }
+export type OfflineState = { online: boolean; pending: number; failed: number; syncing: boolean; justSynced: boolean; slow?: boolean }
 
 /** Tables whose writes may be queued offline (all have natural unique keys or are safe to replay). */
 const QUEUE_TABLES = new Set(['plan_checks', 'habit_logs', 'daily_checkins', 'body_weights', 'set_logs', 'attendance', 'class_attendance', 'coach_rsvps', 'dismissals'])
@@ -88,6 +88,15 @@ let queue: QItem[] = []
 let failedCount = 0
 let loaded: Promise<void> | null = null
 let netDown = false
+// A request that timed out means a busy server, not a dead connection: say "slow", keep trying live
+let netSlow = false
+const isTimeout = (e: unknown) => e instanceof Error && e.message === 'timeout'
+function setSlow(v: boolean) {
+  if (netSlow !== v) {
+    netSlow = v
+    emit()
+  }
+}
 let syncing = false
 let justSynced = false
 let fakeSeq = 0
@@ -137,7 +146,7 @@ function currentUserId(): string | null {
 }
 export function offlineState(): OfflineState {
   const me = currentUserId()
-  return { online: isOnline(), pending: queue.filter((q) => q.user === me).length, failed: failedCount, syncing, justSynced }
+  return { online: isOnline(), pending: queue.filter((q) => q.user === me).length, failed: failedCount, syncing, justSynced, slow: netSlow }
 }
 function emit() {
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(OFFLINE_EVENT, { detail: offlineState() }))
@@ -320,11 +329,13 @@ export async function offlineFetch(input: RequestInfo | URL, init?: RequestInit)
     // Auth, storage, functions: straight through
     try {
       // Spotty campus Wi-Fi can hang a request: give up after 12s so the app falls back to saved data
-      const r = await withTimeout(rawFetch(req), 12000)
+      const r = await withTimeout(rawFetch(req), 15000)
       setNet(false)
+      setSlow(false)
       return r
     } catch (e) {
-      setNet(true)
+      if (isTimeout(e)) setSlow(true)
+      else setNet(true)
       throw e
     }
   }
@@ -358,10 +369,12 @@ async function read(req: Request, url: URL, method: string, table: string, body:
   if (!navigator.onLine) return (await fromCache()) ?? offlineError()
   let res: Response
   try {
-    res = await withTimeout(rawFetch(req.clone()), 9000)
+    res = await withTimeout(rawFetch(req.clone()), 12000)
     setNet(false)
-  } catch {
-    setNet(true)
+    setSlow(false)
+  } catch (e) {
+    if (isTimeout(e)) setSlow(true)
+    else setNet(true)
     return (await fromCache()) ?? offlineError()
   }
   if (!res.ok) return res
@@ -384,11 +397,14 @@ async function write(req: Request, url: URL, method: string, table: string, rpc:
   if (queueable && (!isOnline() || mine)) return enqueue(req, url, method, table, rpc, body, user)
   if (!navigator.onLine) return offlineError()
   try {
-    const r = await withTimeout(rawFetch(req.clone()), queueable ? 12000 : 30000)
+    const r = await withTimeout(rawFetch(req.clone()), queueable ? 15000 : 30000)
     setNet(false)
+    setSlow(false)
     return r
-  } catch {
-    setNet(true)
+  } catch (e) {
+    // Busy server: keep the log safe on the phone (it uploads by itself) without flipping the whole app to offline
+    if (isTimeout(e)) setSlow(true)
+    else setNet(true)
     return queueable ? enqueue(req, url, method, table, rpc, body, user) : offlineError()
   }
 }
@@ -462,11 +478,13 @@ export async function flush() {
       let res: Response
       try {
         res = await withTimeout(rawFetch(it.url, { method: it.method, headers: { ...it.headers, Authorization: `Bearer ${s.token}` }, body: it.body }), 20000)
-      } catch {
-        netDown = true
+      } catch (e) {
+        if (isTimeout(e)) netSlow = true
+        else netDown = true
         break
       }
       netDown = false
+      netSlow = false
       if (res.status === 401 || res.status >= 500) break
       if (!res.ok && res.status !== 409) {
         // Rejected (e.g. a Log a Stat date now older than a week): keep a copy, stop retrying

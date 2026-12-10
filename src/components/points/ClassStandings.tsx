@@ -5,15 +5,17 @@ import { BookOpen, ChevronDown, Dumbbell, HeartPulse, Moon, Trophy } from 'lucid
 import BaseballIcon from '@/components/BaseballIcon'
 import { createClient } from '@/lib/supabase'
 import { addDays, localDate } from '@/lib/training'
-import { className, CUP_CLASSES, CUP_SEASON_START } from '@/lib/points'
+import { className, CUP_CLASSES } from '@/lib/points'
 import { weekStart } from '@/components/stats/WeeklyRecap'
 
 type Standing = { grad_year: number; players: number; earned: number; available: number; pct: number; perfect_days: number }
-type Period = 'last' | 'week' | 'season'
+type Period = 'last' | 'week' | 'custom'
 type Day = { athlete_id: string; full_name: string; grad_year: number; sleep_ok: boolean; readiness_ok: boolean; attend_avail: boolean; attend_ok: boolean; lift_avail: boolean; lift_ok: boolean; throw_avail: boolean; throw_ok: boolean; available: number; earned: number | null }
 
 export default function ClassStandings({ myClass, coach = false }: { myClass?: number | null; coach?: boolean }) {
   const [period, setPeriod] = useState<Period>('week')
+  // Coaches: any date range (default the last 30 days)
+  const [range, setRange] = useState(() => ({ from: addDays(localDate(), -29), to: localDate() }))
   const [rows, setRows] = useState<Standing[] | null>(null)
   const [openClass, setOpenClass] = useState<number | null>(null)
   const [today, setToday] = useState<Day[] | null>(null)
@@ -30,10 +32,11 @@ export default function ClassStandings({ myClass, coach = false }: { myClass?: n
     let cancelled = false
     const today = localDate()
     const thisWeek = weekStart(today)
-    const from = period === 'last' ? addDays(thisWeek, -7) : period === 'week' ? thisWeek : CUP_SEASON_START
-    const to = period === 'last' ? addDays(thisWeek, -1) : today
+    const from = period === 'last' ? addDays(thisWeek, -7) : period === 'week' ? thisWeek : range.from
+    const to = period === 'last' ? addDays(thisWeek, -1) : period === 'week' ? today : range.to
+    // Shared standings, worked out on the server at most every 5 minutes
     createClient()
-      .rpc('class_points', { p_from: from, p_to: to < from ? from : to })
+      .rpc('class_points_cached', { p_from: from, p_to: to < from ? from : to })
       .then(({ data }) => {
         if (cancelled) return
         const got = new Map(
@@ -50,7 +53,7 @@ export default function ClassStandings({ myClass, coach = false }: { myClass?: n
     return () => {
       cancelled = true
     }
-  }, [period])
+  }, [period, range.from, range.to])
 
   const medal = ['🥇', '🥈', '🥉']
 
@@ -60,13 +63,25 @@ export default function ClassStandings({ myClass, coach = false }: { myClass?: n
         <Trophy className="w-4 h-4 text-amber-500" />
         <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 flex-1">Class Cup · Daily Points</span>
       </div>
-      <div className="grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl bg-slate-100">
-        {(['last', 'week', 'season'] as const).map((p) => (
-          <button key={p} type="button" onClick={() => setPeriod(p)} className={`py-1.5 rounded-xl text-xs font-extrabold cursor-pointer ${period === p ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-500'}`}>
-            {p === 'last' ? 'Last Week' : p === 'week' ? 'This Week' : 'Season'}
+      <div className={`grid ${coach ? 'grid-cols-3' : 'grid-cols-2'} gap-1.5 p-1.5 rounded-2xl bg-slate-100`}>
+        {(coach ? (['last', 'week', 'custom'] as const) : (['last', 'week'] as const)).map((p) => (
+          <button key={p} type="button" onClick={() => setPeriod(p)} className={`min-h-9 rounded-xl text-xs font-extrabold cursor-pointer ${period === p ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-500'}`}>
+            {p === 'last' ? 'Last Week' : p === 'week' ? 'This Week' : 'Dates'}
           </button>
         ))}
       </div>
+      {coach && period === 'custom' && (
+        <div className="grid grid-cols-2 gap-2">
+          <label className="text-[11px] font-bold text-slate-500">
+            From
+            <input type="date" value={range.from} max={range.to} onChange={(e) => e.target.value && setRange((r) => ({ ...r, from: e.target.value }))} className="mt-1 w-full min-h-10 px-2 rounded-xl border border-slate-200 text-sm font-bold text-slate-800" />
+          </label>
+          <label className="text-[11px] font-bold text-slate-500">
+            To
+            <input type="date" value={range.to} min={range.from} max={localDate()} onChange={(e) => e.target.value && setRange((r) => ({ ...r, to: e.target.value }))} className="mt-1 w-full min-h-10 px-2 rounded-xl border border-slate-200 text-sm font-bold text-slate-800" />
+          </label>
+        </div>
+      )}
       {rows === null ? (
         <div className="h-24 animate-pulse bg-slate-50 rounded-2xl" />
       ) : (
@@ -96,7 +111,7 @@ export default function ClassStandings({ myClass, coach = false }: { myClass?: n
           })}
         </ol>
       )}
-      <p className="text-[10px] font-semibold text-slate-400">Ranked by % of available points. Season started Nov 25.</p>
+      <p className="text-[10px] font-semibold text-slate-400">Ranked by % of available points.</p>
     </section>
   )
 }

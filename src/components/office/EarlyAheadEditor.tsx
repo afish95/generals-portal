@@ -1,5 +1,6 @@
 'use client'
 
+import { clearGcCache } from '@/components/stats/useGcData'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { num, pitcherCalc, type GcLine } from '@/lib/gcStats'
@@ -64,6 +65,7 @@ export default function EarlyAheadEditor() {
     const changed = rows.filter((r) => r.early !== r.origEarly || r.ahead !== r.origAhead)
     if (!changed.length) return setMsg('Nothing changed.')
     setSaving(true)
+    clearGcCache()
     const { error } = await createClient()
       .from('pitcher_early_ahead')
       .upsert(

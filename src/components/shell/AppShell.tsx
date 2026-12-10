@@ -39,6 +39,8 @@ const PREVIEW_PARENT_ID = '00000000-0000-0000-0000-000000000000'
 const PROFILE_COLS = 'id, username, full_name, role, position_group, grad_year, is_active, is_demo, has_login, coach_access, is_alumni'
 const ProfileContext = createContext<ShellContext | null>(null)
 
+let lastUnreadCheck = 0
+
 export function useProfile(): ShellContext {
   const ctx = useContext(ProfileContext)
   if (!ctx) throw new Error('useProfile must be used inside AppShell')
@@ -260,7 +262,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (status !== 'ready') return
     let cancelled = false
-    const check = () => {
+    const check = (force = false) => {
+      // Fewer server calls: skip while the app is in the background, and at most every 30s on screen changes
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      const now = Date.now()
+      if (!force && now - lastUnreadCheck < 30000) return
+      lastUnreadCheck = now
       if (viewing && viewAsId)
         createClient()
           .rpc('conversations_for', { p_user: parentPreview ? PREVIEW_PARENT_ID : viewAsId })
@@ -282,8 +289,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           })
     }
     check()
-    const t = setInterval(check, 60000)
-    const onRefresh = () => check()
+    const t = setInterval(() => check(true), 120000)
+    const onRefresh = () => check(true)
     window.addEventListener('generals-unread-refresh', onRefresh)
     document.addEventListener('visibilitychange', onRefresh)
     return () => {

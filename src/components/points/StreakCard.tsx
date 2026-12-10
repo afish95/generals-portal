@@ -13,6 +13,21 @@ import { buzz } from './PointBurst'
 
 type Streak = ReturnType<typeof computeStreak>
 
+// 120 days of points load once per visit; after a check-off only the last 8 days (the catch-up window) are reloaded.
+const streakCache = new Map<string, { today: string; days: Map<string, DayScore> }>()
+async function loadStreakDays(athleteId: string, today: string): Promise<DayScore[] | null> {
+  const c = streakCache.get(athleteId)
+  const fresh = c && c.today === today
+  const from = fresh ? streakAddDays(today, -7) : streakAddDays(today, -119)
+  const { data, error } = await createClient().rpc('athlete_points', { p_athlete: athleteId, p_from: from, p_to: today })
+  if (error) return c ? [...c.days.values()] : null
+  const days = fresh ? c!.days : new Map<string, DayScore>()
+  for (const r of (data as { athlete_id: string; d: string; earned: number; available: number }[]) || [])
+    if (r.athlete_id === athleteId) days.set(String(r.d), { d: String(r.d), earned: Number(r.earned), available: Number(r.available) })
+  streakCache.set(athleteId, { today, days })
+  return [...days.values()].sort((a, b) => a.d.localeCompare(b.d))
+}
+
 /** Home: compact, game-style progress toward a 14-day perfect-points streak. */
 export default function StreakCard({ athleteId, refreshKey = 0 }: { athleteId: string; refreshKey?: number }) {
   const { viewAs } = useProfile()
@@ -27,13 +42,9 @@ export default function StreakCard({ athleteId, refreshKey = 0 }: { athleteId: s
   useEffect(() => {
     let cancelled = false
     const today = localDate()
-    createClient()
-      .rpc('athlete_points', { p_athlete: athleteId, p_from: streakAddDays(today, -119), p_to: today })
-      .then(({ data }) => {
-        if (cancelled) return
-        const mine: DayScore[] = ((data as { athlete_id: string; d: string; earned: number; available: number }[]) || [])
-          .filter((r) => r.athlete_id === athleteId)
-          .map((r) => ({ d: String(r.d), earned: Number(r.earned), available: Number(r.available) }))
+    loadStreakDays(athleteId, today)
+      .then((mine) => {
+        if (cancelled || !mine) return
         const next = computeStreak(mine, today)
         setS(next)
 

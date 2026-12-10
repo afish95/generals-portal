@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Check, ChevronDown, Crosshair, FileDown, Pencil, Dumbbell, ExternalLink, GraduationCap, HeartPulse, MapPin, Moon, Play, Target, Trophy, Users } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
+import { getExercises } from '@/lib/exerciseCache'
 import { canLogDay, localDate, phaseLabel, prettyDate, type Exercise, type Group, type Workout, type WorkoutItem } from '@/lib/training'
 import { withPointsDelta } from '@/lib/pointsDelta'
 import { PopCircle, buzz } from '@/components/points/PointBurst'
@@ -121,7 +122,7 @@ export default function DayPlan({
       const ids = wList.map((x) => x.id)
       const [{ data: it }, { data: ex }, { data: tl }, { data: sc }, { data: bs }, { data: pf }] = await Promise.all([
         ids.length ? supabase.from('workout_items').select('*').in('workout_id', ids) : Promise.resolve({ data: [] }),
-        supabase.from('exercises').select('*'),
+        getExercises().then((data) => ({ data })),
         ids.length ? supabase.from('workout_tools').select('id, workout_id, script_id, notes').in('workout_id', ids).order('sort_order') : Promise.resolve({ data: [] }),
         supabase.from('bullpen_scripts').select('id, title, pitch_count'),
         !isCoach && ids.length
