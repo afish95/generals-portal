@@ -40,14 +40,14 @@ export const kindOf = (eventType: string | null | undefined): EventKind => {
   return 'program'
 }
 
-/** Calendar colors: games red, practices indigo, training events such as team lifts purple, program events (fundraisers, meetings) sky blue, deadlines slate, assigned workouts amber. */
-export const KIND_STYLE: Record<EventKind | 'training', { block: string; bar: string; text: string; dot: string; label: string }> = {
-  game: { block: 'bg-red-50 border-red-200', bar: 'bg-red-500', text: 'text-red-700', dot: 'bg-red-500', label: 'Game' },
-  practice: { block: 'bg-indigo-50 border-indigo-200', bar: 'bg-indigo-600', text: 'text-indigo-700', dot: 'bg-indigo-600', label: 'Practice' },
-  lift: { block: 'bg-purple-50 border-purple-200', bar: 'bg-purple-600', text: 'text-purple-700', dot: 'bg-purple-600', label: 'Training' },
-  program: { block: 'bg-sky-50 border-sky-200', bar: 'bg-sky-500', text: 'text-sky-700', dot: 'bg-sky-500', label: 'Program' },
-  deadline: { block: 'bg-slate-50 border-slate-200', bar: 'bg-slate-500', text: 'text-slate-600', dot: 'bg-slate-500', label: 'Deadline' },
-  training: { block: 'bg-amber-50 border-amber-200', bar: 'bg-amber-500', text: 'text-amber-700', dot: 'bg-amber-500', label: 'Workout' },
+/** Calendar colors (Day Plan rows use the same: stripe + tone; `group` = section title in the coach Day Plan): games red, practices indigo, training events such as team lifts purple, program events (fundraisers, meetings) sky blue, deadlines slate, assigned workouts amber. */
+export const KIND_STYLE: Record<EventKind | 'training', { block: string; bar: string; text: string; dot: string; label: string; stripe: string; tone: string; group: string }> = {
+  game: { block: 'bg-red-50 border-red-200', bar: 'bg-red-500', text: 'text-red-700', dot: 'bg-red-500', label: 'Game', stripe: 'border-l-red-500', tone: 'bg-red-100 text-red-700', group: 'Games' },
+  practice: { block: 'bg-indigo-50 border-indigo-200', bar: 'bg-indigo-600', text: 'text-indigo-700', dot: 'bg-indigo-600', label: 'Practice', stripe: 'border-l-indigo-600', tone: 'bg-indigo-100 text-indigo-700', group: 'Practice' },
+  lift: { block: 'bg-purple-50 border-purple-200', bar: 'bg-purple-600', text: 'text-purple-700', dot: 'bg-purple-600', label: 'Training', stripe: 'border-l-purple-600', tone: 'bg-purple-100 text-purple-700', group: 'Training' },
+  program: { block: 'bg-sky-50 border-sky-200', bar: 'bg-sky-500', text: 'text-sky-700', dot: 'bg-sky-500', label: 'Program', stripe: 'border-l-sky-500', tone: 'bg-sky-100 text-sky-700', group: 'Program Events' },
+  deadline: { block: 'bg-slate-50 border-slate-200', bar: 'bg-slate-500', text: 'text-slate-600', dot: 'bg-slate-500', label: 'Deadline', stripe: 'border-l-slate-500', tone: 'bg-slate-100 text-slate-600', group: 'Deadlines' },
+  training: { block: 'bg-amber-50 border-amber-200', bar: 'bg-amber-500', text: 'text-amber-700', dot: 'bg-amber-500', label: 'Workout', stripe: 'border-l-amber-500', tone: 'bg-amber-100 text-amber-700', group: 'Workouts' },
 }
 
 /** "3:45 PM" / "15:45" → minutes after midnight (null when there's no time). */

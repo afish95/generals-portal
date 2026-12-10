@@ -33,6 +33,8 @@ type PlanItem = {
   edit: string
   opp?: number | null
   workoutId?: number
+  /** every workout merged into this row (same title + intent, different groups) */
+  workoutIds?: number[]
 }
 type Pen = { id: number; total_pitches: number; strikes_count: number; intended_hits_count: number; batters_faced: number | null; aheads_count: number | null; created_at: string }
 const pct = (n: number, d: number | null | undefined) => (d ? Math.round((100 * n) / d) : 0)
@@ -164,21 +166,22 @@ export default function CoachHome() {
   )
   const gName = useCallback((id: number) => groups.find((g) => g.id === id)?.name ?? 'Group', [groups])
 
-  /** The day's plan, bucketed by who it's for: Everyone first, then each group that has something. */
+  /** The day's plan, grouped like the calendar: Games, Practice, Training, Program Events, Workouts.
+   *  Each event or workout shows once with every group it's for (no copy per group). */
   const byGroup = useMemo(() => {
-    const buckets = new Map<string, { label: string; items: PlanItem[] }>()
-    const put = (key: string, label: string, item: PlanItem) => {
-      if (!buckets.has(key)) buckets.set(key, { label, items: [] })
-      buckets.get(key)!.items.push(item)
-    }
+    const ORDER = ['game', 'practice', 'lift', 'program', 'deadline', 'training'] as const
+    type K = (typeof ORDER)[number]
+    const buckets = new Map<K, PlanItem[]>()
+    const put = (k: K, item: PlanItem) => buckets.set(k, [...(buckets.get(k) || []), item])
+    const who = (gids: (number | null)[]) => (gids.some((g) => g == null) || !gids.length ? 'Everyone' : gids.map((g) => gName(g!)).join(', '))
     const teamLift = events.find((e) => kindOf(e.event_type) === 'lift' && !e.group_ids?.length)
     for (const e of events) {
-      const k = kindOf(e.event_type)
+      const k = kindOf(e.event_type) as K
       const isLift = k === 'lift'
-      const item: PlanItem = {
+      put(k, {
         key: `e${e.id}`,
         title: e.title,
-        sub: [timeRange(e), e.location].filter(Boolean).join(' · '),
+        sub: [timeRange(e), e.location, who(e.group_ids?.length ? e.group_ids : [null])].filter(Boolean).join(' · '),
         time: minutesOf(e.start_time) ?? 0,
         icon: isLift ? <Dumbbell className="w-4 h-4 text-purple-600" /> : <span className={`w-2.5 h-2.5 rounded-full ${KIND_STYLE[k].dot}`} />,
         stripe: KIND_STYLE[k].bar,
@@ -186,18 +189,16 @@ export default function CoachHome() {
         done: isLift ? lift.done : null,
         edit: e.id < 0 ? '/office?tab=programs' : `/office?tab=schedule&event=${e.id}`,
         opp: e.opponent_id,
-      }
-      if (!e.group_ids?.length) put('all', 'Everyone', item)
-      else e.group_ids.forEach((gid) => put(`g${gid}`, gName(gid), { ...item, key: `${item.key}-${gid}`, expected: inGroups([gid]) }))
+      })
     }
     // Lift (Offseason Lifting Program, Driveline Baseball): Mon–Sat; a Team Lift event already covers Tue/Thu.
     const liftW = workouts.find((w) => (w as typeof w & { program_kind?: string | null }).program_kind === 'lifting')
     const sunday = new Date(`${day}T12:00:00`).getDay() === 0
     if (!teamLift && (liftW || !sunday))
-      put('all', 'Everyone', {
+      put('lift', {
         key: 'lift',
         title: 'Lift/Mobility',
-        sub: '',
+        sub: 'Everyone',
         time: 23 * 60,
         icon: <Dumbbell className="w-4 h-4 text-purple-600" />,
         stripe: 'bg-purple-600',
@@ -205,25 +206,45 @@ export default function CoachHome() {
         done: lift.done,
         edit: '/office?tab=data&sub=daily',
       })
+    // Workouts: one row per title + intent, for every group that has it
+    const merged = new Map<string, { item: PlanItem; gids: (number | null)[]; ids: Set<string> }>()
     for (const w of workouts) {
       if ((w as typeof w & { program_kind?: string | null }).program_kind === 'lifting') continue
-      const item: PlanItem = {
-        key: `w${w.id}`,
-        title: w.title,
-        sub: w.intent ? `${INTENT_LABEL[w.intent]} intent` : 'Workout',
-        time: 24 * 60,
-        icon: w.intent ? <Target className="w-4 h-4 text-slate-500" /> : <BaseballIcon className="w-4 h-4 text-amber-600" />,
-        stripe: w.intent ? INTENT_STYLE[w.intent].dot : 'bg-amber-500',
-        expected: w.group_id == null ? players : inGroups([w.group_id]),
-        done: workoutDone.get(w.id) || new Set(),
-        edit: `/office?tab=workouts&date=${day}&workout=${w.id}`,
-        workoutId: w.id,
+      const key = `${w.title.trim().toLowerCase()}|${w.intent || ''}`
+      const exp = w.group_id == null ? players : inGroups([w.group_id])
+      const doneSet = workoutDone.get(w.id) || new Set<string>()
+      const hit = merged.get(key)
+      if (hit) {
+        hit.gids.push(w.group_id)
+        for (const p of exp) if (!hit.ids.has(p.id)) (hit.ids.add(p.id), hit.item.expected.push(p))
+        for (const id of doneSet) hit.item.done!.add(id)
+        hit.item.workoutIds!.push(w.id)
+        continue
       }
-      if (w.group_id == null) put('all', 'Everyone', item)
-      else put(`g${w.group_id}`, gName(w.group_id), item)
+      merged.set(key, {
+        gids: [w.group_id],
+        ids: new Set(exp.map((p) => p.id)),
+        item: {
+          key: `w${w.id}`,
+          title: w.title,
+          sub: '',
+          time: 24 * 60,
+          icon: w.intent ? <Target className="w-4 h-4 text-slate-500" /> : <BaseballIcon className="w-4 h-4 text-amber-600" />,
+          stripe: w.intent ? INTENT_STYLE[w.intent].dot : 'bg-amber-500',
+          expected: [...exp],
+          done: new Set(doneSet),
+          edit: `/office?tab=workouts&date=${day}&workout=${w.id}`,
+          workoutId: w.id,
+          workoutIds: [w.id],
+        },
+      })
     }
-    const list = [...buckets.entries()].map(([key, b]) => ({ key, ...b, items: b.items.sort((a, c) => a.time - c.time) }))
-    return list.sort((a, b) => (a.key === 'all' ? -1 : b.key === 'all' ? 1 : a.label.localeCompare(b.label)))
+    for (const { item, gids } of merged.values()) {
+      const w = workouts.find((x) => x.id === item.workoutId)!
+      item.sub = [w.intent ? `${INTENT_LABEL[w.intent]} intent` : null, who(gids)].filter(Boolean).join(' · ')
+      put('training', item)
+    }
+    return ORDER.filter((k) => buckets.get(k)?.length).map((k) => ({ key: k, label: KIND_STYLE[k].group, dot: KIND_STYLE[k].dot, items: buckets.get(k)!.sort((a, c) => a.time - c.time) }))
   }, [events, workouts, players, inGroups, gName, lift, workoutDone, day])
 
   const checkedIn = players.filter((p) => checkins.has(p.id)).length
@@ -340,11 +361,11 @@ export default function CoachHome() {
             </div>
 
             <div className="border-t border-slate-100">
-              <div className="px-4 pt-3 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Day Plan by Group</div>
+              <div className="px-4 pt-3 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Day Plan</div>
               {byGroup.map((b) => (
                 <div key={b.key} className="pt-2">
-                  <div className="px-4 pb-1 flex items-center gap-1.5 text-xs font-extrabold text-[#1746b8]">
-                    <Users className="w-3.5 h-3.5" /> {b.label}
+                  <div className="px-4 pb-1 flex items-center gap-1.5 text-xs font-extrabold text-slate-700">
+                    <span className={`w-2.5 h-2.5 rounded-full ${b.dot}`} /> {b.label}
                   </div>
                   <ul className="divide-y divide-slate-100">
                     {b.items.map((r) => {
@@ -354,7 +375,8 @@ export default function CoachHome() {
                       const isOpen = openRow === r.key
                       const notDone = r.done ? exp.filter((p) => !r.done!.has(p.id)) : []
                       const doneList = r.done ? exp.filter((p) => r.done!.has(p.id)) : []
-                      const hasPens = r.workoutId != null && doneList.some((p) => penMap.has(`${r.workoutId}:${p.id}`))
+                      const penOf = (pid: string) => (r.workoutIds || (r.workoutId != null ? [r.workoutId] : [])).map((wid) => penMap.get(`${wid}:${pid}`)).find(Boolean)
+                      const hasPens = doneList.some((p) => penOf(p.id))
                       return (
                         <li key={r.key}>
                           <button type="button" onClick={() => setOpenRow(isOpen ? null : r.key)} className="w-full flex items-center gap-3 px-4 py-2.5 text-left cursor-pointer">
@@ -378,7 +400,7 @@ export default function CoachHome() {
                                   <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">Done</div>
                                   <div className="flex flex-wrap gap-1">
                                     {doneList.map((p) => {
-                                      const pen = r.workoutId != null ? penMap.get(`${r.workoutId}:${p.id}`) : undefined
+                                      const pen = penOf(p.id)
                                       return pen ? (
                                         <button key={p.id} type="button" onClick={() => setPenReport(pen.id)} className="cursor-pointer px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-800">
                                           {p.full_name} <span className="font-extrabold text-emerald-600">· {penLine(pen)} ›</span>
