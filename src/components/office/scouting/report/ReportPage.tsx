@@ -13,6 +13,15 @@ export type DropOut = { chart: Widget; rest: Widget[]; clientX: number; clientY:
  * Editable: tap a chart to select it (Shift/⌘ or Select Multiple to add more), drag it to move (even onto another page),
  * pull a corner to resize. Everything snaps to a ¼-inch grid and other charts make room.
  */
+/** Built-in print margin: the chart grid sits inside a safe area so charts at the edge never get cut off by the printer
+ *  (the grid shrinks a touch to fit). Pocket-card sheets already have their own cut margins. */
+export function pageFrame(page: Page, scale = 1) {
+  const { w: wi, h: hi } = pageInches(page)
+  const marginIn = page.widgets.length > 0 && page.widgets.every((w) => w.type === 'pocketcard') ? 0 : Math.min(wi, hi) >= 7 ? 0.3 : 0.18
+  const k = Math.min((wi - 2 * marginIn) / wi, (hi - 2 * marginIn) / hi)
+  return { marginIn, k, unit: GU * scale * k, pad: marginIn * 96 * scale }
+}
+
 export default function ReportPage({
   page,
   ctx,
@@ -49,6 +58,7 @@ export default function ReportPage({
   const { w: wi, h: hi } = pageInches(page)
   const cols = wi * 4
   const rows = hi * 4
+  const { marginIn, k, unit, pad } = pageFrame(page, scale)
   const drag = useRef<Drag | null>(null)
   const box = useRef<HTMLDivElement>(null)
 
@@ -67,8 +77,8 @@ export default function ReportPage({
     if (!already && mode === 'move') return // first tap only selects (keeps page scrolling on phones)
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
     const r = box.current!.getBoundingClientRect()
-    const gx = Math.floor((e.clientX - r.left) / (GU * scale)) - w.x
-    const gy = Math.floor((e.clientY - r.top) / (GU * scale)) - w.y
+    const gx = Math.floor((e.clientX - r.left - pad) / unit) - w.x
+    const gy = Math.floor((e.clientY - r.top - pad) / unit) - w.y
     drag.current = { id: w.id, mode, sx: e.clientX, sy: e.clientY, start: { ...w }, layout: page.widgets.map((x) => ({ ...x })), gx, gy, outside: false }
     onBegin?.()
   }
@@ -80,8 +90,8 @@ export default function ReportPage({
       d.outside = !inside(e.clientX, e.clientY)
       if (d.outside) return // hovering another page: leave this page as it was
     }
-    const dx = Math.round((e.clientX - d.sx) / (GU * scale))
-    const dy = Math.round((e.clientY - d.sy) / (GU * scale))
+    const dx = Math.round((e.clientX - d.sx) / unit)
+    const dy = Math.round((e.clientY - d.sy) / unit)
     const s = d.start
     let { x, y, w, h } = s
     if (d.mode === 'move') {
@@ -122,6 +132,10 @@ export default function ReportPage({
         style={{ width: wi * 96, height: hi * 96, transform: `scale(${scale})` }}
         onPointerDown={() => editable && !multi && onSelect?.(null, false)}
       >
+        {editable && marginIn > 0 && (
+          <div className="absolute pointer-events-none border border-dashed border-rose-200" style={{ left: marginIn * 96, top: marginIn * 96, right: marginIn * 96, bottom: marginIn * 96 }} title="Print margin" />
+        )}
+        <div className="absolute left-0 top-0" style={{ width: wi * 96, height: hi * 96, transform: `translate(${marginIn * 96}px, ${marginIn * 96}px) scale(${k})`, transformOrigin: '0 0' }}>
         {editable && (
           <div
             className="absolute inset-0 pointer-events-none"
@@ -154,12 +168,12 @@ export default function ReportPage({
                     onPointerCancel={up}
                     className="absolute bg-white border-2 border-[#1746b8] rounded-sm"
                     style={{
-                      width: 14 / scale,
-                      height: 14 / scale,
-                      left: c.includes('w') ? -7 / scale : undefined,
-                      right: c.includes('e') ? -7 / scale : undefined,
-                      top: c.includes('n') ? -7 / scale : undefined,
-                      bottom: c.includes('s') ? -7 / scale : undefined,
+                      width: 14 / (scale * k),
+                      height: 14 / (scale * k),
+                      left: c.includes('w') ? -7 / (scale * k) : undefined,
+                      right: c.includes('e') ? -7 / (scale * k) : undefined,
+                      top: c.includes('n') ? -7 / (scale * k) : undefined,
+                      bottom: c.includes('s') ? -7 / (scale * k) : undefined,
                       cursor: c === 'nw' || c === 'se' ? 'nwse-resize' : 'nesw-resize',
                       touchAction: 'none',
                     }}
@@ -168,6 +182,7 @@ export default function ReportPage({
             </div>
           )
         })}
+        </div>
       </div>
     </div>
   )
