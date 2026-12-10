@@ -10,7 +10,7 @@ export async function POST(req: Request) {
   const token = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '')
   if (!token) return Response.json({ error: 'Not signed in' }, { status: 401 })
 
-  let input: { conversation_id?: unknown; body?: unknown; attachment?: unknown }
+  let input: { conversation_id?: unknown; body?: unknown; attachment?: unknown; reply_to?: unknown }
   try {
     input = await req.json()
   } catch {
@@ -59,9 +59,16 @@ export async function POST(req: Request) {
     const { data: me } = await asUser.from('profiles').select('role').eq('id', user.id).single()
     if (me?.role !== 'coach') return Response.json({ error: 'Only coaches can send a breakdown' }, { status: 403 })
   }
+  // Reply: only to a message in the same conversation (read as the user, so RLS applies)
+  let replyTo: number | null = null
+  const rid = Number(input.reply_to)
+  if (Number.isInteger(rid) && rid > 0) {
+    const { data: orig } = await asUser.from('messages').select('id').eq('id', rid).eq('conversation_id', conversationId).maybeSingle()
+    if (orig) replyTo = rid
+  }
   const { data: msg, error: insErr } = await asUser
     .from('messages')
-    .insert({ conversation_id: conversationId, sender_id: user.id, body, attachment: breakdown ?? attachment })
+    .insert({ conversation_id: conversationId, sender_id: user.id, body, attachment: breakdown ?? attachment, reply_to: replyTo })
     .select('id, created_at')
     .single()
   if (insErr || !msg) return Response.json({ error: insErr?.message || 'Could not send' }, { status: 403 })
