@@ -8,6 +8,14 @@ import ReadinessRing from './ReadinessRing'
 import { withPointsDelta } from '@/lib/pointsDelta'
 import { PointBubble, buzz } from '@/components/points/PointBurst'
 
+// Bad → good: red, orange, yellow, lime, green
+const TONE = [
+  { solid: 'bg-red-500 text-white', soft: 'bg-red-50 text-red-700', border: 'border-red-200', text: 'text-red-600' },
+  { solid: 'bg-orange-500 text-white', soft: 'bg-orange-50 text-orange-700', border: 'border-orange-200', text: 'text-orange-600' },
+  { solid: 'bg-yellow-400 text-yellow-950', soft: 'bg-yellow-50 text-yellow-800', border: 'border-yellow-200', text: 'text-yellow-700' },
+  { solid: 'bg-lime-500 text-white', soft: 'bg-lime-50 text-lime-800', border: 'border-lime-200', text: 'text-lime-700' },
+  { solid: 'bg-emerald-500 text-white', soft: 'bg-emerald-50 text-emerald-700', border: 'border-emerald-200', text: 'text-emerald-600' },
+]
 const SCALES = [
   { key: 'sleep_quality', label: 'Sleep Quality', low: 'Rough', high: 'Great' },
   { key: 'soreness', label: 'Body Soreness', low: 'None', high: 'Very sore' },
@@ -129,23 +137,30 @@ export default function ReadinessCheckIn({ athleteId, onSaved, embedded = false,
           {!done && <p className="text-sm font-bold text-slate-700">{isToday ? 'How are you feeling today?' : `How were you feeling on ${prettyDate(day, { weekday: 'long' })}?`}</p>}
           {SCALES.map((s) => (
             <div key={s.key}>
-              <div className="flex items-center justify-between text-xs font-extrabold text-slate-700 mb-1.5">
-                <span>{s.label}</span>
-                <span className="text-[10px] font-bold text-slate-400">1 = {s.low} · 5 = {s.high}</span>
+              <div className="text-xs font-extrabold text-slate-700 mb-1">{s.label}</div>
+              {/* Word for each end sits right above its number */}
+              <div className="grid grid-cols-5 gap-1.5 mb-1 text-[10px] font-extrabold">
+                <span className={`text-center truncate ${TONE[s.key === 'sleep_quality' ? 0 : 4].text}`}>{s.low}</span>
+                <span className="col-span-3" />
+                <span className={`text-center truncate ${TONE[s.key === 'sleep_quality' ? 4 : 0].text}`}>{s.high}</span>
               </div>
               <div className="grid grid-cols-5 gap-1.5">
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    onClick={() => setForm((f) => ({ ...f, [s.key]: n }))}
-                    className={`py-2.5 rounded-xl text-sm font-extrabold cursor-pointer transition ${
-                      form[s.key] === n ? 'bg-[#1746b8] text-white shadow-sm' : 'bg-slate-100 text-slate-600'
-                    }`}
-                  >
-                    {n}
-                  </button>
-                ))}
+                {[1, 2, 3, 4, 5].map((n) => {
+                  // Green = feeling good, yellow = OK, red = not good. Sleep quality: 5 is good; soreness and stress: 1 is good.
+                  const t = TONE[s.key === 'sleep_quality' ? n - 1 : 5 - n]
+                  const on = form[s.key] === n
+                  return (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setForm((f) => ({ ...f, [s.key]: n }))}
+                      aria-pressed={on}
+                      className={`min-h-11 rounded-xl text-sm font-extrabold cursor-pointer transition border-2 ${on ? `${t.solid} border-transparent shadow-sm scale-105` : `${t.soft} ${t.border}`}`}
+                    >
+                      {n}
+                    </button>
+                  )
+                })}
               </div>
             </div>
           ))}

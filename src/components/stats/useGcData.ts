@@ -3,7 +3,12 @@
 import { withTimeout } from '@/components/LoadRetry'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
+import { lastUser } from '@/lib/offline'
 import type { EarlyAhead, GcLine, SeasonType } from '@/lib/gcStats'
+
+let gcCache: { who: string; at: number; p: Promise<{ lines: GcLine[]; ea: EarlyAheadRow[] }> } | null = null
+/** Call after importing game stats or editing Early/Ahead so the next screen reloads them. */
+export const clearGcCache = () => void (gcCache = null)
 
 export type EarlyAheadRow = EarlyAhead & { season_year: number; season_type: SeasonType }
 
@@ -28,6 +33,25 @@ export function useGcData(skip = false, forPlayer?: string) {
         setEa(d.ea || [])
         return
       }
+      // The whole stat history is the same on every screen: load it once per visit (10 min), not per chart
+      const who = lastUser() || 'anon'
+      const hit = gcCache && gcCache.who === who && Date.now() - gcCache.at < 10 * 60_000 ? gcCache : null
+      if (hit) {
+        const v = await hit.p
+        if (cancelled) return
+        setLines(v.lines)
+        setEa(v.ea)
+        return
+      }
+      const p = fetchAll(supabase)
+      gcCache = { who, at: Date.now(), p }
+      p.catch(() => (gcCache = null))
+      const v = await p
+      if (cancelled) return
+      setLines(v.lines)
+      setEa(v.ea)
+    }
+    const fetchAll = async (supabase: ReturnType<typeof createClient>) => {
       const all: GcLine[] = []
       // The API returns at most 1000 rows per request, so read in pages
       for (let from = 0; ; from += 1000) {
@@ -41,9 +65,7 @@ export function useGcData(skip = false, forPlayer?: string) {
         if (data.length < 1000) break
       }
       const { data: e } = await supabase.from('pitcher_early_ahead').select('player_name, early, ahead, season_year, season_type')
-      if (cancelled) return
-      setLines(all)
-      setEa((e as EarlyAheadRow[]) || [])
+      return { lines: all, ea: (e as EarlyAheadRow[]) || [] }
     }
     withTimeout(load(), 30000).catch(() => {
       if (!cancelled) setError(true)

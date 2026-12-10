@@ -1,5 +1,6 @@
 'use client'
 
+import { clearGcCache } from '@/components/stats/useGcData'
 import { useEffect, useState } from 'react'
 import { Upload } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
@@ -60,6 +61,7 @@ export default function GameStatsImport({ players }: { players: Profile[] }) {
     if (!rows.length) return
     if (!window.confirm(`Import ${rows.length} stat lines into ${yr} ${seasonType}? Any earlier import for ${yr} ${seasonType} will be replaced.`)) return
     setBusy(true)
+    clearGcCache()
     const { data, error } = await createClient().rpc('import_gc_season', { p_season: yr, p_rows: rows, p_type: seasonType })
     setBusy(false)
     if (error) return setMessage(error.message)
@@ -84,6 +86,7 @@ export default function GameStatsImport({ players }: { players: Profile[] }) {
     let total = 0
     for (const [i, [label, list]] of historySeasons.entries()) {
       setProgress(`Importing ${label} (${i + 1} of ${historySeasons.length})…`)
+      clearGcCache()
       const { data, error } = await createClient().rpc('import_gc_season', {
         p_season: list[0].season_year,
         p_type: list[0].season_type,

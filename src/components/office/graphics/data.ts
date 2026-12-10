@@ -95,8 +95,8 @@ export function useGraphicsData() {
         sb.from('pitcher_early_ahead').select('player_name, early, ahead, season_year, season_type'),
         sb.from('team_schedule').select('*').gte('event_date', addDays(today, -21)).order('event_date').limit(200),
         sb.from('opponents').select('id, name, short, color, logo_url'),
-        sb.rpc('class_points', { p_from: wk, p_to: today }),
-        sb.rpc('class_points', { p_from: CUP_SEASON_START, p_to: today }),
+        sb.rpc('class_points_cached', { p_from: wk, p_to: today }),
+        sb.rpc('class_points_cached', { p_from: CUP_SEASON_START, p_to: today }),
         toDataUrl('/icons/logo-512.png'),
       ])
       if (cancelled) return

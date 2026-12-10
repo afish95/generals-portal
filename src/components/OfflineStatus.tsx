@@ -6,7 +6,7 @@ import { clearFailed, flush, OFFLINE_EVENT, offlineState, pendingForMe, clearOff
 import { createClient } from '@/lib/supabase'
 
 export function useOfflineState(): OfflineState {
-  const [s, setS] = useState<OfflineState>({ online: true, pending: 0, failed: 0, syncing: false, justSynced: false })
+  const [s, setS] = useState<OfflineState>({ online: true, pending: 0, failed: 0, syncing: false, justSynced: false, slow: false })
   useEffect(() => {
     setS(offlineState())
     const on = (e: Event) => setS((e as CustomEvent<OfflineState>).detail)
@@ -35,6 +35,10 @@ export default function OfflineStatus() {
     tone = 'bg-amber-100 text-amber-900 border-amber-200'
     icon = <CloudOff className="w-3.5 h-3.5" />
     text = `Offline · showing saved data${s.pending ? ` · ${s.pending} to upload` : ''}`
+  } else if (s.slow) {
+    tone = 'bg-amber-50 text-amber-800 border-amber-200'
+    icon = <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+    text = `Slow connection · retrying${s.pending ? ` · ${s.pending} saved to upload` : ''}`
   } else if (s.syncing || s.pending) {
     tone = 'bg-blue-50 text-[#1746b8] border-blue-100'
     icon = <RefreshCw className={`w-3.5 h-3.5 ${s.syncing ? 'animate-spin' : ''}`} />
