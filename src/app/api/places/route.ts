@@ -1,7 +1,5 @@
 import { requireCoach } from '@/lib/server-auth'
 
-export const runtime = 'nodejs'
-
 type Feature = { geometry?: { coordinates?: [number, number] }; properties?: Record<string, string | undefined> }
 
 /** Coaches: place search for event locations. Free OpenStreetMap search (Photon by Komoot), biased to Portland. */
