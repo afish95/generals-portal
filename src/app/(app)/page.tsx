@@ -9,6 +9,7 @@ import AnnouncementsFeed from '@/components/AnnouncementsFeed'
 import TeamPrFeed from '@/components/TeamPrFeed'
 import CoachHome from '@/components/coach/CoachHome'
 import DayPlan from '@/components/DayPlan'
+import TeamLogFeed from '@/components/coach/TeamLogFeed'
 import AppUseBoard from '@/components/coach/AppUseBoard'
 import ClassStandings from '@/components/points/ClassStandings'
 import BodyWeightCard from '@/components/wellness/BodyWeightCard'
@@ -55,6 +56,7 @@ export default function HomePage() {
             <ClassStandings coach />
             <AppUseBoard />
             <TeamPrFeed limit={3} />
+            <TeamLogFeed />
             <AnnouncementsFeed limit={2} dismissible />
           </div>
         </div>
