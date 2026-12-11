@@ -8,7 +8,7 @@ import { createClient } from '@/lib/supabase'
 import { callApi } from '@/lib/api'
 import { useProfile } from '@/components/shell/AppShell'
 import { localDate } from '@/lib/training'
-import { computeStreak, streakAddDays, STREAK_GOAL, type DayScore } from '@/lib/streak'
+import { computeStreak, lastMilestone, nextMilestone, streakAddDays, STREAK_GOAL, type DayScore } from '@/lib/streak'
 import { buzz } from './PointBurst'
 
 type Streak = ReturnType<typeof computeStreak>
@@ -57,7 +57,7 @@ export default function StreakCard({ athleteId, refreshKey = 0 }: { athleteId: s
           localStorage.setItem(key, String(next.streak))
         } catch {}
         if (prev != null && next.streak > prev) {
-          const prevProgress = Math.floor(prev / STREAK_GOAL) < Math.floor(next.streak / STREAK_GOAL) ? Math.max(0, next.progress - (next.streak - prev)) : prev % STREAK_GOAL
+          const prevProgress = Math.max(0, next.progress - (next.streak - prev))
           setShown(prevProgress)
           setTimeout(() => {
             if (cancelled) return
@@ -65,7 +65,8 @@ export default function StreakCard({ athleteId, refreshKey = 0 }: { athleteId: s
             setPlusOne(next.streak - prev!)
             buzz()
             setTimeout(() => setPlusOne(0), 1500)
-            if (Math.floor(next.streak / STREAK_GOAL) > Math.floor(prev! / STREAK_GOAL)) setTimeout(() => setCelebrate(next.streak), 700)
+            // Reached a goal (14, 30, 60, 90…): celebrate
+            if (lastMilestone(next.streak) > lastMilestone(prev!)) setTimeout(() => setCelebrate(lastMilestone(next.streak)), 700)
           }, 250)
         } else {
           setShown(next.progress)
@@ -91,13 +92,14 @@ export default function StreakCard({ athleteId, refreshKey = 0 }: { athleteId: s
 
   if (!s) return <div className="h-[92px] rounded-3xl bg-white/60 animate-pulse" />
 
-  const done = s.progress >= STREAK_GOAL && s.streak > 0
+  const goal = s.goal
+  const done = s.streak > 0 && s.streak === s.reached
   const left = Math.max(0, s.todayAvailable - s.todayEarned)
   const nextDay = s.streak + 1
   const status = s.todayPerfect
     ? done
-      ? `Streak complete! Keep it going for the next ${STREAK_GOAL}.`
-      : `Today locked in ✓ Come back tomorrow for day ${Math.min(nextDay, s.completions * STREAK_GOAL + STREAK_GOAL)}.`
+      ? `${s.streak}-day goal complete! Next goal: ${nextMilestone(s.streak)} days.`
+      : `Today locked in ✓ Come back tomorrow for day ${nextDay} of ${goal}.`
     : s.streak === 0
       ? <Txt k="streak.start" vars={{ n: s.todayAvailable }} />
       : `Today ${s.todayEarned}/${s.todayAvailable}: ${left} more point${left === 1 ? '' : 's'} to make it day ${nextDay}.`
@@ -124,10 +126,14 @@ export default function StreakCard({ athleteId, refreshKey = 0 }: { athleteId: s
             <div className="flex items-baseline justify-between gap-2">
               <span className="text-[10px] font-extrabold uppercase tracking-[0.15em] text-blue-200">Perfect-Day Streak</span>
               <span className="text-[11px] font-black text-amber-300 tabular-nums">
-                {Math.min(shown, STREAK_GOAL)}/{STREAK_GOAL}
+                {Math.min(shown, goal)}/{goal}
               </span>
             </div>
-            <Pips filled={shown} pulseIndex={!s.todayPerfect && s.progress < STREAK_GOAL ? s.progress : -1} />
+            {goal <= STREAK_GOAL ? (
+              <Pips filled={shown} pulseIndex={!s.todayPerfect && s.progress < goal ? s.progress : -1} />
+            ) : (
+              <GoalBar filled={shown} goal={goal} from={lastMilestone(s.streak === goal ? goal - 1 : s.streak)} />
+            )}
           </div>
 
           <div className="relative shrink-0 flex flex-col items-center">
@@ -140,7 +146,7 @@ export default function StreakCard({ athleteId, refreshKey = 0 }: { athleteId: s
         </p>
       </section>
 
-      {celebrate != null && <Celebration days={Math.floor(celebrate / STREAK_GOAL) * STREAK_GOAL} onClose={() => setCelebrate(null)} />}
+      {celebrate != null && <Celebration days={celebrate} onClose={() => setCelebrate(null)} />}
     </>
   )
 }
@@ -163,6 +169,19 @@ function Pips({ filled, pulseIndex }: { filled: number; pulseIndex: number }) {
           </span>
         )
       })}
+    </div>
+  )
+}
+
+/** 30/60/90-day goals: a smooth bar with the last goal marked */
+function GoalBar({ filled, goal, from }: { filled: number; goal: number; from: number }) {
+  const pct = Math.min(100, (100 * filled) / goal)
+  return (
+    <div className="mt-1.5 relative h-2.5 rounded-full bg-white/15 overflow-hidden">
+      <div className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-amber-300 via-amber-400 to-orange-500 transition-[width] duration-700 ease-out" style={{ width: `${pct}%` }}>
+        <span className="absolute inset-0 gen-shimmer" />
+      </div>
+      {from > 0 && <span className="absolute inset-y-0 w-0.5 bg-white/70" style={{ left: `${(100 * from) / goal}%` }} title={`${from}-day goal`} />}
     </div>
   )
 }
@@ -196,6 +215,7 @@ function Celebration({ days, onClose }: { days: number; onClose: () => void }) {
         <div className="text-2xl font-black leading-tight mt-1">{days}-day streak!</div>
         <div className="text-lg font-extrabold mt-1">Congratulations!</div>
         <p className="text-xs text-blue-100 mt-2">Every point, every day. Your coach has been notified. Check your messages.</p>
+        <div className="mt-3 inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1 text-[11px] font-extrabold text-amber-200">Next goal: {nextMilestone(days)} days</div>
         <div className="mt-4 text-[10px] font-bold text-blue-200">Tap to Continue</div>
       </div>
     </button>

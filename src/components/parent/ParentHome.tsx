@@ -120,7 +120,7 @@ export default function ParentHome() {
           })}
         </div>
         <p className="text-xs text-slate-500">
-          {perfect} perfect {perfect === 1 ? 'day' : 'days'} this week. A perfect day means {first} did everything on the daily plan; {STREAK_GOAL} in a row earns a streak award.
+          {perfect} perfect {perfect === 1 ? 'day' : 'days'} this week. A perfect day means {first} did everything on the daily plan; {STREAK_GOAL}, 30, 60 and 90 in a row each earn a streak award.
         </p>
         {prs.length > 0 && (
           <div className="pt-2 border-t border-slate-100 space-y-1.5">

@@ -1,7 +1,21 @@
 // Perfect-day streak: consecutive days where a player earned every available daily point.
 // Today counts once it's perfect; until then the streak runs through yesterday (today can still be saved).
 
+/** First streak goal (14 days); after it the goal moves to 30, then 60, then 90, then every 30 more. */
 export const STREAK_GOAL = 14
+export const STREAK_MILESTONES = [14, 30, 60, 90]
+/** The next goal above n days */
+export function nextMilestone(n: number) {
+  const m = STREAK_MILESTONES.find((x) => x > n)
+  return m ?? Math.floor(n / 30) * 30 + 30
+}
+/** The biggest goal already reached at n days (0 = none) */
+export function lastMilestone(n: number) {
+  if (n >= 90) return Math.floor(n / 30) * 30
+  return [...STREAK_MILESTONES].reverse().find((x) => x <= n) ?? 0
+}
+/** How many goals a streak of n days has passed (14, 30, 60, 90, 120…) */
+export const milestonesReached = (n: number) => STREAK_MILESTONES.filter((x) => x <= n).length + (n >= 120 ? Math.floor((n - 90) / 30) : 0)
 
 export type DayScore = { d: string; earned: number; available: number }
 
@@ -24,17 +38,23 @@ export function computeStreak(days: DayScore[], today: string) {
     streak++
     cursor = addDays(cursor, -1)
   }
-  const completions = Math.floor(streak / STREAK_GOAL)
-  // Day the latest 14-day milestone was reached (for the award record)
-  const milestoneDay = completions > 0 ? addDays(lastDay, -(streak - completions * STREAK_GOAL)) : null
+  const reached = lastMilestone(streak)
+  // On the day a goal is hit it shows full (14/14); the next day the goal moves up (15/30)
+  const goal = reached > 0 && streak === reached ? reached : nextMilestone(streak)
+  // Day the latest goal was reached (for the award record)
+  const milestoneDay = reached > 0 ? addDays(lastDay, -(streak - reached)) : null
   return {
     streak,
     todayPerfect,
     todayEarned: todayScore?.earned ?? 0,
     todayAvailable: todayScore?.available ?? 0,
-    completions,
-    /** Progress inside the current 14-day run (a finished run shows full) */
-    progress: streak > 0 && streak % STREAK_GOAL === 0 ? STREAK_GOAL : streak % STREAK_GOAL,
+    /** goals reached in this run (14, 30, 60, 90, …) */
+    completions: milestonesReached(streak),
+    /** the goal reached most recently (0 = none) */
+    reached,
+    /** the goal being worked toward (or just hit) */
+    goal,
+    progress: Math.min(streak, goal),
     milestoneDay,
     lastDay,
   }

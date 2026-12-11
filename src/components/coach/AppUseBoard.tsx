@@ -17,7 +17,7 @@ const bar = (p: number | null) => (p == null ? 'bg-slate-200' : p >= 80 ? 'bg-em
 /** Coach Home: who's using the app consistently — current perfect-day streaks and day scores (% of daily points). */
 export default function AppUseBoard() {
   const [rows, setRows] = useState<Row[] | null>(null)
-  const [sort, setSort] = useState<Sort>('pct7')
+  const [sort, setSort] = useState<Sort>('streak') // longest streak going first
   const [all, setAll] = useState(false)
   useEffect(() => {
     createClient()
@@ -25,7 +25,7 @@ export default function AppUseBoard() {
       .then(({ data }) => setRows((data as Row[]) || []))
   }, [])
   const sorted = useMemo(
-    () => [...(rows || [])].sort((a, b) => (sort === 'streak' ? b.streak - a.streak : (b[sort] ?? -1) - (a[sort] ?? -1)) || (b.pct7 ?? 0) - (a.pct7 ?? 0) || a.full_name.localeCompare(b.full_name)),
+    () => [...(rows || [])].sort((a, b) => (sort === 'streak' ? b.streak - a.streak || (b.pct7 ?? -1) - (a.pct7 ?? -1) : (b[sort] ?? -1) - (a[sort] ?? -1)) || (b.pct7 ?? 0) - (a.pct7 ?? 0) || a.full_name.localeCompare(b.full_name)),
     [rows, sort]
   )
   const quiet = (rows || []).filter((r) => {
@@ -41,7 +41,7 @@ export default function AppUseBoard() {
         <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 flex-1">App Use · Streaks & Day Scores</span>
       </div>
       <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100">
-        {(['pct7', 'pct30', 'streak'] as const).map((s) => (
+        {(['streak', 'pct7', 'pct30'] as const).map((s) => (
           <button key={s} type="button" onClick={() => setSort(s)} className={`min-h-9 rounded-lg text-xs font-extrabold cursor-pointer ${sort === s ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-500'}`}>
             {s === 'pct7' ? 'Last 7 Days' : s === 'pct30' ? 'Last 30 Days' : 'Streak'}
           </button>
