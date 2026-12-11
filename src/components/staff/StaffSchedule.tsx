@@ -1,5 +1,6 @@
 'use client'
 
+import DirectionsButton from '@/components/DirectionsButton'
 import { useEffect, useMemo, useState } from 'react'
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Clock, FileDown, MapPin, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
@@ -104,13 +105,8 @@ export function EventCard({ e, rsvp, onRsvp, groupNames, role, showDate = false 
               {e.location && (
                 <span className="flex items-center gap-1 min-w-0">
                   <MapPin className="w-3.5 h-3.5 shrink-0" />
-                  {map ? (
-                    <a href={map} target="_blank" rel="noreferrer" className="text-[#1746b8] truncate">
-                      {e.location}
-                    </a>
-                  ) : (
-                    <span className="truncate">{e.location}</span>
-                  )}
+                  <span className="truncate">{e.location}</span>
+                  {map && <DirectionsButton e={e} compact />}
                 </span>
               )}
             </div>

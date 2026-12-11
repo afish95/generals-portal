@@ -1,6 +1,7 @@
 'use client'
 
-import { CalendarPlus, Dumbbell, MapPin, Navigation } from 'lucide-react'
+import DirectionsButton from '@/components/DirectionsButton'
+import { CalendarPlus, Dumbbell, MapPin } from 'lucide-react'
 import OpponentBadge from '@/components/OpponentBadge'
 import { useOpponents } from '@/lib/opponents'
 import { KIND_STYLE, kindOf, mapLink, timeRange, type ScheduleEvent } from '@/lib/schedule'
@@ -46,9 +47,7 @@ export default function ParentEventCard({ e, showDate = false }: { e: ScheduleEv
             <CalendarPlus className="w-3.5 h-3.5" /> Add to Calendar
           </button>
           {directions && (
-            <a href={directions} target="_blank" rel="noreferrer" className="flex-1 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-extrabold flex items-center justify-center gap-1">
-              <Navigation className="w-3.5 h-3.5" /> Directions
-            </a>
+            <DirectionsButton e={e} className="flex-1 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-extrabold flex items-center justify-center gap-1 cursor-pointer" />
           )}
         </div>
       </div>
