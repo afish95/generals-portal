@@ -59,6 +59,15 @@ export const sectionOf = (notes: string | null | undefined) => {
   return SECTION_LABELS.find((l) => l.toLowerCase() === s) || null
 }
 
+/** A progression block's name from a workout item's notes ("Post-Throw · Superset A" → "Superset A", "Blend" → "Blend").
+ *  Section labels alone (Pre-Throw…) aren't block names; long text is a coach note, not a name. */
+export const blockNameOf = (notes: string | null | undefined) => {
+  const parts = (notes || '').split(' · ').map((s) => s.trim()).filter(Boolean)
+  if (parts.length && sectionOf(parts[0])) parts.shift()
+  const name = parts.join(' · ').replace(/^\((.*)\)$/, '$1').trim()
+  return name && name.length <= 24 ? name : null
+}
+
 /** Item labels for a sorted workout: letters restart at A for each section (Pre-Throw A–D, Throwing A–G, Post-Throw A1…). */
 export function itemLabels(sorted: { id: number; block_index: number; item_index: number; notes?: string | null }[]) {
   const counts = new Map<number, number>()
