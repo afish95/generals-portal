@@ -1,8 +1,9 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import LocationField from './LocationField'
 import Link from 'next/link'
-import { CalendarPlus, ChevronRight, MapPin, Trash2, Users } from 'lucide-react'
+import { CalendarPlus, ChevronRight, Trash2, Users } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { inputClass, SectionLabel } from '@/components/ui'
 import { SheetFrame } from '@/components/office/roster/shared'
@@ -166,6 +167,27 @@ export function EventSheet({ row, groups, onClose, onSaved, initialDate }: { row
   const [endTime, setEndTime] = useState(to24h(first?.end_time))
   const [location, setLocation] = useState(first?.location || '')
   const [locationUrl, setLocationUrl] = useState(first?.location_url || '')
+  // Places already on the schedule (newest first), offered first in the location search
+  const [recentPlaces, setRecentPlaces] = useState<{ location: string; url: string | null }[]>([])
+  useEffect(() => {
+    createClient()
+      .from('team_schedule')
+      .select('location, location_url')
+      .not('location', 'is', null)
+      .order('event_date', { ascending: false })
+      .limit(400)
+      .then(({ data }) => {
+        const seen = new Map<string, { location: string; url: string | null }>()
+        for (const r of (data as { location: string | null; location_url: string | null }[]) || []) {
+          const l = (r.location || '').trim()
+          if (!l || /^(home|away|tba)$/i.test(l)) continue
+          const k = l.toLowerCase()
+          if (!seen.has(k)) seen.set(k, { location: l, url: r.location_url })
+          else if (!seen.get(k)!.url && r.location_url) seen.get(k)!.url = r.location_url
+        }
+        setRecentPlaces([...seen.values()])
+      })
+  }, [])
   const [arrive, setArrive] = useState(to24h(first?.arrive_time))
   const [depart, setDepart] = useState(to24h(first?.depart_time))
   const [uniform, setUniform] = useState(first?.uniform || '')
@@ -448,11 +470,15 @@ export function EventSheet({ row, groups, onClose, onSaved, initialDate }: { row
 
       <section className="bg-white rounded-3xl border border-slate-200 p-5 space-y-3">
         <SectionLabel>Where & Who</SectionLabel>
-        <div className="relative">
-          <MapPin className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Location (e.g. Beaumont Hardware & Whole Foods)" className={`${inputClass} pl-9`} />
-        </div>
-        <input value={locationUrl} onChange={(e) => setLocationUrl(e.target.value)} inputMode="url" autoCapitalize="none" placeholder="Map link (optional, paste from Apple or Google Maps)" className={inputClass} />
+        <LocationField
+          value={location}
+          url={locationUrl}
+          recent={recentPlaces}
+          onChange={(l, u) => {
+            setLocation(l)
+            setLocationUrl(u)
+          }}
+        />
         {/* Game day: what players and staff need to know (shows on everyone's calendar) */}
         <div className="grid grid-cols-2 gap-2">
           <label className="text-[11px] font-extrabold text-slate-500">
