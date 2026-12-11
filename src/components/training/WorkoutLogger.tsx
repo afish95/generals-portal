@@ -1,7 +1,7 @@
 'use client'
 
 import { DrillHowTo } from '@/components/library/VideoEmbed'
-import { INTENT_LABEL, INTENT_STYLE, itemLabels, sectionOf } from '@/lib/programs'
+import { INTENT_LABEL, INTENT_STYLE, blockNameOf, itemLabels, sectionOf } from '@/lib/programs'
 import { useState } from 'react'
 import { Check } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
@@ -197,13 +197,20 @@ export default function WorkoutLogger({
           const label = labels.get(item.id)
           const section = sectionOf(item.notes)
           const newSection = section && section !== sectionOf(sorted[n - 1]?.notes)
+          const block = blockNameOf(item.notes)
+          const newBlock = !!block && (block !== blockNameOf(sorted[n - 1]?.notes) || section !== sectionOf(sorted[n - 1]?.notes))
+          // Notes that are only the section / block name are shown as labels, not as a line
+          const extraNote = item.notes && !block && !(section && item.notes.trim() === section) ? item.notes : null
           return (
             <div key={item.id} className="px-4 py-3 space-y-2">
               {newSection && <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 -mt-1">{section}</div>}
               <div className="flex items-start gap-3">
-                <span className="shrink-0 w-9 h-9 rounded-xl bg-[#1746b8] text-white text-xs font-extrabold flex items-center justify-center">
-                  {label}
-                </span>
+                <div className="shrink-0 w-9 flex flex-col items-center gap-0.5">
+                  <span className="w-9 h-9 rounded-xl bg-[#1746b8] text-white text-xs font-extrabold flex items-center justify-center">
+                    {label}
+                  </span>
+                  {newBlock && <span className="w-12 text-center text-[8.5px] leading-[1.05] font-extrabold uppercase tracking-tight text-slate-400 line-clamp-2 break-words">{block}</span>}
+                </div>
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-extrabold text-slate-900">{ex.name}</div>
                   <div className="text-xs font-semibold text-slate-500">
@@ -211,7 +218,7 @@ export default function WorkoutLogger({
                     {item.reps ? ` · ${item.reps}` : ''}
                     {item.load ? ` · ${item.load}` : ''}
                   </div>
-                  {item.notes && <div className="text-xs text-slate-500 mt-0.5">{item.notes}</div>}
+                  {extraNote && <div className="text-xs text-slate-500 mt-0.5">{extraNote}</div>}
                   {(ex.video_url || ex.notes) && <DrillHowTo url={ex.video_url} notes={ex.notes} name={ex.name} />}
                 </div>
               </div>

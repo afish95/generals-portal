@@ -13,7 +13,7 @@ import { withPointsDelta } from '@/lib/pointsDelta'
 import { PopCircle, buzz } from '@/components/points/PointBurst'
 import PracticePlanView from '@/components/practice/PracticePlanView'
 import { normalizePlan } from '@/lib/practicePlan'
-import { INTENT_LABEL, INTENT_STYLE, itemLabels, sectionOf } from '@/lib/programs'
+import { INTENT_LABEL, INTENT_STYLE, blockNameOf, itemLabels, sectionOf } from '@/lib/programs'
 import type { FocusDrill } from '@/lib/focus'
 import { normalizePoints, type DayPoints } from '@/lib/points'
 import { KIND_STYLE, gameDayLine, isTeamLiftWorkout, kindOf, minutesOf, teamLiftEvent, timeRange, visibleTo, type LiftWorkout } from '@/lib/schedule'
@@ -636,7 +636,16 @@ export default function DayPlan({
                             {sectionOf(i.notes) && sectionOf(i.notes) !== sectionOf(its[n - 1]?.notes) && (
                               <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mt-1 mb-1">{sectionOf(i.notes)}</div>
                             )}
-                            <div className="flex items-start gap-2">
+                            <div className="relative flex items-start gap-2">
+                            {/* Progression block name sits in the left margin (no extra height): first drill of the block names it, the rest get a thin line */}
+                            {blockNameOf(i.notes) &&
+                              (blockNameOf(i.notes) !== blockNameOf(its[n - 1]?.notes) || sectionOf(i.notes) !== sectionOf(its[n - 1]?.notes) ? (
+                                <span className="absolute -left-[3.25rem] top-0 w-[2.9rem] h-6 flex items-center justify-end text-right text-[8.5px] leading-[1.05] font-extrabold uppercase tracking-tight text-slate-400 line-clamp-2 break-words" title={blockNameOf(i.notes)!}>
+                                  {blockNameOf(i.notes)}
+                                </span>
+                              ) : (
+                                <span className="absolute -left-[0.4rem] -top-1.5 bottom-0 w-px bg-slate-200" />
+                              ))}
                             <span className="w-7 h-6 rounded-md bg-amber-50 text-amber-700 text-[10px] font-extrabold flex items-center justify-center shrink-0">
                               {labels.get(i.id)}
                             </span>
