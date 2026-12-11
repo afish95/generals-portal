@@ -1,9 +1,9 @@
 'use client'
 
+import DirectionsButton from '@/components/DirectionsButton'
 import { COACH, DAYS_OFF, SCHOOL_ADDRESS, SEASON_END, SEASON_END_ISO, SEASON_START_ISO, SESSIONS, WEIGHT_ROOM, dowOf } from './data'
 
 const esc = (s: string) => s.replace(/[\;,]/g, (c) => `\\${c}`).replace(/\n/g, '\\n')
-const DIRECTIONS = 'https://maps.google.com/?q=' + encodeURIComponent('Grant High School, ' + SCHOOL_ADDRESS)
 
 /** One weekly repeating calendar event per session (local time, through the last day of school, skipping days off). */
 function downloadCalendar() {
@@ -47,9 +47,7 @@ export default function CalendarActions() {
       <button type="button" onClick={downloadCalendar} className={`${btn} bg-[#1746b8] text-white`}>
         Add to Calendar
       </button>
-      <a href={DIRECTIONS} className={`${btn} bg-slate-100 text-slate-800`}>
-        Get Directions
-      </a>
+      <DirectionsButton e={{ location: 'Home' }} label="Get Directions" className={`${btn} bg-slate-100 text-slate-800 inline-flex items-center gap-1.5 cursor-pointer`} />
       <button type="button" onClick={() => window.print()} className={`${btn} bg-slate-100 text-slate-800`}>
         Print / Save PDF
       </button>

@@ -1,5 +1,6 @@
 'use client'
 
+import DirectionsButton from '@/components/DirectionsButton'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { BellRing, CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, ClipboardCheck, Dumbbell, Megaphone, Plus, Target, Users } from 'lucide-react'
@@ -32,6 +33,8 @@ type PlanItem = {
   done: Set<string> | null
   edit: string
   opp?: number | null
+  /** event place, for the Directions button */
+  loc?: { location: string | null; location_url?: string | null }
   workoutId?: number
   /** every workout merged into this row (same title + intent, different groups) */
   workoutIds?: number[]
@@ -189,6 +192,7 @@ export default function CoachHome() {
         done: isLift ? lift.done : null,
         edit: e.id < 0 ? '/office?tab=programs' : `/office?tab=schedule&event=${e.id}`,
         opp: e.opponent_id,
+        loc: e.location ? { location: e.location, location_url: e.location_url } : undefined,
       })
     }
     // Lift (Offseason Lifting Program, Driveline Baseball): Mon–Sat; a Team Lift event already covers Tue/Thu.
@@ -396,6 +400,7 @@ export default function CoachHome() {
                           </button>
                           {isOpen && (
                             <div className="px-4 pb-3 space-y-2">
+                              {r.loc && <DirectionsButton e={r.loc} compact />}
                               {r.done && doneList.length > 0 && (
                                 <div>
                                   <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">Done</div>

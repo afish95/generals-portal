@@ -96,6 +96,27 @@ export const mapLink = (e: { location?: string | null; location_url?: string | n
   return `https://maps.google.com/?q=${encodeURIComponent(/^home$/i.test(loc) ? `Grant High School, ${SCHOOL_ADDRESS}` : loc)}`
 }
 
+/** Where to send a maps app for an event: the place name/address, or null when there isn't one ("Away", "TBA"). */
+export const directionsQuery = (e: { location?: string | null; location_url?: string | null }) => {
+  const loc = (e.location || '').trim()
+  if (/^home$/i.test(loc)) return `Grant High School, ${SCHOOL_ADDRESS}`
+  if (loc && !/^(away|tba|tbd)$/i.test(loc)) return loc.replace(/\s+·\s+/g, ', ')
+  return e.location_url ? '' : null
+}
+/** Directions in Google Maps or Apple Maps. A saved map link from the same app is used as is (it may be an exact pin). */
+export const directionsUrl = (e: { location?: string | null; location_url?: string | null }, app: 'google' | 'apple') => {
+  const url = (e.location_url || '').trim()
+  const isApple = /maps\.apple\.com|apple\.co\//i.test(url)
+  const isGoogle = /google\.[a-z.]+\/maps|maps\.google\.|goo\.gl\/maps|maps\.app\.goo\.gl/i.test(url)
+  if (url && app === 'apple' && isApple) return url
+  if (url && app === 'google' && isGoogle) return url
+  const q = directionsQuery(e)
+  if (!q) return url || null
+  return app === 'apple'
+    ? `https://maps.apple.com/?daddr=${encodeURIComponent(q)}`
+    : `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(q)}`
+}
+
 /** Lifting-program workout fields needed to show a Team Lift */
 export type LiftWorkout = { id: number; workout_date: string; group_id: number | null; program_kind?: string | null; start_time?: string | null; end_time?: string | null; location?: string | null; location_url?: string | null; notes?: string | null }
 /** A lifting-program day with a time or place (the "Team Lift" workout) */

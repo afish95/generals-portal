@@ -1,10 +1,11 @@
 'use client'
 
+import DirectionsButton from '@/components/DirectionsButton'
 import CoachEdit from '@/components/CoachEdit'
 import CoachRollCall from '@/components/staff/CoachRollCall'
 import { useState } from 'react'
 import { Dumbbell, FileDown, MapPin, Users } from 'lucide-react'
-import { KIND_STYLE, kindOf, mapLink, minutesOf, timeRange, type ScheduleEvent, gameDayLine } from '@/lib/schedule'
+import { KIND_STYLE, kindOf, minutesOf, timeRange, type ScheduleEvent, gameDayLine } from '@/lib/schedule'
 import { INTENT_LABEL, INTENT_STYLE, type Intent } from '@/lib/programs'
 import { useOpponents, isAway } from '@/lib/opponents'
 import OpponentBadge from '@/components/OpponentBadge'
@@ -125,10 +126,13 @@ function EventBlock({ e, open, onToggle, who, isCoach }: { e: ScheduleEvent; ope
             <Users className="w-3 h-3" /> {who}
             {e.series_id && <span className="text-slate-400">· Repeats</span>}
           </div>
-          {e.location && mapLink(e) && (
-            <a href={mapLink(e)!} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 font-semibold text-[#1746b8]">
-              <MapPin className="w-3 h-3" /> {e.location} · Directions
-            </a>
+          {e.location && (
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="flex items-center gap-1.5 font-semibold min-w-0">
+                <MapPin className="w-3 h-3 shrink-0" /> <span className="truncate">{e.location}</span>
+              </span>
+              <DirectionsButton e={e} compact />
+            </div>
           )}
           {gameDayLine(e) && <p className="font-extrabold text-slate-700">{gameDayLine(e)}</p>}
           {(e.notes || e.practice_plan) && <p className="whitespace-pre-line">{e.notes || e.practice_plan}</p>}
