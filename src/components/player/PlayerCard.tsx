@@ -425,7 +425,7 @@ export default function PlayerCard({ id, coach }: { id: string; coach: boolean }
               ))}
             </div>
             <div className="text-[11px] font-semibold text-[#55585C] mt-1.5">
-              {st.streak}-day streak{st.completions ? ` · ${st.completions}× 14-day` : ''} · {last14.filter((x) => x.perfect).length} perfect of 14
+              {st.streak}-day streak{st.reached ? ` · ${st.reached}-day goal reached` : ''} · {last14.filter((x) => x.perfect).length} perfect of 14
             </div>
           </Section>
 

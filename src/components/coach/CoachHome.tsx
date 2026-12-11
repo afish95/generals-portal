@@ -15,7 +15,7 @@ import OpponentBadge from '@/components/OpponentBadge'
 import BaseballIcon from '@/components/BaseballIcon'
 import AthleteSheet from './AthleteSheet'
 import BullpenReportSheet from '@/components/bullpen/BullpenReportSheet'
-import StreakAlerts from './StreakAlerts'
+import StreakAlerts, { StreakMilestonePopup } from './StreakAlerts'
 import ActionSheet from '@/components/library/ActionSheet'
 import { readinessMeta } from '@/lib/wellness'
 
@@ -300,6 +300,7 @@ export default function CoachHome() {
       </div>
 
       <StreakAlerts compact />
+      <StreakMilestonePopup />
 
       {/* Week strip */}
       <section className="bg-white rounded-3xl border border-slate-200 p-3">

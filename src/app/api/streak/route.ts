@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { sendWebPush } from '@/lib/webpush'
 import { SUPABASE_URL } from '@/lib/server-auth'
-import { computeStreak, streakAddDays, STREAK_GOAL, type DayScore } from '@/lib/streak'
+import { computeStreak, nextMilestone, streakAddDays, STREAK_GOAL, type DayScore } from '@/lib/streak'
 
 const PUBLISHABLE_KEY = 'sb_publishable_oZ2LGTvtC4RT0ThclPshKw_cjTdvwwg'
 
@@ -50,7 +50,7 @@ export async function POST(req: Request) {
   const s = computeStreak(mine, today)
   if (s.completions < 1 || !s.milestoneDay) return Response.json({ ok: true, awarded: false, streak: s.streak })
 
-  const days = s.completions * STREAK_GOAL
+  const days = s.reached // goal just reached: 14, 30, 60, 90, then every 30
   const { data: award } = await admin
     .from('streak_awards')
     .upsert({ athlete_id: user.id, achieved_on: s.milestoneDay, days }, { onConflict: 'athlete_id,achieved_on', ignoreDuplicates: true })
@@ -77,10 +77,15 @@ export async function POST(req: Request) {
       convo = created
     }
     if (convo) {
+      const next = nextMilestone(days)
       const text =
         days === STREAK_GOAL
-          ? `🏆 Congratulations, ${first}! You just finished a 14-day perfect-points streak: every point, every day, for two straight weeks. That's what Generals do. Keep it rolling!`
-          : `🏆 Congratulations, ${first}! That's ${days} straight perfect-points days. Unreal consistency. Keep stacking them!`
+          ? `🏆 Congratulations, ${first}! You just finished a 14-day perfect-points streak: every point, every day, for two straight weeks. That's what Generals do. Next goal: ${next} days. Keep it rolling!`
+          : days === 30
+            ? `🏆 30 days, ${first}! A full month of perfect days. That's elite consistency. Next goal: ${next} days.`
+            : days === 60
+              ? `🏆 60 straight perfect days, ${first}. Two months without missing a point. Next goal: ${next} days.`
+              : `🏆 ${days} straight perfect days, ${first}. Unreal consistency. Next goal: ${next} days. Keep stacking them!`
       await admin.from('messages').insert({ conversation_id: convo.id, sender_id: sender.id, body: text })
       await admin.from('conversations').update({ last_message_at: new Date().toISOString() }).eq('id', convo.id)
     }
@@ -94,7 +99,7 @@ export async function POST(req: Request) {
   }
   const targets = [
     ...coachList.map((c) => ({ id: c.id, title: coachTitle, body: coachBody, url: '/' })),
-    { id: user.id, title: '🏆 Congratulations!', body: `${days}-day perfect-points streak complete. Check your messages.`, url: '/messages' },
+    { id: user.id, title: '🏆 Congratulations!', body: `${days}-day perfect-points streak complete. Next goal: ${nextMilestone(days)} days.`, url: '/messages' },
   ]
   for (const t of targets) {
     const { data: subs } = await admin.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('profile_id', t.id)
