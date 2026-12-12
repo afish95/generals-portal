@@ -61,7 +61,7 @@ export default function PlayerAttendanceSheet({ e, onClose }: { e: ScheduleEvent
   const counts = ATTENDANCE.map((s) => ({ ...s, n: [...marks.values()].filter((v) => v === s.key).length }))
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#f3f5f9] overflow-y-auto" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
+    <div className="gen-wipe-up fixed inset-0 z-50 bg-[#f3f5f9] overflow-y-auto" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
       <div className="sticky top-0 z-10 bg-[#1746b8] text-white px-4 py-3 flex items-center gap-3">
         <div className="flex-1 min-w-0">
           <div className="text-[10px] font-extrabold uppercase tracking-wider text-blue-200">Player Attendance</div>
@@ -69,7 +69,7 @@ export default function PlayerAttendanceSheet({ e, onClose }: { e: ScheduleEvent
             {e.title} · {prettyDate(date, { weekday: 'short', month: 'short', day: 'numeric' })}
           </div>
         </div>
-        <button type="button" onClick={onClose} aria-label="Close" className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center cursor-pointer">
+        <button type="button" onClick={onClose} aria-label="Close" className="gen-hit w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center cursor-pointer">
           <X className="w-5 h-5" />
         </button>
       </div>

@@ -313,7 +313,7 @@ export default function WorkoutEditor({
   }
 
   return (
-    <div className="fixed inset-0 lg:left-[var(--side-w,220px)] z-50 bg-[#f3f5f9] overflow-y-auto">
+    <div className="gen-wipe-up fixed inset-0 lg:left-[var(--side-w,220px)] z-50 bg-[#f3f5f9] overflow-y-auto">
       <div
         className="max-w-xl lg:max-w-3xl mx-auto px-4 space-y-4"
         style={{ paddingTop: 'max(env(safe-area-inset-top), 12px)', paddingBottom: 'calc(max(env(safe-area-inset-bottom), 12px) + 90px)' }}
@@ -494,7 +494,7 @@ export default function WorkoutEditor({
 
 function IconBtn({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button type="button" aria-label={label} onClick={onClick} className="w-8 h-8 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer">
+    <button type="button" aria-label={label} onClick={onClick} className="gen-hit w-8 h-8 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer">
       {children}
     </button>
   )

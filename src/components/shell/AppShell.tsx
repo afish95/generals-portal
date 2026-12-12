@@ -10,6 +10,8 @@ import { PrCelebrationHost } from '@/components/training/PrCelebration'
 import ThoughtPopup from '@/components/ThoughtPopup'
 import { PlayerCardHost } from '@/components/player/PlayerCardHost'
 import PullToRefresh from '@/components/PullToRefresh'
+import NavProgress from '@/components/motion/NavProgress'
+import { installFeedback } from '@/lib/feedback'
 import OfflineStatus, { signOutSafely } from '@/components/OfflineStatus'
 import { isOnline, lastUser, startOffline } from '@/lib/offline'
 
@@ -166,6 +168,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [viewed, setViewed] = useState<Profile | null>(null)
   const [players, setPlayers] = useState<Profile[]>([])
   const [toast, setToast] = useState(false)
+  useEffect(() => installFeedback(), [])
   const [subnav, setSubnav] = useState<Subnav | null>(null)
 
   useEffect(() => {
@@ -385,6 +388,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         {/* New Thought of the Week: full-screen once per person (not while previewing Player/Parent View) */}
         {!viewing && <ThoughtPopup userId={profile.id} />}
         <PullToRefresh />
+        <NavProgress />
         {deskCoach && (
           <DesktopSidebar
             pathname={pathname}
@@ -476,13 +480,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </header>
         {toast && (
           <div className="fixed inset-x-0 z-50 flex justify-center px-4 pointer-events-none" style={{ top: 'calc(env(safe-area-inset-top) + 130px)' }}>
-            <div className="rounded-2xl bg-slate-900 text-white px-4 py-2.5 text-xs font-extrabold shadow-xl animate-gen-pop">Preview only: nothing was saved</div>
+            <div className="rounded-2xl bg-slate-900 text-white px-4 py-2.5 text-xs font-extrabold shadow-xl gen-wipe-down">Preview only: nothing was saved</div>
           </div>
         )}
 
         <main
+          id="gen-page"
           key={viewing && viewed ? `view-${viewMode}-${viewed.id}` : 'self'}
-          className={deskCoach ? 'max-w-xl mx-auto px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+104px)] lg:max-w-none lg:mx-0 lg:ml-[var(--side-w,220px)] lg:px-0 lg:pt-0 lg:pb-12' : 'max-w-xl mx-auto px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+104px)]'}
+          className={'gen-band ' + (deskCoach ? 'max-w-xl mx-auto px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+104px)] lg:max-w-none lg:mx-0 lg:ml-[var(--side-w,220px)] lg:px-0 lg:pt-0 lg:pb-12' : 'max-w-xl mx-auto px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+104px)]')}
         >
           {deskCoach && <DesktopTopBar pathname={pathname} subnav={subnav} />}
           <div className={deskCoach ? 'lg:px-8 lg:pt-6' : ''}>
@@ -614,7 +619,7 @@ function DesktopSidebar({ pathname, unread, name, onViewAs, onSignOut }: { pathn
             <button type="button" onClick={onSignOut} className="text-xs font-semibold text-blue-200 hover:text-white cursor-pointer">Sign Out</button>
           </div>
         )}
-        <button type="button" onClick={toggle} title={mini ? 'Expand menu' : 'Collapse menu'} aria-label={mini ? 'Expand menu' : 'Collapse menu'} className={`flex items-center justify-center w-9 h-9 ${mini ? 'mx-auto' : 'ml-1'} rounded-xl text-blue-200 hover:text-white hover:bg-white/10 cursor-pointer`}>
+        <button type="button" onClick={toggle} title={mini ? 'Expand menu' : 'Collapse menu'} aria-label={mini ? 'Expand menu' : 'Collapse menu'} className={`gen-hit flex items-center justify-center w-9 h-9 ${mini ? 'mx-auto' : 'ml-1'} rounded-xl text-blue-200 hover:text-white hover:bg-white/10 cursor-pointer`}>
           {mini ? <ChevronsRight className="w-4 h-4" /> : <ChevronsLeft className="w-4 h-4" />}
         </button>
       </div>

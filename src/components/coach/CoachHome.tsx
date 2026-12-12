@@ -1,5 +1,6 @@
 'use client'
 
+import { Grow } from '@/components/motion'
 import DirectionsButton from '@/components/DirectionsButton'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
@@ -372,7 +373,7 @@ export default function CoachHome() {
                   <div className="px-4 pb-1 flex items-center gap-1.5 text-xs font-extrabold text-slate-700">
                     <span className={`w-2.5 h-2.5 rounded-full ${b.dot}`} /> {b.label}
                   </div>
-                  <ul className="divide-y divide-slate-100">
+                  <ul className="gen-stage divide-y divide-slate-100">
                     {b.items.map((r) => {
                       const exp = r.expected.filter((p) => playerIds.has(p.id))
                       const doneN = r.done ? exp.filter((p) => r.done!.has(p.id)).length : null
@@ -384,7 +385,7 @@ export default function CoachHome() {
                       const hasPens = doneList.some((p) => penOf(p.id))
                       return (
                         <li key={r.key}>
-                          <button type="button" onClick={() => setOpenRow(isOpen ? null : r.key)} className="w-full flex items-center gap-3 px-4 py-2.5 text-left cursor-pointer">
+                          <button type="button" onClick={() => setOpenRow(isOpen ? null : r.key)} aria-expanded={isOpen} className="w-full flex items-center gap-3 px-4 py-2.5 text-left cursor-pointer">
                             <span className={`w-1 self-stretch rounded-full ${r.stripe}`} />
                             <span className="w-6 flex justify-center">{opp ? <OpponentBadge opp={opp} size={24} /> : r.icon}</span>
                             <div className="flex-1 min-w-0">
@@ -399,7 +400,7 @@ export default function CoachHome() {
                             <ChevronDown className={`w-4 h-4 text-slate-300 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                           </button>
                           {isOpen && (
-                            <div className="px-4 pb-3 space-y-2">
+                            <Grow><div className="px-4 pb-3 space-y-2">
                               {r.loc && <DirectionsButton e={r.loc} compact />}
                               {r.done && doneList.length > 0 && (
                                 <div>
@@ -446,7 +447,7 @@ export default function CoachHome() {
                                 </div>
                               )}
                               <Link href={r.edit} className="inline-block text-xs font-extrabold text-[#1746b8]">Edit</Link>
-                            </div>
+                            </div></Grow>
                           )}
                         </li>
                       )

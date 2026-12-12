@@ -20,33 +20,63 @@ function blocked(target: EventTarget | null) {
   return false
 }
 
-/** Pull down at the top of any screen to reload the app (phones and tablets). */
+/** Rubber band: move the page (not the fixed header/footer) with resistance, then let it spring back (CSS .gen-band). */
+function band(px: number, dragging: boolean) {
+  const page = document.getElementById('gen-page')
+  if (!page) return
+  page.dataset.dragging = dragging ? 'true' : 'false'
+  page.style.translate = px ? `0 ${px}px` : ''
+}
+/** Resistance: the further you pull, the less it moves (feels like stretching, never a hard stop) */
+const rubber = (d: number, max = 90) => max * (1 - 1 / (d / max + 1))
+
+/** Pull down at the top of any screen to reload the app (phones and tablets); at the bottom the page stretches and springs back. */
 export default function PullToRefresh() {
   const [pull, setPull] = useState(0)
   const [refreshing, setRefreshing] = useState(false)
   const start = useRef<number | null>(null)
   const pullRef = useRef(0)
+  const bottom = useRef<number | null>(null)
 
   useEffect(() => {
+    const atBottom = () => window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2
     const onStart = (e: TouchEvent) => {
-      if (window.scrollY > 0 || e.touches.length !== 1 || blocked(e.target)) return (start.current = null)
-      start.current = e.touches[0].clientY
+      bottom.current = null
+      if (e.touches.length !== 1 || blocked(e.target)) return (start.current = null)
+      if (window.scrollY <= 0) start.current = e.touches[0].clientY
+      else {
+        start.current = null
+        if (atBottom()) bottom.current = e.touches[0].clientY
+      }
     }
     const onMove = (e: TouchEvent) => {
+      if (bottom.current != null) {
+        const up = bottom.current - e.touches[0].clientY
+        band(up > 0 && atBottom() ? -rubber(up, 70) : 0, true)
+        return
+      }
       if (start.current == null) return
       const dy = e.touches[0].clientY - start.current
       if (dy <= 0 || window.scrollY > 0) {
         pullRef.current = 0
         setPull(0)
+        band(0, true)
         return
       }
       const d = Math.min(120, dy * 0.5)
       pullRef.current = d
       setPull(d)
+      band(rubber(dy, 80), true)
     }
     const onEnd = () => {
+      if (bottom.current != null) {
+        bottom.current = null
+        band(0, false)
+        return
+      }
       if (start.current == null) return
       start.current = null
+      band(0, false)
       if (pullRef.current >= TRIGGER) {
         setRefreshing(true)
         setPull(TRIGGER)

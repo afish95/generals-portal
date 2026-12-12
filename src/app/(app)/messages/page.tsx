@@ -157,7 +157,7 @@ export default function MessagesPage() {
     <div className="flex items-center justify-between px-3 pt-3 pb-1">
       <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">{label}</span>
       {onAdd && (
-        <button type="button" onClick={onAdd} aria-label={`Add ${label.toLowerCase()}`} className="w-6 h-6 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center cursor-pointer">
+        <button type="button" onClick={onAdd} aria-label={`Add ${label.toLowerCase()}`} className="gen-hit w-6 h-6 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center cursor-pointer">
           <Plus className="w-3.5 h-3.5" />
         </button>
       )}
@@ -310,8 +310,8 @@ export default function MessagesPage() {
 
 function Overlay({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
-    <div className="fixed inset-0 z-50 bg-[#0b1f55]/40 flex items-end sm:items-center justify-center lg:left-[var(--side-w,220px)]" onClick={onClose}>
-      <div className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-5 space-y-3 max-h-[88vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+    <div className="gen-dim-in fixed inset-0 z-50 bg-[#0b1f55]/40 flex items-end sm:items-center justify-center lg:left-[var(--side-w,220px)]" onClick={onClose}>
+      <div className="gen-wipe-up bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-5 space-y-3 max-h-[88vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between shrink-0">
           <div className="text-base font-extrabold text-slate-900">{title}</div>
           <button type="button" onClick={onClose} aria-label="Close" className="p-2 rounded-xl bg-slate-100 cursor-pointer">

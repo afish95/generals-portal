@@ -181,3 +181,100 @@ label > select {
 /* Player Card (brand: Avenir Next Condensed, Oswald as the Google alternative) */
 .pc-head { font-family: 'Avenir Next Condensed', var(--font-oswald), sans-serif; font-weight: 700; text-transform: uppercase; letter-spacing: 0.01em; }
 .pc-type { font-family: var(--font-courier), 'Courier New', monospace; }
+
+/* ───────── UX motion layer (Dec 11): pulse, grow, morph, wipe, stage, rubber band, press ───────── */
+
+/* Doherty: every tap answers right away (under 100 ms). Uses `scale`, so Tailwind translate/rotate classes still work. */
+button:not(:disabled),
+a[href],
+[role='button'],
+summary {
+  transition-property: scale, opacity, background-color, border-color, color, box-shadow;
+  transition-duration: 120ms;
+  transition-timing-function: ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+button:not(:disabled):active,
+a[href]:active,
+[role='button']:active {
+  scale: 0.97;
+}
+
+/* Pulse to confirm success: a springy bump with a green ring (added by src/lib/feedback.ts) */
+@keyframes gen-pulse {
+  0% { scale: 1; box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55); }
+  35% { scale: 1.06; }
+  70% { scale: 0.99; box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); }
+  100% { scale: 1; box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+}
+.gen-pulse { animation: gen-pulse 460ms cubic-bezier(0.2, 0.9, 0.3, 1.3); }
+
+/* Expand in place: panels grow out of their row (height animates from 0) instead of popping in */
+.gen-grow {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition: grid-template-rows 280ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 200ms ease-out;
+}
+.gen-grow > * { min-height: 0; overflow: hidden; }
+@starting-style {
+  .gen-grow { grid-template-rows: 0fr; opacity: 0; }
+}
+
+/* Crossfade icons with scale + blur, so a swap reads as a morph */
+@keyframes gen-morph {
+  0% { opacity: 0; scale: 0.6; filter: blur(4px); }
+  100% { opacity: 1; scale: 1; filter: blur(0); }
+}
+.gen-morph { display: inline-flex; animation: gen-morph 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+
+/* Reveal with a mask: sheets wipe up from the bottom, pages/toasts wipe down */
+@keyframes gen-wipe-up {
+  0% { clip-path: inset(100% 0 0 0 round 24px); translate: 0 24px; }
+  100% { clip-path: inset(0 0 0 0 round 24px); translate: 0 0; }
+}
+@keyframes gen-wipe-down {
+  0% { clip-path: inset(0 0 100% 0); }
+  100% { clip-path: inset(0 0 0 0); }
+}
+@keyframes gen-wipe-right {
+  0% { clip-path: inset(0 100% 0 0); }
+  100% { clip-path: inset(0 0 0 0); }
+}
+@keyframes gen-dim-in {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+.gen-wipe-up { animation: gen-wipe-up 320ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.gen-wipe-down { animation: gen-wipe-down 300ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.gen-wipe-right { animation: gen-wipe-right 360ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.gen-dim-in { animation: gen-dim-in 220ms ease-out; }
+
+/* Stage the focus: when a row in a list is open, the other rows step back */
+.gen-stage > * { transition: opacity 200ms ease-out, filter 200ms ease-out; }
+.gen-stage:has(> * [aria-expanded='true']) > *:not(:has([aria-expanded='true'])) {
+  opacity: 0.45;
+  filter: saturate(0.5);
+}
+
+/* Fitts: small icon buttons get a 44px touch target without changing how they look */
+.gen-hit { position: relative; }
+.gen-hit::after { content: ''; position: absolute; inset: 50% auto auto 50%; width: max(100%, 44px); height: max(100%, 44px); translate: -50% -50%; }
+
+/* Rubber band at the page edges: the page follows the finger with resistance, then springs back */
+.gen-band { transition: translate 420ms cubic-bezier(0.2, 1.4, 0.4, 1); }
+.gen-band[data-dragging='true'] { transition: none; }
+
+/* Doherty: thin progress bar the moment a screen change starts */
+@keyframes gen-nav {
+  0% { width: 0; }
+  60% { width: 70%; }
+  100% { width: 90%; }
+}
+.gen-nav { animation: gen-nav 1.6s cubic-bezier(0.1, 0.7, 0.2, 1) forwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  .gen-pulse, .gen-morph, .gen-wipe-up, .gen-wipe-down, .gen-wipe-right, .gen-dim-in, .gen-nav { animation: none; }
+  .gen-grow, .gen-band { transition: none; }
+  button:not(:disabled):active, a[href]:active, [role='button']:active { scale: 1; }
+}

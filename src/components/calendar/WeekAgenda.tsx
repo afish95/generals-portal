@@ -1,5 +1,6 @@
 'use client'
 
+import { Grow } from '@/components/motion'
 import DirectionsButton from '@/components/DirectionsButton'
 import CoachEdit from '@/components/CoachEdit'
 import CoachRollCall from '@/components/staff/CoachRollCall'
@@ -54,7 +55,7 @@ export default function WeekAgenda({
               <span className={`text-[10px] font-extrabold uppercase ${isToday ? 'text-[#1746b8]' : 'text-slate-400'}`}>{dt.toLocaleDateString('en-US', { weekday: 'short' })}</span>
               <span className={`w-8 h-8 mt-0.5 rounded-full flex items-center justify-center text-sm font-black ${isToday ? 'bg-[#1746b8] text-white' : 'text-slate-900'}`}>{dt.getDate()}</span>
             </button>
-            <div className="flex-1 min-w-0 space-y-1.5">
+            <div className="gen-stage flex-1 min-w-0 space-y-1.5">
               {empty && <p className="text-xs font-semibold text-slate-300 pt-2.5">Nothing scheduled</p>}
 
               {dayLift && (
@@ -102,7 +103,7 @@ function EventBlock({ e, open, onToggle, who, isCoach }: { e: ScheduleEvent; ope
   const hasPlan = !!e.plan && typeof e.plan === 'object' && Array.isArray((e.plan as { blocks?: unknown[] }).blocks) && (e.plan as { blocks: unknown[] }).blocks.length > 0
   return (
     <div className={`rounded-lg border ${st.block} overflow-hidden`}>
-      <button type="button" onClick={onToggle} className="w-full flex gap-2 px-2.5 py-2 text-left cursor-pointer">
+      <button type="button" onClick={onToggle} aria-expanded={open} className="w-full flex gap-2 px-2.5 py-2 text-left cursor-pointer">
         <span className={`w-1.5 rounded-full shrink-0 ${st.bar}`} />
         {opp && <OpponentBadge opp={opp} size={30} className="self-center" />}
         {k === 'lift' && <Dumbbell className={`w-3.5 h-3.5 shrink-0 self-center ${st.text}`} />}
@@ -119,7 +120,7 @@ function EventBlock({ e, open, onToggle, who, isCoach }: { e: ScheduleEvent; ope
         </div>
       </button>
       {open && (
-        <div className="px-3 pb-2.5 pl-6 space-y-1.5 text-[11px] text-slate-600">
+        <Grow><div className="px-3 pb-2.5 pl-6 space-y-1.5 text-[11px] text-slate-600">
           <div className="flex items-center gap-1.5 font-semibold">
             <span className={`text-[9px] font-extrabold uppercase tracking-wider ${st.text}`}>{st.label}</span>
             <span className="text-slate-300">·</span>
@@ -145,7 +146,7 @@ function EventBlock({ e, open, onToggle, who, isCoach }: { e: ScheduleEvent; ope
             )}
             <CoachEdit href={e.id < 0 ? '/office?tab=programs' : `/office?tab=schedule&event=${e.id}`} label={e.id < 0 ? 'Edit Lifting Program' : e.series_id ? 'Edit Event · Repeat' : 'Edit Event'} />
           </div>
-        </div>
+        </div></Grow>
       )}
     </div>
   )

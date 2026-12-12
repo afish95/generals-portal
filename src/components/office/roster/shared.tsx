@@ -87,7 +87,7 @@ export function SubTabs<T extends string>({ tabs, active, onChange }: { tabs: { 
 
 export function SheetFrame({ title, subtitle, onClose, children }: { title: string; subtitle?: string; onClose: () => void; children: React.ReactNode }) {
   return (
-    <div className="fixed inset-0 lg:left-[var(--side-w,220px)] z-50 bg-[#f3f5f9] overflow-y-auto">
+    <div className="gen-wipe-up fixed inset-0 lg:left-[var(--side-w,220px)] z-50 bg-[#f3f5f9] overflow-y-auto">
       <div className="bg-white border-b border-slate-200 sticky top-0 z-10" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
         <div className="max-w-2xl mx-auto px-4 py-2 flex items-center gap-3">
           <div className="min-w-0 flex-1">

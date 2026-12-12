@@ -136,7 +136,7 @@ export default function PracticePlansTab({ openEventId }: { openEventId?: number
               <a href={`/practice-print?template=${t.id}`} aria-label="Export 1-page" className="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center">
                 <FileDown className="w-4 h-4" />
               </a>
-              <button type="button" aria-label="Delete Template" onClick={() => deleteTemplate(t)} className="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center cursor-pointer">
+              <button type="button" aria-label="Delete Template" onClick={() => deleteTemplate(t)} className="gen-hit w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center cursor-pointer">
                 <Trash2 className="w-4 h-4" />
               </button>
               <button type="button" onClick={() => setEditing({ mode: 'template', template: t })} className="px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-extrabold text-[#1746b8] flex items-center gap-1 cursor-pointer">

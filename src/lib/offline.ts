@@ -16,6 +16,7 @@
 //     notifications) answers "You're offline. This needs internet."
 // ---------------------------------------------------------------------------
 import { READ_RPCS } from './readRpcs'
+import { notifySaved } from './feedback'
 
 type QItem = {
   id?: number
@@ -389,6 +390,13 @@ async function read(req: Request, url: URL, method: string, table: string, body:
 }
 
 async function write(req: Request, url: URL, method: string, table: string, rpc: string | undefined, body: string | null, user: string): Promise<Response> {
+  const r = await writeRaw(req, url, method, table, rpc, body, user)
+  // Pulse to confirm success (src/lib/feedback.ts): only for writes that went through or were safely queued
+  if (r.status < 300) notifySaved(rpc || table)
+  return r
+}
+
+async function writeRaw(req: Request, url: URL, method: string, table: string, rpc: string | undefined, body: string | null, user: string): Promise<Response> {
   const queueable = rpc ? QUEUE_RPCS.has(rpc) : QUEUE_TABLES.has(table)
   // Changes to something still waiting to upload are applied on the device
   const local = queueable && !rpc ? editPending(url, method, body, user) : null

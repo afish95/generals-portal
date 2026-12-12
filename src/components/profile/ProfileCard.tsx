@@ -219,7 +219,7 @@ export default function ProfileCard({
           </select>
         )}
         {coach && (
-          <button type="button" onClick={() => setEditBands(true)} aria-label="Edit Chart" title="Edit zones and axis titles" className="w-7 h-7 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer">
+          <button type="button" onClick={() => setEditBands(true)} aria-label="Edit Chart" title="Edit zones and axis titles" className="gen-hit w-7 h-7 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer">
             <SlidersHorizontal className="w-3.5 h-3.5" />
           </button>
         )}
@@ -749,7 +749,7 @@ function QuadChart({ spec, lines, meId, showNames, pathLines, onEdit }: { spec: 
       <div className="flex items-center gap-2 flex-wrap">
         <div className="text-sm font-extrabold text-slate-900 mr-auto">{spec.title}</div>
         {onEdit && (
-          <button type="button" onClick={onEdit} aria-label="Edit Chart" title="Edit bands, axis titles and metrics" className="w-7 h-7 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer">
+          <button type="button" onClick={onEdit} aria-label="Edit Chart" title="Edit bands, axis titles and metrics" className="gen-hit w-7 h-7 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer">
             <SlidersHorizontal className="w-3.5 h-3.5" />
           </button>
         )}

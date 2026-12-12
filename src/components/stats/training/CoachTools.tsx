@@ -124,7 +124,7 @@ function PlayerTools({ initial = '' }: { initial?: string }) {
                     </button>
                   )}
                   {!s.done && s.workout_date >= today && (
-                    <button type="button" onClick={() => remove(s.workout_id)} aria-label="Remove" className="w-8 h-8 rounded-lg text-slate-400 hover:text-red-600 flex items-center justify-center cursor-pointer">
+                    <button type="button" onClick={() => remove(s.workout_id)} aria-label="Remove" className="gen-hit w-8 h-8 rounded-lg text-slate-400 hover:text-red-600 flex items-center justify-center cursor-pointer">
                       <Trash2 className="w-4 h-4" />
                     </button>
                   )}
@@ -174,14 +174,14 @@ function AssignSheet({ name, title, onClose, onSave, groups }: { name: string; t
     { label: new Date(`${addDays(today, 2)}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short' }), d: addDays(today, 2) },
   ]
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={onClose}>
-      <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 pb-[calc(env(safe-area-inset-bottom)+20px)] space-y-3" onClick={(e) => e.stopPropagation()}>
+    <div className="gen-dim-in fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={onClose}>
+      <div className="gen-wipe-up w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 pb-[calc(env(safe-area-inset-bottom)+20px)] space-y-3" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start gap-2">
           <div className="flex-1 min-w-0">
             <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">{name ? `Schedule for ${name}` : 'Schedule for a Group'}</div>
             <div className="text-base font-black text-slate-900">{title}</div>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center cursor-pointer"><X className="w-4 h-4" /></button>
+          <button type="button" onClick={onClose} aria-label="Close" className="gen-hit w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center cursor-pointer"><X className="w-4 h-4" /></button>
         </div>
         {groups && (
           <div>
@@ -330,7 +330,7 @@ function GroupTools() {
                   <ChevronDown className={`w-4 h-4 shrink-0 text-slate-300 transition-transform ${open === r.workout_id ? 'rotate-180' : ''}`} />
                   </button>
                   {!past && r.done === 0 && (
-                    <button type="button" onClick={() => remove(r.workout_id)} aria-label="Remove" className="w-8 h-8 rounded-lg text-slate-400 hover:text-red-600 flex items-center justify-center cursor-pointer">
+                    <button type="button" onClick={() => remove(r.workout_id)} aria-label="Remove" className="gen-hit w-8 h-8 rounded-lg text-slate-400 hover:text-red-600 flex items-center justify-center cursor-pointer">
                       <Trash2 className="w-4 h-4" />
                     </button>
                   )}

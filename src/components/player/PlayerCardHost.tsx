@@ -61,7 +61,7 @@ export function PlayerCardHost() {
 /** A player's own card as a full-screen sheet. */
 export function MyCardSheet({ id, onClose }: { id: string; onClose: () => void }) {
   return (
-    <div className="fixed inset-0 lg:left-[var(--side-w,220px)] z-50 bg-[#D9DADB] overflow-y-auto">
+    <div className="gen-wipe-up fixed inset-0 lg:left-[var(--side-w,220px)] z-50 bg-[#D9DADB] overflow-y-auto">
       <div className="max-w-6xl mx-auto px-4 py-4 space-y-4" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 12px)', paddingBottom: 'calc(env(safe-area-inset-bottom) + 24px)' }}>
         <div className="flex items-center">
           <div className="flex-1 text-[11px] font-extrabold tracking-[0.2em] text-[#55585C]">PLAYER CARD</div>

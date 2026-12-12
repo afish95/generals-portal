@@ -106,7 +106,7 @@ export default function FolderTree({
             type="button"
             aria-label={isOpen ? 'Collapse' : 'Expand'}
             onClick={() => setOpen((s) => (s.has(f.id) ? new Set([...s].filter((x) => x !== f.id)) : new Set([...s, f.id])))}
-            className={`w-5 h-7 flex items-center justify-center cursor-pointer ${kids.length ? '' : 'invisible'}`}
+            className={`gen-hit w-5 h-7 flex items-center justify-center cursor-pointer ${kids.length ? '' : 'invisible'}`}
           >
             <ChevronRight className={`w-3.5 h-3.5 transition ${isOpen ? 'rotate-90' : ''}`} />
           </button>

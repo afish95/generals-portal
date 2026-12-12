@@ -54,8 +54,8 @@ export default function ParentsPanel({ playerId, playerName }: { playerId: strin
             <div className="text-sm font-extrabold text-slate-900 truncate">{p.parent?.full_name || 'Parent'} <span className="text-[10px] font-bold text-slate-400 uppercase ml-1">{p.relationship}</span></div>
             <div className="text-[11px] text-slate-500 truncate">{p.parent?.contact_email}</div>
           </div>
-          <button type="button" onClick={() => message(p)} aria-label="Message" className="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center cursor-pointer"><MessageCircle className="w-4 h-4" /></button>
-          <button type="button" onClick={() => remove(p)} aria-label="Remove" className="w-8 h-8 rounded-lg bg-red-50 text-red-600 flex items-center justify-center cursor-pointer"><UserMinus className="w-4 h-4" /></button>
+          <button type="button" onClick={() => message(p)} aria-label="Message" className="gen-hit w-8 h-8 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center cursor-pointer"><MessageCircle className="w-4 h-4" /></button>
+          <button type="button" onClick={() => remove(p)} aria-label="Remove" className="gen-hit w-8 h-8 rounded-lg bg-red-50 text-red-600 flex items-center justify-center cursor-pointer"><UserMinus className="w-4 h-4" /></button>
         </div>
       ))}
       {!full && (

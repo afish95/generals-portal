@@ -91,7 +91,7 @@ export default function AthleteSheet({ athlete, onClose, onChanged }: { athlete:
   const counts = Object.fromEntries(ATTENDANCE.map((s) => [s.key, attendance.filter((a) => a.status === s.key).length]))
 
   return (
-    <div className="fixed inset-0 lg:left-[var(--side-w,220px)] z-50 bg-[#f3f5f9] overflow-y-auto">
+    <div className="gen-wipe-up fixed inset-0 lg:left-[var(--side-w,220px)] z-50 bg-[#f3f5f9] overflow-y-auto">
       <div className="bg-gradient-to-b from-[#0E3D72] to-[#1558A2] text-white" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
         <div className="max-w-6xl mx-auto px-4 py-4 flex items-center gap-3">
           <button type="button" onClick={onClose} aria-label="Close" className="w-11 h-11 rounded-2xl bg-white/15 border border-white/20 flex items-center justify-center cursor-pointer">
@@ -190,7 +190,7 @@ export default function AthleteSheet({ athlete, onClose, onChanged }: { athlete:
                     <p className="text-sm text-slate-800 whitespace-pre-line">{n.body}</p>
                     <p className="text-[10px] font-bold text-slate-400 mt-0.5">{timeAgo(n.created_at)}</p>
                   </div>
-                  <button type="button" aria-label="Delete Note" onClick={() => deleteNote(n.id)} className="w-8 h-8 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer">
+                  <button type="button" aria-label="Delete Note" onClick={() => deleteNote(n.id)} className="gen-hit w-8 h-8 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer">
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </li>

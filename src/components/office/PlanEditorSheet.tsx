@@ -162,7 +162,7 @@ export default function PlanEditorSheet({
   }
 
   return (
-    <div className="fixed inset-0 lg:left-[var(--side-w,220px)] z-50 bg-[#f3f5f9] overflow-y-auto">
+    <div className="gen-wipe-up fixed inset-0 lg:left-[var(--side-w,220px)] z-50 bg-[#f3f5f9] overflow-y-auto">
       <div className="max-w-xl lg:max-w-3xl mx-auto px-4 space-y-4" style={{ paddingTop: 'max(env(safe-area-inset-top), 12px)', paddingBottom: 'calc(max(env(safe-area-inset-bottom), 12px) + 90px)' }}>
         <div className="flex items-center justify-between pt-2">
           <div className="text-[17px] font-bold text-slate-900">{mode === 'template' ? (template ? 'Edit Template' : 'New Template') : ev.id ? 'Edit Practice Plan' : 'New Practice'}</div>
@@ -281,7 +281,7 @@ export default function PlanEditorSheet({
 
 function IconBtn({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button type="button" aria-label={label} onClick={onClick} className="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center cursor-pointer">
+    <button type="button" aria-label={label} onClick={onClick} className="gen-hit w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center cursor-pointer">
       {children}
     </button>
   )

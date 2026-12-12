@@ -85,7 +85,7 @@ export default function OpponentsSheet({ onClose }: { onClose: () => void }) {
                   )}
                 </div>
               </div>
-              <button type="button" onClick={() => remove(o)} aria-label={`Remove ${o.name}`} className="w-8 h-8 rounded-lg text-slate-300 hover:text-red-600 hover:bg-red-50 flex items-center justify-center cursor-pointer">
+              <button type="button" onClick={() => remove(o)} aria-label={`Remove ${o.name}`} className="gen-hit w-8 h-8 rounded-lg text-slate-300 hover:text-red-600 hover:bg-red-50 flex items-center justify-center cursor-pointer">
                 <Trash2 className="w-4 h-4" />
               </button>
             </div>

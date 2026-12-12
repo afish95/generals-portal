@@ -78,7 +78,7 @@ function AccentPick({ value, onChange }: { value: Accent; onChange: (a: Accent) 
     <Field label="Accent">
       <div className="flex gap-2">
         {(Object.keys(ACCENTS) as Accent[]).map((a) => (
-          <button key={a} type="button" onClick={() => onChange(a)} aria-label={a} className={`w-9 h-9 rounded-full border-4 cursor-pointer ${value === a ? 'border-slate-900' : 'border-white shadow'}`} style={{ background: ACCENTS[a] }} />
+          <button key={a} type="button" onClick={() => onChange(a)} aria-label={a} className={`gen-hit w-9 h-9 rounded-full border-4 cursor-pointer ${value === a ? 'border-slate-900' : 'border-white shadow'}`} style={{ background: ACCENTS[a] }} />
         ))}
       </div>
     </Field>

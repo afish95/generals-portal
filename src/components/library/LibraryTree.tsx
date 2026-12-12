@@ -164,7 +164,7 @@ export default function LibraryTree({
         </div>
       </button>
       <ChevronRight className="w-4 h-4 text-slate-300 shrink-0" aria-hidden="true" />
-      <button type="button" onClick={() => setItemMenu(it)} aria-label={`${it.name} options`} className="w-9 h-9 shrink-0 rounded-full text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer text-lg font-black leading-none">
+      <button type="button" onClick={() => setItemMenu(it)} aria-label={`${it.name} options`} className="gen-hit w-9 h-9 shrink-0 rounded-full text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer text-lg font-black leading-none">
         ⋮
       </button>
     </div>
@@ -192,7 +192,7 @@ export default function LibraryTree({
               {f.name} <span className="font-bold text-slate-400">({countIn(f.id)})</span>
             </span>
           </button>
-          <button type="button" onClick={() => setFolderMenu(f)} aria-label={`${f.name} options`} className="w-9 h-9 shrink-0 rounded-full text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer text-lg font-black leading-none">
+          <button type="button" onClick={() => setFolderMenu(f)} aria-label={`${f.name} options`} className="gen-hit w-9 h-9 shrink-0 rounded-full text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer text-lg font-black leading-none">
             ⋮
           </button>
         </div>

@@ -264,7 +264,7 @@ export default function ChatThread({
   }
 
   return (
-    <div className={embedded ? 'h-full bg-[#f3f5f9] flex flex-col rounded-3xl border border-slate-200 overflow-hidden' : 'fixed inset-0 z-50 bg-[#f3f5f9] flex flex-col lg:left-[var(--side-w,220px)]'}>
+    <div className={embedded ? 'h-full bg-[#f3f5f9] flex flex-col rounded-3xl border border-slate-200 overflow-hidden' : 'gen-wipe-right fixed inset-0 z-50 bg-[#f3f5f9] flex flex-col lg:left-[var(--side-w,220px)]'}>
       <div className="bg-gradient-to-b from-[#1746b8] to-[#1e54d4] text-white shrink-0" style={embedded ? undefined : { paddingTop: 'env(safe-area-inset-top)' }}>
         <div className={`${embedded ? '' : 'max-w-xl mx-auto'} px-4 py-3 flex items-center gap-3`}>
           {!embedded && (
@@ -397,7 +397,7 @@ export default function ChatThread({
               <div className="text-[11px] font-extrabold text-[#1746b8]">Replying to {replyTo.sender_id === myId ? 'yourself' : names.get(replyTo.sender_id) ?? 'Teammate'}</div>
               <div className="text-[11px] text-slate-500 truncate">{preview(replyTo)}</div>
             </div>
-            <button type="button" onClick={() => setReplyTo(null)} aria-label="Cancel reply" className="w-9 h-9 rounded-full text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer">×</button>
+            <button type="button" onClick={() => setReplyTo(null)} aria-label="Cancel reply" className="gen-hit w-9 h-9 rounded-full text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer">×</button>
           </div>
         )}
         <div className={`${embedded ? 'max-w-3xl' : 'max-w-xl'} mx-auto px-3 py-2.5 flex items-end gap-2`}>

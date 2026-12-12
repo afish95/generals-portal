@@ -97,7 +97,7 @@ export default function BulkScheduleSheet({
   }
 
   return (
-    <div className="fixed inset-0 lg:left-[var(--side-w,220px)] z-50 bg-[#f3f5f9] overflow-y-auto">
+    <div className="gen-wipe-up fixed inset-0 lg:left-[var(--side-w,220px)] z-50 bg-[#f3f5f9] overflow-y-auto">
       <div className="max-w-xl lg:max-w-3xl mx-auto px-4 space-y-4" style={{ paddingTop: 'max(env(safe-area-inset-top), 12px)', paddingBottom: 'calc(env(safe-area-inset-bottom) + 100px)' }}>
         <div className="flex items-center justify-between pt-2">
           <button type="button" onClick={onClose} aria-label="Close" className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center cursor-pointer">

@@ -805,8 +805,8 @@ export function BreakdownStudio({
           onWheel={onWheel}
         />
         <div className="absolute right-2 bottom-2 flex gap-1.5">
-          <button type="button" onClick={() => zoomMainBy(1 / 1.4)} aria-label="Zoom Out" className="w-8 h-8 rounded-lg bg-slate-900/80 text-white flex items-center justify-center cursor-pointer"><Minus className="w-4 h-4" /></button>
-          <button type="button" onClick={() => zoomMainBy(1.4)} aria-label="Zoom In" className="w-8 h-8 rounded-lg bg-slate-900/80 text-white flex items-center justify-center cursor-pointer"><Plus className="w-4 h-4" /></button>
+          <button type="button" onClick={() => zoomMainBy(1 / 1.4)} aria-label="Zoom Out" className="gen-hit w-8 h-8 rounded-lg bg-slate-900/80 text-white flex items-center justify-center cursor-pointer"><Minus className="w-4 h-4" /></button>
+          <button type="button" onClick={() => zoomMainBy(1.4)} aria-label="Zoom In" className="gen-hit w-8 h-8 rounded-lg bg-slate-900/80 text-white flex items-center justify-center cursor-pointer"><Plus className="w-4 h-4" /></button>
         </div>
        </div>
        {cmp && (
@@ -827,8 +827,8 @@ export function BreakdownStudio({
            <span className="absolute left-2 bottom-2 px-2 py-1 rounded-lg bg-slate-900/80 text-white text-[10px] font-extrabold pointer-events-none">{cmp.src.label} · {fmtFine(cmpTime)}{cz.label > 1.01 ? ` · ${cz.label.toFixed(1)}x` : ''}</span>
            <div className="absolute right-2 bottom-2 flex gap-1.5">
              {cz.label > 1.01 && <button type="button" onClick={cz.reset} className="h-8 px-2 rounded-lg bg-slate-900/80 text-white text-[10px] font-extrabold cursor-pointer">Reset</button>}
-             <button type="button" onClick={() => cz.zoomBy(1 / 1.4)} aria-label="Zoom Out Compare" className="w-8 h-8 rounded-lg bg-slate-900/80 text-white flex items-center justify-center cursor-pointer"><Minus className="w-4 h-4" /></button>
-             <button type="button" onClick={() => cz.zoomBy(1.4)} aria-label="Zoom In Compare" className="w-8 h-8 rounded-lg bg-slate-900/80 text-white flex items-center justify-center cursor-pointer"><Plus className="w-4 h-4" /></button>
+             <button type="button" onClick={() => cz.zoomBy(1 / 1.4)} aria-label="Zoom Out Compare" className="gen-hit w-8 h-8 rounded-lg bg-slate-900/80 text-white flex items-center justify-center cursor-pointer"><Minus className="w-4 h-4" /></button>
+             <button type="button" onClick={() => cz.zoomBy(1.4)} aria-label="Zoom In Compare" className="gen-hit w-8 h-8 rounded-lg bg-slate-900/80 text-white flex items-center justify-center cursor-pointer"><Plus className="w-4 h-4" /></button>
            </div>
            {!recording && (
              <button type="button" onClick={() => setCmp(null)} aria-label="Remove Compare Video" className="absolute left-2 top-2 w-8 h-8 rounded-lg bg-slate-900/80 text-white flex items-center justify-center cursor-pointer">
@@ -886,7 +886,7 @@ export function BreakdownStudio({
         {/* colors */}
         <div className="absolute left-3 flex flex-col gap-1.5 p-1.5 rounded-2xl bg-slate-800/85" style={{ top: 'calc(max(0.75rem, env(safe-area-inset-top)) + 3.5rem)' }}>
           {COLORS.map((c) => (
-            <button key={c} type="button" onClick={() => setColor(c)} aria-label={`Color ${c}`} className={`w-8 h-8 rounded-full cursor-pointer border-2 ${color === c ? 'border-white scale-110' : 'border-transparent'}`} style={{ background: c }} />
+            <button key={c} type="button" onClick={() => setColor(c)} aria-label={`Color ${c}`} className={`gen-hit w-8 h-8 rounded-full cursor-pointer border-2 ${color === c ? 'border-white scale-110' : 'border-transparent'}`} style={{ background: c }} />
           ))}
         </div>
 
@@ -933,11 +933,11 @@ export function BreakdownStudio({
               <span className="flex-1 min-w-0 text-[11px] font-semibold text-slate-400 leading-tight">
                 {cmp.l ? `Moving together (${cmp.o >= 0 ? '+' : ''}${cmp.o.toFixed(2)}s). Tap Synced to unlink.` : 'Optional: line both up on the same moment, then Sync to move them together.'}
               </span>
-              <button type="button" onClick={() => { const k = cmpLive.current ?? cmp; setCmp({ ...k, lay: k.lay === 'side' ? 'stack' : 'side' }); requestAnimationFrame(() => cz.zoomBy(1)) }} aria-label="Switch Layout" className="w-9 h-9 rounded-xl bg-slate-800 text-white flex items-center justify-center cursor-pointer shrink-0">
+              <button type="button" onClick={() => { const k = cmpLive.current ?? cmp; setCmp({ ...k, lay: k.lay === 'side' ? 'stack' : 'side' }); requestAnimationFrame(() => cz.zoomBy(1)) }} aria-label="Switch Layout" className="gen-hit w-9 h-9 rounded-xl bg-slate-800 text-white flex items-center justify-center cursor-pointer shrink-0">
                 {cmp.lay === 'side' ? <Rows2 className="w-4 h-4" /> : <Columns2 className="w-4 h-4" />}
               </button>
               {!recording && (
-                <button type="button" onClick={() => setCmp(null)} aria-label="Remove Compare Video" className="w-9 h-9 rounded-xl bg-slate-800 text-white flex items-center justify-center cursor-pointer shrink-0">
+                <button type="button" onClick={() => setCmp(null)} aria-label="Remove Compare Video" className="gen-hit w-9 h-9 rounded-xl bg-slate-800 text-white flex items-center justify-center cursor-pointer shrink-0">
                   <X className="w-4 h-4" />
                 </button>
               )}
@@ -978,13 +978,13 @@ export function BreakdownStudio({
             {/* Compare video's own track: play, frame by frame, scrub */}
             <div className="flex items-center gap-2 rounded-2xl bg-slate-900 border border-white/10 px-2 py-1.5">
               <span className="text-[10px] font-extrabold uppercase tracking-wide text-slate-400 shrink-0 w-[3.25rem]">Compare</span>
-              <button type="button" onClick={toggleCmpPlay} aria-label={cmpPlaying ? 'Pause Compare Video' : 'Play Compare Video'} className="w-9 h-9 rounded-full bg-white/90 text-slate-900 flex items-center justify-center cursor-pointer shrink-0">
+              <button type="button" onClick={toggleCmpPlay} aria-label={cmpPlaying ? 'Pause Compare Video' : 'Play Compare Video'} className="gen-hit w-9 h-9 rounded-full bg-white/90 text-slate-900 flex items-center justify-center cursor-pointer shrink-0">
                 {cmpPlaying ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current ml-0.5" />}
               </button>
-              <button type="button" onClick={() => cmpStep(-1)} aria-label="Compare Back One Frame" className="w-9 h-9 rounded-xl bg-slate-800 text-white flex items-center justify-center cursor-pointer shrink-0">
+              <button type="button" onClick={() => cmpStep(-1)} aria-label="Compare Back One Frame" className="gen-hit w-9 h-9 rounded-xl bg-slate-800 text-white flex items-center justify-center cursor-pointer shrink-0">
                 <ChevronLeft className="w-4 h-4" />
               </button>
-              <button type="button" onClick={() => cmpStep(1)} aria-label="Compare Forward One Frame" className="w-9 h-9 rounded-xl bg-slate-800 text-white flex items-center justify-center cursor-pointer shrink-0">
+              <button type="button" onClick={() => cmpStep(1)} aria-label="Compare Forward One Frame" className="gen-hit w-9 h-9 rounded-xl bg-slate-800 text-white flex items-center justify-center cursor-pointer shrink-0">
                 <ChevronRight className="w-4 h-4" />
               </button>
               <input type="range" min={0} max={cmpDur || 0} step={0.001} value={cmpTime} onChange={(e) => { if (playing) pause(); cmpRef.current?.pause(); cmpSeek(Number(e.target.value)) }} aria-label="Scrub Compare Video" className="flex-1 min-w-0 accent-white" />
@@ -996,7 +996,7 @@ export function BreakdownStudio({
 
       {linkOpen && (
         <div className="fixed inset-0 z-[96] bg-black/60 flex items-end sm:items-center justify-center" onClick={() => setLinkOpen(false)}>
-          <div className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 space-y-3" onClick={(e) => e.stopPropagation()} style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}>
+          <div className="gen-wipe-up w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 space-y-3" onClick={(e) => e.stopPropagation()} style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}>
             <div className="text-base font-black text-slate-900">Compare With Another Video</div>
             <p className="text-xs font-semibold text-slate-500">Paste a YouTube or Google Drive link. Drive videos must be shared “Anyone with the link”.</p>
             <input autoFocus value={linkText} onChange={(e) => setLinkText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addCompare()} placeholder="https://youtu.be/… or drive.google.com/…" className="w-full h-11 px-3 rounded-xl border border-slate-200 text-sm font-semibold outline-none focus:border-[#1746b8]" />

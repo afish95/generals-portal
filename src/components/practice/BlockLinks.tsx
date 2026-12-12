@@ -51,7 +51,7 @@ export default function BlockLinks({ links, onChange }: { links: PlanLink[]; onC
               <span key={`${l.type}${l.id}`} className="inline-flex items-center gap-1 rounded-full bg-[#1746b8]/10 text-[#1746b8] pl-2 pr-1 py-1 text-[11px] font-extrabold">
                 <I className="w-3.5 h-3.5" />
                 {l.name}
-                <button type="button" onClick={() => onChange(links.filter((x) => !(x.type === l.type && x.id === l.id)))} aria-label={`Remove ${l.name}`} className="w-5 h-5 rounded-full hover:bg-[#1746b8]/15 flex items-center justify-center cursor-pointer">
+                <button type="button" onClick={() => onChange(links.filter((x) => !(x.type === l.type && x.id === l.id)))} aria-label={`Remove ${l.name}`} className="gen-hit w-5 h-5 rounded-full hover:bg-[#1746b8]/15 flex items-center justify-center cursor-pointer">
                   <X className="w-3 h-3" />
                 </button>
               </span>

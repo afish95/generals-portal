@@ -105,7 +105,7 @@ export default function ScheduleCalendar() {
             onClick={() => go(-1)}
             disabled={idx === 0}
             aria-label="Previous Month"
-            className="h-9 w-9 rounded-full bg-slate-100 font-bold text-slate-700 disabled:opacity-30"
+            className="gen-hit h-9 w-9 rounded-full bg-slate-100 font-bold text-slate-700 disabled:opacity-30"
           >
             ‹
           </button>
@@ -115,7 +115,7 @@ export default function ScheduleCalendar() {
             onClick={() => go(1)}
             disabled={idx === MONTHS.length - 1}
             aria-label="Next Month"
-            className="h-9 w-9 rounded-full bg-slate-100 font-bold text-slate-700 disabled:opacity-30"
+            className="gen-hit h-9 w-9 rounded-full bg-slate-100 font-bold text-slate-700 disabled:opacity-30"
           >
             ›
           </button>

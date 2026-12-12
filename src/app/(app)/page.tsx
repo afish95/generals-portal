@@ -119,13 +119,13 @@ function PlayerGreeting({
   return (
     <div>
       <div className="flex items-center gap-1 -ml-1.5">
-        <button type="button" onClick={onBack} aria-label="Previous day" className="w-8 h-8 rounded-xl flex items-center justify-center text-slate-500 disabled:opacity-30 cursor-pointer">
+        <button type="button" onClick={onBack} aria-label="Previous day" className="gen-hit w-8 h-8 rounded-xl flex items-center justify-center text-slate-500 disabled:opacity-30 cursor-pointer">
           <ChevronLeft className="w-4 h-4" />
         </button>
         <div className={`text-xs font-bold ${isToday ? 'text-slate-500' : 'text-[#1746b8]'}`}>
           {prettyDate(day, { weekday: 'long', month: 'long', day: 'numeric' })}
         </div>
-        <button type="button" onClick={onForward} aria-label="Next day" className="w-8 h-8 rounded-xl flex items-center justify-center text-slate-500 disabled:opacity-30 cursor-pointer">
+        <button type="button" onClick={onForward} aria-label="Next day" className="gen-hit w-8 h-8 rounded-xl flex items-center justify-center text-slate-500 disabled:opacity-30 cursor-pointer">
           <ChevronRight className="w-4 h-4" />
         </button>
         {!isToday && (

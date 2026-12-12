@@ -591,7 +591,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
                 <div className="text-sm font-extrabold text-slate-900">{selWs.length} Charts Selected</div>
                 <div className="text-[11px] text-slate-500">{selWs.map((w) => catalogOf(w.type).label).join(', ')}</div>
               </div>
-              <button type="button" onClick={() => setSel(null)} aria-label="Close" className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center cursor-pointer">
+              <button type="button" onClick={() => setSel(null)} aria-label="Close" className="gen-hit w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -624,7 +624,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
                   {linkedCount(selW) > 1 && <div className="text-[11px] font-bold text-amber-600">Linked to {linkedCount(selW)} copies: changes apply to all</div>}
                   <div className="text-[11px] text-slate-500">{cat.blurb}</div>
                 </div>
-                <button type="button" onClick={() => setSel(null)} aria-label="Close" className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center cursor-pointer">
+                <button type="button" onClick={() => setSel(null)} aria-label="Close" className="gen-hit w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center cursor-pointer">
                   <X className="w-4 h-4" />
                 </button>
               </div>
@@ -708,10 +708,10 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
                           <button type="button" onClick={() => setProps({ hide: isOn ? [...hidden, k] : hidden.filter((x) => x !== k) })} className={`flex-1 text-left text-xs font-bold cursor-pointer ${isOn ? 'text-slate-800' : 'text-slate-400 line-through'}`}>
                             {SCENARIOS.find((x) => x.key === k)?.label}
                           </button>
-                          <button type="button" aria-label="Left" onClick={() => mv(-1)} className="w-6 h-6 rounded text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer">
+                          <button type="button" aria-label="Left" onClick={() => mv(-1)} className="gen-hit w-6 h-6 rounded text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer">
                             <ArrowUp className="w-3.5 h-3.5" />
                           </button>
-                          <button type="button" aria-label="Right" onClick={() => mv(1)} className="w-6 h-6 rounded text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer">
+                          <button type="button" aria-label="Right" onClick={() => mv(1)} className="gen-hit w-6 h-6 rounded text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer">
                             <ArrowDown className="w-3.5 h-3.5" />
                           </button>
                         </li>
@@ -844,7 +844,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
                 <span className={h}>Accent Color</span>
                 <div className="flex gap-1.5 mt-1 flex-wrap">
                   {ACCENTS.map((c) => (
-                    <button key={c} type="button" aria-label={c} onClick={() => setProps({ accent: c })} className={`w-7 h-7 rounded-full cursor-pointer ${(selW.props.accent || '#1746b8') === c ? 'ring-2 ring-offset-2 ring-slate-900' : ''}`} style={{ background: c }} />
+                    <button key={c} type="button" aria-label={c} onClick={() => setProps({ accent: c })} className={`gen-hit w-7 h-7 rounded-full cursor-pointer ${(selW.props.accent || '#1746b8') === c ? 'ring-2 ring-offset-2 ring-slate-900' : ''}`} style={{ background: c }} />
                   ))}
                 </div>
               </div>
@@ -852,7 +852,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
                 <span className={h}>Background</span>
                 <div className="flex gap-1.5 mt-1 flex-wrap">
                   {BGS.map((c) => (
-                    <button key={c} type="button" aria-label={c} onClick={() => setProps({ bg: c })} className={`w-7 h-7 rounded-lg border border-slate-300 cursor-pointer ${(selW.props.bg || '#ffffff') === c ? 'ring-2 ring-offset-2 ring-slate-900' : ''}`} style={{ background: c }} />
+                    <button key={c} type="button" aria-label={c} onClick={() => setProps({ bg: c })} className={`gen-hit w-7 h-7 rounded-lg border border-slate-300 cursor-pointer ${(selW.props.bg || '#ffffff') === c ? 'ring-2 ring-offset-2 ring-slate-900' : ''}`} style={{ background: c }} />
                   ))}
                 </div>
               </div>
@@ -925,13 +925,13 @@ function ColumnPicker({ keys, onChange }: { keys: string[]; onChange: (k: string
         {keys.map((k, i) => (
           <li key={k} className="flex items-center gap-1 px-2 py-1">
             <span className="flex-1 text-xs font-bold text-slate-800">{metricOf(k)?.label ?? k}</span>
-            <button type="button" aria-label="Up" onClick={() => move(i, -1)} className="w-6 h-6 rounded text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer">
+            <button type="button" aria-label="Up" onClick={() => move(i, -1)} className="gen-hit w-6 h-6 rounded text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer">
               <ArrowUp className="w-3.5 h-3.5" />
             </button>
-            <button type="button" aria-label="Down" onClick={() => move(i, 1)} className="w-6 h-6 rounded text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer">
+            <button type="button" aria-label="Down" onClick={() => move(i, 1)} className="gen-hit w-6 h-6 rounded text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer">
               <ArrowDown className="w-3.5 h-3.5" />
             </button>
-            <button type="button" aria-label="Remove" onClick={() => onChange(keys.filter((x) => x !== k))} className="w-6 h-6 rounded text-slate-400 hover:text-red-600 flex items-center justify-center cursor-pointer">
+            <button type="button" aria-label="Remove" onClick={() => onChange(keys.filter((x) => x !== k))} className="gen-hit w-6 h-6 rounded text-slate-400 hover:text-red-600 flex items-center justify-center cursor-pointer">
               <X className="w-3.5 h-3.5" />
             </button>
           </li>

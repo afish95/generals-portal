@@ -261,7 +261,7 @@ export default function WorkoutsTab({ groups, exercises, openWorkoutId, openDate
 
 function SmallBtn({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button type="button" aria-label={label} title={label} onClick={onClick} className="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center cursor-pointer">
+    <button type="button" aria-label={label} title={label} onClick={onClick} className="gen-hit w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center cursor-pointer">
       {children}
     </button>
   )

@@ -92,7 +92,7 @@ export default function ThoughtTab() {
                 <div className="text-sm font-semibold text-slate-800">{t.body}</div>
                 {t.attribution && <div className="text-[11px] text-slate-500">— {t.attribution}</div>}
               </button>
-              <button type="button" aria-label="Delete Thought" onClick={() => remove(t)} className="w-8 h-8 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer">
+              <button type="button" aria-label="Delete Thought" onClick={() => remove(t)} className="gen-hit w-8 h-8 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer">
                 <Trash2 className="w-4 h-4" />
               </button>
             </li>

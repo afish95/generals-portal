@@ -52,7 +52,7 @@ export default function BullpenReportSheet({ sessionId, onClose }: { sessionId: 
   const date = s ? prettyDate(s.session_date, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : ''
 
   return (
-    <div className="fixed inset-0 z-[60] bg-[#f3f5f9] overflow-y-auto">
+    <div className="gen-wipe-up fixed inset-0 z-[60] bg-[#f3f5f9] overflow-y-auto">
       <div className="bg-gradient-to-b from-[#1746b8] to-[#1e54d4] text-white sticky top-0 z-10" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
         <div className="max-w-xl mx-auto px-4 py-3 flex items-center gap-3">
           <button type="button" onClick={onClose} aria-label="Close" className="w-11 h-11 rounded-2xl bg-white/15 border border-white/20 flex items-center justify-center cursor-pointer">

@@ -25,14 +25,14 @@ export default function GifPicker({ onPick, onClose }: { onPick: (g: Gif) => voi
 
   return (
     <div className="fixed inset-0 z-[70] flex items-end lg:items-center justify-center" role="dialog" aria-modal>
-      <button type="button" aria-label="Close" onClick={onClose} className="absolute inset-0 bg-slate-900/40 cursor-default" />
-      <div className="relative w-full max-w-md bg-white rounded-t-3xl lg:rounded-3xl p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-col gap-2 h-[70vh]">
+      <button type="button" aria-label="Close" onClick={onClose} className="gen-dim-in absolute inset-0 bg-slate-900/40 cursor-default" />
+      <div className="gen-wipe-up relative w-full max-w-md bg-white rounded-t-3xl lg:rounded-3xl p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-col gap-2 h-[70vh]">
         <div className="flex items-center gap-2">
           <div className="relative flex-1">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search GIPHY" className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-slate-100 text-base outline-none" />
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="w-9 h-9 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer">
+          <button type="button" onClick={onClose} aria-label="Close" className="gen-hit w-9 h-9 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer">
             <X className="w-4 h-4" />
           </button>
         </div>
