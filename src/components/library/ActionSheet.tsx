@@ -28,12 +28,12 @@ export default function ActionSheet({ title, actions, onClose, children }: { tit
   )
   return (
     <div className="fixed inset-0 z-[70] flex items-end lg:items-center justify-center" role="dialog" aria-modal>
-      <button type="button" aria-label="Close" onClick={onClose} className="absolute inset-0 bg-slate-900/40 cursor-default" />
-      <div className="relative w-full max-w-md bg-white rounded-t-3xl lg:rounded-3xl p-4 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-3 max-h-[85vh] overflow-y-auto">
+      <button type="button" aria-label="Close" onClick={onClose} className="gen-dim-in absolute inset-0 bg-slate-900/40 cursor-default" />
+      <div className="gen-wipe-up relative w-full max-w-md bg-white rounded-t-3xl lg:rounded-3xl p-4 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-3 max-h-[85vh] overflow-y-auto">
         <div className="mx-auto w-10 h-1 rounded-full bg-slate-200 lg:hidden" />
         <div className="flex items-center gap-2">
           <h3 className="flex-1 min-w-0 text-base font-extrabold text-slate-900 truncate">{title}</h3>
-          <button type="button" onClick={onClose} aria-label="Close" className="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer">
+          <button type="button" onClick={onClose} aria-label="Close" className="gen-hit w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer">
             <X className="w-4 h-4" />
           </button>
         </div>

@@ -1,0 +1,59 @@
+'use client'
+
+/**
+ * Pulse to confirm success, everywhere.
+ * Any successful save (Supabase write through the offline layer, or a write to our own /api routes) fires SAVED_EVENT.
+ * If the person tapped a button in the last few seconds and it's still on screen, that button pulses (green ring + bump)
+ * and Android phones give a short buzz. Background writes (read receipts, cache refreshes) are ignored.
+ */
+export const SAVED_EVENT = 'generals-saved'
+
+const QUIET = new Set(['message_reads', 'conversation_reads', 'dismissals', 'app_text_views', 'mark_conversation_read', 'mark_read', 'touch_last_seen', '/api/places', '/api/compare-sign', '/api/auto-notify', '/api/streak', 'notifications', 'push_subscriptions', 'get_or_create_direct', 'parent_count', 'parent_invite_info', 'player_scheduled_tools', 'rapsodo_team', 'scheduled_tool_players', 'scheduled_tools', 'chat_videos_to_expire'])
+
+let lastTap: { el: HTMLElement; at: number } | null = null
+let installed = false
+
+/** Bump an element with the success pulse. */
+export function pulse(el: Element | null | undefined) {
+  if (!(el instanceof HTMLElement) || !el.isConnected) return
+  el.classList.remove('gen-pulse')
+  void el.offsetWidth // restart the animation
+  el.classList.add('gen-pulse')
+  setTimeout(() => el.classList.remove('gen-pulse'), 600)
+}
+
+/** Tell the app a save went through (called by the data layer). */
+export function notifySaved(what?: string) {
+  if (typeof window === 'undefined') return
+  if (what && QUIET.has(what)) return
+  window.dispatchEvent(new CustomEvent(SAVED_EVENT, { detail: what }))
+}
+
+/** Mounted once by AppShell. */
+export function installFeedback() {
+  if (installed || typeof window === 'undefined') return
+  installed = true
+  window.addEventListener(
+    'pointerdown',
+    (e) => {
+      const el = (e.target as Element | null)?.closest?.('button, [role="button"], a[href]')
+      if (el instanceof HTMLElement) lastTap = { el, at: Date.now() }
+    },
+    { capture: true, passive: true },
+  )
+  let pending: ReturnType<typeof setTimeout> | null = null
+  window.addEventListener(SAVED_EVENT, () => {
+    if (!lastTap || Date.now() - lastTap.at > 6000) return
+    const target = lastTap.el
+    // one pulse per burst of writes (a save often writes several rows)
+    if (pending) clearTimeout(pending)
+    pending = setTimeout(() => {
+      pending = null
+      if (!target.isConnected) return
+      pulse(target)
+      try {
+        navigator.vibrate?.(12)
+      } catch {}
+    }, 40)
+  })
+}

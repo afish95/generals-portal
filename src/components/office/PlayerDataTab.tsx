@@ -240,7 +240,7 @@ function LogsTable({ athleteId }: { athleteId: string }) {
                   <td className="px-1 py-0.5 w-16">
                     <div className="flex items-center gap-1">
                       <Saved on={saved === l.id} />
-                      <button type="button" onClick={() => remove(l)} aria-label="Delete" className="w-7 h-7 rounded-lg text-slate-300 hover:text-red-600 hover:bg-red-50 flex items-center justify-center cursor-pointer">
+                      <button type="button" onClick={() => remove(l)} aria-label="Delete" className="gen-hit w-7 h-7 rounded-lg text-slate-300 hover:text-red-600 hover:bg-red-50 flex items-center justify-center cursor-pointer">
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
@@ -346,7 +346,7 @@ function ReadinessTable({ athleteId }: { athleteId: string }) {
                 <td className="px-1 py-0.5 w-16">
                   <div className="flex items-center gap-1">
                     <Saved on={saved === r.id} />
-                    <button type="button" onClick={() => remove(r)} aria-label="Delete" className="w-7 h-7 rounded-lg text-slate-300 hover:text-red-600 hover:bg-red-50 flex items-center justify-center cursor-pointer">
+                    <button type="button" onClick={() => remove(r)} aria-label="Delete" className="gen-hit w-7 h-7 rounded-lg text-slate-300 hover:text-red-600 hover:bg-red-50 flex items-center justify-center cursor-pointer">
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
@@ -435,7 +435,7 @@ function WeightTable({ athleteId }: { athleteId: string }) {
                 <td className="px-1 py-0.5 w-16">
                   <div className="flex items-center gap-1">
                     <Saved on={saved === r.id} />
-                    <button type="button" onClick={() => remove(r)} aria-label="Delete" className="w-7 h-7 rounded-lg text-slate-300 hover:text-red-600 hover:bg-red-50 flex items-center justify-center cursor-pointer">
+                    <button type="button" onClick={() => remove(r)} aria-label="Delete" className="gen-hit w-7 h-7 rounded-lg text-slate-300 hover:text-red-600 hover:bg-red-50 flex items-center justify-center cursor-pointer">
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>

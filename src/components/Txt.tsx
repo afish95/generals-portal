@@ -29,7 +29,7 @@ export default function Txt({ k, vars }: { k: TextKey; vars?: Record<string, str
         title="Edit wording"
         onClick={edit}
         onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && edit(e)}
-        className="inline-flex align-middle ml-1 p-0.5 rounded text-slate-300 hover:text-[#1746b8] cursor-pointer"
+        className="gen-hit inline-flex align-middle ml-1 p-0.5 rounded text-slate-300 hover:text-[#1746b8] cursor-pointer"
       >
         <Pencil className="w-3 h-3" />
       </span>

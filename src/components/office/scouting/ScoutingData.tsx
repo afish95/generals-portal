@@ -221,7 +221,7 @@ function Games() {
                     <span className="block text-[10px] font-bold text-slate-400">{oppName(g.opponent_id)}</span>
                   </span>
                 ))}
-                <button type="button" onClick={() => remove(g)} aria-label="Delete game" className="w-8 h-8 rounded-lg text-slate-400 hover:text-red-600 flex items-center justify-center cursor-pointer">
+                <button type="button" onClick={() => remove(g)} aria-label="Delete game" className="gen-hit w-8 h-8 rounded-lg text-slate-400 hover:text-red-600 flex items-center justify-center cursor-pointer">
                   <Trash2 className="w-4 h-4" />
                 </button>
               </li>

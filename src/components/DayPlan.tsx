@@ -1,5 +1,6 @@
 'use client'
 
+import { Grow, Morph } from '@/components/motion'
 import DirectionsButton from '@/components/DirectionsButton'
 import BaseballIcon from '@/components/BaseballIcon'
 import CoachEdit from '@/components/CoachEdit'
@@ -232,24 +233,25 @@ export default function DayPlan({
     const key = `${type}:${id}`
     const supabase = createClient()
     setBusy(key)
+    // Doherty: the tick changes on tap (optimistic); it flips back only if the save fails
+    const drop = (c: Set<string>) => {
+      const n = new Set(c)
+      n.delete(key)
+      return n
+    }
     if (checks.has(key)) {
+      setChecks(drop)
       const { error } = await supabase.from('plan_checks').delete().eq('athlete_id', athleteId).eq('check_date', day).eq('item_type', type).eq('item_id', id)
-      if (!error)
-        setChecks((c) => {
-          const n = new Set(c)
-          n.delete(key)
-          return n
-        })
+      if (error) setChecks((c) => new Set(c).add(key))
     } else {
+      setChecks((c) => new Set(c).add(key))
       let failed = false
       const gained = await withPointsDelta(athleteId, day, async () => {
         const { error } = await supabase.from('plan_checks').insert({ athlete_id: athleteId, check_date: day, item_type: type, item_id: id })
         failed = !!error
       })
-      if (!failed) {
-        setChecks((c) => new Set(c).add(key))
-        celebrate(key, gained)
-      }
+      if (failed) setChecks(drop)
+      else celebrate(key, gained)
     }
     setBusy(null)
     after()
@@ -350,7 +352,7 @@ export default function DayPlan({
           )}
         </div>
       )}
-      <ul className="divide-y divide-slate-100">
+      <ul className="gen-stage divide-y divide-slate-100">
         {/* ---- Schedule: games & practices (info only) ---- */}
         {events.filter((e) => kindOf(e.event_type) !== 'lift').sort((a, b) => KIND_ORDER.indexOf(kindOf(a.event_type)) - KIND_ORDER.indexOf(kindOf(b.event_type))).map((e, i, arr) => {
           const k = `e${e.id}`
@@ -377,7 +379,7 @@ export default function DayPlan({
                 onCheck={() => toggleCheck('event', e.id)}
               />
               {open === k && (
-                <div className="px-4 pb-4 space-y-2">
+                <Grow><div className="px-4 pb-4 space-y-2">
                   {e.location && (
                     <div className="flex items-center gap-2 flex-wrap">
                       <div className="text-xs font-semibold text-slate-600 flex items-center gap-1 min-w-0">
@@ -413,7 +415,7 @@ export default function DayPlan({
                     </Link>
                   )}
                   <CoachEdit href={`/office?tab=schedule&event=${e.id}`} label={e.series_id ? 'Edit Event · Repeat' : 'Edit Event'} className="ml-3" />
-                </div>
+                </div></Grow>
               )}
             </li>
             </Fragment>
@@ -441,7 +443,7 @@ export default function DayPlan({
                 onCheck={() => toggle('sleep')}
               />
               {open === 'sleep' && (
-                <div className="px-5 pb-4 pl-[4.25rem] flex items-center gap-2">
+                <Grow><div className="px-5 pb-4 pl-[4.25rem] flex items-center gap-2">
                   <input
                     inputMode="decimal"
                     value={hoursInput}
@@ -456,7 +458,7 @@ export default function DayPlan({
                       Save
                     </button>
                   )}
-                </div>
+                </div></Grow>
               )}
             </li>
 
@@ -478,9 +480,11 @@ export default function DayPlan({
                 onCheck={() => toggleCheck('class', 0)}
               />
               {open === 'class' && (
-                <p className="px-5 pb-4 pl-[4.25rem] text-xs text-slate-600">
-                  {school ? <Txt k="dayplan.class.help" /> : 'No school, so this doesn’t count today.'}
-                </p>
+                <Grow>
+                  <p className="px-5 pb-4 pl-[4.25rem] text-xs text-slate-600">
+                    {school ? <Txt k="dayplan.class.help" /> : 'No school, so this doesn’t count today.'}
+                  </p>
+                </Grow>
               )}
             </li>
           </>
@@ -506,7 +510,7 @@ export default function DayPlan({
             onCheck={() => setLift('done')}
           />
           {open === 'driveline' && (
-            <div className="px-5 pb-4 pl-[4.25rem] space-y-2">
+            <Grow><div className="px-5 pb-4 pl-[4.25rem] space-y-2">
               {teamLift && (
                 <div className="rounded-xl bg-purple-50 border border-purple-200 px-3 py-2 text-xs">
                   <div className="font-extrabold text-purple-800">{teamLift.title} · {timeRange(teamLift)}</div>
@@ -528,7 +532,7 @@ export default function DayPlan({
               <a href={DRIVELINE_APP_URL} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold">
                 Open Driveline Baseball <ExternalLink className="w-3.5 h-3.5" />
               </a>
-            </div>
+            </div></Grow>
           )}
         </li>
         )}
@@ -573,7 +577,7 @@ export default function DayPlan({
                 onCheck={() => toggleCheck('workout', w.id)}
               />
               {open === k && (
-                <div className="px-4 pb-4 space-y-2">
+                <Grow><div className="px-4 pb-4 space-y-2">
                   {canOff && interactive && (
                     <button
                       type="button"
@@ -669,7 +673,7 @@ export default function DayPlan({
                       )}
                     </div>
                   )}
-                </div>
+                </div></Grow>
               )}
             </li>
           )
@@ -693,11 +697,11 @@ export default function DayPlan({
               onCheck={() => toggleCheck('training', 0)}
             />
             {open === 'training' && (
-              <div className="px-4 pb-4 space-y-2">
+              <Grow><div className="px-4 pb-4 space-y-2">
                 <p className="pl-[3.25rem] text-xs text-slate-600"><Txt k="dayplan.training.help" /></p>
                 {dow.team && <DrillOfWeekCard drill={dow.team} />}
                 <LogStat athleteId={athleteId} date={day} interactive={interactive} />
-              </div>
+              </div></Grow>
             )}
           </li>
         )}
@@ -721,7 +725,7 @@ export default function DayPlan({
               onCheck={() => toggle('readiness')}
             />
             {open === 'readiness' && (
-              <div className="px-4 pb-4">
+              <Grow><div className="px-4 pb-4">
                 <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4">
                   {interactive ? (
                     <ReadinessCheckIn athleteId={athleteId} date={day} embedded onSaved={() => { setOpen(null); after() }} />
@@ -729,7 +733,7 @@ export default function DayPlan({
                     <p className="text-xs text-slate-500">{day > today ? 'Check in on the day.' : 'Too far back to change.'}</p>
                   )}
                 </div>
-              </div>
+              </div></Grow>
             )}
           </li>
         )}
@@ -774,7 +778,7 @@ function Row({
 }) {
   return (
     <div className="flex items-center gap-1 pr-2">
-      <button type="button" onClick={onClick} className="flex-1 min-w-0 flex items-center gap-3 pl-4 py-3 text-left cursor-pointer">
+      <button type="button" onClick={onClick} aria-expanded={open} className="flex-1 min-w-0 flex items-center gap-3 pl-4 py-3 text-left cursor-pointer">
         <span className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${tone}`}>{icon}</span>
         <div className="flex-1 min-w-0">
           <div className={`text-sm font-extrabold truncate ${checked && showCheck ? 'text-slate-400 line-through decoration-2' : 'text-slate-900'}`}>{title}</div>
@@ -789,20 +793,24 @@ function Row({
           disabled={busy || !interactive}
           aria-label={checked ? `Mark ${title} not done` : `Mark ${title} complete`}
           aria-pressed={checked}
-          className={`shrink-0 w-[4.5rem] flex flex-col items-center gap-1 py-2 ${interactive ? 'cursor-pointer' : 'cursor-default'} ${busy ? 'opacity-60' : ''}`}
+          className={`shrink-0 w-[4.5rem] flex flex-col items-center gap-1 py-2 ${interactive ? 'cursor-pointer' : 'cursor-default'}`}
         >
           {checked ? (
             <PopCircle amount={popping}>
-              <Check className="w-5 h-5" strokeWidth={3} />
+              <Morph state="on">
+                <Check className="w-5 h-5" strokeWidth={3} />
+              </Morph>
             </PopCircle>
           ) : (
             <span className={`w-10 h-10 rounded-full flex items-center justify-center bg-white border-[2.5px] text-slate-300 transition active:scale-90 ${interactive ? 'border-slate-300' : 'border-dashed border-slate-200'}`}>
-              <Check className="w-5 h-5" strokeWidth={3} />
+              <Morph state="off">
+                <Check className="w-5 h-5" strokeWidth={3} />
+              </Morph>
             </span>
           )}
-          <span className={`text-[9px] font-extrabold uppercase tracking-wide leading-none ${checked ? 'text-emerald-600' : 'text-slate-400'}`}>
+          <Morph state={checked} className={`text-[9px] font-extrabold uppercase tracking-wide leading-none ${checked ? 'text-emerald-600' : 'text-slate-400'}`}>
             {checked ? 'Complete' : idleLabel}
-          </span>
+          </Morph>
         </button>
       )}
     </div>

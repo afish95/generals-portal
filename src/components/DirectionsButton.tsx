@@ -34,15 +34,15 @@ export default function DirectionsButton({ e, label = 'Directions', className, c
       </button>
       {open && (
         <div className="fixed inset-0 z-[80] flex items-end lg:items-center justify-center" role="dialog" aria-modal onClick={(ev) => ev.stopPropagation()}>
-          <button type="button" aria-label="Close" onClick={() => setOpen(false)} className="absolute inset-0 bg-slate-900/40 cursor-default" />
-          <div className="relative w-full max-w-md bg-white rounded-t-3xl lg:rounded-3xl p-4 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-3">
+          <button type="button" aria-label="Close" onClick={() => setOpen(false)} className="gen-dim-in absolute inset-0 bg-slate-900/40 cursor-default" />
+          <div className="gen-wipe-up relative w-full max-w-md bg-white rounded-t-3xl lg:rounded-3xl p-4 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-3">
             <div className="mx-auto w-10 h-1 rounded-full bg-slate-200 lg:hidden" />
             <div className="flex items-start gap-2">
               <div className="flex-1 min-w-0">
                 <h3 className="text-base font-extrabold text-slate-900">Directions</h3>
                 {place && <p className="text-xs font-semibold text-slate-500 truncate">{place}</p>}
               </div>
-              <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer">
+              <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="gen-hit w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>

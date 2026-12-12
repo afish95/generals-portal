@@ -316,13 +316,13 @@ export function StaffScheduleList() {
       {view !== 'list' && (
         <div className={`${card} p-3`}>
           <div className="flex items-center justify-between mb-2">
-            <button type="button" onClick={() => shift(-1)} aria-label="Previous" className="w-9 h-9 rounded-xl bg-slate-50 flex items-center justify-center cursor-pointer">
+            <button type="button" onClick={() => shift(-1)} aria-label="Previous" className="gen-hit w-9 h-9 rounded-xl bg-slate-50 flex items-center justify-center cursor-pointer">
               <ChevronLeft className="w-4 h-4 text-slate-600" />
             </button>
             <button type="button" onClick={() => (setCursor(today), setDay(today))} className="text-sm font-black text-slate-900 cursor-pointer">
               {title}
             </button>
-            <button type="button" onClick={() => shift(1)} aria-label="Next" className="w-9 h-9 rounded-xl bg-slate-50 flex items-center justify-center cursor-pointer">
+            <button type="button" onClick={() => shift(1)} aria-label="Next" className="gen-hit w-9 h-9 rounded-xl bg-slate-50 flex items-center justify-center cursor-pointer">
               <ChevronRight className="w-4 h-4 text-slate-600" />
             </button>
           </div>

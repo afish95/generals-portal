@@ -346,8 +346,8 @@ function BoardEditor({ board, groups, count, onClose, onSaved }: { board: Board 
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#0b1f55]/40 flex items-end sm:items-center justify-center p-0 sm:p-6 lg:left-[var(--side-w,220px)]" onClick={onClose}>
-      <div className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-5 space-y-3 max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+    <div className="gen-dim-in fixed inset-0 z-50 bg-[#0b1f55]/40 flex items-end sm:items-center justify-center p-0 sm:p-6 lg:left-[var(--side-w,220px)]" onClick={onClose}>
+      <div className="gen-wipe-up bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-5 space-y-3 max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between">
           <div className="text-base font-extrabold text-slate-900">{board ? 'Edit Board' : 'New Sandbox Board'}</div>
           <button type="button" onClick={onClose} aria-label="Close" className="p-2 rounded-xl bg-slate-100 cursor-pointer">

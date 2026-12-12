@@ -45,7 +45,7 @@ export default function ArsenalPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2">
-        <button type="button" onClick={() => router.back()} aria-label="Back" className="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center cursor-pointer">
+        <button type="button" onClick={() => router.back()} aria-label="Back" className="gen-hit w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center cursor-pointer">
           <ChevronLeft className="w-4 h-4" />
         </button>
         <h1 className="text-lg font-black text-slate-900 flex-1">Arsenal Report</h1>

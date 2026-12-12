@@ -18,6 +18,13 @@ const panel = 'bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs spa
 const FS_KEY = 'generals.scout.fullscreen'
 
 /** Coach Office → Scouting → a report tab: team/player filters, a multi-page canvas of charts, Chart + Format panels, Save, Print. */
+/** Hick's law: the charts coaches reach for first; everything else sits behind More Charts */
+const TOP_CHARTS: Record<'offense' | 'defense' | 'pitching', string[]> = {
+  offense: ['title', 'lineup', 'spray', 'hittercard', 'text'],
+  defense: ['posrow', 'posgrid', 'spray', 'pocketcard', 'text'],
+  pitching: ['title', 'text'],
+}
+
 export default function ReportBuilder({ kind }: { kind: ReportKind }) {
   const opps = useOpponents()
   const [f, setF] = useFilters(kind)
@@ -56,6 +63,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
   const [multi, setMulti] = useState(false)
   const [hoverPage, setHoverPage] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+  const [moreCharts, setMoreCharts] = useState(false)
   const [pickPlayers, setPickPlayers] = useState(false)
   const [history, setHistory] = useState<ReportDoc[]>([])
   const [full, setFull] = useState(false)
@@ -477,7 +485,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
             <div className="rounded-2xl bg-slate-50 border border-slate-200 p-2 space-y-1">
               <div className="text-[11px] font-bold text-slate-500 px-1">Adds to page {doc.pages.findIndex((p) => p.id === targetPage?.id) + 1} (the selected chart’s page, or the last page)</div>
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-1">
-                {typesFor(kind).map((c) => (
+                {(moreCharts || kind === 'pitching' ? typesFor(kind) : typesFor(kind).filter((c) => TOP_CHARTS[kind].includes(c.type))).map((c) => (
                   <button key={c.type} type="button" onClick={() => addWidget(c.type)} className="text-left rounded-xl p-1.5 bg-white hover:bg-blue-50 border border-slate-100 cursor-pointer flex gap-2 items-start">
                     <ChartThumb type={c.type} ctx={ctx} />
                     <span className="min-w-0 pt-0.5">
@@ -486,6 +494,11 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
                     </span>
                   </button>
                 ))}
+                {kind !== 'pitching' && typesFor(kind).length > TOP_CHARTS[kind].length && (
+                  <button type="button" onClick={() => setMoreCharts(!moreCharts)} className="rounded-xl px-2.5 py-1.5 bg-white border border-dashed border-slate-300 text-xs font-extrabold text-[#1746b8] cursor-pointer min-h-11">
+                    {moreCharts ? 'Fewer Charts' : `More Charts (${typesFor(kind).filter((c) => !TOP_CHARTS[kind].includes(c.type)).length})`}
+                  </button>
+                )}
                 {kind !== 'pitching' && (
                   <button type="button" onClick={addHitterCards} className="text-left rounded-xl px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 cursor-pointer">
                     <div className="text-xs font-extrabold text-[#1746b8]">{kind === 'defense' ? 'Positioning Rows' : 'Hitter Cards'} for Every Picked Hitter</div>
@@ -591,7 +604,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
                 <div className="text-sm font-extrabold text-slate-900">{selWs.length} Charts Selected</div>
                 <div className="text-[11px] text-slate-500">{selWs.map((w) => catalogOf(w.type).label).join(', ')}</div>
               </div>
-              <button type="button" onClick={() => setSel(null)} aria-label="Close" className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center cursor-pointer">
+              <button type="button" onClick={() => setSel(null)} aria-label="Close" className="gen-hit w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -624,7 +637,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
                   {linkedCount(selW) > 1 && <div className="text-[11px] font-bold text-amber-600">Linked to {linkedCount(selW)} copies: changes apply to all</div>}
                   <div className="text-[11px] text-slate-500">{cat.blurb}</div>
                 </div>
-                <button type="button" onClick={() => setSel(null)} aria-label="Close" className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center cursor-pointer">
+                <button type="button" onClick={() => setSel(null)} aria-label="Close" className="gen-hit w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center cursor-pointer">
                   <X className="w-4 h-4" />
                 </button>
               </div>
@@ -708,10 +721,10 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
                           <button type="button" onClick={() => setProps({ hide: isOn ? [...hidden, k] : hidden.filter((x) => x !== k) })} className={`flex-1 text-left text-xs font-bold cursor-pointer ${isOn ? 'text-slate-800' : 'text-slate-400 line-through'}`}>
                             {SCENARIOS.find((x) => x.key === k)?.label}
                           </button>
-                          <button type="button" aria-label="Left" onClick={() => mv(-1)} className="w-6 h-6 rounded text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer">
+                          <button type="button" aria-label="Left" onClick={() => mv(-1)} className="gen-hit w-6 h-6 rounded text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer">
                             <ArrowUp className="w-3.5 h-3.5" />
                           </button>
-                          <button type="button" aria-label="Right" onClick={() => mv(1)} className="w-6 h-6 rounded text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer">
+                          <button type="button" aria-label="Right" onClick={() => mv(1)} className="gen-hit w-6 h-6 rounded text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer">
                             <ArrowDown className="w-3.5 h-3.5" />
                           </button>
                         </li>
@@ -844,7 +857,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
                 <span className={h}>Accent Color</span>
                 <div className="flex gap-1.5 mt-1 flex-wrap">
                   {ACCENTS.map((c) => (
-                    <button key={c} type="button" aria-label={c} onClick={() => setProps({ accent: c })} className={`w-7 h-7 rounded-full cursor-pointer ${(selW.props.accent || '#1746b8') === c ? 'ring-2 ring-offset-2 ring-slate-900' : ''}`} style={{ background: c }} />
+                    <button key={c} type="button" aria-label={c} onClick={() => setProps({ accent: c })} className={`gen-hit w-7 h-7 rounded-full cursor-pointer ${(selW.props.accent || '#1746b8') === c ? 'ring-2 ring-offset-2 ring-slate-900' : ''}`} style={{ background: c }} />
                   ))}
                 </div>
               </div>
@@ -852,7 +865,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
                 <span className={h}>Background</span>
                 <div className="flex gap-1.5 mt-1 flex-wrap">
                   {BGS.map((c) => (
-                    <button key={c} type="button" aria-label={c} onClick={() => setProps({ bg: c })} className={`w-7 h-7 rounded-lg border border-slate-300 cursor-pointer ${(selW.props.bg || '#ffffff') === c ? 'ring-2 ring-offset-2 ring-slate-900' : ''}`} style={{ background: c }} />
+                    <button key={c} type="button" aria-label={c} onClick={() => setProps({ bg: c })} className={`gen-hit w-7 h-7 rounded-lg border border-slate-300 cursor-pointer ${(selW.props.bg || '#ffffff') === c ? 'ring-2 ring-offset-2 ring-slate-900' : ''}`} style={{ background: c }} />
                   ))}
                 </div>
               </div>
@@ -925,13 +938,13 @@ function ColumnPicker({ keys, onChange }: { keys: string[]; onChange: (k: string
         {keys.map((k, i) => (
           <li key={k} className="flex items-center gap-1 px-2 py-1">
             <span className="flex-1 text-xs font-bold text-slate-800">{metricOf(k)?.label ?? k}</span>
-            <button type="button" aria-label="Up" onClick={() => move(i, -1)} className="w-6 h-6 rounded text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer">
+            <button type="button" aria-label="Up" onClick={() => move(i, -1)} className="gen-hit w-6 h-6 rounded text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer">
               <ArrowUp className="w-3.5 h-3.5" />
             </button>
-            <button type="button" aria-label="Down" onClick={() => move(i, 1)} className="w-6 h-6 rounded text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer">
+            <button type="button" aria-label="Down" onClick={() => move(i, 1)} className="gen-hit w-6 h-6 rounded text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer">
               <ArrowDown className="w-3.5 h-3.5" />
             </button>
-            <button type="button" aria-label="Remove" onClick={() => onChange(keys.filter((x) => x !== k))} className="w-6 h-6 rounded text-slate-400 hover:text-red-600 flex items-center justify-center cursor-pointer">
+            <button type="button" aria-label="Remove" onClick={() => onChange(keys.filter((x) => x !== k))} className="gen-hit w-6 h-6 rounded text-slate-400 hover:text-red-600 flex items-center justify-center cursor-pointer">
               <X className="w-3.5 h-3.5" />
             </button>
           </li>

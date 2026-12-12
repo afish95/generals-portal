@@ -25,7 +25,7 @@ export default function CoachEdit({ href, label = 'Edit', className = '' }: { hr
       tabIndex={0}
       onClick={go}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && go(e)}
-      className={`inline-flex items-center gap-1 text-[11px] font-extrabold text-[#1746b8] cursor-pointer hover:underline ${className}`}
+      className={`gen-hit inline-flex items-center gap-1 text-[11px] font-extrabold text-[#1746b8] cursor-pointer hover:underline ${className}`}
     >
       <Pencil className="w-3 h-3" /> {label}
     </span>
