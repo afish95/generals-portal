@@ -83,6 +83,9 @@ type TabKey = (typeof SECTIONS)[number]['subs'][number]['key']
 const ALL_KEYS = SECTIONS.flatMap((s) => s.subs.map((x) => x.key as string))
 const sectionOf = (k: TabKey) => SECTIONS.find((s) => s.subs.some((x) => x.key === k))!
 const MAIN = SECTIONS.map((s) => ({ key: s.key, label: s.label }))
+/** Hick's law: Training shows 3 everyday tabs + Library; the library pieces sit one level down */
+const LIBRARY: TabKey[] = ['progressions', 'drills', 'workouts']
+const LIB_LABEL: Record<string, string> = { progressions: 'Progressions', drills: 'Drills', workouts: 'Daily' }
 /** Last Office tab this browser session, so coming back (e.g. from a print view) lands where you were */
 const TAB_KEY = 'generals.officeTab'
 
@@ -90,8 +93,10 @@ export default function CoachOfficePage() {
   const { isCoach } = useProfile()
   const [tab, setTabRaw] = useState<TabKey>('assignments')
   const lastSub = useRef<Record<string, TabKey>>({})
+  const lastLib = useRef<TabKey>('progressions')
   const setTab = (k: TabKey) => {
     lastSub.current[sectionOf(k).key] = k
+    if (LIBRARY.includes(k)) lastLib.current = k
     setTabRaw(k)
     try {
       sessionStorage.setItem(TAB_KEY, k)
@@ -176,7 +181,26 @@ export default function CoachOfficePage() {
           </button>
         ))}
       </div>
-      <SubTabs<TabKey> tabs={section.subs.map((x) => ({ key: x.key as TabKey, label: x.label }))} active={tab} onChange={pickTab} />
+      {section.key === 'training' ? (
+        <>
+          <SubTabs<TabKey | 'library'>
+            tabs={[...section.subs.filter((x) => !LIBRARY.includes(x.key as TabKey)).map((x) => ({ key: x.key as TabKey, label: x.label })), { key: 'library', label: 'Library' }]}
+            active={LIBRARY.includes(tab) ? 'library' : tab}
+            onChange={(k) => pickTab(k === 'library' ? (LIBRARY.includes(lastLib.current) ? lastLib.current : 'progressions') : k)}
+          />
+          {LIBRARY.includes(tab) && (
+            <div className="-mt-2 mb-4 inline-flex rounded-full bg-slate-100 p-1 gap-1">
+              {LIBRARY.map((k) => (
+                <button key={k} type="button" onClick={() => pickTab(k)} className={`min-h-9 px-3.5 rounded-full text-xs font-extrabold cursor-pointer ${tab === k ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-500'}`}>
+                  {LIB_LABEL[k]}
+                </button>
+              ))}
+            </div>
+          )}
+        </>
+      ) : (
+        <SubTabs<TabKey> tabs={section.subs.map((x) => ({ key: x.key as TabKey, label: x.label }))} active={tab} onChange={pickTab} />
+      )}
       {tab === 'schedule' && <ScheduleTab groups={groups} openEventId={openEventId} />}
       {tab === 'assignments' && (
         <AssignmentsTab exercises={exercises} onOpenLibrary={(s) => pickTab(s)} />

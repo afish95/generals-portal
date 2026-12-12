@@ -88,6 +88,8 @@ const metricOptions = (): [string, string][] => ALL_METRICS.map((m) => [m.key, `
 const periodOptions = (): [string, string][] => (['week', '30d', 'all'] as Period[]).map((p) => [p, PERIOD_LABEL[p]])
 
 // ----- templates -----
+const USE_KEY = 'generals.gfx.used'
+const TOP_TEMPLATES = ['leaderboard', 'prs', 'gameday', 'final']
 const TEMPLATES: Tpl[] = [
   {
     id: 'leaderboard',
@@ -326,6 +328,11 @@ export default function GraphicsTab() {
 
   const choose = (t: Tpl) => {
     if (!d) return
+    try {
+      const used = JSON.parse(localStorage.getItem(USE_KEY) || '{}') as Record<string, number>
+      used[t.id] = (used[t.id] || 0) + 1
+      localStorage.setItem(USE_KEY, JSON.stringify(used))
+    } catch {}
     setO(t.defaults(d))
     setOpen(t)
     setMsg(null)
@@ -388,7 +395,16 @@ export default function GraphicsTab() {
       return `Posted to ${ch?.kind === 'team' ? '# everyone' : `# ${ch?.title || 'chat'}`}.`
     })
 
-  const gallery = useMemo(() => TEMPLATES, [])
+  // Hick's law: show the 4 templates this coach uses most (first visit: the weekly staples); the rest sit behind More Templates
+  const [showAll, setShowAll] = useState(false)
+  const gallery = useMemo(() => {
+    let used: Record<string, number> = {}
+    try {
+      used = JSON.parse(localStorage.getItem(USE_KEY) || '{}')
+    } catch {}
+    const rank = (t: Tpl) => (used[t.id] || 0) * 10 + (TOP_TEMPLATES.includes(t.id) ? 5 - TOP_TEMPLATES.indexOf(t.id) : 0)
+    return [...TEMPLATES].sort((a, b) => rank(b) - rank(a))
+  }, [open])
 
   if (!d && gfxError) return <LoadRetry what="stats for your graphics" onRetry={gfxRetry} className="my-6" />
   if (!d)
@@ -451,7 +467,7 @@ export default function GraphicsTab() {
         <p className="text-xs font-semibold text-slate-500">Live from your stats. Tap a template, tweak it, then download, share or post it to a chat.</p>
       </div>
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
-        {gallery.map((t) => (
+        {(showAll ? gallery : gallery.slice(0, 4)).map((t) => (
           <button key={t.id} type="button" onClick={() => choose(t)} className="text-left rounded-3xl bg-white border border-slate-200 shadow-xs overflow-hidden cursor-pointer hover:shadow-md transition">
             <div className="bg-slate-950 [&_svg]:w-full [&_svg]:h-auto [&_svg]:block pointer-events-none">
               <t.Art d={d} o={t.defaults(d)} />
@@ -463,6 +479,11 @@ export default function GraphicsTab() {
           </button>
         ))}
       </div>
+      {gallery.length > 4 && (
+        <button type="button" onClick={() => setShowAll(!showAll)} className="w-full min-h-11 rounded-2xl bg-white border border-slate-200 text-sm font-extrabold text-[#1746b8] cursor-pointer">
+          {showAll ? 'Fewer Templates' : `More Templates (${gallery.length - 4})`}
+        </button>
+      )}
     </div>
   )
 }

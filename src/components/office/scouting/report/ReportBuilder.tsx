@@ -18,6 +18,13 @@ const panel = 'bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs spa
 const FS_KEY = 'generals.scout.fullscreen'
 
 /** Coach Office → Scouting → a report tab: team/player filters, a multi-page canvas of charts, Chart + Format panels, Save, Print. */
+/** Hick's law: the charts coaches reach for first; everything else sits behind More Charts */
+const TOP_CHARTS: Record<'offense' | 'defense' | 'pitching', string[]> = {
+  offense: ['title', 'lineup', 'spray', 'hittercard', 'text'],
+  defense: ['posrow', 'posgrid', 'spray', 'pocketcard', 'text'],
+  pitching: ['title', 'text'],
+}
+
 export default function ReportBuilder({ kind }: { kind: ReportKind }) {
   const opps = useOpponents()
   const [f, setF] = useFilters(kind)
@@ -56,6 +63,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
   const [multi, setMulti] = useState(false)
   const [hoverPage, setHoverPage] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+  const [moreCharts, setMoreCharts] = useState(false)
   const [pickPlayers, setPickPlayers] = useState(false)
   const [history, setHistory] = useState<ReportDoc[]>([])
   const [full, setFull] = useState(false)
@@ -477,7 +485,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
             <div className="rounded-2xl bg-slate-50 border border-slate-200 p-2 space-y-1">
               <div className="text-[11px] font-bold text-slate-500 px-1">Adds to page {doc.pages.findIndex((p) => p.id === targetPage?.id) + 1} (the selected chart’s page, or the last page)</div>
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-1">
-                {typesFor(kind).map((c) => (
+                {(moreCharts || kind === 'pitching' ? typesFor(kind) : typesFor(kind).filter((c) => TOP_CHARTS[kind].includes(c.type))).map((c) => (
                   <button key={c.type} type="button" onClick={() => addWidget(c.type)} className="text-left rounded-xl p-1.5 bg-white hover:bg-blue-50 border border-slate-100 cursor-pointer flex gap-2 items-start">
                     <ChartThumb type={c.type} ctx={ctx} />
                     <span className="min-w-0 pt-0.5">
@@ -486,6 +494,11 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
                     </span>
                   </button>
                 ))}
+                {kind !== 'pitching' && typesFor(kind).length > TOP_CHARTS[kind].length && (
+                  <button type="button" onClick={() => setMoreCharts(!moreCharts)} className="rounded-xl px-2.5 py-1.5 bg-white border border-dashed border-slate-300 text-xs font-extrabold text-[#1746b8] cursor-pointer min-h-11">
+                    {moreCharts ? 'Fewer Charts' : `More Charts (${typesFor(kind).filter((c) => !TOP_CHARTS[kind].includes(c.type)).length})`}
+                  </button>
+                )}
                 {kind !== 'pitching' && (
                   <button type="button" onClick={addHitterCards} className="text-left rounded-xl px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 cursor-pointer">
                     <div className="text-xs font-extrabold text-[#1746b8]">{kind === 'defense' ? 'Positioning Rows' : 'Hitter Cards'} for Every Picked Hitter</div>
