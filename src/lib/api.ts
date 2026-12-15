@@ -2,6 +2,7 @@
 
 import { createClient } from '@/lib/supabase'
 import { notifySaved } from '@/lib/feedback'
+import { clearReadCache } from '@/lib/offline'
 
 /** Calls one of our own API routes with the signed-in user's token. */
 export async function callApi<T = Record<string, unknown>>(
@@ -18,7 +19,10 @@ export async function callApi<T = Record<string, unknown>>(
     })
     const json = await res.json().catch(() => ({}))
     if (!res.ok) return { ok: false, error: json.error || `Request failed (${res.status})` }
-    if ((init.method || 'POST') !== 'GET') notifySaved(path)
+    if ((init.method || 'POST') !== 'GET') {
+      clearReadCache()
+      notifySaved(path)
+    }
     return { ok: true, data: json as T }
   } catch {
     return { ok: false, error: 'Network error. Try again.' }
