@@ -351,8 +351,67 @@ export async function offlineFetch(input: RequestInfo | URL, init?: RequestInit)
   return isRead ? read(req, url, method, table, body, user) : write(req, url, method, table, rpc, body, user)
 }
 
+// ----- short memory cache + in-flight sharing for reads (smooth under load) -----
+// When many phones open the app at once, the same screen data was asked for over and over (remounts, several cards
+// asking for the same table). Identical reads now share one request, and answers are reused briefly:
+// 5 minutes for reference data that rarely changes, 20 seconds for everything else. Any write clears that table
+// (and every RPC result, since points/leaderboards read many tables). Chat and notifications are never held.
+type Mem = { text: string; status: number; headers: Record<string, string>; at: number }
+const mem = new Map<string, Mem>()
+const inflight = new Map<string, Promise<Mem | Response>>()
+const LONG_TTL = new Set(['team_groups', 'school_days_off', 'bullpen_scripts', 'notify_settings', 'app_text', 'drills_of_week', 'exercises', 'thoughts_of_week', 'opponents', 'library_folders', 'progressions', 'progression_items', 'workout_templates', 'workout_template_items', 'programs', 'program_days', 'practice_templates', 'college_pitch_benchmarks'])
+const NO_HOLD = new Set(['messages', 'message_reads', 'message_reactions', 'conversations', 'conversation_members', 'notifications', 'announcements', 'dismissals'])
+const NO_HOLD_RPC = new Set(['my_unread_count', 'my_conversations', 'conversations_for', 'conversation_reads', 'unread_counts'])
+const ttlOf = (table: string, url: URL) => {
+  if (table === 'rpc') return NO_HOLD_RPC.has(url.pathname.split('/').pop() || '') ? 0 : 20_000
+  if (NO_HOLD.has(table)) return 0
+  return LONG_TTL.has(table) ? 300_000 : 20_000
+}
+/** Forget held reads: one table (and all RPC results), or everything. */
+export function clearReadCache(table?: string) {
+  if (!table) return mem.clear()
+  for (const k of [...mem.keys()]) if (k.includes(`|/rest/v1/${table}`) || k.includes('|/rest/v1/rpc/')) mem.delete(k)
+}
+
 async function read(req: Request, url: URL, method: string, table: string, body: string | null, user: string): Promise<Response> {
   const k = [user, method, url.pathname + url.search, body || '', req.headers.get('accept') || '', req.headers.get('prefer') || ''].join('|')
+  // not while this person has changes waiting to upload to this table (those are layered onto each fresh read)
+  const me = currentUserId()
+  const pendingHere = table !== 'rpc' && queue.some((q) => q.table === table && q.user === me)
+  const ttl = navigator.onLine && !pendingHere ? ttlOf(table, url) : 0
+  if (ttl) {
+    const hit = mem.get(k)
+    if (hit && Date.now() - hit.at < ttl) return respondMem(hit)
+    const running = inflight.get(k)
+    if (running) {
+      const r = await running
+      return r instanceof Response ? r.clone() : respondMem(r)
+    }
+    const p = readNet(req, url, method, table, body, user, k).then(async (res) => {
+      if (!res.ok || res.headers.get('x-generals-offline')) return res
+      const text = method === 'HEAD' ? '' : await res.clone().text()
+      const headers: Record<string, string> = {}
+      res.headers.forEach((v, h) => (headers[h] = v))
+      const m: Mem = { text, status: res.status, headers, at: Date.now() }
+      mem.set(k, m)
+      return m
+    })
+    inflight.set(k, p)
+    try {
+      const r = await p
+      return r instanceof Response ? r.clone() : respondMem(r)
+    } finally {
+      inflight.delete(k)
+    }
+  }
+  return readNet(req, url, method, table, body, user, k)
+
+  function respondMem(m: Mem) {
+    return new Response(method === 'HEAD' ? null : m.text, { status: m.status, headers: m.headers })
+  }
+}
+
+async function readNet(req: Request, url: URL, method: string, table: string, body: string | null, user: string, k: string): Promise<Response> {
   const fromCache = async () => {
     const c = await idb<Cached>('cache', 'readonly', (s) => s.get(k))
     if (!c) return null
@@ -391,6 +450,8 @@ async function read(req: Request, url: URL, method: string, table: string, body:
 
 async function write(req: Request, url: URL, method: string, table: string, rpc: string | undefined, body: string | null, user: string): Promise<Response> {
   const r = await writeRaw(req, url, method, table, rpc, body, user)
+  // Held reads of this table (and every RPC result) are dropped so the next read sees the change
+  clearReadCache(rpc ? undefined : table)
   // Pulse to confirm success (src/lib/feedback.ts): only for writes that went through or were safely queued
   if (r.status < 300) notifySaved(rpc || table)
   return r

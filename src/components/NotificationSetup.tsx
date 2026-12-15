@@ -32,8 +32,15 @@ export default function NotificationSetup(_props: { hideWhenOn?: boolean }) {
 
   const saveSubscription = useCallback(
     async (sub: PushSubscription) => {
-      const { data: { user } } = await supabase.auth.getUser()
+      // Local session (no server round trip); the subscription is re-saved at most once a day per device
+      const { data: { session } } = await supabase.auth.getSession()
+      const user = session?.user
       if (!user) return false
+      const mark = `${user.id}|${sub.endpoint}`
+      try {
+        const last = JSON.parse(localStorage.getItem('generals.pushSaved') || 'null') as { mark: string; at: number } | null
+        if (last && last.mark === mark && Date.now() - last.at < 86_400_000) return true
+      } catch {}
       const json = sub.toJSON()
       const { error } = await supabase.from('push_subscriptions').upsert(
         {
@@ -45,6 +52,10 @@ export default function NotificationSetup(_props: { hideWhenOn?: boolean }) {
         },
         { onConflict: 'endpoint' }
       )
+      if (!error)
+        try {
+          localStorage.setItem('generals.pushSaved', JSON.stringify({ mark, at: Date.now() }))
+        } catch {}
       return !error
     },
     [supabase]
