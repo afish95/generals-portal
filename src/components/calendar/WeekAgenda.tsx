@@ -1,11 +1,11 @@
 'use client'
 
+import EditEventButton from '@/components/EditEventButton'
 import RsvpButtons from '@/components/RsvpButtons'
 import PlayerRollCall from '@/components/coach/PlayerRollCall'
 import { rsvpable } from '@/lib/rsvp'
 import { Grow } from '@/components/motion'
 import DirectionsButton from '@/components/DirectionsButton'
-import CoachEdit from '@/components/CoachEdit'
 import CoachRollCall from '@/components/staff/CoachRollCall'
 import { useState } from 'react'
 import { Dumbbell, FileDown, MapPin, Users } from 'lucide-react'
@@ -149,7 +149,7 @@ function EventBlock({ e, open, onToggle, who, isCoach }: { e: ScheduleEvent; ope
                 <FileDown className="w-3 h-3" /> Practice Plan
               </a>
             )}
-            <CoachEdit href={e.id < 0 ? '/office?tab=programs' : `/office?tab=schedule&event=${e.id}`} label={e.id < 0 ? 'Edit Lifting Program' : e.series_id ? 'Edit Event · Repeat' : 'Edit Event'} />
+            <EditEventButton e={e} />
           </div>
         </div></Grow>
       )}
