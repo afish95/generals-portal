@@ -1,5 +1,6 @@
 'use client'
 
+import EditEventButton, { useScheduleVersion } from '@/components/EditEventButton'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { localDate, prettyDate } from '@/lib/training'
@@ -24,6 +25,7 @@ export default function RsvpsTab({ groups }: { groups: { id: number; name: strin
   const [events, setEvents] = useState<ScheduleEvent[] | null>(null)
   const [error, setError] = useState(false)
   const [tick, setTick] = useState(0)
+  const scheduleV = useScheduleVersion()
   useEffect(() => {
     const today = localDate()
     const end = new Date(today + 'T12:00:00')
@@ -32,7 +34,7 @@ export default function RsvpsTab({ groups }: { groups: { id: number; name: strin
     setError(false)
     createClient()
       .from('team_schedule')
-      .select('id, title, event_type, event_date, start_time, end_time, location, location_url, group_ids, is_cancelled')
+      .select('id, title, event_type, event_date, start_time, end_time, location, location_url, group_ids, is_cancelled, series_id')
       .gte('event_date', today)
       .lte('event_date', end.toISOString().slice(0, 10))
       .order('event_date')
@@ -41,7 +43,7 @@ export default function RsvpsTab({ groups }: { groups: { id: number; name: strin
         if (err) return setError(true)
         setEvents(((data as ScheduleEvent[]) || []).filter(rsvpable))
       })
-  }, [days, tick])
+  }, [days, tick, scheduleV])
   const gName = new Map(groups.map((g) => [g.id, g.name]))
   const shown = (events || []).filter((e) => kind === 'all' || kindOf(e.event_type) === kind)
   const chip = (on: boolean) => `min-h-9 px-3.5 rounded-full text-xs font-extrabold cursor-pointer ${on ? 'bg-[#1746b8] text-white' : 'bg-white border border-slate-200 text-slate-600'}`
@@ -87,6 +89,7 @@ export default function RsvpsTab({ groups }: { groups: { id: number; name: strin
               <PlayerRollCall e={e} />
               <CoachRollCall e={e} />
               <RsvpButtons e={e} compact />
+              <EditEventButton e={e} />
             </div>
           )
         })}

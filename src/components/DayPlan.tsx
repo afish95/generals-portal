@@ -1,5 +1,6 @@
 'use client'
 
+import EditEventButton, { useScheduleVersion } from '@/components/EditEventButton'
 import RsvpButtons from '@/components/RsvpButtons'
 import PlayerRollCall from '@/components/coach/PlayerRollCall'
 import { rsvpable } from '@/lib/rsvp'
@@ -74,6 +75,7 @@ export default function DayPlan({
   alumni?: boolean
 }) {
   const day = date ?? localDate()
+  const scheduleV = useScheduleVersion()
   const today = localDate()
   // Players check items off for today and the past week (to catch up on forgotten items); older days are read-only.
   const interactive = !isCoach && canLogDay(day, today)
@@ -184,7 +186,7 @@ export default function DayPlan({
     return () => {
       cancelled = true
     }
-  }, [athleteId, day, isCoach, refreshKey, reload, alumni])
+  }, [athleteId, day, isCoach, refreshKey, reload, alumni, scheduleV])
 
   // Plays the "+N point" animation only when the check-off actually earned points.
   const celebrate = (key: string, amount: number) => {
@@ -419,7 +421,7 @@ export default function DayPlan({
                       <Pencil className="w-3.5 h-3.5" /> Build a Practice Plan
                     </Link>
                   )}
-                  <CoachEdit href={`/office?tab=schedule&event=${e.id}`} label={e.series_id ? 'Edit Event · Repeat' : 'Edit Event'} className="ml-3" />
+                  <EditEventButton e={e} className="ml-3" />
                 </div></Grow>
               )}
             </li>
@@ -521,7 +523,7 @@ export default function DayPlan({
                   <div className="font-extrabold text-purple-800">{teamLift.title} · {timeRange(teamLift)}</div>
                   <div className="font-semibold text-purple-700">{teamLift.notes || <>{teamLift.location || 'Weight Room'} · <Txt k="dayplan.teamlift.note" /></>}</div>
                   <div className="mt-1.5"><DirectionsButton e={teamLift} compact /></div>
-                  <CoachEdit href={teamLift.id < 0 ? '/office?tab=programs' : `/office?tab=schedule&event=${teamLift.id}`} label={teamLift.id < 0 ? 'Edit Lifting Program' : 'Edit Event · Repeat'} className="mt-1" />
+                  <EditEventButton e={teamLift} className="mt-1" />
                 </div>
               )}
               {liftWorkouts[0] && <div className="text-[11px] font-extrabold uppercase tracking-wider text-purple-700">{liftWorkouts[0].title}</div>}

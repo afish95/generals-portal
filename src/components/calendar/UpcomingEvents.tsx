@@ -1,5 +1,6 @@
 'use client'
 
+import EditEventButton, { useScheduleVersion } from '@/components/EditEventButton'
 import { useEffect, useMemo, useState } from 'react'
 import { Check, ChevronDown, MapPin, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
@@ -29,6 +30,7 @@ export default function UpcomingEvents({ athleteId, refreshKey = 0 }: { athleteI
   const [open, setOpen] = useState<number | null>(null)
   const [count, setCount] = useState(PAGE)
   const opps = useOpponents()
+  const scheduleV = useScheduleVersion()
   const answering = !isParent && !viewAs.active && !profile.is_alumni
   const { get } = useMyRsvps(answering ? profile.id : null)
 
@@ -39,7 +41,7 @@ export default function UpcomingEvents({ athleteId, refreshKey = 0 }: { athleteI
       const [{ data: ev }, { data: gs }, mine] = await Promise.all([
         supabase
           .from('team_schedule')
-          .select('id, title, event_type, event_date, start_time, end_time, location, location_url, group_ids, is_cancelled, opponent_id, notes, arrive_time, depart_time, uniform')
+          .select('id, title, event_type, event_date, start_time, end_time, location, location_url, group_ids, is_cancelled, opponent_id, notes, arrive_time, depart_time, uniform, series_id')
           .gte('event_date', localDate())
           .order('event_date')
           .order('start_time')
@@ -55,7 +57,7 @@ export default function UpcomingEvents({ athleteId, refreshKey = 0 }: { athleteI
     return () => {
       off = true
     }
-  }, [athleteId, refreshKey])
+  }, [athleteId, refreshKey, scheduleV])
 
   const months = useMemo(() => {
     const out: { label: string; rows: ScheduleEvent[] }[] = []
@@ -142,6 +144,7 @@ export default function UpcomingEvents({ athleteId, refreshKey = 0 }: { athleteI
                         <RsvpButtons e={e} compact />
                         {isCoach && !viewAs.active && <PlayerRollCall e={e} />}
                         {isCoach && !viewAs.active && <CoachRollCall e={e} />}
+                        <EditEventButton e={e} />
                       </div>
                     </Grow>
                   )}

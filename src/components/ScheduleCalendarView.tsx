@@ -1,5 +1,6 @@
 'use client'
 
+import { useScheduleVersion } from '@/components/EditEventButton'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { createClient } from '@/lib/supabase'
 import { lastUser } from '@/lib/offline'
@@ -62,6 +63,7 @@ export default function ScheduleCalendarView({
   const [hiddenKinds, setHiddenKinds] = useState<Set<string>>(new Set())
   const [groupNames, setGroupNames] = useState<Map<number, string>>(new Map())
   const [myGroups, setMyGroups] = useState<Set<number> | null>(null)
+  const scheduleV = useScheduleVersion()
 
   useEffect(() => {
     if (initialEvents?.length) setEvents(initialEvents)
@@ -150,7 +152,7 @@ export default function ScheduleCalendarView({
       setLoadState('error')
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentMonth, supabase, athleteId, eventsOnly, refreshKey])
+  }, [currentMonth, supabase, athleteId, eventsOnly, refreshKey, scheduleV])
 
   useEffect(() => {
     loadRangeData()

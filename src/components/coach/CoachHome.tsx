@@ -1,5 +1,6 @@
 'use client'
 
+import EditEventButton, { useScheduleVersion } from '@/components/EditEventButton'
 import { Grow } from '@/components/motion'
 import DirectionsButton from '@/components/DirectionsButton'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
@@ -33,6 +34,8 @@ type PlanItem = {
   expected: Profile[]
   done: Set<string> | null
   edit: string
+  /** event rows: edit the event right here */
+  ev?: { id: number; series_id?: string | null }
   opp?: number | null
   /** event place, for the Directions button */
   loc?: { location: string | null; location_url?: string | null }
@@ -74,6 +77,7 @@ export default function CoachHome() {
   const [penMap, setPenMap] = useState<Map<string, Pen>>(new Map())
   const [rowNudged, setRowNudged] = useState<Map<string, string>>(new Map())
   const [version, setVersion] = useState(0)
+  const scheduleV = useScheduleVersion()
   const refresh = useCallback(() => setVersion((v) => v + 1), [])
   const opponents = useOpponents()
 
@@ -157,7 +161,7 @@ export default function CoachHome() {
     return () => {
       cancelled = true
     }
-  }, [day, version])
+  }, [day, version, scheduleV])
 
   const playerIds = useMemo(() => new Set(players.map((p) => p.id)), [players])
   const inGroups = useCallback(
@@ -192,6 +196,7 @@ export default function CoachHome() {
         expected: inGroups(e.group_ids).filter((p) => !(isLift && lift.rest.has(p.id))),
         done: isLift ? lift.done : null,
         edit: e.id < 0 ? '/office?tab=programs' : `/office?tab=schedule&event=${e.id}`,
+        ev: { id: e.id, series_id: e.series_id },
         opp: e.opponent_id,
         loc: e.location ? { location: e.location, location_url: e.location_url } : undefined,
       })
@@ -446,7 +451,7 @@ export default function CoachHome() {
                                   )}
                                 </div>
                               )}
-                              <Link href={r.edit} className="inline-block text-xs font-extrabold text-[#1746b8]">Edit</Link>
+                              {r.ev ? <EditEventButton e={r.ev} className="text-xs" /> : <Link href={r.edit} className="inline-block text-xs font-extrabold text-[#1746b8]">Edit</Link>}
                             </div></Grow>
                           )}
                         </li>
