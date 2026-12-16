@@ -19,11 +19,11 @@ async function loadStreakDays(athleteId: string, today: string): Promise<DayScor
   const c = streakCache.get(athleteId)
   const fresh = c && c.today === today
   const from = fresh ? streakAddDays(today, -7) : streakAddDays(today, -119)
-  const { data, error } = await createClient().rpc('athlete_points', { p_athlete: athleteId, p_from: from, p_to: today })
+  const { data, error } = await createClient().rpc('athlete_days', { p_athlete: athleteId, p_from: from, p_to: today })
   if (error) return c ? [...c.days.values()] : null
   const days = fresh ? c!.days : new Map<string, DayScore>()
-  for (const r of (data as { athlete_id: string; d: string; earned: number; available: number }[]) || [])
-    if (r.athlete_id === athleteId) days.set(String(r.d), { d: String(r.d), earned: Number(r.earned), available: Number(r.available) })
+  for (const r of (data as { athlete_id: string; d: string; earned: number; available: number; streak_ok: boolean }[]) || [])
+    if (r.athlete_id === athleteId) days.set(String(r.d), { d: String(r.d), earned: Number(r.earned), available: Number(r.available), ok: !!r.streak_ok })
   streakCache.set(athleteId, { today, days })
   return [...days.values()].sort((a, b) => a.d.localeCompare(b.d))
 }

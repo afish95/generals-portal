@@ -1,5 +1,6 @@
 'use client'
 
+import { pickTemplate, templateDrills, templateName, type Intent, type SwapDrill } from '@/lib/swaps'
 import EditEventButton, { useScheduleVersion } from '@/components/EditEventButton'
 import RsvpButtons from '@/components/RsvpButtons'
 import PlayerRollCall from '@/components/coach/PlayerRollCall'
@@ -91,6 +92,9 @@ export default function DayPlan({
   const [open, setOpen] = useState<string | null>(null)
   const [loadedFor, setLoadedFor] = useState<string | null>(null)
   const [checks, setChecks] = useState<Set<string>>(new Set())
+  // Intensity swaps (did High on a Med day…): workout id → what they did, and that workout's drills
+  const [swaps, setSwaps] = useState<Map<number, { intent: Intent; template_id: number | null }>>(new Map())
+  const [swapDrills, setSwapDrills] = useState<Map<number, { name: string | null; drills: SwapDrill[] }>>(new Map())
   const [liftStatus, setLiftStatus] = useState<'done' | 'rest' | null>(null)
   const [pts, setPts] = useState<DayPoints | null>(null)
   const [sleepHours, setSleepHours] = useState<number | null>(null)
@@ -161,9 +165,9 @@ export default function DayPlan({
     const load = async () => {
       // One request for the whole day (day_plan_bundle); falls back to the separate reads if it fails
       type B = Record<string, unknown>
-      let d: { ev: Event[]; w: Workout[]; gr: unknown; off: unknown; it: unknown; ex: unknown; tl: unknown; sc: unknown; bs: unknown; pf: unknown; lg: unknown; pc: unknown; hl: unknown; dp: unknown; ci: unknown; ca: unknown }
+      let d: { ev: Event[]; w: Workout[]; gr: unknown; off: unknown; it: unknown; ex: unknown; tl: unknown; sc: unknown; bs: unknown; pf: unknown; lg: unknown; pc: unknown; hl: unknown; dp: unknown; ci: unknown; ca: unknown; sw?: unknown }
       const [{ data: bundle, error: bErr }, ex] = await Promise.all([
-        supabase.rpc('day_plan_bundle', { p_athlete: athleteId, p_day: day, p_coach: isCoach }),
+        supabase.rpc('day_plan_bundle2', { p_athlete: athleteId, p_day: day, p_coach: isCoach }),
         getExercises(),
       ])
       if (bErr || !bundle) d = await loadSeparately()
@@ -197,6 +201,7 @@ export default function DayPlan({
           dp: b.dp,
           ci: b.ci,
           ca: b.ca,
+          sw: b.sw,
         }
       }
       const { ev: evList, w: wList, gr, off, it, tl, sc, bs, pf, lg, pc, hl, dp, ci, ca } = d
@@ -226,6 +231,9 @@ export default function DayPlan({
       setScripts(new Map(((sc as Script[]) || []).map((x) => [x.id, x])))
       setFocus(((pf as { title: string; drills: FocusDrill[] | null }[]) || []).map((f) => ({ title: f.title, drills: f.drills || [] })).filter((f) => f.drills.length))
       setToolDone(new Set(((bs as { workout_id: number; script_id: number }[]) || []).map((b) => `${b.workout_id}:${b.script_id}`)))
+      const sw = new Map(((d.sw as { workout_id: number; intent: Intent; template_id: number | null }[]) || []).map((x) => [x.workout_id, { intent: x.intent, template_id: x.template_id }]))
+      setSwaps(sw)
+      sw.forEach((x) => x.template_id && loadSwapDrills(x.template_id))
       setLoadedFor(day)
     }
     load()
@@ -247,6 +255,141 @@ export default function DayPlan({
   const after = () => {
     setReload((n) => n + 1)
     onChange?.()
+  }
+
+  const loadSwapDrills = (tid: number) =>
+    Promise.all([templateDrills(tid), templateName(tid)]).then(([drills, name]) => setSwapDrills((m) => new Map(m).set(tid, { name, drills })))
+
+  /** "Today I Did": a different intensity than assigned. Same as assigned = back to the plan. */
+  const setSwap = async (w: Workout, intent: Intent) => {
+    if (!interactive) return
+    const supabase = createClient()
+    const kind = (w as Workout & { program_kind?: string | null }).program_kind || 'throwing'
+    const prev = swaps.get(w.id)
+    setBusy(`workout:${w.id}`)
+    if (intent === w.intent) {
+      setSwaps((m) => {
+        const n = new Map(m)
+        n.delete(w.id)
+        return n
+      })
+      const { error } = await supabase.from('workout_swaps').delete().eq('athlete_id', athleteId).eq('workout_id', w.id)
+      if (error && prev) setSwaps((m) => new Map(m).set(w.id, prev))
+    } else {
+      const tpl = await pickTemplate(kind, intent, (w as Workout & { template_id?: number | null }).template_id ?? null)
+      const next = { intent, template_id: tpl?.id ?? null }
+      setSwaps((m) => new Map(m).set(w.id, next))
+      if (tpl) loadSwapDrills(tpl.id)
+      const { error } = await supabase
+        .from('workout_swaps')
+        .upsert({ athlete_id: athleteId, workout_id: w.id, check_date: day, intent, template_id: tpl?.id ?? null }, { onConflict: 'athlete_id,workout_id' })
+      if (error)
+        setSwaps((m) => {
+          const n = new Map(m)
+          if (prev) n.set(w.id, prev)
+          else n.delete(w.id)
+          return n
+        })
+    }
+    setBusy(null)
+  }
+
+  /** Rest a workout: keeps the streak (0 points). On a Low day of a throwing program it's the program's own rest, so it counts as doing it. */
+  const toggleRest = async (w: Workout) => {
+    if (!interactive) return
+    const programRest = w.intent === 'low' && (w as Workout & { program_kind?: string | null }).program_kind === 'throwing'
+    if (programRest || checks.has(`off_day:${w.id}`)) return toggleOffDay(w.id)
+    const key = `rest:${w.id}`
+    const supabase = createClient()
+    setBusy(`workout:${w.id}`)
+    if (checks.has(key)) {
+      setChecks((c) => {
+        const n = new Set(c)
+        n.delete(key)
+        return n
+      })
+      const { error } = await supabase.from('plan_checks').delete().eq('athlete_id', athleteId).eq('check_date', day).eq('item_type', 'rest').eq('item_id', w.id)
+      if (error) setChecks((c) => new Set(c).add(key))
+    } else {
+      setChecks((c) => new Set(c).add(key))
+      const { error } = await supabase.from('plan_checks').insert({ athlete_id: athleteId, check_date: day, item_type: 'rest', item_id: w.id })
+      if (error)
+        setChecks((c) => {
+          const n = new Set(c)
+          n.delete(key)
+          return n
+        })
+      else buzz()
+    }
+    setBusy(null)
+    after()
+  }
+
+  /** Baseball Training with nothing assigned: Rest answers the row (keeps the streak, no point). */
+  const toggleTrainingRest = async () => {
+    if (!interactive) return
+    const key = 'rest_training:0'
+    const supabase = createClient()
+    setBusy('training:0')
+    if (checks.has(key)) {
+      setChecks((c) => {
+        const n = new Set(c)
+        n.delete(key)
+        return n
+      })
+      await supabase.from('plan_checks').delete().eq('athlete_id', athleteId).eq('check_date', day).eq('item_type', 'rest_training')
+    } else {
+      setChecks((c) => new Set(c).add(key))
+      const { error } = await supabase.from('plan_checks').insert({ athlete_id: athleteId, check_date: day, item_type: 'rest_training', item_id: 0 })
+      if (error)
+        setChecks((c) => {
+          const n = new Set(c)
+          n.delete(key)
+          return n
+        })
+      else buzz()
+    }
+    setBusy(null)
+    after()
+  }
+
+  /** One tap: rest everything not already done today (lift + each open workout or the training row). Tap again to undo. */
+  const restDay = async (on: boolean) => {
+    if (!interactive) return
+    const supabase = createClient()
+    setBusy('restday')
+    const open = workouts.filter((w) => !checks.has(`workout:${w.id}`))
+    if (on) {
+      const rows: { athlete_id: string; check_date: string; item_type: string; item_id: number }[] = []
+      for (const w of open) {
+        const programRest = w.intent === 'low' && (w as Workout & { program_kind?: string | null }).program_kind === 'throwing'
+        if (programRest) rows.push({ athlete_id: athleteId, check_date: day, item_type: 'off_day', item_id: w.id }, { athlete_id: athleteId, check_date: day, item_type: 'workout', item_id: w.id })
+        else if (!checks.has(`rest:${w.id}`)) rows.push({ athlete_id: athleteId, check_date: day, item_type: 'rest', item_id: w.id })
+      }
+      if (!workouts.length && !checks.has('training:0') && !checks.has('rest_training:0')) rows.push({ athlete_id: athleteId, check_date: day, item_type: 'rest_training', item_id: 0 })
+      const [r1, r2] = await Promise.all([
+        rows.length ? supabase.from('plan_checks').upsert(rows, { onConflict: 'athlete_id,check_date,item_type,item_id', ignoreDuplicates: true }) : Promise.resolve({ error: null }),
+        liftStatus !== 'done' ? supabase.from('habit_logs').upsert({ athlete_id: athleteId, log_date: day, habit: 'lift', status: 'rest' }, { onConflict: 'athlete_id,log_date,habit' }) : Promise.resolve({ error: null }),
+      ])
+      if (!r1.error && !r2.error) {
+        setChecks((c) => {
+          const n = new Set(c)
+          rows.forEach((r) => n.add(`${r.item_type}:${r.item_id}`))
+          return n
+        })
+        if (liftStatus !== 'done') setLiftStatus('rest')
+        buzz()
+      }
+    } else {
+      await Promise.all([
+        supabase.from('plan_checks').delete().eq('athlete_id', athleteId).eq('check_date', day).in('item_type', ['rest', 'rest_training']),
+        liftStatus === 'rest' ? supabase.from('habit_logs').delete().eq('athlete_id', athleteId).eq('log_date', day).eq('habit', 'lift') : Promise.resolve(null),
+      ])
+      setChecks((c) => new Set([...c].filter((k) => !k.startsWith('rest:') && !k.startsWith('rest_training:'))))
+      if (liftStatus === 'rest') setLiftStatus(null)
+    }
+    setBusy(null)
+    after()
   }
 
   // Take Off Day: on a Low/Off throwing day, resting counts as doing the day (saves an off_day mark plus the workout check).
@@ -308,7 +451,7 @@ export default function DayPlan({
     after()
   }
 
-  // Lift: 'done' earns the point; 'rest' takes lift (and unassigned baseball training) off the board for the day.
+  // Lift: 'done' earns the point; 'rest' answers the row (keeps the streak, no point).
   const setLift = async (status: 'done' | 'rest') => {
     if (!interactive) return
     const supabase = createClient()
@@ -366,7 +509,10 @@ export default function DayPlan({
   const earned = pts?.earned ?? 0
   const available = pts?.available ?? 0
   const perfect = available > 0 && earned >= available
-  const trainingRest = liftStatus === 'rest' && workouts.length === 0
+  // The day counts toward the streak: sleep 8+, classes, check-in, everything else answered (Done or Rest)
+  const counts = pts?.streak_ok ?? perfect
+  const trainingRest = (liftStatus === 'rest' && workouts.length === 0) || checks.has('rest_training:0')
+  const restingAll = liftStatus === 'rest' && (workouts.length ? workouts.every((w) => checks.has(`rest:${w.id}`) || checks.has(`off_day:${w.id}`) || checks.has(`workout:${w.id}`)) : trainingRest)
   // Coaches: one row per workout (same title + intent), listing every group that has it, instead of one copy per group
   const coachWorkouts: { w: Workout; groups: string[] }[] = []
   for (const w of workouts) {
@@ -389,8 +535,19 @@ export default function DayPlan({
             </span>
             <div className="flex items-center gap-2">
               <span className="text-[10px] font-bold text-slate-400">{prettyDate(day, { weekday: 'short', month: 'short', day: 'numeric' })}</span>
+              {!isCoach && !alumni && interactive && day <= today && (
+                <button
+                  type="button"
+                  onClick={() => restDay(!restingAll)}
+                  disabled={busy === 'restday'}
+                  className={`gen-hit text-[10px] font-extrabold px-2 py-0.5 rounded-full flex items-center gap-1 cursor-pointer ${restingAll ? 'bg-slate-600 text-white' : 'bg-slate-100 text-slate-600'}`}
+                >
+                  <Moon className="w-3 h-3" /> {restingAll ? 'Rest Day · Undo' : 'Rest Day'}
+                </button>
+              )}
               {!isCoach && !alumni && pts && (
-                <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${perfect ? 'bg-emerald-500 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${counts ? 'bg-emerald-500 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                  {counts ? '✓ ' : ''}
                   {earned}/{available} pts
                 </span>
               )}
@@ -398,7 +555,7 @@ export default function DayPlan({
           </div>
           {!isCoach && !alumni && pts && (
             <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
-              <div className={`h-full transition-all ${perfect ? 'bg-emerald-500' : 'bg-[#1746b8]'}`} style={{ width: `${available ? Math.round((100 * earned) / available) : 0}%` }} />
+              <div className={`h-full transition-all ${counts ? 'bg-emerald-500' : 'bg-[#1746b8]'}`} style={{ width: `${counts ? 100 : available ? Math.round((100 * earned) / available) : 0}%` }} />
             </div>
           )}
         </div>
@@ -554,13 +711,14 @@ export default function DayPlan({
             subtitle={liftStatus === 'rest' ? 'Rest Day' : teamLift ? `${timeRange(teamLift)}${teamLift.location ? ` · ${teamLift.location}` : ''}` : null}
             open={open === 'driveline'}
             onClick={() => toggle('driveline')}
-            showCheck={showCheck && liftStatus !== 'rest'}
+            showCheck={showCheck}
             interactive={interactive}
             idleLabel={idleLabel}
-            checked={liftStatus === 'done'}
+            checked={liftStatus === 'done' || liftStatus === 'rest'}
+            doneLabel={liftStatus === 'rest' ? 'Rest' : undefined}
             busy={busy === 'lift'}
             popping={popFor('lift')}
-            onCheck={() => setLift('done')}
+            onCheck={() => setLift(liftStatus === 'rest' ? 'rest' : 'done')}
           />
           {open === 'driveline' && (
             <Grow><div className="px-5 pb-4 pl-[4.25rem] space-y-2">
@@ -605,7 +763,11 @@ export default function DayPlan({
           const wTools = tools.filter((t) => t.workout_id === w.id)
           const toolsDone = wTools.filter((t) => toolDone.has(`${w.id}:${t.script_id}`)).length
           const offDay = checks.has(`off_day:${w.id}`)
-          const canOff = !isCoach && w.intent === 'low' && (w as Workout & { program_kind?: string | null }).program_kind === 'throwing'
+          const rested = offDay || checks.has(`rest:${w.id}`)
+          const sw = isCoach ? undefined : swaps.get(w.id)
+          const swInfo = sw?.template_id ? swapDrills.get(sw.template_id) : undefined
+          const pk = (w as Workout & { program_kind?: string | null }).program_kind
+          const intentChoice = !!w.intent && !!pk && pk !== 'lifting'
           return (
             <li key={k} className={`border-l-4 ${w.intent ? INTENT_STYLE[w.intent].stripe : KIND_STYLE.training.stripe}`}>
               <Row
@@ -615,31 +777,74 @@ export default function DayPlan({
                 subtitle={
                   isCoach
                     ? `${group} · ${w.intent ? `${INTENT_LABEL[w.intent]} intent` : phaseLabel(w.phase)}${wTools.length ? ` · ${wTools.length} tool${wTools.length === 1 ? '' : 's'}` : ''}`
-                    : offDay
-                      ? 'Off Day · rest counts'
-                      : [w.intent ? `${INTENT_LABEL[w.intent]} intent` : phaseLabel(w.phase), total ? `${done}/${total} sets` : null, wTools.length ? `${toolsDone}/${wTools.length} bullpen` : null].filter(Boolean).join(' · ')
+                    : rested
+                      ? offDay
+                        ? 'Off Day · rest counts'
+                        : 'Rest · counts toward your streak'
+                      : sw
+                        ? `Did ${INTENT_LABEL[sw.intent]} instead of ${w.intent ? INTENT_LABEL[w.intent] : 'the plan'}`
+                        : [w.intent ? `${INTENT_LABEL[w.intent]} intent` : phaseLabel(w.phase), total ? `${done}/${total} sets` : null, wTools.length ? `${toolsDone}/${wTools.length} bullpen` : null].filter(Boolean).join(' · ')
                 }
                 open={open === k}
                 onClick={() => toggle(k)}
                 showCheck={showCheck}
                 interactive={interactive}
             idleLabel={idleLabel}
-                checked={checks.has(`workout:${w.id}`) || (total > 0 && done >= total)}
+                checked={checks.has(`workout:${w.id}`) || (total > 0 && done >= total) || rested}
+                doneLabel={rested && !offDay ? 'Rest' : undefined}
                 busy={busy === `workout:${w.id}`}
                 popping={popFor(`workout:${w.id}`)}
-                onCheck={() => toggleCheck('workout', w.id)}
+                onCheck={() => (rested ? toggleRest(w) : toggleCheck('workout', w.id))}
               />
               {open === k && (
                 <Grow><div className="px-4 pb-4 space-y-2">
-                  {canOff && interactive && (
-                    <button
-                      type="button"
-                      onClick={() => toggleOffDay(w.id)}
-                      disabled={busy === `workout:${w.id}`}
-                      className={`w-full py-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer ${offDay ? 'bg-slate-100 text-slate-600' : 'bg-red-50 text-red-700 border border-red-200'}`}
-                    >
-                      <Moon className="w-3.5 h-3.5" /> {offDay ? 'Undo Off Day' : 'Take Off Day'}
-                    </button>
+                  {!isCoach && interactive && (
+                    <div className="space-y-1">
+                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Today I Did</div>
+                      <div className="flex gap-1.5">
+                        {(intentChoice ? (['high', 'med', 'low'] as Intent[]) : []).map((it) => {
+                          const on = !rested && (sw ? sw.intent === it : w.intent === it)
+                          return (
+                            <button
+                              key={it}
+                              type="button"
+                              disabled={busy === `workout:${w.id}`}
+                              onClick={() => {
+                                if (rested) toggleRest(w)
+                                setSwap(w, it)
+                              }}
+                              className={`flex-1 min-h-10 rounded-xl text-xs font-extrabold border-2 cursor-pointer ${on ? `${INTENT_STYLE[it].chip} border-current` : 'bg-white text-slate-500 border-slate-200'}`}
+                            >
+                              {INTENT_LABEL[it]}
+                              {w.intent === it && <span className="block text-[8px] font-bold opacity-70 -mt-0.5">PLAN</span>}
+                            </button>
+                          )
+                        })}
+                        {!intentChoice && (
+                          <button
+                            type="button"
+                            disabled={busy === `workout:${w.id}`}
+                            onClick={() => (rested ? toggleRest(w) : toggleCheck('workout', w.id))}
+                            className={`flex-1 min-h-10 rounded-xl text-xs font-extrabold border-2 cursor-pointer ${!rested && checks.has(`workout:${w.id}`) ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-emerald-700 border-emerald-200'}`}
+                          >
+                            Did It
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={busy === `workout:${w.id}`}
+                          onClick={() => toggleRest(w)}
+                          className={`flex-1 min-h-10 rounded-xl text-xs font-extrabold border-2 flex items-center justify-center gap-1 cursor-pointer ${rested ? 'bg-slate-600 text-white border-slate-600' : 'bg-white text-slate-500 border-slate-200'}`}
+                        >
+                          <Moon className="w-3.5 h-3.5" /> Rest
+                        </button>
+                      </div>
+                      {sw && !rested && (
+                        <p className="text-[11px] font-semibold text-slate-500">
+                          Showing {swInfo?.name || `the ${INTENT_LABEL[sw.intent]} workout`}. Tap Mark Complete when you’re done.
+                        </p>
+                      )}
+                    </div>
                   )}
                   {wTools.length > 0 && (
                     <ul className="space-y-1.5">
@@ -683,7 +888,21 @@ export default function DayPlan({
                   </div>
                   {!isCoach && dow.team && <DrillOfWeekCard drill={dow.team} />}
                   {!isCoach && <LogStat athleteId={athleteId} date={day} interactive={interactive} />}
-                  {renderWorkout ? (
+                  {sw && !rested && swInfo ? (
+                    <ul className="pl-[3.25rem] space-y-1.5">
+                      {swInfo.drills.map((x, n) => (
+                        <li key={x.key} className="text-xs font-semibold text-slate-700">
+                          {x.section && x.section !== swInfo.drills[n - 1]?.section && (
+                            <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mt-1 mb-1">{x.section}</div>
+                          )}
+                          <div className="flex items-start gap-2">
+                            <span className="w-7 h-6 rounded-md bg-amber-50 text-amber-700 text-[10px] font-extrabold flex items-center justify-center shrink-0">{(x.block || '').split(' ')[0] || '•'}</span>
+                            <DrillReveal compact className="flex-1 min-w-0 pt-0.5" name={x.name} videoUrl={x.video_url} notes={x.notes} meta={`${x.sets ?? ''}× ${x.reps || ''}`} />
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : renderWorkout ? (
                     its.length > 0 && renderWorkout(w, its)
                   ) : (
                     <div className="pl-[3.25rem] space-y-2">
@@ -741,16 +960,27 @@ export default function DayPlan({
               subtitle={trainingRest ? 'Rest Day' : <Txt k="dayplan.training.sub" />}
               open={open === 'training'}
               onClick={() => toggle('training')}
-              showCheck={showCheck && !trainingRest && !alumni}
+              showCheck={showCheck && !alumni}
               interactive={interactive}
               idleLabel={idleLabel}
-              checked={checks.has('training:0')}
+              checked={checks.has('training:0') || trainingRest}
+              doneLabel={trainingRest && !checks.has('training:0') ? 'Rest' : undefined}
               busy={busy === 'training:0'}
               popping={popFor('training:0')}
-              onCheck={() => toggleCheck('training', 0)}
+              onCheck={() => (checks.has('rest_training:0') ? toggleTrainingRest() : toggleCheck('training', 0))}
             />
             {open === 'training' && (
               <Grow><div className="px-4 pb-4 space-y-2">
+                {interactive && !(liftStatus === 'rest' && !checks.has('rest_training:0')) && (
+                  <button
+                    type="button"
+                    onClick={toggleTrainingRest}
+                    disabled={busy === 'training:0'}
+                    className={`w-full min-h-10 rounded-xl text-xs font-extrabold border-2 flex items-center justify-center gap-1 cursor-pointer ${checks.has('rest_training:0') ? 'bg-slate-600 text-white border-slate-600' : 'bg-white text-slate-500 border-slate-200'}`}
+                  >
+                    <Moon className="w-3.5 h-3.5" /> {checks.has('rest_training:0') ? 'Resting Today · Undo' : 'Rest Today'}
+                  </button>
+                )}
                 <p className="pl-[3.25rem] text-xs text-slate-600"><Txt k="dayplan.training.help" /></p>
                 {dow.team && <DrillOfWeekCard drill={dow.team} />}
                 <LogStat athleteId={athleteId} date={day} interactive={interactive} />
@@ -814,6 +1044,7 @@ function Row({
   onCheck,
   popping = 0,
   idleLabel,
+  doneLabel,
 }: {
   icon: React.ReactNode
   tone: string
@@ -828,6 +1059,8 @@ function Row({
   onCheck: () => void
   popping?: number
   idleLabel: string
+  /** label under a filled check (default Complete; Rest for rested items) */
+  doneLabel?: string
 }) {
   return (
     <div className="flex items-center gap-1 pr-2">
@@ -862,7 +1095,7 @@ function Row({
             </span>
           )}
           <Morph state={checked} className={`text-[9px] font-extrabold uppercase tracking-wide leading-none ${checked ? 'text-emerald-600' : 'text-slate-400'}`}>
-            {checked ? 'Complete' : idleLabel}
+            {checked ? doneLabel || 'Complete' : idleLabel}
           </Morph>
         </button>
       )}

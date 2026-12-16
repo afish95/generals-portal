@@ -8,7 +8,7 @@ const keyOf = (athleteId: string, date: string) => `${athleteId}|${date}`
 
 /** The signed-in athlete's daily points earned on a given date. */
 export async function myEarned(athleteId: string, date: string): Promise<number> {
-  const { data } = await createClient().rpc('athlete_points', { p_athlete: athleteId, p_from: date, p_to: date })
+  const { data } = await createClient().rpc('athlete_days', { p_athlete: athleteId, p_from: date, p_to: date })
   const row = ((data as { athlete_id: string; earned: number }[]) || []).find((r) => r.athlete_id === athleteId)
   const earned = Number(row?.earned ?? 0)
   known.set(keyOf(athleteId, date), { earned, at: Date.now() })

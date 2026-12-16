@@ -42,11 +42,11 @@ export async function POST(req: Request) {
 
   // Points are computed by the database exactly as the app shows them
   // Just this player (was every player's points for 120 days: the heaviest query in the app)
-  const { data: rows, error } = await asUser.rpc('athlete_points', { p_athlete: user.id, p_from: streakAddDays(today, -119), p_to: today })
+  const { data: rows, error } = await asUser.rpc('athlete_days', { p_athlete: user.id, p_from: streakAddDays(today, -119), p_to: today })
   if (error) return Response.json({ error: error.message }, { status: 500 })
-  const mine: DayScore[] = ((rows as { athlete_id: string; d: string; earned: number; available: number }[]) || [])
+  const mine: DayScore[] = ((rows as { athlete_id: string; d: string; earned: number; available: number; streak_ok: boolean }[]) || [])
     .filter((r) => r.athlete_id === user.id)
-    .map((r) => ({ d: String(r.d), earned: Number(r.earned), available: Number(r.available) }))
+    .map((r) => ({ d: String(r.d), earned: Number(r.earned), available: Number(r.available), ok: !!r.streak_ok }))
   const s = computeStreak(mine, today)
   if (s.completions < 1 || !s.milestoneDay) return Response.json({ ok: true, awarded: false, streak: s.streak })
 

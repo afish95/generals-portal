@@ -17,7 +17,8 @@ export function lastMilestone(n: number) {
 /** How many goals a streak of n days has passed (14, 30, 60, 90, 120…) */
 export const milestonesReached = (n: number) => STREAK_MILESTONES.filter((x) => x <= n).length + (n >= 120 ? Math.floor((n - 90) / 30) : 0)
 
-export type DayScore = { d: string; earned: number; available: number }
+/** `ok` (from athlete_days.streak_ok) decides whether the day counts: sleep 8+, classes, check-in, and every other row answered (Done or Rest). */
+export type DayScore = { d: string; earned: number; available: number; ok?: boolean; rest?: boolean }
 
 const addDays = (iso: string, n: number) => {
   const [y, m, d] = iso.split('-').map(Number)
@@ -25,7 +26,7 @@ const addDays = (iso: string, n: number) => {
   return t.toISOString().slice(0, 10)
 }
 
-export const isPerfect = (s?: DayScore) => !!s && s.available > 0 && s.earned >= s.available
+export const isPerfect = (s?: DayScore) => !!s && (s.ok ?? (s.available > 0 && s.earned >= s.available))
 
 export function computeStreak(days: DayScore[], today: string) {
   const byDay = new Map(days.map((s) => [s.d, s]))

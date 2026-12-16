@@ -34,6 +34,9 @@ type PlanItem = {
   expected: Profile[]
   done: Set<string> | null
   edit: string
+  /** players who answered Rest, and who did a different intensity (name → High/Med/Low) */
+  rest?: Set<string>
+  swaps?: Map<string, string>
   /** event rows: edit the event right here */
   ev?: { id: number; series_id?: string | null }
   opp?: number | null
@@ -65,6 +68,10 @@ export default function CoachHome() {
   const [workouts, setWorkouts] = useState<Workout[]>([])
   const [workoutDone, setWorkoutDone] = useState<Map<number, Set<string>>>(new Map())
   const [lift, setLift] = useState<{ done: Set<string>; rest: Set<string> }>({ done: new Set(), rest: new Set() })
+  // Honest logging (Dec 16): who rested each workout, who did a different intensity, and who has rested 3+ days this week
+  const [restByW, setRestByW] = useState<Map<number, Set<string>>>(new Map())
+  const [swapByW, setSwapByW] = useState<Map<number, Map<string, string>>>(new Map())
+  const [restWeek, setRestWeek] = useState<Map<string, number>>(new Map())
   const [perfect, setPerfect] = useState(0)
   const [pts, setPts] = useState<Map<string, { earned: number; available: number; missed: string[] }>>(new Map())
   const [glance, setGlance] = useState<'checkin' | 'perfect' | 'look' | null>(null)
@@ -89,7 +96,7 @@ export default function CoachHome() {
     const dayStart = new Date(`${day}T00:00:00`).toISOString()
     const dayEnd = new Date(`${addDays(day, 1)}T00:00:00`).toISOString()
     ;(async () => {
-      const [p, g, m, c, f, ev, w, hl, pc, dp, wev, ww] = await Promise.all([
+      const [p, g, m, c, f, ev, w, hl, pc, dp, wev, ww, rc, sws, dd] = await Promise.all([
         sb.from('profiles').select('id, username, full_name, role, position_group, grad_year, is_active, is_demo').eq('role', 'player').eq('is_active', true).eq('has_login', true).eq('is_alumni', false).order('full_name'),
         sb.from('team_groups').select('*').order('sort_order'),
         sb.from('group_members').select('group_id, athlete_id'),
@@ -102,6 +109,9 @@ export default function CoachHome() {
         sb.rpc('daily_points', { p_from: day, p_to: day }),
         sb.from('team_schedule').select('*').gte('event_date', ws).lte('event_date', we),
         sb.from('workouts').select('id, title, workout_date, group_id, intent, program_kind, start_time, end_time, location, location_url, notes').gte('workout_date', ws).lte('workout_date', we).order('sort_order'),
+        sb.from('plan_checks').select('athlete_id, item_id').eq('check_date', day).in('item_type', ['rest', 'off_day']),
+        sb.from('workout_swaps').select('athlete_id, workout_id, intent').eq('check_date', day),
+        sb.rpc('daily_days', { p_from: addDays(day, -6), p_to: day }),
       ])
       const wl = (w.data as Workout[]) || []
       const ids = wl.map((x) => x.id)
@@ -148,12 +158,23 @@ export default function CoachHome() {
       setEvents(mergeTeamLifts(((ev.data as Ev[]) || []).filter((e) => !e.is_cancelled), (w.data as LiftWorkout[]) || []) as Ev[])
       setWorkouts(wl)
       setWorkoutDone(doneMap)
+      const rb = new Map<number, Set<string>>()
+      for (const x of (rc.data as { athlete_id: string; item_id: number }[]) || []) (rb.get(x.item_id) || rb.set(x.item_id, new Set()).get(x.item_id)!).add(x.athlete_id)
+      setRestByW(rb)
+      const sb2 = new Map<number, Map<string, string>>()
+      for (const x of (sws.data as { athlete_id: string; workout_id: number; intent: string }[]) || []) (sb2.get(x.workout_id) || sb2.set(x.workout_id, new Map()).get(x.workout_id)!).set(x.athlete_id, x.intent)
+      setSwapByW(sb2)
+      const rw = new Map<string, number>()
+      for (const x of (dd.data as { athlete_id: string; rest_day: boolean }[]) || []) if (x.rest_day) rw.set(x.athlete_id, (rw.get(x.athlete_id) || 0) + 1)
+      setRestWeek(rw)
       setLift({ done: new Set(hls.filter((x) => x.status === 'done').map((x) => x.athlete_id)), rest: new Set(hls.filter((x) => x.status === 'rest').map((x) => x.athlete_id)) })
       type DP = { athlete_id: string; earned: number | null; available: number; sleep_ok: boolean; readiness_ok: boolean; attend_avail: boolean; attend_ok: boolean; lift_avail: boolean; lift_ok: boolean; throw_avail: boolean; throw_ok: boolean }
       const dpRows = (dp.data as DP[]) || []
       const missedOf = (r: DP) =>
         [!r.sleep_ok && 'Sleep', r.attend_avail && !r.attend_ok && 'Class', r.lift_avail && !r.lift_ok && 'Lift', r.throw_avail && !r.throw_ok && 'Training', !r.readiness_ok && 'Check-In'].filter(Boolean) as string[]
-      setPerfect(dpRows.filter((r) => r.available > 0 && Number(r.earned ?? 0) === Number(r.available)).length)
+      // "Perfect" = the day counts toward the streak (new rules: everything answered, sleep 8+, classes, check-in)
+      const counted = ((dd.data as { athlete_id: string; d: string; streak_ok: boolean }[]) || []).filter((x) => String(x.d) === day && x.streak_ok)
+      setPerfect(dd.error ? dpRows.filter((r) => r.available > 0 && Number(r.earned ?? 0) === Number(r.available)).length : counted.length)
       setPts(new Map(dpRows.map((r) => [r.athlete_id, { earned: Number(r.earned ?? 0), available: Number(r.available), missed: missedOf(r) }])))
       setWeek({ events: mergeTeamLifts(((wev.data as Ev[]) || []).filter((e) => !e.is_cancelled), (ww.data as LiftWorkout[]) || []) as Ev[], workouts: (ww.data as WeekW[]) || [] })
       setLoaded(true)
@@ -195,6 +216,7 @@ export default function CoachHome() {
         stripe: KIND_STYLE[k].bar,
         expected: inGroups(e.group_ids).filter((p) => !(isLift && lift.rest.has(p.id))),
         done: isLift ? lift.done : null,
+        rest: isLift ? lift.rest : undefined,
         edit: e.id < 0 ? '/office?tab=programs' : `/office?tab=schedule&event=${e.id}`,
         ev: { id: e.id, series_id: e.series_id },
         opp: e.opponent_id,
@@ -228,6 +250,8 @@ export default function CoachHome() {
         hit.gids.push(w.group_id)
         for (const p of exp) if (!hit.ids.has(p.id)) (hit.ids.add(p.id), hit.item.expected.push(p))
         for (const id of doneSet) hit.item.done!.add(id)
+        for (const id of restByW.get(w.id) || []) hit.item.rest!.add(id)
+        for (const [id, it] of swapByW.get(w.id) || []) hit.item.swaps!.set(id, it)
         hit.item.workoutIds!.push(w.id)
         continue
       }
@@ -243,6 +267,8 @@ export default function CoachHome() {
           stripe: w.intent ? INTENT_STYLE[w.intent].dot : 'bg-amber-500',
           expected: [...exp],
           done: new Set(doneSet),
+          rest: new Set(restByW.get(w.id) || []),
+          swaps: new Map(swapByW.get(w.id) || []),
           edit: `/office?tab=workouts&date=${day}&workout=${w.id}`,
           workoutId: w.id,
           workoutIds: [w.id],
@@ -255,11 +281,11 @@ export default function CoachHome() {
       put('training', item)
     }
     return ORDER.filter((k) => buckets.get(k)?.length).map((k) => ({ key: k, label: KIND_STYLE[k].group, dot: KIND_STYLE[k].dot, items: buckets.get(k)!.sort((a, c) => a.time - c.time) }))
-  }, [events, workouts, players, inGroups, gName, lift, workoutDone, day])
+  }, [events, workouts, players, inGroups, gName, lift, workoutDone, restByW, swapByW, day])
 
   const checkedIn = players.filter((p) => checkins.has(p.id)).length
   const missing = players.filter((p) => !checkins.has(p.id))
-  const alerts = players.filter((p) => needsAttention(checkins.get(p.id)) || flags.has(p.id))
+  const alerts = players.filter((p) => needsAttention(checkins.get(p.id)) || flags.has(p.id) || (restWeek.get(p.id) || 0) >= 3)
   const isToday = day === today
   const dayLabel = isToday ? 'Today' : day === addDays(today, 1) ? 'Tomorrow' : day === addDays(today, -1) ? 'Yesterday' : prettyDate(day)
 
@@ -384,7 +410,9 @@ export default function CoachHome() {
                       const doneN = r.done ? exp.filter((p) => r.done!.has(p.id)).length : null
                       const opp = r.opp ? opponents.get(r.opp) : null
                       const isOpen = openRow === r.key
-                      const notDone = r.done ? exp.filter((p) => !r.done!.has(p.id)) : []
+                      const restList = r.rest ? r.expected.filter((p) => r.rest!.has(p.id) && !r.done?.has(p.id)) : []
+                      const swapList = r.swaps ? exp.filter((p) => r.swaps!.has(p.id)) : []
+                      const notDone = r.done ? exp.filter((p) => !r.done!.has(p.id) && !r.rest?.has(p.id)) : []
                       const doneList = r.done ? exp.filter((p) => r.done!.has(p.id)) : []
                       const penOf = (pid: string) => (r.workoutIds || (r.workoutId != null ? [r.workoutId] : [])).map((wid) => penMap.get(`${wid}:${pid}`)).find(Boolean)
                       const hasPens = doneList.some((p) => penOf(p.id))
@@ -425,6 +453,33 @@ export default function CoachHome() {
                                     })}
                                   </div>
                                   {hasPens && <p className="text-[10px] text-slate-400 mt-1">Tap a player to open their bullpen report.</p>}
+                                </div>
+                              )}
+                              {swapList.length > 0 && (
+                                <div>
+                                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">Changed Intensity</div>
+                                  <div className="flex flex-wrap gap-1">
+                                    {swapList.map((p) => {
+                                      const it = r.swaps!.get(p.id) as 'low' | 'med' | 'high'
+                                      return (
+                                        <button key={p.id} type="button" onClick={() => setSheet(p)} className={`px-2 py-0.5 rounded-md text-[11px] font-bold cursor-pointer ${INTENT_STYLE[it]?.chip || 'bg-slate-100 text-slate-700'}`}>
+                                          {p.full_name} · {INTENT_LABEL[it] || it}
+                                        </button>
+                                      )
+                                    })}
+                                  </div>
+                                </div>
+                              )}
+                              {restList.length > 0 && (
+                                <div>
+                                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">Rested</div>
+                                  <div className="flex flex-wrap gap-1">
+                                    {restList.map((p) => (
+                                      <button key={p.id} type="button" onClick={() => setSheet(p)} className="px-2 py-0.5 rounded-md bg-slate-200 text-[11px] font-bold text-slate-700 cursor-pointer">
+                                        🌙 {p.full_name}
+                                      </button>
+                                    ))}
+                                  </div>
                                 </div>
                               )}
                               {r.done && (
@@ -477,6 +532,7 @@ export default function CoachHome() {
                         {flags.has(p.id) && '🚩 '}
                         {p.full_name}
                         {c && needsAttention(c) ? ` · readiness ${c.readiness}, body ${c.soreness}/5${c.arm_soreness != null ? `, arm ${c.arm_soreness}/5` : ''}` : flags.get(p.id) ? ` · ${flags.get(p.id)}` : ''}
+                        {(restWeek.get(p.id) || 0) >= 3 && ` · ${restWeek.get(p.id)} rest days in 7`}
                       </button>
                     </li>
                   )
