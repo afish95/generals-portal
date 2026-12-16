@@ -111,7 +111,7 @@ export default function DayPlan({
   useEffect(() => {
     const supabase = createClient()
     let cancelled = false
-    const load = async () => {
+    const loadSeparately = async () => {
       const [{ data: ev }, { data: w }, { data: gr }, { data: off }] = await Promise.all([
         supabase.from('team_schedule').select('id, title, event_type, start_time, end_time, location, location_url, practice_plan, notes, group_ids, is_cancelled, plan, opponent_id, series_id').eq('event_date', day),
         supabase.from('workouts').select('*').eq('workout_date', day).order('sort_order'),
@@ -156,6 +156,52 @@ export default function DayPlan({
         !isCoach ? supabase.from('daily_checkins').select('sleep_hours').eq('athlete_id', athleteId).eq('check_date', day).maybeSingle() : Promise.resolve({ data: null }),
         !isCoach ? supabase.from('class_attendance').select('status').eq('athlete_id', athleteId).eq('attend_date', day).maybeSingle() : Promise.resolve({ data: null }),
       ])
+      return { ev: evList, w: wList, gr, off, it, ex, tl, sc, bs, pf, lg, pc, hl, dp, ci, ca }
+    }
+    const load = async () => {
+      // One request for the whole day (day_plan_bundle); falls back to the separate reads if it fails
+      type B = Record<string, unknown>
+      let d: { ev: Event[]; w: Workout[]; gr: unknown; off: unknown; it: unknown; ex: unknown; tl: unknown; sc: unknown; bs: unknown; pf: unknown; lg: unknown; pc: unknown; hl: unknown; dp: unknown; ci: unknown; ca: unknown }
+      const [{ data: bundle, error: bErr }, ex] = await Promise.all([
+        supabase.rpc('day_plan_bundle', { p_athlete: athleteId, p_day: day, p_coach: isCoach }),
+        getExercises(),
+      ])
+      if (bErr || !bundle) d = await loadSeparately()
+      else {
+        const b = bundle as B
+        let wList = (b.w as Workout[]) || []
+        let evList = ((b.ev as Event[]) || []).filter((e) => !e.is_cancelled)
+        if (!isCoach) {
+          const mine = new Set(((b.gm as { group_id: number }[]) || []).map((g) => g.group_id))
+          wList = wList.filter((x) => (x.group_id == null ? !alumni : mine.has(x.group_id)))
+          evList = alumni ? [] : evList.filter((e) => visibleTo(e, mine))
+        }
+        evList.sort((a, b2) => (minutesOf(a.start_time) ?? -1) - (minutesOf(b2.start_time) ?? -1))
+        const keep = new Set(wList.map((x) => x.id))
+        const its = ((b.it as WorkoutItem[]) || []).filter((i) => keep.has(i.workout_id))
+        const itemKeep = new Set(its.map((i) => i.id))
+        d = {
+          ev: evList,
+          w: wList,
+          gr: b.gr,
+          off: b.off,
+          it: its,
+          ex,
+          tl: ((b.tl as Tool[]) || []).filter((t) => keep.has(t.workout_id)),
+          sc: b.sc,
+          bs: b.bs,
+          pf: wList.some((x) => x.focus_block) ? b.pf : [],
+          lg: ((b.lg as { workout_item_id: number }[]) || []).filter((l) => itemKeep.has(l.workout_item_id)),
+          pc: b.pc,
+          hl: b.hl,
+          dp: b.dp,
+          ci: b.ci,
+          ca: b.ca,
+        }
+      }
+      const { ev: evList, w: wList, gr, off, it, tl, sc, bs, pf, lg, pc, hl, dp, ci, ca } = d
+      const exList = d.ex
+      const itemList = (it as WorkoutItem[]) || []
       if (cancelled) return
       const counts = new Map<number, number>()
       for (const l of (lg as { workout_item_id: number }[]) || []) counts.set(l.workout_item_id, (counts.get(l.workout_item_id) || 0) + 1)
@@ -173,7 +219,7 @@ export default function DayPlan({
       setWorkouts(wList.filter((x) => !isLiftW(x)))
       setLiftWorkouts(wList.filter(isLiftW))
       setItems(itemList)
-      setExercises(new Map(((ex as Exercise[]) || []).map((e) => [e.id, e])))
+      setExercises(new Map(((exList as Exercise[]) || []).map((e) => [e.id, e])))
       setGroups(new Map(((gr as Pick<Group, 'id' | 'name'>[]) || []).map((g) => [g.id, g.name])))
       setLogged(counts)
       setTools((tl as Tool[]) || [])

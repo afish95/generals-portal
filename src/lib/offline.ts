@@ -327,7 +327,20 @@ export async function offlineFetch(input: RequestInfo | URL, init?: RequestInit)
   const req = new Request(input, init)
   const url = new URL(req.url)
   if (!url.pathname.startsWith('/rest/v1/')) {
-    // Auth, storage, functions: straight through
+    // Sign-in token renewals are never cut off: Supabase uses up the old refresh token as soon as it starts,
+    // so giving up early (then retrying with the old token) gets the person signed out. Slow is fine; dropped is not.
+    if (url.pathname.startsWith('/auth/v1/token')) {
+      try {
+        const r = await rawFetch(req)
+        setNet(false)
+        setSlow(false)
+        return r
+      } catch (e) {
+        setNet(true)
+        throw e
+      }
+    }
+    // Other auth, storage, functions: straight through
     try {
       // Spotty campus Wi-Fi can hang a request: give up after 12s so the app falls back to saved data
       const r = await withTimeout(rawFetch(req), 15000)
