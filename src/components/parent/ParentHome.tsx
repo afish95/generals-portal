@@ -38,11 +38,11 @@ export default function ParentHome() {
     let cancelled = false
     const sb = createClient()
     Promise.all([
-      sb.rpc('athlete_points', { p_athlete: child.id, p_from: streakAddDays(today, -119), p_to: today }),
+      sb.rpc('athlete_days', { p_athlete: child.id, p_from: streakAddDays(today, -119), p_to: today }),
       sb.from('pr_events').select('id, value, pr_type, reps, achieved_at, exercise:exercises(name)').eq('athlete_id', child.id).gte('achieved_at', addDays(today, -14)).order('achieved_at', { ascending: false }).limit(5),
     ]).then(([{ data: pts }, { data: pr }]) => {
       if (cancelled) return
-      setDays(((pts as { athlete_id: string; d: string; earned: number; available: number }[]) || []).filter((r) => r.athlete_id === child.id).map((r) => ({ d: String(r.d), earned: Number(r.earned), available: Number(r.available) })))
+      setDays(((pts as { athlete_id: string; d: string; earned: number; available: number; streak_ok: boolean }[]) || []).filter((r) => r.athlete_id === child.id).map((r) => ({ d: String(r.d), earned: Number(r.earned), available: Number(r.available), ok: !!r.streak_ok })))
       setPrs((pr as unknown as Pr[]) || [])
     })
     return () => {

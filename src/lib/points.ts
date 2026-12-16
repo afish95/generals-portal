@@ -13,6 +13,11 @@ export type DayPoints = {
   throw_ok: boolean
   available: number
   earned: number
+  /** from athlete_days (new rules): rested items keep the streak; streak_ok = the day counts */
+  lift_rest?: boolean
+  rested?: number
+  rest_day?: boolean
+  streak_ok?: boolean
 }
 
 export const normalizePoints = (rows: unknown): DayPoints[] =>

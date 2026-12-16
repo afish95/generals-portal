@@ -8,7 +8,7 @@ import { usePlayerPhoto } from '@/components/PlayerPhoto'
 import { POSITION_LABEL } from '@/components/office/roster/shared'
 import { STAT_EXERCISES, sidesFor } from '@/lib/trainingMetrics'
 import { PITCH_COLS, arsenalStuff, pitchInfo, stuffColor, summarize, type RPitch } from '@/lib/rapsodo'
-import { computeStreak, streakAddDays, type DayScore } from '@/lib/streak'
+import { computeStreak, isPerfect, streakAddDays, type DayScore } from '@/lib/streak'
 import { addDays, localDate, PROFILE_FIELDS, type Profile } from '@/lib/training'
 import { readinessMeta } from '@/lib/wellness'
 
@@ -58,7 +58,7 @@ export function usePlayerCard(id: string | null) {
         sb.from('profiles').select(PROFILE_FIELDS).eq('id', id).maybeSingle(),
         sb.from('group_members').select('group_id, team_groups(name, category)').eq('athlete_id', id),
         sb.from('daily_checkins').select('check_date, readiness, sleep_hours, soreness, arm_soreness, created_at, sleep_quality').eq('athlete_id', id).gte('check_date', addDays(today, -13)).order('check_date'),
-        sb.rpc('athlete_points', { p_athlete: id, p_from: streakAddDays(today, -119), p_to: today }),
+        sb.rpc('athlete_days', { p_athlete: id, p_from: streakAddDays(today, -119), p_to: today }),
         sb.from('gc_season_stats').select('season_year, season_type, stat_type, stats').eq('player_id', id),
         sb.from('set_logs').select('exercise_id, value, logged_at').eq('athlete_id', id).in('exercise_id', STAT_EXERCISES.map((x) => x.exerciseId)).not('value', 'is', null).limit(3000),
         sb.from('rapsodo_pitches').select(PITCH_COLS).eq('athlete_id', id).order('pitched_at', { ascending: false }).limit(3000),
@@ -75,7 +75,7 @@ export function usePlayerCard(id: string | null) {
         profile: p.data as Profile,
         groups,
         checks: (ch.data as Check[]) || [],
-        days: ((pts.data as { athlete_id: string; d: string; earned: number; available: number }[]) || []).filter((r) => r.athlete_id === id).map((r) => ({ d: String(r.d), earned: Number(r.earned), available: Number(r.available) })),
+        days: ((pts.data as { athlete_id: string; d: string; earned: number; available: number; streak_ok: boolean; rest_day: boolean }[]) || []).filter((r) => r.athlete_id === id).map((r) => ({ d: String(r.d), earned: Number(r.earned), available: Number(r.available), ok: !!r.streak_ok, rest: !!r.rest_day })),
         gc: (gc.data as GcLine[]) || [],
         logs: (logs.data as Log[]) || [],
         pitches: (rp.data as unknown as RPitch[]) || [],
@@ -138,7 +138,7 @@ export default function PlayerCard({ id, coach }: { id: string; coach: boolean }
     const st = computeStreak(d.days, today)
     const last14 = Array.from({ length: 14 }, (_, i) => addDays(today, i - 13)).map((day) => {
       const s = d.days.find((x) => x.d === day)
-      return { day, s, perfect: !!s && s.available > 0 && s.earned >= s.available }
+      return { day, s, perfect: isPerfect(s) }
     })
     const week = last14.slice(7)
     const weekChecks = d.checks.filter((c) => c.check_date >= addDays(today, -6) && c.readiness != null).length
@@ -425,7 +425,11 @@ export default function PlayerCard({ id, coach }: { id: string; coach: boolean }
               ))}
             </div>
             <div className="text-[11px] font-semibold text-[#55585C] mt-1.5">
-              {st.streak}-day streak{st.reached ? ` · ${st.reached}-day goal reached` : ''} · {last14.filter((x) => x.perfect).length} perfect of 14
+              {st.streak}-day streak{st.reached ? ` · ${st.reached}-day goal reached` : ''} · {last14.filter((x) => x.perfect).length} of 14 counted
+              {(() => {
+                const r7 = last14.slice(7).filter((x) => x.s?.rest).length
+                return r7 ? ` · 🌙 ${r7} rest day${r7 === 1 ? '' : 's'} this week` : ''
+              })()}
             </div>
           </Section>
 
