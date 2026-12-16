@@ -47,7 +47,12 @@ export default function UpcomingEvents({ athleteId, refreshKey = 0 }: { athleteI
     if (typeof IntersectionObserver === 'undefined') return setNear(true)
     const io = new IntersectionObserver((es) => es.some((x) => x.isIntersecting) && setNear(true), { rootMargin: '400px' })
     io.observe(box.current)
-    return () => io.disconnect()
+    // backup: load anyway after 2 s (still out of the first-second rush when the Calendar opens)
+    const t = setTimeout(() => setNear(true), 2000)
+    return () => {
+      io.disconnect()
+      clearTimeout(t)
+    }
   }, [near])
   const answering = !isParent && !viewAs.active && !profile.is_alumni
   const { get } = useMyRsvps(answering ? profile.id : null)
