@@ -1,7 +1,7 @@
 /** Database functions that only read data: safe in Player View, and cached for offline use. */
 export const READ_RPCS = new Set([
   'daily_points',
-  'athlete_points',
+  'athlete_points', 'day_plan_bundle',
   'class_points',
   'class_points_cached',
   'app_use_cached',

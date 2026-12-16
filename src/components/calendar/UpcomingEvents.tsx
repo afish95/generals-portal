@@ -1,7 +1,7 @@
 'use client'
 
 import EditEventButton, { useScheduleVersion } from '@/components/EditEventButton'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown, MapPin, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { useProfile } from '@/components/shell/AppShell'
@@ -39,10 +39,21 @@ export default function UpcomingEvents({ athleteId, refreshKey = 0 }: { athleteI
   const [count, setCount] = useState(PAGE)
   const opps = useOpponents()
   const scheduleV = useScheduleVersion()
+  // Load only once the list is near the screen (it sits under the calendar), so opening the Calendar asks for less
+  const box = useRef<HTMLDivElement | null>(null)
+  const [near, setNear] = useState(false)
+  useEffect(() => {
+    if (near || !box.current) return
+    if (typeof IntersectionObserver === 'undefined') return setNear(true)
+    const io = new IntersectionObserver((es) => es.some((x) => x.isIntersecting) && setNear(true), { rootMargin: '400px' })
+    io.observe(box.current)
+    return () => io.disconnect()
+  }, [near])
   const answering = !isParent && !viewAs.active && !profile.is_alumni
   const { get } = useMyRsvps(answering ? profile.id : null)
 
   useEffect(() => {
+    if (!near) return
     const supabase = createClient()
     let off = false
     ;(async () => {
@@ -81,7 +92,7 @@ export default function UpcomingEvents({ athleteId, refreshKey = 0 }: { athleteI
     return () => {
       off = true
     }
-  }, [athleteId, refreshKey, scheduleV])
+  }, [athleteId, refreshKey, scheduleV, near])
 
   const months = useMemo(() => {
     const out: { label: string; rows: ScheduleEvent[] }[] = []
@@ -93,7 +104,12 @@ export default function UpcomingEvents({ athleteId, refreshKey = 0 }: { athleteI
     return out
   }, [events, count])
 
-  if (!events) return <div className="rounded-3xl bg-white border border-slate-200 py-8 text-center text-sm font-bold text-slate-400">Loading upcoming events…</div>
+  if (!events)
+    return (
+      <div ref={box} className="rounded-3xl bg-white border border-slate-200 py-8 text-center text-sm font-bold text-slate-400">
+        Loading upcoming events…
+      </div>
+    )
   const who = (e: ScheduleEvent) => (e.group_ids?.length ? e.group_ids.map((g) => groups.get(g) || 'Group').join(', ') : 'Whole Program')
 
   return (

@@ -88,14 +88,22 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     let cancelled = false
     const load = async () => {
       startOffline()
-      const { data: { user } } = await supabase.auth.getUser()
+      // The sign-in stored on this phone is enough to open the app. A slow or failing server check (busy database)
+      // must never sign anyone out; only an explicit "this sign-in is no good" from the server does (checked below, in the background).
+      const { data: { session }, error: sErr } = await supabase.auth.getSession()
+      // A renewal that failed because the network/server was slow (not a 4xx "bad token") keeps the person in
+      const transient = !!sErr && !((sErr as { status?: number }).status && (sErr as { status: number }).status >= 400 && (sErr as { status: number }).status < 500)
       // Offline: the sign-in can't be checked (and an expired token can't refresh), so use the last signed-in person while their session is still stored
       const stored = typeof document !== 'undefined' && document.cookie.includes('-auth-token')
-      const uid = user?.id ?? (!isOnline() && stored ? lastUser() : null)
+      const uid = session?.user?.id ?? (stored && (!isOnline() || transient) ? lastUser() : null)
       if (!uid) {
         router.replace('/login')
         return
       }
+      supabase.auth.getUser().then(({ data: u, error }) => {
+        const status = (error as { status?: number } | null)?.status
+        if (!cancelled && !u.user && (status === 401 || status === 403)) router.replace('/login')
+      })
       const { data } = await supabase
         .from('profiles')
         .select(PROFILE_COLS)
