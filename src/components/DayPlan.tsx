@@ -1,5 +1,6 @@
 'use client'
 
+import { useProfile } from '@/components/shell/AppShell'
 import { pickTemplate, templateDrills, templateName, type Intent, type SwapDrill } from '@/lib/swaps'
 import EditEventButton, { useScheduleVersion } from '@/components/EditEventButton'
 import RsvpButtons from '@/components/RsvpButtons'
@@ -80,6 +81,8 @@ export default function DayPlan({
   const today = localDate()
   // Players check items off for today and the past week (to catch up on forgotten items); older days are read-only.
   const interactive = !isCoach && canLogDay(day, today)
+  // Coach previewing a player (Player View): intensity swaps and Rest show on screen so the coach can see what they do, but nothing is saved
+  const preview = useProfile().viewAs.active
 
   const [events, setEvents] = useState<Event[]>([])
   const [workouts, setWorkouts] = useState<Workout[]>([])
@@ -273,6 +276,7 @@ export default function DayPlan({
         n.delete(w.id)
         return n
       })
+      if (preview) return setBusy(null)
       const { error } = await supabase.from('workout_swaps').delete().eq('athlete_id', athleteId).eq('workout_id', w.id)
       if (error && prev) setSwaps((m) => new Map(m).set(w.id, prev))
     } else {
@@ -280,6 +284,7 @@ export default function DayPlan({
       const next = { intent, template_id: tpl?.id ?? null }
       setSwaps((m) => new Map(m).set(w.id, next))
       if (tpl) loadSwapDrills(tpl.id)
+      if (preview) return setBusy(null)
       const { error } = await supabase
         .from('workout_swaps')
         .upsert({ athlete_id: athleteId, workout_id: w.id, check_date: day, intent, template_id: tpl?.id ?? null }, { onConflict: 'athlete_id,workout_id' })
@@ -297,6 +302,15 @@ export default function DayPlan({
   /** Rest a workout: keeps the streak (0 points). On a Low day of a throwing program it's the program's own rest, so it counts as doing it. */
   const toggleRest = async (w: Workout) => {
     if (!interactive) return
+    if (preview) {
+      const key = `rest:${w.id}`
+      return setChecks((c) => {
+        const n = new Set(c)
+        if (n.has(key)) n.delete(key)
+        else n.add(key)
+        return n
+      })
+    }
     const programRest = w.intent === 'low' && (w as Workout & { program_kind?: string | null }).program_kind === 'throwing'
     if (programRest || checks.has(`off_day:${w.id}`)) return toggleOffDay(w.id)
     const key = `rest:${w.id}`
@@ -839,6 +853,7 @@ export default function DayPlan({
                           <Moon className="w-3.5 h-3.5" /> Rest
                         </button>
                       </div>
+                      {preview && <p className="text-[10px] font-bold text-amber-700">Preview: shows what the player would see. Nothing is saved.</p>}
                       {sw && !rested && (
                         <p className="text-[11px] font-semibold text-slate-500">
                           Showing {swInfo?.name || `the ${INTENT_LABEL[sw.intent]} workout`}. Tap Mark Complete when you’re done.
