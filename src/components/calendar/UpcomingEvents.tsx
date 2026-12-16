@@ -6,7 +6,7 @@ import { Check, ChevronDown, MapPin, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { useProfile } from '@/components/shell/AppShell'
 import { localDate } from '@/lib/training'
-import { KIND_STYLE, gameDayLine, kindOf, visibleTo, type ScheduleEvent } from '@/lib/schedule'
+import { KIND_STYLE, gameDayLine, kindOf, mergeTeamLifts, visibleTo, type LiftWorkout, type ScheduleEvent } from '@/lib/schedule'
 import { rsvpable, useMyRsvps } from '@/lib/rsvp'
 import { useOpponents } from '@/lib/opponents'
 import { Grow } from '@/components/motion'
@@ -17,6 +17,14 @@ import PlayerRollCall from '@/components/coach/PlayerRollCall'
 import CoachRollCall from '@/components/staff/CoachRollCall'
 
 const PAGE = 15
+/** "3:45 PM" → minutes, for ordering a day's events (no time = end of day) */
+const toMin = (t?: string | null) => {
+  const m = (t || '').match(/(\d{1,2}):(\d{2})\s*([AP]M)?/i)
+  if (!m) return 24 * 60
+  let h = Number(m[1]) % 12
+  if ((m[3] || '').toUpperCase() === 'PM') h += 12
+  return h * 60 + Number(m[2])
+}
 
 /**
  * GameChanger-style list of every upcoming game, practice and program event (the ones you can RSVP for),
@@ -38,7 +46,7 @@ export default function UpcomingEvents({ athleteId, refreshKey = 0 }: { athleteI
     const supabase = createClient()
     let off = false
     ;(async () => {
-      const [{ data: ev }, { data: gs }, mine] = await Promise.all([
+      const [{ data: ev }, { data: gs }, mine, { data: lw }] = await Promise.all([
         supabase
           .from('team_schedule')
           .select('id, title, event_type, event_date, start_time, end_time, location, location_url, group_ids, is_cancelled, opponent_id, notes, arrive_time, depart_time, uniform, series_id')
@@ -48,11 +56,27 @@ export default function UpcomingEvents({ athleteId, refreshKey = 0 }: { athleteI
           .limit(400),
         supabase.from('team_groups').select('id, name'),
         athleteId ? supabase.from('group_members').select('group_id').eq('athlete_id', athleteId) : Promise.resolve({ data: null }),
+        // Team Lifts come from the lifting program (a lifting day with a time or place)
+        supabase
+          .from('workouts')
+          .select('id, workout_date, group_id, program_kind, start_time, end_time, location, location_url, notes')
+          .eq('program_kind', 'lifting')
+          .gte('workout_date', localDate())
+          .order('workout_date')
+          .limit(400),
       ])
       if (off) return
       const myGroups = athleteId ? new Set((((mine as { data: unknown }).data as { group_id: number }[]) || []).map((g) => g.group_id)) : null
       setGroups(new Map(((gs as { id: number; name: string }[]) || []).map((g) => [g.id, g.name])))
-      setEvents(((ev as ScheduleEvent[]) || []).filter((e) => rsvpable(e) && visibleTo(e, myGroups)))
+      const today = localDate()
+      // RSVP events, plus Team Lifts (scheduled lift events and program Team Lift days; no RSVP for those)
+      const isLift = (e: ScheduleEvent) => kindOf(e.event_type) === 'lift' && !e.is_cancelled && e.event_date >= today
+      const all = mergeTeamLifts(((ev as ScheduleEvent[]) || []).filter((e) => !e.is_cancelled), (lw as LiftWorkout[]) || [])
+      setEvents(
+        all
+          .filter((e) => (rsvpable(e) || isLift(e)) && visibleTo(e, myGroups))
+          .sort((a, b) => a.event_date.localeCompare(b.event_date) || toMin(a.start_time) - toMin(b.start_time))
+      )
     })()
     return () => {
       off = true
@@ -87,7 +111,8 @@ export default function UpcomingEvents({ athleteId, refreshKey = 0 }: { athleteI
               const d = new Date(e.event_date + 'T12:00:00')
               const k = KIND_STYLE[kindOf(e.event_type)]
               const isOpen = open === e.id
-              const mine = answering ? get(e.id) : null
+              const asks = rsvpable(e)
+              const mine = answering && asks ? get(e.id) : null
               const opp = e.opponent_id ? opps.get(e.opponent_id) : null
               const gameDay = gameDayLine(e)
               return (
@@ -108,6 +133,7 @@ export default function UpcomingEvents({ athleteId, refreshKey = 0 }: { athleteI
                     <div className="shrink-0 text-right space-y-1">
                       <div className="text-sm font-bold text-slate-700">{e.start_time || 'TBA'}</div>
                       {answering &&
+                        asks &&
                         (mine === 'present' ? (
                           <span className="inline-flex items-center gap-0.5 text-[10px] font-extrabold text-emerald-700">
                             <Check className="w-3 h-3" strokeWidth={3} /> Going
@@ -142,8 +168,9 @@ export default function UpcomingEvents({ athleteId, refreshKey = 0 }: { athleteI
                         )}
                         {e.notes && <p className="whitespace-pre-line">{e.notes}</p>}
                         <RsvpButtons e={e} compact />
-                        {isCoach && !viewAs.active && <PlayerRollCall e={e} />}
-                        {isCoach && !viewAs.active && <CoachRollCall e={e} />}
+                        {isCoach && !viewAs.active && asks && <PlayerRollCall e={e} />}
+                        {isCoach && !viewAs.active && asks && <CoachRollCall e={e} />}
+                        {!asks && <p className="text-[11px] font-semibold text-slate-400">No RSVP needed.</p>}
                         <EditEventButton e={e} />
                       </div>
                     </Grow>
