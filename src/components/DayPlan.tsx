@@ -1,5 +1,8 @@
 'use client'
 
+import RsvpButtons from '@/components/RsvpButtons'
+import PlayerRollCall from '@/components/coach/PlayerRollCall'
+import { rsvpable } from '@/lib/rsvp'
 import { Grow, Morph } from '@/components/motion'
 import DirectionsButton from '@/components/DirectionsButton'
 import BaseballIcon from '@/components/BaseballIcon'
@@ -380,6 +383,8 @@ export default function DayPlan({
               />
               {open === k && (
                 <Grow><div className="px-4 pb-4 space-y-2">
+                  <RsvpButtons e={e} />
+                  {isCoach && rsvpable(e) && <PlayerRollCall e={e} />}
                   {e.location && (
                     <div className="flex items-center gap-2 flex-wrap">
                       <div className="text-xs font-semibold text-slate-600 flex items-center gap-1 min-w-0">

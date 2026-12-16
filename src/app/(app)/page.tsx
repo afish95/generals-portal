@@ -1,5 +1,6 @@
 'use client'
 
+import RsvpPrompt from '@/components/RsvpPrompt'
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { addDays, canLogDay, localDate, prettyDate } from '@/lib/training'
@@ -83,6 +84,7 @@ export default function HomePage() {
       />
       {!viewAs.active && <NotificationSetup hideWhenOn />}
       {!profile.is_alumni && <AnnouncementsFeed limit={3} dismissible />}
+      {!profile.is_alumni && <RsvpPrompt />}
       <FocusLine athleteId={profile.id} />
       {!profile.is_alumni && <StreakCard athleteId={profile.id} refreshKey={pointsKey} />}
       <DayPlan athleteId={profile.id} date={day} refreshKey={pointsKey} onChange={refresh} alumni={!!profile.is_alumni} />
