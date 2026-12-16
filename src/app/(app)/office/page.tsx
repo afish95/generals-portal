@@ -1,5 +1,6 @@
 'use client'
 
+import RsvpsTab from '@/components/office/RsvpsTab'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { useProfile, useSubnav } from '@/components/shell/AppShell'
@@ -32,6 +33,7 @@ const SECTIONS = [
       { key: 'schedule', label: 'Calendar' },
       { key: 'practices', label: 'Practice Plans' },
       { key: 'attendance', label: 'Attendance' },
+      { key: 'rsvps', label: 'RSVPs' },
     ],
   },
   {
@@ -202,6 +204,7 @@ export default function CoachOfficePage() {
         <SubTabs<TabKey> tabs={section.subs.map((x) => ({ key: x.key as TabKey, label: x.label }))} active={tab} onChange={pickTab} />
       )}
       {tab === 'schedule' && <ScheduleTab groups={groups} openEventId={openEventId} />}
+      {tab === 'rsvps' && <RsvpsTab groups={groups} />}
       {tab === 'assignments' && (
         <AssignmentsTab exercises={exercises} onOpenLibrary={(s) => pickTab(s)} />
       )}

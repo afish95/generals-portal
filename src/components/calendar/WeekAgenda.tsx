@@ -1,5 +1,8 @@
 'use client'
 
+import RsvpButtons from '@/components/RsvpButtons'
+import PlayerRollCall from '@/components/coach/PlayerRollCall'
+import { rsvpable } from '@/lib/rsvp'
 import { Grow } from '@/components/motion'
 import DirectionsButton from '@/components/DirectionsButton'
 import CoachEdit from '@/components/CoachEdit'
@@ -137,6 +140,8 @@ function EventBlock({ e, open, onToggle, who, isCoach }: { e: ScheduleEvent; ope
           )}
           {gameDayLine(e) && <p className="font-extrabold text-slate-700">{gameDayLine(e)}</p>}
           {(e.notes || e.practice_plan) && <p className="whitespace-pre-line">{e.notes || e.practice_plan}</p>}
+          <RsvpButtons e={e} compact />
+          {isCoach && rsvpable(e) && <PlayerRollCall e={e} />}
           {isCoach && <CoachRollCall e={e} />}
           <div className="flex gap-3">
             {hasPlan && (
