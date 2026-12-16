@@ -383,8 +383,8 @@ export default function DayPlan({
               />
               {open === k && (
                 <Grow><div className="px-4 pb-4 space-y-2">
-                  <RsvpButtons e={e} />
-                  {isCoach && rsvpable(e) && <PlayerRollCall e={e} />}
+                  <RsvpButtons e={{ ...e, event_date: day }} />
+                  {isCoach && rsvpable({ ...e, event_date: day }) && <PlayerRollCall e={{ ...e, event_date: day }} />}
                   {e.location && (
                     <div className="flex items-center gap-2 flex-wrap">
                       <div className="text-xs font-semibold text-slate-600 flex items-center gap-1 min-w-0">
