@@ -82,8 +82,8 @@ export function DrillReveal({
   const has = !!(videoUrl || notes)
   return (
     <div className={className}>
-      <button type="button" onClick={() => has && setOpen((o) => !o)} className={`${compact ? 'w-full' : ''} flex items-center gap-1.5 text-left ${has ? 'cursor-pointer' : 'cursor-default'}`}>
-        <span className={`${compact ? 'text-[13px] truncate' : 'text-sm'} font-extrabold text-slate-900`}>{name}</span>
+      <button type="button" onClick={() => has && setOpen((o) => !o)} className={`${compact ? 'w-full' : ''} flex ${open ? 'items-start' : 'items-center'} gap-1.5 text-left ${has ? 'cursor-pointer' : 'cursor-default'}`}>
+        <span className={`${compact ? `text-[13px] ${open ? 'break-words' : 'truncate'}` : 'text-sm'} min-w-0 font-extrabold text-slate-900`}>{name}</span>
         {videoUrl && <PlayCircle className={`${compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} text-[#1746b8] shrink-0`} aria-label="Has video" />}
         {has && !compact && <ChevronDown className={`w-4 h-4 text-slate-400 shrink-0 transition ${open ? 'rotate-180' : ''}`} />}
         {compact && meta && <span className="ml-auto pl-2 shrink-0 text-[11px] font-semibold text-slate-500">{meta}</span>}
