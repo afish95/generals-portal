@@ -103,8 +103,8 @@ export default function ZoneCanvas({
         const c = { x: [1, 4, 7].includes(hintZone) ? -5.7 : [3, 6, 9].includes(hintZone) ? 5.7 : hintZone === 12 ? -11.3 : hintZone === 13 ? 11.3 : 0, y: [1, 2, 3].includes(hintZone) ? 8 : [7, 8, 9].includes(hintZone) ? -8 : hintZone === 10 ? 16 : hintZone === 11 ? -16 : 0 }
         return <rect x={c.x - 2.85} y={-c.y - 4} width={5.7} height={8} rx="0.8" fill="#3b82f6" opacity="0.35" pointerEvents="none" />
       })()}
-      {/* chase area */}
-      <rect x={-ZONE_HALF_W - 6} y={-ZONE_HALF_H - 6} width={2 * ZONE_HALF_W + 12} height={2 * ZONE_HALF_H + 12} fill="none" stroke="#334155" strokeWidth="0.25" />
+      {/* chase area: first box outside the zone, royal blue like the tool header (Coach) */}
+      <rect x={-ZONE_HALF_W - 6} y={-ZONE_HALF_H - 6} width={2 * ZONE_HALF_W + 12} height={2 * ZONE_HALF_H + 12} fill="none" stroke="#1746b8" strokeWidth="0.75" />
       {/* zone */}
       <rect x={-ZONE_HALF_W} y={-ZONE_HALF_H} width={2 * ZONE_HALF_W} height={2 * ZONE_HALF_H} fill="#1e293b" stroke="#e2e8f0" strokeWidth="0.45" />
       {[1, 2].map((i) => (
