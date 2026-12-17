@@ -36,8 +36,9 @@ export function installFeedback() {
   window.addEventListener(
     'pointerdown',
     (e) => {
+      // Only buttons pulse. Links (tabs, navigation) never do, even if the next screen saves something in the background.
       const el = (e.target as Element | null)?.closest?.('button, [role="button"], a[href]')
-      if (el instanceof HTMLElement) lastTap = { el, at: Date.now() }
+      lastTap = el instanceof HTMLElement && !(el instanceof HTMLAnchorElement) && !el.closest('nav') ? { el, at: Date.now() } : null
     },
     { capture: true, passive: true },
   )
