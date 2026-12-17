@@ -539,7 +539,7 @@ export default function DayPlan({
   }
 
   return (
-    <section className="bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden">
+    <section data-save-pulse className="bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden">
       {showHeader && (
         <div className="px-5 pt-4 pb-3 space-y-2">
           <div className="flex items-center justify-between">
