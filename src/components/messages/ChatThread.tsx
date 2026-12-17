@@ -193,8 +193,11 @@ export default function ChatThread({
       if (audio_path) createClient().storage.from('chat-media').remove([audio_path])
       return res.error
     }
-    setStudio(null)
-    setViewing(null)
+    // A still frame sends in the background: the studio stays open to keep editing and send more
+    if (data.still == null) {
+      setStudio(null)
+      setViewing(null)
+    }
     load()
     return null
   }

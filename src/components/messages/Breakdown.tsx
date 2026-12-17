@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { callApi } from '@/lib/api'
 import CompareVideo, { parseCompareLink, usePaneZoom, PANE_NO_ZOOM, type CompareHandle, type CompareSrc } from './CompareVideo'
-import { ChevronLeft, ChevronRight, Circle, Columns2, FlipHorizontal2, Hand, Minus, Plus, Link2, Link2Off, Mic, Rows2, MoveUpRight, Pause, Pencil, Play, RotateCcw, Send, Slash, Square, Timer, Trash2, Undo2, Volume2, VolumeX, X } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Circle, Columns2, FlipHorizontal2, Hand, Minus, Plus, Link2, Link2Off, Mic, Rows2, MoveUpRight, Pause, Pencil, Play, RotateCcw, Send, Slash, Square, Timer, Trash2, Undo2, Volume2, VolumeX, X } from 'lucide-react'
 
 export type Pt = [number, number]
 /** On the Compare video: w 2 = points in 0–1 of the video picture (any screen); w 1 = older, 0–1 of the compare pane. Otherwise the main video. */
@@ -238,6 +238,14 @@ export function BreakdownStudio({
   const [ready, setReady] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
+  const [framesOut, setFramesOut] = useState(0)
+  const [framesSent, setFramesSent] = useState(0)
+  const [sentFlash, setSentFlash] = useState(0)
+  useEffect(() => {
+    if (!sentFlash) return
+    const id = setTimeout(() => setSentFlash(0), 2200)
+    return () => clearTimeout(id)
+  }, [sentFlash])
   // Recording
   const [rec, setRec] = useState<'idle' | 'rec' | 'done'>('idle')
   const [recMs, setRecMs] = useState(0)
@@ -769,15 +777,23 @@ export function BreakdownStudio({
   }
 
   const send = async () => {
-    setSending(true)
     setError(null)
     const t = take.current
-    const err =
-      rec === 'done' && t
-        ? await onSend({ type: 'breakdown', video_path: videoPath, mime: t.mime, duration: t.ms, start: t.start, events: t.events }, t.blob)
-        : await onSend({ type: 'breakdown', video_path: videoPath, still: Math.round((video.current?.currentTime || 0) * 1000) / 1000, shapes, timer, view: view.current, cmp: cmpLive.current ? { ...cmpLive.current, c: cmpRef.current?.time() ?? cmpLive.current.c } : null, ...(flipRef.current ? { flip: 1 as const } : {}) }, null)
-    setSending(false)
-    if (err) setError(err)
+    if (rec === 'done' && t) {
+      setSending(true)
+      const err = await onSend({ type: 'breakdown', video_path: videoPath, mime: t.mime, duration: t.ms, start: t.start, events: t.events }, t.blob)
+      setSending(false)
+      if (err) setError(err)
+      return
+    }
+    // Still frame: snapshot it now and send in the background, so the coach keeps editing
+    const frame: Omit<BreakdownData, 'audio_path'> = { type: 'breakdown', video_path: videoPath, still: Math.round((video.current?.currentTime || 0) * 1000) / 1000, shapes: [...shapes], timer: { ...timer }, view: view.current, cmp: cmpLive.current ? { ...cmpLive.current, c: cmpRef.current?.time() ?? cmpLive.current.c } : null, ...(flipRef.current ? { flip: 1 as const } : {}) }
+    setFramesOut((n) => n + 1)
+    const err = await onSend(frame, null)
+    setFramesOut((n) => n - 1)
+    if (err) return setError(`Frame didn’t send: ${err}`)
+    setFramesSent((n) => n + 1)
+    setSentFlash(Date.now())
   }
 
   const recording = rec === 'rec'
@@ -992,8 +1008,8 @@ export function BreakdownStudio({
           !recording && (
             <div className="flex gap-2 items-center">
               <p className="flex-1 text-[11px] font-semibold text-slate-400">Tap the mic to record a voice-over while you play, pause and draw. Or send this frame as is.</p>
-              <button type="button" onClick={send} disabled={sending || !ready} className="h-10 px-4 rounded-2xl bg-white/15 text-white text-xs font-extrabold cursor-pointer flex items-center gap-1.5 disabled:opacity-50">
-                <Send className="w-4 h-4" /> {sending ? 'Sending…' : 'Send Frame'}
+              <button type="button" onClick={send} disabled={!ready} className={`h-10 px-4 rounded-2xl text-white text-xs font-extrabold cursor-pointer flex items-center gap-1.5 disabled:opacity-50 transition-colors ${sentFlash ? 'bg-emerald-600' : 'bg-white/15'}`}>
+                {sentFlash ? <Check className="w-4 h-4" /> : <Send className="w-4 h-4" />} {framesOut ? 'Sending…' : sentFlash ? `Sent${framesSent > 1 ? ` · ${framesSent}` : ''}` : 'Send Frame'}
               </button>
             </div>
           )
