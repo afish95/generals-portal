@@ -319,6 +319,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const headerRef = useRef<HTMLElement>(null)
   const [compact, setCompact] = useState(false)
   const [headH, setHeadH] = useState(92)
+  const spacerRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     let frame = 0
     const apply = () => {
@@ -344,11 +345,25 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     if (!el) return
     // Always track the header's real height (the scroll collapse only uses transforms, so this never jumps);
     // skipping updates while scrolled left the spacer stuck too tall, e.g. after the Player View banner closed
-    const measure = () => setHeadH(el.offsetHeight)
+    // Size the spacer so the page starts right where the header ends on screen. Measuring the header's own height
+    // double-counted the iPhone status bar area on some phones (the page already starts below it there), which left a big gap.
+    const measure = () => {
+      const sp = spacerRef.current
+      const bottom = el.getBoundingClientRect().bottom
+      if (!sp) return setHeadH(el.offsetHeight)
+      const spTop = sp.getBoundingClientRect().top + window.scrollY
+      setHeadH(Math.max(0, Math.round(bottom - spTop)))
+    }
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)
-    return () => ro.disconnect()
+    window.addEventListener('orientationchange', measure)
+    window.addEventListener('resize', measure)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('orientationchange', measure)
+      window.removeEventListener('resize', measure)
+    }
   }, [status, viewing])
 
   const isCoach = realIsCoach && !viewing
@@ -410,7 +425,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           />
         )}
         {/* Royal blue header: Calendar top left, Messages top right (phones; coaches on desktop use the sidebar) */}
-        <div aria-hidden className={deskCoach ? 'lg:hidden' : ''} style={{ height: headH }} />
+        <div ref={spacerRef} aria-hidden className={deskCoach ? 'lg:hidden' : ''} style={{ height: headH }} />
         <header
           ref={headerRef}
           className={`fixed top-0 inset-x-0 z-40 text-white gen-pinned ${compact ? 'pointer-events-none' : ''} ${deskCoach ? 'lg:hidden' : ''}`}
