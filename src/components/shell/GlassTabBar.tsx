@@ -21,7 +21,7 @@ export default function GlassTabBar({ tabs, pathname }: { tabs: Tab[]; pathname:
   const idx = pending ?? activeIdx
   const n = tabs.length
   return (
-    <div className="pointer-events-auto relative rounded-full p-1.5 bg-[rgba(250,250,252,0.92)] backdrop-blur-3xl backdrop-saturate-[1.8] border border-white ring-1 ring-slate-900/[0.06] shadow-[0_10px_30px_rgba(15,23,42,0.14),inset_0_1px_0_rgba(255,255,255,0.9)]">
+    <div className="pointer-events-auto relative rounded-full p-1.5 bg-[rgba(250,250,252,0.6)] backdrop-blur-3xl backdrop-saturate-[1.8] border border-white ring-1 ring-slate-900/[0.06] shadow-[0_10px_30px_rgba(15,23,42,0.14),inset_0_1px_0_rgba(255,255,255,0.9)]">
       {/* sliding capsule */}
       <span
         aria-hidden
