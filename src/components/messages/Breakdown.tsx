@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { callApi } from '@/lib/api'
 import CompareVideo, { parseCompareLink, usePaneZoom, PANE_NO_ZOOM, type CompareHandle, type CompareSrc } from './CompareVideo'
-import { ChevronLeft, ChevronRight, Circle, Columns2, Hand, Minus, Plus, Link2, Link2Off, Mic, Rows2, MoveUpRight, Pause, Pencil, Play, RotateCcw, Send, Slash, Square, Timer, Trash2, Undo2, Volume2, VolumeX, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Circle, Columns2, FlipHorizontal2, Hand, Minus, Plus, Link2, Link2Off, Mic, Rows2, MoveUpRight, Pause, Pencil, Play, RotateCcw, Send, Slash, Square, Timer, Trash2, Undo2, Volume2, VolumeX, X } from 'lucide-react'
 
 export type Pt = [number, number]
 /** On the Compare video: w 2 = points in 0–1 of the video picture (any screen); w 1 = older, 0–1 of the compare pane. Otherwise the main video. */
@@ -16,13 +16,13 @@ export type StopTimer = { a: number | null; b: number | null }
 /** Zoom: scale and the video point (0–1) at the center of the screen */
 export type View = [number, number, number]
 /** Compare video: source, sync offset (compare time − main time) when linked, its own time when not, and layout */
-export type Cmp = { src: CompareSrc; o: number; l: boolean; c: number; lay: 'side' | 'stack'; z?: View; zp?: 1 }
+export type Cmp = { src: CompareSrc; o: number; l: boolean; c: number; lay: 'side' | 'stack'; z?: View; zp?: 1; /** mirrored left-right */ fx?: 1 }
 type PicRect = { x: number; y: number; w: number; h: number }
 /** Compare zoom: pane-relative center ↔ picture-relative center (zp), so it frames the same spot on any screen */
 const zToPicture = (z: View, W: number, H: number, r: PicRect): View => [z[0], (z[1] * W - r.x) / r.w, (z[2] * H - r.y) / r.h]
 const zToPane = (z: View, W: number, H: number, r: PicRect): View => [z[0], (r.x + z[1] * r.w) / W, (r.y + z[2] * r.h) / H]
-export type Ev = { t: number; e: 'seek' | 'play' | 'pause' | 'rate' | 'shape' | 'undo' | 'clear' | 'timer' | 'view' | 'cmp'; v?: number; r?: number; s?: Shape; a?: number | null; b?: number | null; z?: View; k?: Cmp | null }
-export type StartSnap = { v: number; r: number; shapes: Shape[]; timer: StopTimer; z?: View; cmp?: Cmp | null }
+export type Ev = { t: number; e: 'seek' | 'play' | 'pause' | 'rate' | 'shape' | 'undo' | 'clear' | 'timer' | 'view' | 'cmp' | 'flip'; v?: number; r?: number; s?: Shape; a?: number | null; b?: number | null; z?: View; k?: Cmp | null }
+export type StartSnap = { v: number; r: number; shapes: Shape[]; timer: StopTimer; z?: View; cmp?: Cmp | null; /** main video mirrored */ f?: 1 }
 export type BreakdownData = {
   type: 'breakdown'
   video_path: string
@@ -36,6 +36,8 @@ export type BreakdownData = {
   timer?: StopTimer
   view?: View
   cmp?: Cmp | null
+  /** still frame: main video mirrored */
+  flip?: 1
   expired?: boolean
 }
 
@@ -76,10 +78,11 @@ function clampView(z: View, r: Rect, W: number, H: number): View {
   const cy = hh >= 0.5 ? 0.5 : Math.max(hh, Math.min(1 - hh, z[2]))
   return [s, cx, cy]
 }
-function applyVideoZoom(video: HTMLVideoElement | null, r: Rect, W: number, H: number, z: View) {
+function applyVideoZoom(video: HTMLVideoElement | null, r: Rect, W: number, H: number, z: View, flip = false) {
   if (!video) return
   const { tx, ty } = zoomed(r, W, H, z)
-  const t = z[0] === 1 ? '' : `translate(${tx}px, ${ty}px) scale(${z[0]})`
+  // flip: mirror the picture left-right inside the zoom (x → W − x), so zoom and drawings keep lining up
+  const t = (z[0] === 1 ? '' : `translate(${tx}px, ${ty}px) scale(${z[0]})`) + (flip ? ` translate(${W}px, 0px) scale(-1, 1)` : '')
   if (video.style.transform !== t) {
     video.style.transformOrigin = '0 0'
     video.style.transform = t
@@ -247,6 +250,8 @@ export function BreakdownStudio({
   const lastSeek = useRef(0)
   // Pinch to zoom: drawings live in video coordinates, so they stay on the player at any zoom
   const view = useRef<View>(NO_ZOOM)
+  const [flip, setFlip] = useState(false)
+  const flipRef = useRef(false)
   const [zoomLabel, setZoomLabel] = useState(1)
   const touches = useRef(new Map<number, { x: number; y: number }>())
   const gesture = useRef<null | { kind: 'pinch'; s0: number; d0: number; p: Pt } | { kind: 'pan'; x: number; y: number } | { kind: 'wait' }>(null)
@@ -336,7 +341,7 @@ export function BreakdownStudio({
     (ctx, r, W, H) => {
       const z = clampView(view.current, r, W, H)
       view.current = z
-      applyVideoZoom(video.current, r, W, H, z)
+      applyVideoZoom(video.current, r, W, H, z, flipRef.current)
       const list = [...shapes, ...(pendingAngle ? [pendingAngle] : []), ...(draft.current ? [draft.current] : [])]
       drawShapes(ctx, zoomed(r, W, H, z).R, list, timer, r)
     },
@@ -404,6 +409,18 @@ export function BreakdownStudio({
     if (video.current) video.current.playbackRate = r
     if (cmpLive.current?.l && playingRef.current) cmpRef.current?.play(r)
     log({ e: 'rate', r, v: video.current?.currentTime })
+  }
+  // ----- flip (mirror left-right) -----
+  const toggleFlip = () => {
+    const f = !flipRef.current
+    flipRef.current = f
+    setFlip(f)
+    log({ e: 'flip', v: f ? 1 : 0 })
+  }
+  const toggleCmpFlip = () => {
+    const k = cmpLive.current
+    if (!k) return
+    setCmp({ ...k, fx: k.fx ? undefined : 1 })
   }
   // ----- compare -----
   const setCmp = (k: Cmp | null) => {
@@ -729,7 +746,7 @@ export function BreakdownStudio({
         setRec('done')
       }
       const v = video.current
-      startSnap.current = { v: v?.currentTime || 0, r: rate, shapes: [...shapes], timer: { ...timer }, z: view.current, cmp: cmpLive.current ? { ...cmpLive.current, c: cmpRef.current?.time() ?? cmpLive.current.c } : null }
+      startSnap.current = { v: v?.currentTime || 0, r: rate, shapes: [...shapes], timer: { ...timer }, z: view.current, cmp: cmpLive.current ? { ...cmpLive.current, c: cmpRef.current?.time() ?? cmpLive.current.c } : null, ...(flipRef.current ? { f: 1 as const } : {}) }
       events.current = []
       if (v && !v.paused) events.current.push({ t: 0, e: 'play', v: v.currentTime, r: rate })
       recorder.current = r
@@ -758,7 +775,7 @@ export function BreakdownStudio({
     const err =
       rec === 'done' && t
         ? await onSend({ type: 'breakdown', video_path: videoPath, mime: t.mime, duration: t.ms, start: t.start, events: t.events }, t.blob)
-        : await onSend({ type: 'breakdown', video_path: videoPath, still: Math.round((video.current?.currentTime || 0) * 1000) / 1000, shapes, timer, view: view.current, cmp: cmpLive.current ? { ...cmpLive.current, c: cmpRef.current?.time() ?? cmpLive.current.c } : null }, null)
+        : await onSend({ type: 'breakdown', video_path: videoPath, still: Math.round((video.current?.currentTime || 0) * 1000) / 1000, shapes, timer, view: view.current, cmp: cmpLive.current ? { ...cmpLive.current, c: cmpRef.current?.time() ?? cmpLive.current.c } : null, ...(flipRef.current ? { flip: 1 as const } : {}) }, null)
     setSending(false)
     if (err) setError(err)
   }
@@ -805,6 +822,9 @@ export function BreakdownStudio({
           onWheel={onWheel}
         />
         <div className="absolute right-2 bottom-2 flex gap-1.5">
+          <button type="button" onClick={toggleFlip} aria-label="Flip Video" aria-pressed={flip} className={`gen-hit h-8 px-2 rounded-lg text-[10px] font-extrabold flex items-center gap-1 cursor-pointer ${flip ? 'bg-[#1746b8] text-white' : 'bg-slate-900/80 text-white'}`}>
+            <FlipHorizontal2 className="w-4 h-4" /> Flip
+          </button>
           <button type="button" onClick={() => zoomMainBy(1 / 1.4)} aria-label="Zoom Out" className="gen-hit w-8 h-8 rounded-lg bg-slate-900/80 text-white flex items-center justify-center cursor-pointer"><Minus className="w-4 h-4" /></button>
           <button type="button" onClick={() => zoomMainBy(1.4)} aria-label="Zoom In" className="gen-hit w-8 h-8 rounded-lg bg-slate-900/80 text-white flex items-center justify-center cursor-pointer"><Plus className="w-4 h-4" /></button>
         </div>
@@ -812,7 +832,9 @@ export function BreakdownStudio({
        {cmp && (
          <div ref={cz.box} className={`relative flex-1 min-w-0 min-h-0 overflow-hidden ${cmp.lay === 'stack' ? 'border-t' : 'border-l'} border-white/25`}>
            <div ref={cz.inner} className="absolute inset-0">
-             <CompareVideo ref={cmpRef} src={cmp.src} onReady={(d) => setCmpDur(d)} onError={(m) => setError(m)} />
+             <div className="absolute inset-0" style={cmp.fx ? { scale: '-1 1' } : undefined}>
+               <CompareVideo ref={cmpRef} src={cmp.src} onReady={(d) => setCmpDur(d)} onError={(m) => setError(m)} />
+             </div>
              <canvas ref={cmpCanvas} className="absolute inset-0 w-full h-full pointer-events-none" />
            </div>
            {/* a drawing tool draws here; no tool = drag to move; two fingers / wheel zoom */}
@@ -826,6 +848,9 @@ export function BreakdownStudio({
            />
            <span className="absolute left-2 bottom-2 px-2 py-1 rounded-lg bg-slate-900/80 text-white text-[10px] font-extrabold pointer-events-none">{cmp.src.label} · {fmtFine(cmpTime)}{cz.label > 1.01 ? ` · ${cz.label.toFixed(1)}x` : ''}</span>
            <div className="absolute right-2 bottom-2 flex gap-1.5">
+             <button type="button" onClick={toggleCmpFlip} aria-label="Flip Compare Video" aria-pressed={!!cmp.fx} className={`gen-hit h-8 px-2 rounded-lg text-[10px] font-extrabold flex items-center gap-1 cursor-pointer ${cmp.fx ? 'bg-[#1746b8] text-white' : 'bg-slate-900/80 text-white'}`}>
+               <FlipHorizontal2 className="w-4 h-4" /> Flip
+             </button>
              {cz.label > 1.01 && <button type="button" onClick={cz.reset} className="h-8 px-2 rounded-lg bg-slate-900/80 text-white text-[10px] font-extrabold cursor-pointer">Reset</button>}
              <button type="button" onClick={() => cz.zoomBy(1 / 1.4)} aria-label="Zoom Out Compare" className="gen-hit w-8 h-8 rounded-lg bg-slate-900/80 text-white flex items-center justify-center cursor-pointer"><Minus className="w-4 h-4" /></button>
              <button type="button" onClick={() => cz.zoomBy(1.4)} aria-label="Zoom In Compare" className="gen-hit w-8 h-8 rounded-lg bg-slate-900/80 text-white flex items-center justify-center cursor-pointer"><Plus className="w-4 h-4" /></button>
@@ -1061,6 +1086,7 @@ export function BreakdownPlayer({ videoSrc, audioSrc, data, title, onClose }: { 
   const shapes = useRef<Shape[]>(data.shapes || data.start?.shapes || [])
   const timer = useRef<StopTimer | null>(data.timer || data.start?.timer || null)
   const view = useRef<View>(data.view || data.start?.z || NO_ZOOM)
+  const flipP = useRef<boolean>(!!(data.flip ?? data.start?.f))
   // Compare video follows the main video (offset) or holds its own time
   const startCmp = data.cmp ?? data.start?.cmp ?? null
   const cmpK = useRef<Cmp | null>(startCmp)
@@ -1100,6 +1126,7 @@ export function BreakdownPlayer({ videoSrc, audioSrc, data, title, onClose }: { 
     shapes.current = [...(data.start?.shapes || [])]
     timer.current = data.start?.timer || null
     view.current = data.start?.z || NO_ZOOM
+    flipP.current = !!data.start?.f
     showCmp(data.start?.cmp ?? null)
     cmpApplied.current = ''
     ctrl.current = { idx: 0, lastT: -1, playing: false, v0: data.start?.v ?? 0, t0: 0, rate: data.start?.r ?? 1, applied: -1 }
@@ -1154,6 +1181,7 @@ export function BreakdownPlayer({ videoSrc, audioSrc, data, title, onClose }: { 
             timer.current = null
           } else if (ev.e === 'timer') timer.current = ev.a == null ? null : { a: ev.a ?? null, b: ev.b ?? null }
           else if (ev.e === 'view' && ev.z) view.current = ev.z
+          else if (ev.e === 'flip') flipP.current = !!ev.v
           else if (ev.e === 'cmp') showCmp(ev.k ?? null)
         }
         c.lastT = t
@@ -1202,7 +1230,7 @@ export function BreakdownPlayer({ videoSrc, audioSrc, data, title, onClose }: { 
   const canvas = useOverlay(
     (ctx, r, W, H) => {
       const z = clampView(view.current, r, W, H)
-      applyVideoZoom(video.current, r, W, H, z)
+      applyVideoZoom(video.current, r, W, H, z, flipP.current)
       drawShapes(ctx, zoomed(r, W, H, z).R, shapes.current, timer.current, r)
     },
     video,
@@ -1241,7 +1269,9 @@ export function BreakdownPlayer({ videoSrc, audioSrc, data, title, onClose }: { 
        {cmpShown && (
          <div ref={pz.box} className={`relative flex-1 min-w-0 min-h-0 overflow-hidden ${cmpShown.lay === 'stack' ? 'border-t' : 'border-l'} border-white/25`}>
            <div ref={pz.inner} className="absolute inset-0">
-             <CompareVideo ref={cmpRef} src={cmpShown.src} onReady={() => { cmpApplied.current = ''; parkStill(); pz.show(paneZ(cmpK.current)) }} />
+             <div className="absolute inset-0" style={cmpShown.fx ? { scale: '-1 1' } : undefined}>
+               <CompareVideo ref={cmpRef} src={cmpShown.src} onReady={() => { cmpApplied.current = ''; parkStill(); pz.show(paneZ(cmpK.current)) }} />
+             </div>
              <canvas ref={cmpCanvas} className="absolute inset-0 w-full h-full pointer-events-none" />
            </div>
            <span className="absolute left-2 bottom-2 px-2 py-1 rounded-lg bg-slate-900/80 text-white text-[10px] font-extrabold">{cmpShown.src.label}</span>
