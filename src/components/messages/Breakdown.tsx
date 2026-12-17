@@ -430,11 +430,11 @@ export function BreakdownStudio({
   }
   const addCompare = async () => {
     const parsed = parseCompareLink(linkText)
-    if (!parsed) return setError('Paste a YouTube or Google Drive video link.')
+    if (!parsed) return setError('Paste a YouTube, Google Drive or MLB clip link.')
     setLinkBusy(true)
     let src: CompareSrc
     if (parsed.kind === 'youtube') src = { kind: 'youtube', id: parsed.id, label: 'YouTube' }
-    else if (parsed.kind === 'file') src = { kind: 'video', src: parsed.url, label: 'Video' }
+    else if (parsed.kind === 'file') src = { kind: 'video', src: parsed.url, label: /(^|\.)mlb\.com$/.test(new URL(parsed.url).hostname) ? 'MLB' : 'Video' }
     else {
       const res = await callApi<{ src: string }>('/api/compare-sign', { body: { id: parsed.id } })
       if (!res.ok) {
@@ -1023,7 +1023,7 @@ export function BreakdownStudio({
         <div className="fixed inset-0 z-[96] bg-black/60 flex items-end sm:items-center justify-center" onClick={() => setLinkOpen(false)}>
           <div className="gen-wipe-up w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 space-y-3" onClick={(e) => e.stopPropagation()} style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}>
             <div className="text-base font-black text-slate-900">Compare With Another Video</div>
-            <p className="text-xs font-semibold text-slate-500">Paste a YouTube or Google Drive link. Drive videos must be shared “Anyone with the link”.</p>
+            <p className="text-xs font-semibold text-slate-500">Paste a YouTube, Google Drive or MLB clip link (Copy Link on an Arsenal Report comp). Drive videos must be shared “Anyone with the link”.</p>
             <input autoFocus value={linkText} onChange={(e) => setLinkText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addCompare()} placeholder="https://youtu.be/… or drive.google.com/…" className="w-full h-11 px-3 rounded-xl border border-slate-200 text-sm font-semibold outline-none focus:border-[#1746b8]" />
             {error && <p className="text-xs font-bold text-red-600">{error}</p>}
             <div className="flex gap-2">

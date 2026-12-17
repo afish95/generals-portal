@@ -3,6 +3,7 @@
 // Arsenal Report: a pitcher's Rapsodo bullpens as one report. Inspired by Driveline, Tread, FanGraphs and Baseball Savant.
 
 import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Check, Link2, Share } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { prettyDate } from '@/lib/training'
 import SpinBall from './SpinBall'
@@ -1152,9 +1153,12 @@ function MlbClip({ id, pt, year, name, search }: { id: number; pt: string; year:
   const [n, setN] = useState(0)
   const [clip, setClip] = useState<Clip | null | undefined>(undefined)
   const [broken, setBroken] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const canShare = typeof navigator !== 'undefined' && !!navigator.share
   useEffect(() => {
     let live = true
     setClip(undefined)
+    setCopied(false)
     setBroken(false)
     const k = `${id}-${pt}-${year}-${n}`
     if (!clipCache.has(k)) clipCache.set(k, fetch(`/api/mlb-video?id=${id}&pt=${pt}&year=${year}&n=${n}`).then((r) => (r.ok ? r.json() : null)).catch(() => null))
@@ -1163,12 +1167,39 @@ function MlbClip({ id, pt, year, name, search }: { id: number; pt: string; year:
       live = false
     }
   }, [id, pt, year, n])
+  // Direct video link: paste it into Video Breakdown → Compare
+  const copyLink = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url)
+    } catch {
+      const t = document.createElement('textarea')
+      t.value = url
+      document.body.appendChild(t)
+      t.select()
+      document.execCommand('copy')
+      t.remove()
+    }
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
   const btn = 'px-2 py-1 rounded-lg bg-slate-100 text-[11px] font-extrabold text-slate-700 cursor-pointer disabled:opacity-40'
   const nav = (
     <div className="flex items-center gap-1.5 mt-1.5">
       <button type="button" disabled={n === 0 || clip === undefined} onClick={() => setN(n - 1)} className={btn}>‹ Previous</button>
       <span className="text-[10px] font-bold text-slate-400">Clip {n + 1}</span>
       <button type="button" disabled={clip === undefined || (clip != null && !clip.mp4)} onClick={() => setN(n + 1)} className={btn}>Another Clip ›</button>
+      {clip?.mp4 && (
+        <div className="ml-auto flex items-center gap-1.5">
+          <button type="button" onClick={() => copyLink(clip.mp4!)} aria-label="Copy Video Link" className={`${btn} inline-flex items-center gap-1 ${copied ? '!bg-emerald-100 !text-emerald-700' : ''}`}>
+            {copied ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />} {copied ? 'Copied' : 'Copy Link'}
+          </button>
+          {canShare && (
+            <button type="button" onClick={() => navigator.share({ title: `${name} ${SAVANT_NAME[pt] ?? pt}`, url: clip.mp4! }).catch(() => {})} aria-label="Share Video" className={`${btn} inline-flex items-center`}>
+              <Share className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      )}
     </div>
   )
   if (clip === undefined)
