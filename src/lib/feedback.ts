@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * Pulse to confirm success, everywhere.
+ * Pulse to confirm success, only in the Day Plan (marked data-save-pulse): the check-offs that earn streak points.
  * Any successful save (Supabase write through the offline layer, or a write to our own /api routes) fires SAVED_EVENT.
  * If the person tapped a button in the last few seconds and it's still on screen, that button pulses (green ring + bump)
  * and Android phones give a short buzz. Background writes (read receipts, cache refreshes) are ignored.
@@ -38,7 +38,8 @@ export function installFeedback() {
     (e) => {
       // Only buttons pulse. Links (tabs, navigation) never do, even if the next screen saves something in the background.
       const el = (e.target as Element | null)?.closest?.('button, [role="button"], a[href]')
-      lastTap = el instanceof HTMLElement && !(el instanceof HTMLAnchorElement) && !el.closest('nav') ? { el, at: Date.now() } : null
+      // Only the player's Day Plan (the check-offs that earn streak points) gets the green ring
+      lastTap = el instanceof HTMLElement && !(el instanceof HTMLAnchorElement) && !el.closest('nav') && el.closest('[data-save-pulse]') ? { el, at: Date.now() } : null
     },
     { capture: true, passive: true },
   )
