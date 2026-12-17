@@ -1,5 +1,6 @@
 'use client'
 
+import GlassTabBar from '@/components/shell/GlassTabBar'
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
@@ -504,30 +505,13 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </main>
 
-        {/* Royal blue footer with the segmented navigation */}
+        {/* Liquid-glass footer navigation (GlassTabBar) */}
         <nav
           className={`fixed bottom-0 inset-x-0 z-40 pointer-events-none gen-pinned ${deskCoach ? 'lg:hidden' : ''}`}
           style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 10px)' }}
         >
           <div className="max-w-xl mx-auto px-4 pt-2.5">
-            <div className={`pointer-events-auto grid ${tabs.length === 5 ? 'grid-cols-5 gap-1' : 'grid-cols-4 gap-1.5'} p-1.5 rounded-2xl bg-[#113694] border border-white/15 shadow-[0_10px_28px_rgba(17,54,148,0.45)]`}>
-              {tabs.map((t) => {
-                const active = t.href === '/' ? pathname === '/' : pathname.startsWith(t.href)
-                const Icon = t.icon
-                return (
-                  <Link
-                    key={t.href}
-                    href={t.href}
-                    className={`py-2 px-1 rounded-xl text-[11px] font-extrabold flex flex-col items-center justify-center gap-1 transition ${
-                      active ? 'bg-white text-[#1746b8] shadow-sm' : 'text-blue-100'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4" />
-                    <span className="leading-none whitespace-nowrap">{t.label}</span>
-                  </Link>
-                )
-              })}
-            </div>
+            <GlassTabBar tabs={tabs} pathname={pathname} />
           </div>
         </nav>
       </div>
