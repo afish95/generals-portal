@@ -1,17 +1,22 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Bell, Briefcase } from 'lucide-react'
+import { Bell, Briefcase, Pencil } from 'lucide-react'
 import { callApi } from '@/lib/api'
 import { prettyDate } from '@/lib/training'
 import { createClient } from '@/lib/supabase'
 import { coachInvited, type ScheduleEvent } from '@/lib/schedule'
+import { useProfile } from '@/components/shell/AppShell'
+import RsvpEditList from '@/components/coach/RsvpEditList'
 
 type Coach = { id: string; full_name: string }
 
 /** For head coaches: which coaches said Present / Absent for an event, and who hasn't answered (coaches on that event's teams). */
 export default function CoachRollCall({ e }: { e: ScheduleEvent }) {
-  const [rows, setRows] = useState<{ coach: Coach; status: 'present' | 'absent' | null }[] | null>(null)
+  const [rows, setRows] = useState<{ coach: Coach; status: 'present' | 'absent' | null; by?: boolean }[] | null>(null)
+  const [answering, setAnswering] = useState(false)
+  const { isCoach, isStaff, viewAs, profile } = useProfile()
+  const canEdit = isCoach && !isStaff && !viewAs.active
   const [roles, setRoles] = useState<Map<string, string>>(new Map())
   const [editing, setEditing] = useState(false)
   const [nudged, setNudged] = useState<string | null>(null)
@@ -24,18 +29,20 @@ export default function CoachRollCall({ e }: { e: ScheduleEvent }) {
         supabase.from('profiles').select('id, full_name, coach_access').eq('role', 'coach').eq('is_active', true).eq('has_login', true).order('full_name'),
         supabase.from('group_members').select('athlete_id, group_id'),
         supabase.from('team_groups').select('id, category'),
-        supabase.from('coach_rsvps').select('user_id, status').eq('kind', kind).eq('ref_id', ref),
+        supabase.from('coach_rsvps').select('user_id, status, set_by').eq('kind', kind).eq('ref_id', ref),
         supabase.from('event_staff_roles').select('coach_id, role').eq('kind', kind).eq('ref_id', ref),
       ])
       setRoles(new Map(((rl as { coach_id: string; role: string }[]) || []).map((r) => [r.coach_id, r.role])))
       const cat = new Map(((gs as { id: number; category: string }[]) || []).map((g) => [g.id, g.category]))
       const groupsOf = new Map<string, Set<number>>()
       ;((gm as { athlete_id: string; group_id: number }[]) || []).forEach((m) => groupsOf.set(m.athlete_id, (groupsOf.get(m.athlete_id) || new Set()).add(m.group_id)))
-      const st = new Map(((rv as { user_id: string; status: 'present' | 'absent' }[]) || []).map((r) => [r.user_id, r.status]))
+      const rvs = (rv as { user_id: string; status: 'present' | 'absent'; set_by: string | null }[]) || []
+      const st = new Map(rvs.map((r) => [r.user_id, r.status]))
+      const by = new Set(rvs.filter((r) => r.set_by).map((r) => r.user_id))
       // Same rule staff coaches see; head coaches show when they're on the event's groups or answered
       const attached = (c: Coach & { coach_access?: string }) =>
         st.has(c.id) || (c.coach_access === 'full' ? !e.group_ids?.length || e.group_ids.some((g) => groupsOf.get(c.id)?.has(g)) : coachInvited(e.group_ids, groupsOf.get(c.id) || new Set(), cat))
-      setRows(((coaches as (Coach & { coach_access?: string })[]) || []).filter(attached).map((c) => ({ coach: c, status: st.get(c.id) || null })))
+      setRows(((coaches as (Coach & { coach_access?: string })[]) || []).filter(attached).map((c) => ({ coach: c, status: st.get(c.id) || null, by: by.has(c.id) })))
     })()
   }, [e.id, e.group_ids, kind, ref])
   if (!rows?.length) return null
@@ -72,6 +79,11 @@ export default function CoachRollCall({ e }: { e: ScheduleEvent }) {
             <Bell className="w-3 h-3" /> {nudged || 'Nudge'}
           </button>
         )}
+        {canEdit && (
+          <button type="button" onClick={() => setAnswering((x) => !x)} className="gen-hit text-[10px] font-extrabold text-[#1746b8] flex items-center gap-0.5 cursor-pointer">
+            <Pencil className="w-3 h-3" /> {answering ? 'Done' : 'Edit'}
+          </button>
+        )}
         <button type="button" onClick={() => setEditing((x) => !x)} className="text-[10px] font-extrabold text-[#1746b8] flex items-center gap-0.5 cursor-pointer">
           <Briefcase className="w-3 h-3" /> {editing ? 'Done' : 'Roles'}
         </button>
@@ -85,6 +97,15 @@ export default function CoachRollCall({ e }: { e: ScheduleEvent }) {
             </label>
           ))}
         </div>
+      )}
+      {answering && (
+        <RsvpEditList
+          kind={kind}
+          refId={ref}
+          labels={['Present', 'Absent']}
+          people={rows.map((r) => ({ id: r.coach.id, name: short(r.coach.full_name), status: r.status, by: r.by }))}
+          onChange={(id, status) => setRows((cur) => (cur ? cur.map((r) => (r.coach.id === id ? { ...r, status, by: !!status && id !== profile.id } : r)) : cur))}
+        />
       )}
       {groups.map(([label, cls, list]) =>
         list.length ? (
