@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Bell, ChevronDown } from 'lucide-react'
+import { Bell, ChevronDown, Pencil } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { notifyPlayers } from '@/lib/notify'
 import { prettyDate } from '@/lib/training'
@@ -9,8 +9,10 @@ import { Grow } from '@/components/motion'
 import { PlayerName } from '@/components/player/PlayerCardHost'
 import type { ScheduleEvent } from '@/lib/schedule'
 import type { Rsvp } from '@/lib/rsvp'
+import { useProfile } from '@/components/shell/AppShell'
+import RsvpEditList from '@/components/coach/RsvpEditList'
 
-type P = { id: string; full_name: string; grad_year: number | null }
+type P = { id: string; full_name: string; grad_year: number | null; by?: boolean }
 export type RollCall = { going: P[]; out: P[]; none: P[] }
 
 /** Who's invited to an event: whole-program events = every active player with a login (not alumni); group events = players in those groups. */
@@ -20,11 +22,15 @@ export async function loadRollCall(e: Pick<ScheduleEvent, 'id' | 'group_ids'>): 
   const [{ data: pl }, { data: gm }, { data: rv }] = await Promise.all([
     supabase.from('profiles').select('id, full_name, grad_year, is_alumni').eq('role', 'player').eq('is_active', true).eq('has_login', true).order('full_name'),
     groups ? supabase.from('group_members').select('athlete_id').in('group_id', groups) : Promise.resolve({ data: null }),
-    supabase.from('coach_rsvps').select('user_id, status').eq('kind', 'event').eq('ref_id', e.id),
+    supabase.from('coach_rsvps').select('user_id, status, set_by').eq('kind', 'event').eq('ref_id', e.id),
   ])
   const inGroup = groups ? new Set(((gm as { athlete_id: string }[]) || []).map((m) => m.athlete_id)) : null
-  const st = new Map(((rv as { user_id: string; status: Rsvp }[]) || []).map((r) => [r.user_id, r.status]))
-  const invited = ((pl as (P & { is_alumni?: boolean })[]) || []).filter((p) => !p.is_alumni && (!inGroup || inGroup.has(p.id) || st.has(p.id)))
+  const rows = (rv as { user_id: string; status: Rsvp; set_by: string | null }[]) || []
+  const st = new Map(rows.map((r) => [r.user_id, r.status]))
+  const by = new Set(rows.filter((r) => r.set_by).map((r) => r.user_id))
+  const invited = ((pl as (P & { is_alumni?: boolean })[]) || [])
+    .filter((p) => !p.is_alumni && (!inGroup || inGroup.has(p.id) || st.has(p.id)))
+    .map((p) => ({ ...p, by: by.has(p.id) }))
   return {
     going: invited.filter((p) => st.get(p.id) === 'present'),
     out: invited.filter((p) => st.get(p.id) === 'absent'),
@@ -37,6 +43,9 @@ export default function PlayerRollCall({ e, startOpen = false }: { e: ScheduleEv
   const [rc, setRc] = useState<RollCall | null>(null)
   const [open, setOpen] = useState(startOpen)
   const [nudged, setNudged] = useState<string | null>(null)
+  const [editing, setEditing] = useState(false)
+  const { isCoach, isStaff, viewAs } = useProfile()
+  const canEdit = isCoach && !isStaff && !viewAs.active // only Fisher and Kabza answer for others
   useEffect(() => {
     let off = false
     loadRollCall(e).then((r) => !off && setRc(r))
@@ -56,6 +65,23 @@ export default function PlayerRollCall({ e, startOpen = false }: { e: ScheduleEv
       recipientIds: rc.none.map((p) => p.id),
     })
     setNudged(res.ok ? `Reminded ${rc.none.length}` : 'Couldn’t send')
+  }
+  const everyone = [...rc.going, ...rc.out, ...rc.none].sort((a, b) => a.full_name.localeCompare(b.full_name))
+  const statusOf = (id: string): Rsvp | null => (rc.going.some((p) => p.id === id) ? 'present' : rc.out.some((p) => p.id === id) ? 'absent' : null)
+  const change = (id: string, status: Rsvp | null) => {
+    setRc((cur) => {
+      if (!cur) return cur
+      const p = [...cur.going, ...cur.out, ...cur.none].find((x) => x.id === id)
+      if (!p) return cur
+      const q = { ...p, by: status ? true : false }
+      const drop = (l: P[]) => l.filter((x) => x.id !== id)
+      const add = (l: P[]) => [...l, q].sort((a, b) => a.full_name.localeCompare(b.full_name))
+      return {
+        going: status === 'present' ? add(drop(cur.going)) : drop(cur.going),
+        out: status === 'absent' ? add(drop(cur.out)) : drop(cur.out),
+        none: status ? drop(cur.none) : add(drop(cur.none)),
+      }
+    })
   }
   const rows: [string, string, P[]][] = [
     ['Going', 'text-emerald-700', rc.going],
@@ -77,13 +103,21 @@ export default function PlayerRollCall({ e, startOpen = false }: { e: ScheduleEv
             <Bell className="w-3 h-3" /> {nudged || 'Nudge'}
           </button>
         )}
+        {canEdit && (
+          <button type="button" onClick={() => setEditing((x) => !x)} className="gen-hit text-[10px] font-extrabold text-[#1746b8] flex items-center gap-0.5 cursor-pointer">
+            <Pencil className="w-3 h-3" /> {editing ? 'Done' : 'Edit'}
+          </button>
+        )}
       </div>
       {/* response bar */}
       <div className="h-1.5 rounded-full bg-slate-200 overflow-hidden flex">
         <div className="bg-emerald-500" style={{ width: `${(100 * rc.going.length) / total}%` }} />
         <div className="bg-red-500" style={{ width: `${(100 * rc.out.length) / total}%` }} />
       </div>
-      {open && (
+      {editing && (
+        <RsvpEditList kind="event" refId={e.id} people={everyone.map((p) => ({ id: p.id, name: p.full_name, status: statusOf(p.id), by: p.by }))} onChange={change} />
+      )}
+      {open && !editing && (
         <Grow>
           <div className="space-y-1 pt-1">
             {rows.map(([label, cls, list]) =>
@@ -96,6 +130,7 @@ export default function PlayerRollCall({ e, startOpen = false }: { e: ScheduleEv
                     <span key={p.id}>
                       {i > 0 && ', '}
                       <PlayerName id={p.id} name={p.full_name} />
+                      {p.by && <span className="text-[9px] text-slate-400"> (coach)</span>}
                     </span>
                   ))}
                 </div>
