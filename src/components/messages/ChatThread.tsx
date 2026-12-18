@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { ClipboardEvent as RClipboardEvent, DragEvent as RDragEvent } from 'react'
 import Linkify from '@/components/Linkify'
 import { ChevronLeft, Clapperboard, Download, FileText, ImagePlus, Play, Send, Trash2, X } from 'lucide-react'
 import GifPicker, { type Gif } from './GifPicker'
@@ -210,13 +211,45 @@ export default function ChatThread({
     if (file.size > MAX_MB * 1024 * 1024) return setError(`Files must be under ${MAX_MB} MB.`)
     setUploading(true)
     setError(null)
-    const ext = (file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8)
-    const path = `${conversationId}/${myId}-${Date.now()}.${ext}`
+    // Pasted images often have no real file name, so fall back to the type (image/png → png)
+    const named = file.name.includes('.') ? file.name.split('.').pop() : ''
+    const ext = (named || file.type.split('/')[1] || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8)
+    const path = `${conversationId}/${myId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.${ext}`
     const { error: ue } = await createClient().storage.from('chat-media').upload(path, file, { contentType: file.type || undefined })
     setUploading(false)
     if (ue) return setError(ue.message)
     const type = file.type.startsWith('image/') ? 'image' : file.type.startsWith('video/') ? 'video' : 'file'
     sendAttachment({ type, path, name: file.name, mime: file.type })
+  }
+  // Paste (or drop) a copied photo or video straight into the chat
+  const mediaFrom = (list: DataTransferItemList | null | undefined, files: FileList | null | undefined) => {
+    const out: File[] = []
+    for (const f of Array.from(files ?? [])) if (/^(image|video)\//.test(f.type)) out.push(f)
+    if (!out.length)
+      for (const it of Array.from(list ?? [])) {
+        if (it.kind !== 'file' || !/^(image|video)\//.test(it.type)) continue
+        const f = it.getAsFile()
+        if (f) out.push(f)
+      }
+    return out
+  }
+  const sendMedia = async (files: File[]) => {
+    for (const f of files) {
+      const named = f.name && f.name !== 'image.png' ? f.name : `${f.type.startsWith('video/') ? 'Video' : 'Photo'}.${f.type.split('/')[1] || 'png'}`
+      await upload(new File([f], named, { type: f.type }))
+    }
+  }
+  const onPaste = (e: RClipboardEvent) => {
+    const files = mediaFrom(e.clipboardData?.items, e.clipboardData?.files)
+    if (!files.length) return
+    e.preventDefault()
+    sendMedia(files)
+  }
+  const onDrop = (e: RDragEvent) => {
+    const files = mediaFrom(e.dataTransfer?.items, e.dataTransfer?.files)
+    if (!files.length) return
+    e.preventDefault()
+    sendMedia(files)
   }
   const pickGif = (g: Gif) => {
     setGifOpen(false)
@@ -424,6 +457,8 @@ export default function ChatThread({
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
+            onPaste={onPaste}
+            onDrop={onDrop}
             onKeyDown={(e) => {
               if (embedded && e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault()
