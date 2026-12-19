@@ -1132,7 +1132,7 @@ function MlbComps({ sum, ps, hand }: { sum: TypeSummary[]; ps: RPitch[]; hand: '
               <span>HB <b className="text-slate-900">{p.hb.toFixed(1)}</b></span>
               <span>Arm <b className="text-slate-900">{(p.armAll ?? p.arm) == null ? '–' : `${Math.round((p.armAll ?? p.arm)!)}°`}</b></span>
               <button type="button" onClick={() => setPlay(play === `${p.id}-${p.pt}` ? null : `${p.id}-${p.pt}`)} className="ml-auto px-2 py-0.5 rounded-lg bg-[#1746b8] text-white text-[11px] font-extrabold cursor-pointer">
-                {play === `${p.id}-${p.pt}` ? 'Close' : '▶ Watch'}
+                {play === `${p.id}-${p.pt}` ? '✕' : '▶ Watch'}
               </button>
             </div>
             {play === `${p.id}-${p.pt}` && <MlbClip id={p.id} pt={p.pt} year={data.year} name={p.name} search={watch(p.id, p.pt)} />}

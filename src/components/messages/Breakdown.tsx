@@ -4,6 +4,7 @@
 // Nothing is re-encoded. A breakdown is the coach's voice (a small audio file) plus a timeline of what they did
 // (play, pause, seek, speed, drawings), replayed on top of the original video. A few KB of data + ~0.5 MB a minute of voice.
 
+import { CloseX } from '@/components/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { callApi } from '@/lib/api'
 import CompareVideo, { parseCompareLink, usePaneZoom, PANE_NO_ZOOM, type CompareHandle, type CompareSrc } from './CompareVideo'
@@ -1038,12 +1039,14 @@ export function BreakdownStudio({
       {linkOpen && (
         <div className="fixed inset-0 z-[96] bg-black/60 flex items-end sm:items-center justify-center" onClick={() => setLinkOpen(false)}>
           <div className="gen-wipe-up w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 space-y-3" onClick={(e) => e.stopPropagation()} style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}>
-            <div className="text-base font-black text-slate-900">Compare With Another Video</div>
+            <div className="flex items-center gap-2">
+              <div className="flex-1 text-base font-black text-slate-900">Compare With Another Video</div>
+              <CloseX onClick={() => setLinkOpen(false)} />
+            </div>
             <p className="text-xs font-semibold text-slate-500">Paste a YouTube, Google Drive or MLB clip link (Copy Link on an Arsenal Report comp). Drive videos must be shared “Anyone with the link”.</p>
             <input autoFocus value={linkText} onChange={(e) => setLinkText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addCompare()} placeholder="https://youtu.be/… or drive.google.com/…" className="w-full h-11 px-3 rounded-xl border border-slate-200 text-sm font-semibold outline-none focus:border-[#1746b8]" />
             {error && <p className="text-xs font-bold text-red-600">{error}</p>}
             <div className="flex gap-2">
-              <button type="button" onClick={() => setLinkOpen(false)} className="flex-1 h-11 rounded-2xl bg-slate-100 text-slate-700 text-sm font-extrabold cursor-pointer">Cancel</button>
               <button type="button" onClick={addCompare} disabled={linkBusy || !linkText.trim()} className="flex-1 h-11 rounded-2xl bg-[#1746b8] text-white text-sm font-extrabold cursor-pointer disabled:opacity-50">{linkBusy ? 'Loading…' : 'Add Video'}</button>
             </div>
           </div>

@@ -1,5 +1,6 @@
 'use client'
 
+import { CloseX } from '@/components/ui'
 import { useEffect, useState } from 'react'
 import { Bell, Briefcase, Pencil } from 'lucide-react'
 import { callApi } from '@/lib/api'
@@ -80,13 +81,21 @@ export default function CoachRollCall({ e }: { e: ScheduleEvent }) {
           </button>
         )}
         {canEdit && (
-          <button type="button" onClick={() => setAnswering((x) => !x)} className="gen-hit text-[10px] font-extrabold text-[#1746b8] flex items-center gap-0.5 cursor-pointer">
-            <Pencil className="w-3 h-3" /> {answering ? 'Done' : 'Edit'}
+          answering ? (
+            <CloseX onClick={() => setAnswering(false)} className="!w-7 !h-7" />
+          ) : (
+            <button type="button" onClick={() => setAnswering(true)} className="gen-hit text-[10px] font-extrabold text-[#1746b8] flex items-center gap-0.5 cursor-pointer">
+              <Pencil className="w-3 h-3" /> Edit
+            </button>
+          )
+        )}
+        {editing ? (
+          <CloseX onClick={() => setEditing(false)} className="!w-7 !h-7" />
+        ) : (
+          <button type="button" onClick={() => setEditing(true)} className="text-[10px] font-extrabold text-[#1746b8] flex items-center gap-0.5 cursor-pointer">
+            <Briefcase className="w-3 h-3" /> Roles
           </button>
         )}
-        <button type="button" onClick={() => setEditing((x) => !x)} className="text-[10px] font-extrabold text-[#1746b8] flex items-center gap-0.5 cursor-pointer">
-          <Briefcase className="w-3 h-3" /> {editing ? 'Done' : 'Roles'}
-        </button>
       </div>
       {editing && (
         <div className="space-y-1 py-1">

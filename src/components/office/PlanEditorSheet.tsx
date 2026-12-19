@@ -1,5 +1,6 @@
 'use client'
 
+import { CloseX } from '@/components/ui'
 import { useNotifyDefault } from '@/lib/notifyDefaults'
 
 import { useState } from 'react'
@@ -166,7 +167,7 @@ export default function PlanEditorSheet({
       <div className="max-w-xl lg:max-w-3xl mx-auto px-4 space-y-4" style={{ paddingTop: 'max(env(safe-area-inset-top), 12px)', paddingBottom: 'calc(max(env(safe-area-inset-bottom), 12px) + 90px)' }}>
         <div className="flex items-center justify-between pt-2">
           <div className="text-[17px] font-bold text-slate-900">{mode === 'template' ? (template ? 'Edit Template' : 'New Template') : ev.id ? 'Edit Practice Plan' : 'New Practice'}</div>
-          <button type="button" onClick={onClose} className="min-h-11 px-2 text-[15px] font-semibold text-[#1746b8] cursor-pointer">Done</button>
+          <CloseX onClick={onClose} />
         </div>
 
         <section className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs space-y-3">

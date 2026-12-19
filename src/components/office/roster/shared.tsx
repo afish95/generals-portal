@@ -1,5 +1,6 @@
 'use client'
 
+import { CloseX } from '@/components/ui'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { MessageSquare } from 'lucide-react'
 import { slideTab } from '@/lib/tabSlide'
@@ -114,7 +115,7 @@ export function SheetFrame({ title, subtitle, onClose, children }: { title: stri
             <div className="text-[17px] font-bold leading-tight text-slate-900 truncate">{title}</div>
             {subtitle && <div className="text-[13px] text-slate-500 font-medium truncate">{subtitle}</div>}
           </div>
-          <button type="button" onClick={onClose} className="shrink-0 min-h-11 px-2 text-[15px] font-semibold text-[#1746b8] cursor-pointer">Done</button>
+          <CloseX onClick={onClose} />
         </div>
       </div>
       <div className="max-w-2xl mx-auto px-3 py-3 space-y-3 pb-28">{children}</div>

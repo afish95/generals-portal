@@ -1,5 +1,6 @@
 'use client'
 
+import { CloseX } from '@/components/ui'
 import CoachEdit from '@/components/CoachEdit'
 import { useAppText } from '@/lib/appText'
 import Txt from '@/components/Txt'
@@ -127,7 +128,7 @@ export default function TrainingOverview({ athleteId, position }: { athleteId: s
         <div className="mx-3 mb-3 rounded-2xl bg-white text-slate-900 p-4 space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-sm font-extrabold text-slate-900">{pickInfo.m.label}</span>
-            <button type="button" onClick={() => setOpen(null)} className="text-[11px] font-extrabold text-slate-400 cursor-pointer">Close</button>
+            <CloseX onClick={() => setOpen(null)} />
           </div>
           {!pickInfo.mine && <p className="text-xs font-bold text-[#1746b8]">{pickInfo.m.howTo}</p>}
           {METRIC_INFO[pickInfo.m.key] && (

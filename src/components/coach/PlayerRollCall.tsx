@@ -1,5 +1,6 @@
 'use client'
 
+import { CloseX } from '@/components/ui'
 import { useEffect, useState } from 'react'
 import { Bell, ChevronDown, Pencil } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
@@ -104,9 +105,13 @@ export default function PlayerRollCall({ e, startOpen = false }: { e: ScheduleEv
           </button>
         )}
         {canEdit && (
-          <button type="button" onClick={() => setEditing((x) => !x)} className="gen-hit text-[10px] font-extrabold text-[#1746b8] flex items-center gap-0.5 cursor-pointer">
-            <Pencil className="w-3 h-3" /> {editing ? 'Done' : 'Edit'}
-          </button>
+          editing ? (
+            <CloseX onClick={() => setEditing(false)} className="!w-7 !h-7" />
+          ) : (
+            <button type="button" onClick={() => setEditing(true)} className="gen-hit text-[10px] font-extrabold text-[#1746b8] flex items-center gap-0.5 cursor-pointer">
+              <Pencil className="w-3 h-3" /> Edit
+            </button>
+          )
         )}
       </div>
       {/* response bar */}

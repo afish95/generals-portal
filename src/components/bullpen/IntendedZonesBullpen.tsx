@@ -1,5 +1,6 @@
 'use client'
 
+import { CloseX } from '@/components/ui'
 import { useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, Flag, Play, RotateCcw, Save, Undo2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
@@ -236,13 +237,11 @@ export default function IntendedZonesBullpen({
         {report.queued && <div className="rounded-2xl bg-blue-50 border border-blue-100 text-[#1746b8] text-xs font-bold px-3 py-2.5">Saved on this device. It uploads to the player&apos;s profile automatically when you&apos;re back online.</div>}
         {report.unsaved && <div className="rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold px-3 py-2.5">Not saved. Player View is read-only, or the connection dropped. Sign in as the player to save sessions.</div>}
         <BullpenReport ps={report.ps} title={report.title} date={report.date} onPrint={report.id ? () => window.open(`/bullpen-print?session=${report.id}`, '_blank') : undefined} />
-        <div className="grid grid-cols-2 gap-2">
-          <button type="button" onClick={() => setPhase('setup')} className="py-3 rounded-2xl bg-white border border-slate-200 text-sm font-extrabold text-slate-700 cursor-pointer">
+        <div className="flex gap-2">
+          <button type="button" onClick={() => setPhase('setup')} className="flex-1 py-3 rounded-2xl bg-white border border-slate-200 text-sm font-extrabold text-slate-700 cursor-pointer">
             New Session
           </button>
-          <button type="button" onClick={() => (onDone ? onDone() : setPhase('setup'))} className="py-3 rounded-2xl bg-[#1746b8] text-white text-sm font-extrabold cursor-pointer">
-            Done
-          </button>
+          <CloseX onClick={() => (onDone ? onDone() : setPhase('setup'))} label="Close report" className="!w-12 !h-12 !rounded-2xl" />
         </div>
       </div>
     )

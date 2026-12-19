@@ -1,5 +1,6 @@
 'use client'
 
+import { CloseX } from '@/components/ui'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpToLine, BoxSelect, Copy, CopyPlus, LayoutGrid, Maximize2, Minimize2, Plus, Printer, RotateCcw, Save, Trash2, Undo2, Users, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
@@ -932,7 +933,7 @@ function ColumnPicker({ keys, onChange }: { keys: string[]; onChange: (k: string
     <div>
       <div className="flex items-center">
         <span className={`${h} flex-1`}>Stats Shown</span>
-        <button type="button" onClick={() => setAdding(!adding)} className="text-[11px] font-extrabold text-[#1746b8] cursor-pointer">{adding ? 'Done' : '+ Add Stat'}</button>
+        {adding ? <CloseX onClick={() => setAdding(false)} className="!w-7 !h-7" /> : <button type="button" onClick={() => setAdding(true)} className="text-[11px] font-extrabold text-[#1746b8] cursor-pointer">+ Add Stat</button>}
       </div>
       <ul className="mt-1 divide-y divide-slate-100 rounded-lg border border-slate-200">
         {keys.map((k, i) => (
