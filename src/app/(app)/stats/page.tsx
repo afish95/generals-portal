@@ -1,5 +1,6 @@
 'use client'
 
+import { slideTab } from '@/lib/tabSlide'
 import { useEffect, useState } from 'react'
 import { useProfile, useSubnav } from '@/components/shell/AppShell'
 import { PageTitle } from '@/components/ui'
@@ -33,12 +34,12 @@ export default function StatsPage() {
       <div className={deskTabs ? 'lg:hidden' : ''}>
         <PageTitle title="Stats" subtitle={mode === 'game' ? 'Program game stat history' : mode === 'training' ? 'Arsenals, leaderboards, PRs and trends' : 'How you rank against teammates'} />
       </div>
-      <div className={`grid ${modes.length === 3 ? 'grid-cols-3' : 'grid-cols-2'} gap-1 p-1 rounded-2xl bg-white border border-slate-200 shadow-xs sticky top-[calc(env(safe-area-inset-top)+3.5rem)] lg:top-2 z-20 gen-tabs ${deskTabs ? 'lg:hidden' : ''}`}>
+      <div data-still className={`grid ${modes.length === 3 ? 'grid-cols-3' : 'grid-cols-2'} gap-1 p-1 rounded-2xl bg-white border border-slate-200 shadow-xs sticky top-[calc(env(safe-area-inset-top)+3.5rem)] lg:top-2 z-20 gen-tabs ${deskTabs ? 'lg:hidden' : ''}`}>
         {modes.map((m) => (
           <button
             key={m}
             type="button"
-            onClick={() => setMode(m)}
+            onClick={() => slideTab(modes, mode, m, setMode)}
             className={`py-2 rounded-xl text-[11px] font-extrabold cursor-pointer ${mode === m ? 'bg-[#1746b8] text-white' : 'text-slate-500'}`}
           >
             {LABEL[m]}

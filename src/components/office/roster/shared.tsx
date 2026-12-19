@@ -1,6 +1,8 @@
 'use client'
 
+import { useLayoutEffect, useRef, useState } from 'react'
 import { MessageSquare } from 'lucide-react'
+import { slideTab } from '@/lib/tabSlide'
 import type { Group, GroupCategory, Profile } from '@/lib/training'
 
 export type Member = { group_id: number; athlete_id: string }
@@ -66,21 +68,39 @@ export function NoLoginBadge() {
 
 /** Secondary navigation inside one Coach Office area. */
 export function SubTabs<T extends string>({ tabs, active, onChange }: { tabs: { key: T; label: string; count?: number }[]; active: T; onChange: (k: T) => void }) {
+  // ESPN-style: the underline glides to the tapped tab, the bar keeps it in view, and the page slides (src/lib/tabSlide.ts)
+  const bar = useRef<HTMLDivElement>(null)
+  const [line, setLine] = useState<{ x: number; w: number } | null>(null)
+  useLayoutEffect(() => {
+    const el = bar.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(active)}"]`)
+    if (!el) return
+    setLine({ x: el.offsetLeft, w: el.offsetWidth })
+    el.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' })
+  }, [active, tabs.length])
+  const keys = tabs.map((t) => t.key)
   return (
-    <div className="flex gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden border-b border-slate-200 mb-4 -mx-1 px-1">
+    <div ref={bar} data-still className="relative flex gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden border-b border-slate-200 mb-4 -mx-1 px-1">
       {tabs.map((t) => (
         <button
           key={t.key}
+          data-key={t.key}
           type="button"
-          onClick={() => onChange(t.key)}
-          className={`px-3 py-2.5 text-sm font-extrabold whitespace-nowrap border-b-2 -mb-px cursor-pointer ${
-            active === t.key ? 'border-[#1746b8] text-[#1746b8]' : 'border-transparent text-slate-500 hover:text-slate-800'
+          onClick={() => slideTab(keys, active, t.key, onChange)}
+          className={`px-3 py-2.5 text-sm font-extrabold whitespace-nowrap -mb-px cursor-pointer transition-colors ${
+            active === t.key ? 'text-[#1746b8]' : 'text-slate-500 hover:text-slate-800'
           }`}
         >
           {t.label}
           {t.count !== undefined && <span className="ml-1.5 text-[10px] font-bold text-slate-400">{t.count}</span>}
         </button>
       ))}
+      {line && (
+        <span
+          aria-hidden="true"
+          className="absolute bottom-0 h-0.5 rounded-full bg-[#1746b8] transition-[transform,width] duration-300 ease-[cubic-bezier(0.22,0.8,0.2,1)] motion-reduce:transition-none"
+          style={{ left: 0, width: line.w, transform: `translateX(${line.x}px)` }}
+        />
+      )}
     </div>
   )
 }

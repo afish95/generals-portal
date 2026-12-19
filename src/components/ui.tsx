@@ -13,7 +13,7 @@ export function SectionLabel({ children }: { children: React.ReactNode }) {
 
 export function PageTitle({ title, subtitle }: { title: string; subtitle?: string }) {
   return (
-    <div className="mb-4">
+    <div data-still className="mb-4">
       <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">{title}</h1>
       {subtitle && <p className="text-xs font-semibold text-slate-500 mt-0.5">{subtitle}</p>}
     </div>
