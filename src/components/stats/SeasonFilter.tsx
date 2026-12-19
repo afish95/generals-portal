@@ -12,12 +12,15 @@ export default function SeasonFilter({
   period,
   onType,
   onPeriod,
+  extra,
 }: {
   lines: GcLine[]
   type: SeasonType
   period: Period
   onType: (t: SeasonType) => void
   onPeriod: (p: Period) => void
+  /** Shown right after the season menu (e.g. Percentiles' Compare button) */
+  extra?: React.ReactNode
 }) {
   const types = TYPE_ORDER.filter((t) => lines.some((l) => l.season_type === t))
   const years = [...new Set(lines.filter((l) => l.season_type === type).map((l) => l.season_year))].sort((a, b) => b - a)
@@ -41,6 +44,7 @@ export default function SeasonFilter({
           <option key={y} value={y}>{y} {type}</option>
         ))}
       </select>
+      {extra}
     </div>
   )
 }
