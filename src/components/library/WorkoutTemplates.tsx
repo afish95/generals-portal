@@ -1,5 +1,6 @@
 'use client'
 
+import { CloseX } from '@/components/ui'
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronRight, Copy as CopyIcon, Layers, Pencil, Plus, Trash2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
@@ -429,7 +430,7 @@ export function TemplateSheet({
         )}
         <span className="flex-1" />
         {template && !startEditing && (
-          <button type="button" onClick={() => setEditing(false)} className="px-3 py-2.5 text-sm font-extrabold text-slate-600 cursor-pointer">Cancel</button>
+          <CloseX onClick={() => setEditing(false)} label="Close without saving" />
         )}
         <button type="button" onClick={save} disabled={busy || !name.trim()} className="px-5 py-2.5 rounded-xl bg-[#1746b8] text-white text-sm font-extrabold disabled:opacity-40 cursor-pointer">
           {busy ? 'Saving…' : 'Save Workout'}

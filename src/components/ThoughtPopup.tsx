@@ -1,5 +1,6 @@
 'use client'
 
+import { CloseX } from '@/components/ui'
 import { useEffect, useState } from 'react'
 import { Quote } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
@@ -49,15 +50,13 @@ export default function ThoughtPopup({ userId }: { userId: string }) {
       <div className="relative w-full max-w-md min-h-[70vh] rounded-[2rem] bg-gradient-to-br from-[#0f172a] via-[#0f2a6e] to-[#1746b8] text-white shadow-2xl p-7 flex flex-col animate-gen-burst">
         <div className="flex items-center gap-2">
           <Quote className="w-5 h-5 text-amber-400" />
-          <span className="text-xs font-extrabold uppercase tracking-[0.2em] text-amber-300">Thought of the Week</span>
+          <span className="flex-1 text-xs font-extrabold uppercase tracking-[0.2em] text-amber-300">Thought of the Week</span>
+          <CloseX onClick={close} tone="dark" />
         </div>
         <div className="flex-1 flex flex-col justify-center py-6">
           <p className="text-2xl sm:text-3xl font-black leading-snug">{t.body}</p>
           {t.attribution && <p className="mt-4 text-sm font-bold text-blue-200">— {t.attribution}</p>}
         </div>
-        <button type="button" onClick={close} className="w-full min-h-12 rounded-2xl bg-white text-[#1746b8] text-base font-extrabold cursor-pointer">
-          Got It
-        </button>
       </div>
     </div>
   )

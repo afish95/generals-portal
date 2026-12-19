@@ -1,5 +1,6 @@
 'use client'
 
+import { CloseX } from '@/components/ui'
 import Linkify from '@/components/Linkify'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
@@ -124,7 +125,7 @@ export default function AnnouncementsFeed({ limit = 5, refreshKey = 0, topSlot, 
                     <textarea value={edit.body} onChange={(e) => setEdit({ ...edit, body: e.target.value })} rows={3} className={`${inputClass} mt-1`} />
                   </label>
                   <div className="flex items-center justify-end gap-2">
-                    <button type="button" onClick={() => setEdit(null)} className="px-3 py-2 text-sm font-extrabold text-slate-600 cursor-pointer">Cancel</button>
+                    <CloseX onClick={() => setEdit(null)} label="Close without saving" />
                     <button type="button" onClick={saveEdit} disabled={savingEdit || !edit.title.trim()} className="px-4 py-2 rounded-xl bg-[#1746b8] text-white text-sm font-extrabold disabled:opacity-40 cursor-pointer">{savingEdit ? 'Saving…' : 'Save Changes'}</button>
                   </div>
                 </li>

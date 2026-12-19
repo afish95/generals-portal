@@ -1,5 +1,6 @@
 'use client'
 
+import { CloseX } from '@/components/ui'
 import { useMemo, useState } from 'react'
 import { Copy as CopyIcon, EyeOff, Archive, ArchiveRestore, ChevronDown, ChevronRight, Folder as FolderIcon, FolderInput, FolderPlus, Inbox, Layers, Move, Pencil, PlayCircle, Plus, Search, Trash2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
@@ -288,7 +289,7 @@ export default function LibraryTree({
       {archived && (
         <div className="flex items-center justify-between px-1 text-xs font-extrabold text-slate-500">
           <span>Hidden {noun}s · {archivedList.length}</span>
-          <button type="button" onClick={() => setArchived(false)} className="text-[#1746b8] cursor-pointer">Done</button>
+          <CloseX onClick={() => setArchived(false)} label="Close hidden items" />
         </div>
       )}
 

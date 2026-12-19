@@ -1,5 +1,6 @@
 'use client'
 
+import { CloseX } from '@/components/ui'
 import { useEffect, useMemo, useState } from 'react'
 import LocationField from './LocationField'
 import Link from 'next/link'
@@ -372,7 +373,15 @@ export function EventSheet({ row, groups, onClose, onSaved, initialDate }: { row
                 ? `Repeats ${seriesDows.map((d) => DOW[d]).join(', ')} · ${row.days.length} days · ${prettyDate(seriesDays[0], { month: 'short', day: 'numeric' })} – ${prettyDate(seriesDays[seriesDays.length - 1], { month: 'short', day: 'numeric' })}`
                 : 'Does not repeat'}
             </span>
-            <button
+            {changeRepeat ? <CloseX onClick={() => {
+                const next = !changeRepeat
+                setChangeRepeat(next)
+                if (next) {
+                  const upcoming = seriesDays.find((d) => d >= today)
+                  setStart(row.days.length > 1 ? (upcoming && upcoming > today ? upcoming : today) : start)
+                  if (row.days.length === 1) setRepeat('weekly')
+                }
+              }} label="Keep the current repeat" className="!w-8 !h-8" /> : (<button
               type="button"
               onClick={() => {
                 const next = !changeRepeat
@@ -385,8 +394,8 @@ export function EventSheet({ row, groups, onClose, onSaved, initialDate }: { row
               }}
               className="shrink-0 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-[11px] font-extrabold text-[#1746b8] cursor-pointer"
             >
-              {changeRepeat ? 'Cancel' : row.days.length > 1 ? 'Change Repeat' : 'Make It Repeat'}
-            </button>
+              {row.days.length > 1 ? 'Change Repeat' : 'Make It Repeat'}
+            </button>)}
           </div>
         )}
         {row && changeRepeat && <p className="text-[10px] font-semibold text-slate-400">Days before the start date stay as they are. From the start date on, the new pattern replaces the old one.</p>}

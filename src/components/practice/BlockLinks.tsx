@@ -1,5 +1,6 @@
 'use client'
 
+import { CloseX } from '@/components/ui'
 import { useEffect, useMemo, useState } from 'react'
 import { ChevronDown, Dumbbell, Layers, Link2, PlayCircle, Search, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
@@ -64,7 +65,7 @@ export default function BlockLinks({ links, onChange }: { links: PlanLink[]; onC
           <div className="flex items-center gap-2">
             <Search className="w-4 h-4 text-slate-400" />
             <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search drills, progressions, workouts…" className="flex-1 min-w-0 py-1.5 text-sm outline-none" />
-            <button type="button" onClick={() => (setOpen(false), setQ(''))} className="text-xs font-extrabold text-slate-500 px-1 cursor-pointer">Done</button>
+            <CloseX onClick={() => (setOpen(false), setQ(''))} className="!w-7 !h-7" />
           </div>
           {opts === null && <div className="h-8 rounded-lg bg-slate-100 animate-pulse" />}
           {matches.map((o) => {

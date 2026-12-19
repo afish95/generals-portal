@@ -1,7 +1,22 @@
 'use client'
 
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { prettyDate, addDays, localDate } from '@/lib/training'
+
+/** The one way to close a screen, sheet or panel without saving: an X (app rule, Dec 19). Saving is always a "Save …" button. */
+export function CloseX({ onClick, label = 'Close', className = '', tone = 'light' }: { onClick: () => void; label?: string; className?: string; tone?: 'light' | 'dark' }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      className={`gen-hit shrink-0 w-9 h-9 rounded-full flex items-center justify-center cursor-pointer ${tone === 'dark' ? 'bg-white/15 text-white hover:bg-white/25' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'} ${className}`}
+    >
+      <X className="w-[18px] h-[18px]" strokeWidth={2.5} />
+    </button>
+  )
+}
 
 export function Card({ children, className = '' }: { children: React.ReactNode; className?: string }) {
   return <section className={`bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs ${className}`}>{children}</section>

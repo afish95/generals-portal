@@ -1,5 +1,6 @@
 'use client'
 
+import { CloseX } from '@/components/ui'
 import { useMemo, useState } from 'react'
 import { Download, FileUp, GraduationCap, Upload } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
@@ -394,7 +395,7 @@ export default function ImportExportPanel({ people, groups, members, onChanged }
             )}
 
             <div className="flex gap-2">
-              <button type="button" onClick={() => setPlan(null)} className="px-4 py-2.5 rounded-xl bg-slate-100 text-sm font-extrabold text-slate-600 cursor-pointer">Cancel</button>
+              <CloseX onClick={() => setPlan(null)} label="Close without importing" className="self-center" />
               <button
                 type="button"
                 onClick={apply}

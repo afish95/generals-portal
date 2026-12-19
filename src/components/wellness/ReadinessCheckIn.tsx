@@ -1,5 +1,6 @@
 'use client'
 
+import { CloseX } from '@/components/ui'
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { localDate, prettyDate } from '@/lib/training'
@@ -166,11 +167,7 @@ export default function ReadinessCheckIn({ athleteId, onSaved, embedded = false,
           ))}
           {error && <p className="text-xs font-bold text-red-600">{error}</p>}
           <div className="flex gap-2">
-            {done && (
-              <button type="button" onClick={() => setEditing(false)} className="flex-1 py-3 rounded-2xl bg-slate-100 text-sm font-extrabold text-slate-600 cursor-pointer">
-                Cancel
-              </button>
-            )}
+            {done && <CloseX onClick={() => setEditing(false)} label="Close without saving" className="!w-12 !h-12 !rounded-2xl" />}
             <button type="button" onClick={save} disabled={saving} className="flex-1 py-3 rounded-2xl bg-[#1746b8] text-white text-sm font-extrabold disabled:opacity-60 cursor-pointer">
               {saving ? 'Saving…' : 'Save Check-In'}
             </button>
