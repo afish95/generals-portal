@@ -1,5 +1,6 @@
 'use client'
 
+import { slideTab } from '@/lib/tabSlide'
 import GlassTabBar from '@/components/shell/GlassTabBar'
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
@@ -427,6 +428,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         {/* Royal blue header: Calendar top left, Messages top right (phones; coaches on desktop use the sidebar) */}
         <div ref={spacerRef} aria-hidden className={deskCoach ? 'lg:hidden' : ''} style={{ height: headH }} />
         <header
+          data-still
           ref={headerRef}
           className={`fixed top-0 inset-x-0 z-40 text-white gen-pinned ${compact ? 'pointer-events-none' : ''} ${deskCoach ? 'lg:hidden' : ''}`}
           style={{ paddingTop: 'env(safe-area-inset-top)' }}
@@ -522,6 +524,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
         {/* Liquid-glass footer navigation (GlassTabBar) */}
         <nav
+          data-still
           className={`fixed bottom-0 inset-x-0 z-40 pointer-events-none gen-pinned ${deskCoach ? 'lg:hidden' : ''}`}
           style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 10px)' }}
         >
@@ -585,7 +588,7 @@ function DesktopSidebar({ pathname, unread, name, onViewAs, onSignOut }: { pathn
       return !v
     })
   return (
-    <aside className={`hidden lg:flex fixed inset-y-0 left-0 z-40 ${mini ? 'w-16 px-2' : 'w-[220px] px-3'} flex-col bg-[#113694] text-white py-5 transition-[width]`}>
+    <aside data-still className={`hidden lg:flex fixed inset-y-0 left-0 z-40 ${mini ? 'w-16 px-2' : 'w-[220px] px-3'} flex-col bg-[#113694] text-white py-5 transition-[width]`}>
       <div className={`flex items-center gap-2.5 mb-7 ${mini ? 'justify-center' : 'px-2'}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/icons/logo-512.png?v=2" alt="" className="w-9 h-9 rounded-xl" />
@@ -638,7 +641,7 @@ function DesktopTopBar({ pathname, subnav }: { pathname: string; subnav: Subnav 
   const section = DESK_NAV.find((n) => isActive(pathname, n.href))?.label ?? 'Generals'
   const date = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
   return (
-    <div className="hidden lg:block sticky top-0 z-30 bg-white border-b border-slate-200">
+    <div data-still className="hidden lg:block sticky top-0 z-30 bg-white border-b border-slate-200">
       <div className="px-8 pt-4">
         <div className="flex items-baseline gap-3">
           <h1 className="text-xl font-extrabold text-slate-900">{section}</h1>
@@ -650,7 +653,7 @@ function DesktopTopBar({ pathname, subnav }: { pathname: string; subnav: Subnav 
               <button
                 key={t.key}
                 type="button"
-                onClick={() => subnav.onChange(t.key)}
+                onClick={() => slideTab(subnav.tabs.map((x) => x.key), subnav.active, t.key, subnav.onChange)}
                 className={`pb-2.5 text-sm font-bold whitespace-nowrap border-b-2 cursor-pointer ${subnav.active === t.key ? 'border-[#1746b8] text-[#1746b8]' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
               >
                 {t.label}

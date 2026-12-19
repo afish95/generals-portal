@@ -1,5 +1,6 @@
 'use client'
 
+import { slideTab } from '@/lib/tabSlide'
 import RsvpsTab from '@/components/office/RsvpsTab'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
@@ -176,9 +177,9 @@ export default function CoachOfficePage() {
       <div className="lg:hidden">
         <PageTitle title="Coach Office" subtitle="Build the program. You’re in control." />
       </div>
-      <div className="grid grid-cols-5 gap-1 p-1 rounded-2xl bg-slate-100 mb-3 lg:hidden">
+      <div data-still className="grid grid-cols-5 gap-1 p-1 rounded-2xl bg-slate-100 mb-3 lg:hidden">
         {MAIN.map((t) => (
-          <button key={t.key} type="button" onClick={() => goSection(t.key)} className={`min-h-11 rounded-xl text-[11px] font-extrabold cursor-pointer ${section.key === t.key ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-500'}`}>
+          <button key={t.key} type="button" onClick={() => slideTab(MAIN.map((m) => m.key), section.key, t.key, goSection)} className={`min-h-11 rounded-xl text-[11px] font-extrabold cursor-pointer ${section.key === t.key ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-500'}`}>
             {t.label}
           </button>
         ))}
@@ -191,9 +192,9 @@ export default function CoachOfficePage() {
             onChange={(k) => pickTab(k === 'library' ? (LIBRARY.includes(lastLib.current) ? lastLib.current : 'progressions') : k)}
           />
           {LIBRARY.includes(tab) && (
-            <div className="-mt-2 mb-4 inline-flex rounded-full bg-slate-100 p-1 gap-1">
+            <div data-still className="-mt-2 mb-4 inline-flex rounded-full bg-slate-100 p-1 gap-1">
               {LIBRARY.map((k) => (
-                <button key={k} type="button" onClick={() => pickTab(k)} className={`min-h-9 px-3.5 rounded-full text-xs font-extrabold cursor-pointer ${tab === k ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-500'}`}>
+                <button key={k} type="button" onClick={() => slideTab(LIBRARY, tab, k, pickTab)} className={`min-h-9 px-3.5 rounded-full text-xs font-extrabold cursor-pointer ${tab === k ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-500'}`}>
                   {LIB_LABEL[k]}
                 </button>
               ))}

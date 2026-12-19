@@ -288,3 +288,32 @@ a[href]:active,
 }
 .gen-lens { animation: gen-lens 560ms cubic-bezier(0.3, 1.2, 0.5, 1); }
 @media (prefers-reduced-motion: reduce) { .gen-lens { animation: none; } }
+
+/* ===== ESPN-style sub-tab slide (src/lib/tabSlide.ts): only the page slides; header, footer, titles and tab bars stay ===== */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+::view-transition-group(gen-page) {
+  animation-duration: 300ms;
+}
+::view-transition-old(gen-page),
+::view-transition-new(gen-page) {
+  animation-duration: 300ms;
+  animation-timing-function: cubic-bezier(0.22, 0.8, 0.2, 1);
+  animation-fill-mode: both;
+  mix-blend-mode: normal;
+}
+html[data-slide='next']::view-transition-old(gen-page) { animation-name: gen-slide-out-left; }
+html[data-slide='next']::view-transition-new(gen-page) { animation-name: gen-slide-in-right; }
+html[data-slide='prev']::view-transition-old(gen-page) { animation-name: gen-slide-out-right; }
+html[data-slide='prev']::view-transition-new(gen-page) { animation-name: gen-slide-in-left; }
+@keyframes gen-slide-out-left { to { transform: translateX(-100%); } }
+@keyframes gen-slide-in-right { from { transform: translateX(100%); } }
+@keyframes gen-slide-out-right { to { transform: translateX(100%); } }
+@keyframes gen-slide-in-left { from { transform: translateX(-100%); } }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) { animation: none !important; }
+}
