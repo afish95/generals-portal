@@ -6,6 +6,8 @@ import { createClient } from '@/lib/supabase'
 import { addDays, localDate, round1 } from '@/lib/training'
 import { ordinal, percentileRank, rankOf } from '@/lib/rank'
 import Trend from '@/components/Trend'
+import PlayerPhoto from '@/components/PlayerPhoto'
+import { Trophy } from 'lucide-react'
 import { useStatTrends } from '@/components/training/useStatTrends'
 
 type Group = 'pitchers' | 'hitters'
@@ -164,12 +166,21 @@ export default function PositionLeaderboard({ myId, myPosition, onlyIds }: { myI
               </button>
             ))}
           </div>
+          {board.length > 0 && (
+            <Podium
+              key={`${metric.key}|${period}|${group}`}
+              top={board.slice(0, 3).map((r) => ({ id: r.athlete_id, name: r.full_name, value: r.value, rank: rankOf(board.map((b) => b.value), r.value, !metric.lowerIsBetter), me: r.athlete_id === myId }))}
+              fmtValue={(v) => (metric.lowerIsBetter && metric.unit === 's' ? v.toFixed(2) : String(round1(v)))}
+              unit={metric.unit.trim()}
+              count={board.length}
+            />
+          )}
           <section className="rounded-2xl border border-slate-200 overflow-hidden">
             {board.length === 0 ? (
               <p className="p-4 text-xs font-medium text-slate-500">No one on the board yet. {metric.howTo}</p>
-            ) : (
+            ) : board.length <= 3 ? null : (
               <ol className="divide-y divide-slate-100">
-                {board.map((r) => {
+                {board.slice(3).map((r) => {
                   const rank = rankOf(board.map((b) => b.value), r.value, !metric.lowerIsBetter)
                   return (
                     <li key={r.athlete_id} className={`flex items-center gap-3 px-4 py-1.5 ${r.athlete_id === myId ? 'bg-blue-50' : ''}`}>
@@ -192,6 +203,56 @@ export default function PositionLeaderboard({ myId, myPosition, onlyIds }: { myI
         </>
       )}
     </div>
+  )
+}
+
+/** Top 3 on a podium (VeloBeam style, Generals colors): #1 in the middle with a trophy and glow, photos with gold/silver/bronze rings. */
+type PodiumSpot = { id: string; name: string; value: number; rank: number; me: boolean }
+function Podium({ top, fmtValue, unit, count }: { top: PodiumSpot[]; fmtValue: (v: number) => string; unit: string; count: number }) {
+  // order on screen: 2nd, 1st, 3rd
+  const slots = [top[1], top[0], top[2]]
+  const RING = ['#d4af37', '#c0c6d0', '#cd7f32'] // gold, silver, bronze (by place on the podium)
+  const HEIGHT = [92, 128, 70] // block heights for 2nd, 1st, 3rd
+  const PLACE = [1, 0, 2]
+  return (
+    <section className="relative overflow-hidden rounded-3xl bg-gradient-to-b from-[#0b1c4d] via-[#0a1638] to-[#05091a] px-3 pt-5 pb-0 text-white">
+      <div aria-hidden="true" className="absolute left-1/2 top-0 -translate-x-1/2 w-72 h-72 rounded-full bg-[radial-gradient(circle,rgba(212,175,55,0.28),transparent_65%)]" />
+      <div className="relative text-center text-[11px] font-bold text-blue-200/70">{count} player{count === 1 ? '' : 's'} on the board</div>
+      <div className="relative grid grid-cols-3 items-end gap-0 mt-3">
+        {slots.map((p, i) => {
+          const place = PLACE[i]
+          const first = place === 0
+          return (
+            <div key={i} className="flex flex-col items-center min-w-0">
+              {p ? (
+                <div className="flex flex-col items-center gen-podium-pop min-w-0 w-full px-1" style={{ animationDelay: `${first ? 250 : place === 1 ? 400 : 520}ms` }}>
+                  {first && <Trophy className="w-7 h-7 text-[#d4af37] mb-1.5" strokeWidth={2.4} />}
+                  <div className="rounded-full p-[3px]" style={{ background: `linear-gradient(145deg, ${RING[place]}, #ffffff55, ${RING[place]})` }}>
+                    <PlayerPhoto id={p.id} name={p.name} size={first ? 76 : 60} className="rounded-full ring-2 ring-[#0b1c4d]" />
+                  </div>
+                  <PlayerName id={p.id} name={p.name} className={`mt-2 max-w-full truncate text-center text-[13px] font-extrabold ${p.me ? 'text-amber-300' : 'text-white'}`} />
+                  <div className="flex items-baseline gap-1">
+                    <span className={`${first ? 'text-[28px]' : 'text-[22px]'} font-black tabular-nums leading-none`}>{fmtValue(p.value)}</span>
+                    {unit && <span className="text-xs font-bold text-blue-200/80">{unit}</span>}
+                  </div>
+                </div>
+              ) : (
+                <div className="h-24" />
+              )}
+              <div
+                className="gen-podium-rise relative w-full mt-2.5 origin-bottom"
+                style={{ height: HEIGHT[i], animationDelay: `${place * 90}ms` }}
+              >
+                <div className="absolute inset-x-0 top-0 h-3 bg-gradient-to-b from-slate-300 to-slate-400 [clip-path:polygon(8%_0,92%_0,100%_100%,0_100%)]" />
+                <div className={`absolute inset-x-0 top-3 bottom-0 bg-gradient-to-b from-slate-500 via-slate-700 to-[#05091a] flex justify-center ${first ? 'border-x border-slate-400/30' : ''}`}>
+                  <span className="mt-2 text-5xl font-black text-[#0b1c4d]/80 drop-shadow-[0_1px_0_rgba(255,255,255,0.25)]">{p ? p.rank : place + 1}</span>
+                </div>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </section>
   )
 }
 
