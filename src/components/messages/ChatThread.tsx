@@ -6,6 +6,7 @@ import Linkify from '@/components/Linkify'
 import { ChevronLeft, Clapperboard, Download, FileText, ImagePlus, Play, Send, Trash2, X } from 'lucide-react'
 import GifPicker, { type Gif } from './GifPicker'
 import { createClient } from '@/lib/supabase'
+import { shrinkMedia } from '@/lib/shrinkMedia'
 import { callApi } from '@/lib/api'
 import { BreakdownPlayer, BreakdownStudio, type BreakdownData } from './Breakdown'
 
@@ -74,6 +75,7 @@ export default function ChatThread({
   const [error, setError] = useState<string | null>(null)
   const [media, setMedia] = useState<Map<string, string>>(new Map())
   const [uploading, setUploading] = useState(false)
+  const [shrinking, setShrinking] = useState<number | null>(null)
   const [gifOpen, setGifOpen] = useState(false)
   const [viewing, setViewing] = useState<Msg | null>(null)
   // Video Breakdown: coach editing a player's video, or anyone watching a breakdown
@@ -207,10 +209,17 @@ export default function ChatThread({
     const src = p ? media.get(p) : undefined
     if (p && src) setStudio({ path: p, src })
   }
-  const upload = async (file: File) => {
-    if (file.size > MAX_MB * 1024 * 1024) return setError(`Files must be under ${MAX_MB} MB.`)
+  const upload = async (picked: File) => {
     setUploading(true)
     setError(null)
+    // Shrink big photos/videos on the phone first (keeps us on the free storage plan); originals over the limit can still go if they shrink under it
+    if (picked.type.startsWith('video/') && picked.size > 12 * 1024 * 1024) setShrinking(0)
+    const file = await shrinkMedia(picked, (p) => setShrinking(p))
+    setShrinking(null)
+    if (file.size > MAX_MB * 1024 * 1024) {
+      setUploading(false)
+      return setError(`Files must be under ${MAX_MB} MB.`)
+    }
     // Pasted images often have no real file name, so fall back to the type (image/png → png)
     const named = file.name.includes('.') ? file.name.split('.').pop() : ''
     const ext = (named || file.type.split('/')[1] || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8)
@@ -363,7 +372,7 @@ export default function ChatThread({
                     )
                   }
                   if (a.type === 'video' && a.expired)
-                    return <div className="max-w-[70%] px-3.5 py-2.5 rounded-2xl bg-slate-100 border border-slate-200 text-xs font-bold text-slate-500">🎬 Video expired (kept 90 days)</div>
+                    return <div className="max-w-[70%] px-3.5 py-2.5 rounded-2xl bg-slate-100 border border-slate-200 text-xs font-bold text-slate-500">🎬 Video expired (kept 30 days)</div>
                   if (a.type === 'file')
                     return (
                       <a href={src} target="_blank" rel="noreferrer" className={`max-w-[80%] flex items-center gap-2 px-3 py-2.5 rounded-2xl border text-sm font-bold ${mine ? 'bg-[#1746b8] border-[#1746b8] text-white' : 'bg-white border-slate-200 text-slate-900'}`}>
@@ -479,6 +488,15 @@ export default function ChatThread({
             <Send className="w-5 h-5" />
           </button>
         </div>
+        {shrinking != null && (
+          <div className="max-w-xl mx-auto px-4 pb-2">
+            <div className="flex items-center justify-between text-[11px] font-bold text-slate-500">
+              <span>Making the video smaller before it sends… keep the app open</span>
+              <span className="tabular-nums">{shrinking}%</span>
+            </div>
+            <div className="mt-1 h-1.5 rounded-full bg-slate-200 overflow-hidden"><div className="h-full bg-[#1746b8] transition-[width] duration-300" style={{ width: `${shrinking}%` }} /></div>
+          </div>
+        )}
         {error && <p className="max-w-xl mx-auto px-4 pb-2 text-xs font-bold text-red-600">{error}</p>}
       </div>
       )}

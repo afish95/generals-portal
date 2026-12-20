@@ -1280,7 +1280,7 @@ export function BreakdownPlayer({ videoSrc, audioSrc, data, title, onClose }: { 
           <video ref={video} src={videoSrc} playsInline muted preload="auto" onLoadedMetadata={onMeta} className="absolute inset-0 w-full h-full object-contain" />
         ) : (
           <div className="absolute inset-0 flex items-center justify-center text-center text-slate-400 text-sm font-bold px-8">
-            {data.expired ? 'This video expired (chat videos are kept 90 days). The voice-over still plays.' : 'Loading video…'}
+            {data.expired ? 'This video expired (chat videos are kept 30 days). The voice-over still plays.' : 'Loading video…'}
           </div>
         )}
         <canvas ref={canvas} className="absolute inset-0 w-full h-full pointer-events-none" />
