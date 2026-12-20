@@ -1,7 +1,10 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { ArrowDown, ArrowUp, Plus, Sparkles, Trash2, X } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { ArrowDown, ArrowUp, Layers, Plus, Sparkles, Target, Trash2, X } from 'lucide-react'
+import LibraryPicker, { type PickKind, type Picked } from '@/components/library/LibraryPicker'
+import { localDate } from '@/lib/training'
 import { createClient } from '@/lib/supabase'
 import { inputClass, SectionLabel } from '@/components/ui'
 import { SheetFrame } from '@/components/office/roster/shared'
@@ -58,6 +61,7 @@ export default function FocusPlanSheet({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [dirty, setDirty] = useState(false)
+  const [picking, setPicking] = useState<{ key: string; kind: PickKind } | null>(null)
 
   const snap = useMemo(() => snapshot(player.id, player.position_group, lines, ea, training), [player, lines, ea, training])
   const suggestions = useMemo(() => suggestWithProfile(player, snap, lines, ea, training, drills).filter((s) => !items.some((i) => i.title === s.title)), [player, snap, lines, ea, training, drills, items])
@@ -72,7 +76,7 @@ export default function FocusPlanSheet({
       key: `n${++tmp}`,
       athlete_id: player.id,
       sort_order: items.length,
-      title: s?.title || 'New Focus',
+      title: s?.title || '',
       why: s?.why || '',
       metric_source: s?.metric_source || 'none',
       metric_key: s?.metric_key || null,
@@ -80,6 +84,7 @@ export default function FocusPlanSheet({
       lower_is_better: s?.lower_is_better || false,
       baseline: s?.baseline ?? null,
       goal: s?.goal ?? null,
+      start_date: localDate(),
       target_date: null,
       drills: s?.drills || [],
       status: 'draft',
@@ -128,6 +133,7 @@ export default function FocusPlanSheet({
         lower_is_better: d.lower_is_better,
         baseline: d.baseline,
         goal: d.goal,
+        start_date: d.start_date || null,
         target_date: d.target_date || null,
         drills: d.drills,
         status,
@@ -161,7 +167,6 @@ export default function FocusPlanSheet({
   }
 
   const drafts = items.filter((i) => i.status === 'draft').length
-  const groups = [...new Set(drills.map((d) => d.group))]
 
   return (
     <SheetFrame title={`${player.full_name}’s plan`} subtitle={[player.grad_year ? `Class of ${player.grad_year}` : null, POS[player.position_group || '']].filter(Boolean).join(' · ')} onClose={close}>
@@ -240,16 +245,35 @@ export default function FocusPlanSheet({
             <div className="flex items-center gap-2">
               <span className="w-7 h-7 rounded-full bg-[#1746b8] text-white text-xs font-black flex items-center justify-center shrink-0">{idx + 1}</span>
               <KindBadge kind={focusKind(d)} className="shrink-0" />
-              <input value={d.title} onChange={(e) => change(d.key, { title: e.target.value })} className={`${inputClass} font-extrabold`} aria-label="Focus Title" />
+              <span className="flex-1" />
               <select value={d.status} onChange={(e) => change(d.key, { status: e.target.value as Draft['status'] })} className="px-2 py-2.5 rounded-xl border border-slate-200 text-xs font-extrabold bg-white">
                 {(['draft', 'published', 'done'] as const).map((s) => (
                   <option key={s} value={s}>{STATUS_LABEL[s]}</option>
                 ))}
               </select>
             </div>
-            <textarea value={d.why || ''} onChange={(e) => change(d.key, { why: e.target.value })} rows={2} placeholder="Why this matters, in a sentence or two" className={inputClass} />
+            <label className="block">
+              <span className="block text-sm font-extrabold text-slate-900 mb-1">Goal Title</span>
+              <input value={d.title} onChange={(e) => change(d.key, { title: e.target.value })} placeholder="What is the goal?" className={`${inputClass} font-bold`} />
+            </label>
+            <label className="block">
+              <span className="block text-sm font-extrabold text-slate-900 mb-1">Explanation</span>
+              <textarea value={d.why || ''} onChange={(e) => change(d.key, { why: e.target.value })} rows={3} placeholder="What does success look like?" className={inputClass} />
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block">
+                <span className="block text-sm font-extrabold text-slate-900 mb-1">Start Date</span>
+                <input type="date" value={d.start_date || ''} onChange={(e) => change(d.key, { start_date: e.target.value || null })} className={inputClass} />
+              </label>
+              <label className="block">
+                <span className="block text-sm font-extrabold text-slate-900 mb-1">Target Date</span>
+                <input type="date" value={d.target_date || ''} onChange={(e) => change(d.key, { target_date: e.target.value || null })} className={inputClass} />
+              </label>
+            </div>
+            <div className="text-sm font-extrabold text-slate-900 pt-1">Metric</div>
+            <p className="-mt-1 text-[11px] font-semibold text-slate-500">Optional. The stat this goal moves.</p>
 
-            <div className="grid grid-cols-1 sm:grid-cols-[1fr_100px_100px_150px] gap-2 items-end">
+            <div className="grid grid-cols-1 sm:grid-cols-[1fr_100px_100px] gap-2 items-end">
               <label className="text-[11px] font-bold text-slate-500">
                 Stat to Track
                 <select
@@ -286,53 +310,48 @@ export default function FocusPlanSheet({
                   </label>
                 </>
               )}
-              <label className="text-[11px] font-bold text-slate-500">
-                Goal Date
-                <input type="date" value={d.target_date || ''} onChange={(e) => change(d.key, { target_date: e.target.value || null })} className={inputClass} />
-              </label>
             </div>
             {o && <p className="text-[11px] font-semibold text-slate-500">Now: <b className="text-slate-800">{fmtValue(o, now)}</b>{o.unit.trim() ? ` (${o.unit.trim()})` : ''}</p>}
 
-            <div>
-              <div className="text-[11px] font-bold text-slate-500 mb-1">Drills</div>
-              <div className="space-y-1.5">
-                {d.drills.map((dr, i) => (
-                  <div key={`${dr.kind}-${dr.id}`} className="flex items-center gap-2">
-                    <span className="flex-1 text-sm font-bold text-slate-800 truncate">{dr.name}</span>
-                    <input
-                      value={dr.freq || ''}
-                      onChange={(e) => change(d.key, { drills: d.drills.map((x, j) => (j === i ? { ...x, freq: e.target.value } : x)) })}
-                      placeholder="2x/week"
-                      className="w-24 px-2 py-1.5 rounded-lg border border-slate-200 text-xs"
-                    />
-                    <button type="button" onClick={() => change(d.key, { drills: d.drills.filter((_, j) => j !== i) })} aria-label="Remove Drill" className="p-1.5 rounded-lg bg-slate-100 text-slate-500 cursor-pointer">
-                      <X className="w-3.5 h-3.5" />
+            {([
+              ['drill', 'Pinned Drills', (x: FocusDrill) => x.kind === 'exercise' || x.kind === 'script'],
+              ['progression', 'Pinned Progressions', (x: FocusDrill) => x.kind === 'progression'],
+              ['workout', 'Pinned Workouts', (x: FocusDrill) => x.kind === 'workout'],
+            ] as const).map(([pk, label, match]) => {
+              const list = d.drills.filter(match)
+              return (
+                <div key={pk} className="rounded-2xl border border-slate-200 p-3">
+                  <div className="flex items-center gap-3">
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-extrabold text-slate-900">{label}</div>
+                      <div className="text-[11px] font-semibold text-slate-500">{list.length} selected</div>
+                    </div>
+                    <button type="button" onClick={() => setPicking({ key: d.key, kind: pk })} aria-label={`Add ${label}`} className="gen-hit w-10 h-10 rounded-full bg-[#1746b8] text-white flex items-center justify-center cursor-pointer">
+                      <Plus className="w-5 h-5" strokeWidth={2.5} />
                     </button>
                   </div>
-                ))}
-                <select
-                  value=""
-                  onChange={(e) => {
-                    const [kind, id] = e.target.value.split('|')
-                    const opt = drills.find((x) => x.kind === kind && x.id === Number(id))
-                    if (opt && !d.drills.some((x) => x.kind === opt.kind && x.id === opt.id))
-                      change(d.key, { drills: [...d.drills, { kind: opt.kind, id: opt.id, name: opt.name, freq: '' } as FocusDrill] })
-                  }}
-                  className="w-full px-3 py-2 rounded-xl border border-dashed border-slate-300 text-xs font-bold text-[#1746b8] bg-white"
-                >
-                  <option value="">+ Add a drill or bullpen tool</option>
-                  {groups.map((g) => (
-                    <optgroup key={g} label={g}>
-                      {drills
-                        .filter((x) => x.group === g)
-                        .map((x) => (
-                          <option key={`${x.kind}|${x.id}`} value={`${x.kind}|${x.id}`}>{x.name}</option>
-                        ))}
-                    </optgroup>
-                  ))}
-                </select>
-              </div>
-            </div>
+                  {list.length > 0 && (
+                    <div className="mt-2 space-y-1.5">
+                      {list.map((dr) => (
+                        <div key={`${dr.kind}-${dr.id}`} className="flex items-center gap-2">
+                          {dr.kind === 'progression' ? <Layers className="w-4 h-4 text-[#1746b8] shrink-0" /> : dr.kind === 'workout' || dr.kind === 'script' ? <Target className="w-4 h-4 text-[#1746b8] shrink-0" /> : null}
+                          <span className="flex-1 text-sm font-bold text-slate-800 truncate">{dr.name}</span>
+                          <input
+                            value={dr.freq || ''}
+                            onChange={(e) => change(d.key, { drills: d.drills.map((x) => (x.kind === dr.kind && x.id === dr.id ? { ...x, freq: e.target.value } : x)) })}
+                            placeholder="2x/week"
+                            className="w-24 px-2 py-1.5 rounded-lg border border-slate-200 text-xs"
+                          />
+                          <button type="button" onClick={() => change(d.key, { drills: d.drills.filter((x) => !(x.kind === dr.kind && x.id === dr.id)) })} aria-label={`Remove ${dr.name}`} className="gen-hit p-1.5 rounded-lg bg-slate-100 text-slate-500 cursor-pointer">
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
 
             <div className="flex gap-1.5 justify-end">
               <button type="button" onClick={() => move(idx, -1)} aria-label="Move Up" className="p-2 rounded-xl bg-slate-100 text-slate-500 cursor-pointer">
@@ -363,6 +382,26 @@ export default function FocusPlanSheet({
         </button>
       </div>
       <p className="text-[11px] font-semibold text-slate-500 text-center">Players only see focus areas marked Live or Done.</p>
+      {picking && (() => {
+        const d = items.find((i) => i.key === picking.key)
+        if (!d) return null
+        const isKind = (x: FocusDrill) => (picking.kind === 'drill' ? x.kind === 'exercise' || x.kind === 'script' : x.kind === picking.kind)
+        return createPortal(
+          <LibraryPicker
+            kind={picking.kind}
+            selected={d.drills.filter(isKind) as Picked[]}
+            tools={drills.filter((x) => x.kind === 'script').map((x) => ({ id: x.id, name: x.name }))}
+            onClose={() => setPicking(null)}
+            onDone={(picked) => {
+              const keep = d.drills.filter((x) => !isKind(x))
+              const prev = new Map(d.drills.map((x) => [`${x.kind}|${x.id}`, x]))
+              change(d.key, { drills: [...keep, ...picked.map((p) => ({ ...p, freq: prev.get(`${p.kind}|${p.id}`)?.freq || '' }))] })
+              setPicking(null)
+            }}
+          />,
+          document.body,
+        )
+      })()}
     </SheetFrame>
   )
 }
