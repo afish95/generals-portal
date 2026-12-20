@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { Bell, BellOff, Share, PlusSquare } from 'lucide-react'
 
+export type PushStatus = 'checking' | 'install' | 'unsupported' | 'ready' | 'working' | 'on' | 'blocked' | 'error'
 type Status = 'checking' | 'install' | 'unsupported' | 'ready' | 'working' | 'on' | 'blocked' | 'error'
 
 function base64UrlToBuffer(value: string): ArrayBuffer {
@@ -26,7 +27,8 @@ function isStandalone() {
   )
 }
 
-export default function NotificationSetup(_props: { hideWhenOn?: boolean }) {
+/** Push state on this device + a subscribe() that asks permission and saves the subscription. */
+export function usePush() {
   const supabase = createClient()
   const [status, setStatus] = useState<Status>('checking')
 
@@ -122,6 +124,11 @@ export default function NotificationSetup(_props: { hideWhenOn?: boolean }) {
     }
   }, [saveSubscription])
 
+  return { status, subscribe }
+}
+
+export default function NotificationSetup(_props: { hideWhenOn?: boolean }) {
+  const { status, subscribe } = usePush()
   if (status === 'checking') return null
 
   // Once notifications are on there is nothing to do, so show nothing (no green confirmation bar)
