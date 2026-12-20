@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { SUPABASE_URL } from '@/lib/server-auth'
 
-// Nightly: delete chat videos older than 90 days to keep storage small (Coach, Dec 2).
+// Nightly: delete chat videos older than 30 days to keep storage small (Coach, Dec 2; 90 → 30 days Dec 20 to stay on the free plan).
 // The message stays and reads "Video expired"; breakdowns made from it keep their voice-over.
 // Called by the Supabase scheduled job media-cleanup (10:17 UTC).
 export async function POST(req: Request) {
@@ -13,7 +13,7 @@ export async function POST(req: Request) {
 
   let removed = 0
   for (let round = 0; round < 10; round++) {
-    const { data, error } = await admin.rpc('chat_videos_to_expire', { p_days: 90 })
+    const { data, error } = await admin.rpc('chat_videos_to_expire', { p_days: 30 })
     if (error) return Response.json({ error: error.message }, { status: 500 })
     const paths = [...new Set(((data as { path: string }[]) || []).map((r) => r.path).filter(Boolean))]
     if (!paths.length) break
