@@ -41,7 +41,7 @@ const PERIODS = [
 ] as const
 type Period = (typeof PERIODS)[number]['key']
 
-const fmt = (m: Metric, v: number) => (m.lowerIsBetter && m.unit === 's' ? v.toFixed(2) : String(round1(v))) + m.unit
+const fmt = (m: Metric, v: number) => (m.lowerIsBetter && m.unit === 's' ? v.toFixed(2) : v.toFixed(1)) + m.unit
 
 export default function PositionLeaderboard({ myId, myPosition, onlyIds }: { myId: string; myPosition?: string | null; /** Coaches: limit to a team or class */ onlyIds?: Set<string> | null }) {
   const [group, setGroup] = useState<Group>(myPosition && myPosition !== 'pitcher' ? 'hitters' : 'pitchers')
@@ -170,7 +170,7 @@ export default function PositionLeaderboard({ myId, myPosition, onlyIds }: { myI
             <Podium
               key={`${metric.key}|${period}|${group}`}
               top={board.slice(0, 3).map((r) => ({ id: r.athlete_id, name: r.full_name, value: r.value, rank: rankOf(board.map((b) => b.value), r.value, !metric.lowerIsBetter), me: r.athlete_id === myId }))}
-              fmtValue={(v) => (metric.lowerIsBetter && metric.unit === 's' ? v.toFixed(2) : String(round1(v)))}
+              fmtValue={(v) => (metric.lowerIsBetter && metric.unit === 's' ? v.toFixed(2) : v.toFixed(1))}
               unit={metric.unit.trim()}
               count={board.length}
             />
@@ -215,9 +215,9 @@ function Podium({ top, fmtValue, unit, count }: { top: PodiumSpot[]; fmtValue: (
   const HEIGHT = [92, 128, 70] // block heights for 2nd, 1st, 3rd
   const PLACE = [1, 0, 2]
   return (
-    <section className="relative overflow-hidden rounded-3xl bg-gradient-to-b from-[#0b1c4d] via-[#0a1638] to-[#05091a] px-3 pt-5 pb-0 text-white">
+    <section className="relative overflow-hidden rounded-3xl bg-gradient-to-b from-[#1f56d6] via-[#1746b8] to-[#113694] px-3 pt-5 pb-0 text-white">
       <div aria-hidden="true" className="absolute left-1/2 top-0 -translate-x-1/2 w-72 h-72 rounded-full bg-[radial-gradient(circle,rgba(212,175,55,0.28),transparent_65%)]" />
-      <div className="relative text-center text-[11px] font-bold text-blue-200/70">{count} player{count === 1 ? '' : 's'} on the board</div>
+      <div className="relative text-center text-[11px] font-bold text-blue-100/80">{count} player{count === 1 ? '' : 's'} on the board</div>
       <div className="relative grid grid-cols-3 items-end gap-0 mt-3">
         {slots.map((p, i) => {
           const place = PLACE[i]
@@ -228,12 +228,12 @@ function Podium({ top, fmtValue, unit, count }: { top: PodiumSpot[]; fmtValue: (
                 <div className="flex flex-col items-center gen-podium-pop min-w-0 w-full px-1" style={{ animationDelay: `${first ? 250 : place === 1 ? 400 : 520}ms` }}>
                   {first && <Trophy className="w-7 h-7 text-[#d4af37] mb-1.5" strokeWidth={2.4} />}
                   <div className="rounded-full p-[3px]" style={{ background: `linear-gradient(145deg, ${RING[place]}, #ffffff55, ${RING[place]})` }}>
-                    <PlayerPhoto id={p.id} name={p.name} size={first ? 76 : 60} className="rounded-full ring-2 ring-[#0b1c4d]" />
+                    <PlayerPhoto id={p.id} name={p.name} size={first ? 76 : 60} className="rounded-full ring-2 ring-[#1746b8]" />
                   </div>
                   <PlayerName id={p.id} name={p.name} className={`mt-2 max-w-full truncate text-center text-[13px] font-extrabold ${p.me ? 'text-amber-300' : 'text-white'}`} />
                   <div className="flex items-baseline gap-1">
                     <span className={`${first ? 'text-[28px]' : 'text-[22px]'} font-black tabular-nums leading-none`}>{fmtValue(p.value)}</span>
-                    {unit && <span className="text-xs font-bold text-blue-200/80">{unit}</span>}
+                    {unit && <span className="text-xs font-bold text-blue-100">{unit}</span>}
                   </div>
                 </div>
               ) : (
@@ -244,8 +244,8 @@ function Podium({ top, fmtValue, unit, count }: { top: PodiumSpot[]; fmtValue: (
                 style={{ height: HEIGHT[i], animationDelay: `${place * 90}ms` }}
               >
                 <div className="absolute inset-x-0 top-0 h-3 bg-gradient-to-b from-slate-300 to-slate-400 [clip-path:polygon(8%_0,92%_0,100%_100%,0_100%)]" />
-                <div className={`absolute inset-x-0 top-3 bottom-0 bg-gradient-to-b from-slate-500 via-slate-700 to-[#05091a] flex justify-center ${first ? 'border-x border-slate-400/30' : ''}`}>
-                  <span className="mt-2 text-5xl font-black text-[#0b1c4d]/80 drop-shadow-[0_1px_0_rgba(255,255,255,0.25)]">{p ? p.rank : place + 1}</span>
+                <div className={`absolute inset-x-0 top-3 bottom-0 bg-gradient-to-b from-slate-400 via-slate-500 to-[#113694] flex justify-center ${first ? 'border-x border-slate-400/30' : ''}`}>
+                  <span className="mt-2 text-5xl font-black text-[#113694]/85 drop-shadow-[0_1px_0_rgba(255,255,255,0.25)]">{p ? p.rank : place + 1}</span>
                 </div>
               </div>
             </div>
