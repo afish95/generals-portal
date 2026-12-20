@@ -1,7 +1,8 @@
 // Player plans ("My Plan"): focus areas, the stat behind each, goals and drills.
 import { findMetric, qualifies, type EarlyAhead, type GcLine, type Metric, type SeasonType } from '@/lib/gcStats'
 
-export type FocusDrill = { kind: 'exercise' | 'script'; id: number; name: string; freq?: string }
+/** A pinned item on a plan goal: drill, bullpen tool, progression or workout (stored in player_focus.drills) */
+export type FocusDrill = { kind: 'exercise' | 'script' | 'progression' | 'workout'; id: number; name: string; freq?: string }
 export type PlayerFocus = {
   id: number
   athlete_id: string
@@ -14,6 +15,7 @@ export type PlayerFocus = {
   lower_is_better: boolean
   baseline: number | null
   goal: number | null
+  start_date?: string | null
   target_date: string | null
   drills: FocusDrill[]
   status: 'draft' | 'published' | 'done'

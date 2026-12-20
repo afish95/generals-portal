@@ -8,7 +8,7 @@ import { CheckCircle2, ChevronDown, Play, Target } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { currentValue, fmtValue, focusKind, optionFor, type DrillOption, type PlayerFocus } from '@/lib/focus'
 import { useFocusData } from './useFocusData'
-import VideoEmbed from '@/components/library/VideoEmbed'
+import VideoEmbed, { DrillReveal } from '@/components/library/VideoEmbed'
 import KindBadge from './KindBadge'
 
 /** Progress from where the player started toward the goal, 0–100. */
@@ -132,7 +132,7 @@ export default function MyPlan({ athleteId, onStartTool, title = 'My Plan' }: { 
             {f.metric_key && <FocusProgress f={f} now={now} />}
             {f.drills.length > 0 && (
               <div className="mt-3 border-t border-slate-100 pt-2 space-y-1">
-                <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Drills &amp; Videos</div>
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Pinned Drills, Progressions &amp; Workouts</div>
                 {f.drills.map((d) => {
                   const info = drillInfo(d)
                   const key = `${f.id}-${d.kind}-${d.id}`
@@ -153,8 +153,14 @@ export default function MyPlan({ athleteId, onStartTool, title = 'My Plan' }: { 
                       </div>
                       {isOpen && (
                         <div className="ml-6 mb-2 text-xs font-medium text-slate-600 space-y-1.5">
-                          <VideoEmbed url={info?.video_url} title={d.name} />
-                          <p className="whitespace-pre-line">{(info?.notes || (d.kind === 'script' ? 'A guided bullpen. Tap Start and follow each pitch.' : 'Log it in your workouts so your coach can see your progress.')).replace(/; (?=\d\)|Heat Zone|\*\*)/g, '\n')}</p>
+                          {d.kind === 'progression' || d.kind === 'workout' ? (
+                            <PinnedContents kind={d.kind} id={d.id} />
+                          ) : (
+                            <>
+                              <VideoEmbed url={info?.video_url} title={d.name} />
+                              <p className="whitespace-pre-line">{(info?.notes || (d.kind === 'script' ? 'A guided bullpen. Tap Start and follow each pitch.' : 'Log it in your workouts so your coach can see your progress.')).replace(/; (?=\d\)|Heat Zone|\*\*)/g, '\n')}</p>
+                            </>
+                          )}
                         </div>
                       )}
                     </div>
@@ -175,5 +181,50 @@ export default function MyPlan({ athleteId, onStartTool, title = 'My Plan' }: { 
         </div>
       )}
     </section>
+  )
+}
+
+/** A pinned progression's drills (or a pinned workout's progressions and their drills), each with its video. */
+function PinnedContents({ kind, id }: { kind: 'progression' | 'workout'; id: number }) {
+  type Slot = { name: string; video_url: string | null; notes: string | null; block: string | null }
+  const [groups, setGroups] = useState<{ title: string | null; slots: Slot[] }[] | null>(null)
+  useEffect(() => {
+    const sb = createClient()
+    let live = true
+    ;(async () => {
+      let progs: { id: number; title: string | null }[] = [{ id, title: null }]
+      if (kind === 'workout') {
+        const { data } = await sb.from('workout_template_items').select('position, label, progression_id, progressions(name)').eq('template_id', id).order('position')
+        progs = ((data as unknown as { progression_id: number | null; label: string | null; progressions: { name: string } | null }[]) || [])
+          .filter((r) => r.progression_id)
+          .map((r) => ({ id: r.progression_id!, title: r.progressions?.name || r.label }))
+      }
+      const ids = progs.map((p) => p.id)
+      const { data: items } = ids.length
+        ? await sb.from('progression_items').select('progression_id, position, block, label, exercises(name, video_url, notes)').in('progression_id', ids).order('position')
+        : { data: [] }
+      if (!live) return
+      const rows = (items as unknown as { progression_id: number; block: string | null; label: string | null; exercises: { name: string; video_url: string | null; notes: string | null } | null }[]) || []
+      setGroups(progs.map((p) => ({ title: p.title, slots: rows.filter((r) => r.progression_id === p.id).map((r) => ({ name: r.exercises?.name || r.label || 'Drill', video_url: r.exercises?.video_url ?? null, notes: r.exercises?.notes ?? null, block: r.block })) })))
+    })()
+    return () => {
+      live = false
+    }
+  }, [kind, id])
+  if (!groups) return <div className="h-10 rounded-lg bg-slate-100 animate-pulse" />
+  if (!groups.some((g) => g.slots.length)) return <p>No drills in it yet.</p>
+  return (
+    <div className="space-y-2">
+      {groups.map((g, i) => (
+        <div key={i}>
+          {g.title && <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">{g.title}</div>}
+          <div className="space-y-1">
+            {g.slots.map((sl, j) => (
+              <DrillReveal key={j} name={sl.name} videoUrl={sl.video_url} notes={sl.notes} meta={sl.block?.split(' ')[0] || undefined} compact />
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
   )
 }
