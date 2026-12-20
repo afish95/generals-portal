@@ -207,6 +207,12 @@ export default function PositionLeaderboard({ myId, myPosition, onlyIds }: { myI
 }
 
 /** Top 3 on a podium (VeloBeam style, Generals colors): #1 in the middle with a trophy and glow, photos with gold/silver/bronze rings. */
+// Metallic gold / silver / bronze for the 1 2 3 on the blocks (by podium place)
+const MEDAL_TEXT = [
+  'linear-gradient(180deg, #fff3b0 0%, #f5c842 35%, #d4af37 60%, #9c7a1c 100%)',
+  'linear-gradient(180deg, #ffffff 0%, #e3e7ee 35%, #b8bfca 65%, #7d8594 100%)',
+  'linear-gradient(180deg, #ffd7b0 0%, #e0954f 35%, #cd7f32 60%, #8a4f1a 100%)',
+]
 type PodiumSpot = { id: string; name: string; value: number; rank: number; me: boolean }
 function Podium({ top, fmtValue, unit, count }: { top: PodiumSpot[]; fmtValue: (v: number) => string; unit: string; count: number }) {
   // order on screen: 2nd, 1st, 3rd
@@ -245,7 +251,12 @@ function Podium({ top, fmtValue, unit, count }: { top: PodiumSpot[]; fmtValue: (
               >
                 <div className="absolute inset-x-0 top-0 h-3 bg-gradient-to-b from-slate-300 to-slate-400 [clip-path:polygon(8%_0,92%_0,100%_100%,0_100%)]" />
                 <div className={`absolute inset-x-0 top-3 bottom-0 bg-gradient-to-b from-slate-400 via-slate-500 to-[#113694] flex justify-center ${first ? 'border-x border-slate-400/30' : ''}`}>
-                  <span className="mt-2 text-5xl font-black text-[#113694]/85 drop-shadow-[0_1px_0_rgba(255,255,255,0.25)]">{p ? p.rank : place + 1}</span>
+                  <span
+                    className="mt-2 text-5xl font-black bg-clip-text text-transparent drop-shadow-[0_2px_2px_rgba(0,0,0,0.35)]"
+                    style={{ backgroundImage: MEDAL_TEXT[place] }}
+                  >
+                    {p ? p.rank : place + 1}
+                  </span>
                 </div>
               </div>
             </div>
