@@ -222,6 +222,10 @@ function Podium({ top, fmtValue, unit, count }: { top: PodiumSpot[]; fmtValue: (
   const PLACE = [1, 0, 2]
   return (
     <section className="relative overflow-hidden rounded-3xl bg-gradient-to-b from-[#1f56d6] via-[#1746b8] to-[#113694] px-3 pt-5 pb-0 text-white">
+      {/* Faded drone shot of the Grant field behind the podium (public/photos/grant-field-3.jpg) */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/photos/grant-field-3.jpg" alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover object-center opacity-40 mix-blend-luminosity scale-110" />
+      <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-b from-[#1746b8]/30 via-[#1746b8]/70 to-[#113694]" />
       <div aria-hidden="true" className="absolute left-1/2 top-0 -translate-x-1/2 w-72 h-72 rounded-full bg-[radial-gradient(circle,rgba(212,175,55,0.28),transparent_65%)]" />
       <div className="relative text-center text-[11px] font-bold text-blue-100/80">{count} player{count === 1 ? '' : 's'} on the board</div>
       <div className="relative grid grid-cols-3 items-end gap-0 mt-3">
