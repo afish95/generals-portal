@@ -10,6 +10,7 @@ import { createClient, READ_ONLY_EVENT, setReadOnlyMode } from '@/lib/supabase'
 import type { Profile } from '@/lib/training'
 import { PrCelebrationHost } from '@/components/training/PrCelebration'
 import ThoughtPopup from '@/components/ThoughtPopup'
+import NotificationPrompt from '@/components/NotificationPrompt'
 import { PlayerCardHost } from '@/components/player/PlayerCardHost'
 import PullToRefresh from '@/components/PullToRefresh'
 import NavProgress from '@/components/motion/NavProgress'
@@ -412,6 +413,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <PlayerCardHost />
         {/* New Thought of the Week: full-screen once per person (not while previewing Player/Parent View) */}
         {!viewing && <ThoughtPopup userId={profile.id} />}
+        {!viewing && <NotificationPrompt role={realIsParent ? 'parent' : realIsCoach ? 'coach' : 'player'} />}
         <PullToRefresh />
         <NavProgress />
         {deskCoach && (
