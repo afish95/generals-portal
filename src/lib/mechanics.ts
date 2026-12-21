@@ -233,22 +233,27 @@ export function sideMetrics(c: Clip, ev: Events, s: Side, heightIn: number): Sid
 }
 
 export type FrontOut = { side_bend_fp?: number; torso_rot_fp?: number; counter_rot?: number; shoulder_abd_fp?: number; stride_dir?: number; pelvis_tilt?: number; forearm?: number; hand_above?: boolean; foot_flat?: boolean }
-/** Front camera (facing the pitcher). Image-left is the pitcher's right side. */
-export function frontMetrics(c: Clip, ev: Events, s: Side, heightIn: number, throws: 'R' | 'L'): FrontOut {
+/**
+ * Camera 2: behind the pitcher (default; ~5 ft behind the rubber) or in front of him.
+ * Distances use the body's size in the same frame, because a close camera sees the pitcher shrink as he strides away.
+ */
+export function frontMetrics(c: Clip, ev: Events, s: Side, heightIn: number, throws: 'R' | 'L', view: 'back' | 'front' = 'back'): FrontOut {
   const F = c.frames
   const fp = F[ev.fp]
-  const Hpx = heightPx(F[0]) || 1
-  const pxPerIn = Hpx / heightIn
-  // Glove side is image-right for a RHP facing the camera
-  const gloveX: 1 | -1 = throws === 'R' ? 1 : -1
+  // Glove side on screen: from the front a RHP's glove side is image-right; from behind it's image-left
+  const gloveX: 1 | -1 = (throws === 'R') === (view === 'front') ? 1 : -1
+  // A closed stride lands toward 3B for a RHP (1B for a LHP). 3B is image-left from the front, image-right from behind.
+  const closedX = ((throws === 'R' ? -1 : 1) * (view === 'front' ? 1 : -1)) as 1 | -1
   const lean = (f: Frame) => torsoLean(f, gloveX)
-  // Torso rotation from how wide the shoulders look: side-on ≈ 0°, square to camera ≈ 90°
   const trunk = (f: Frame) => Math.hypot(shMid(f).x - hipMid(f).x, shMid(f).y - hipMid(f).y)
+  // Body height in px in this frame (hip-to-shoulder ≈ 28.8% of height)
+  const pxPerInAt = (f: Frame) => (trunk(f) / 0.288 || 1) / heightIn
+  // Torso rotation from how wide the shoulders look: side-on ≈ 0°, square to the camera ≈ 90°; + = turned toward home
   const rot = (f: Frame) => {
-    const w = (f.p[ki(11)].x - f.p[ki(12)].x) * gloveX // >0 when the chest is toward camera
+    // Facing the front camera, the left shoulder is image-right; from behind it's image-left
+    const w = (f.p[ki(11)].x - f.p[ki(12)].x) * (view === 'front' ? 1 : -1)
     const full = trunk(f) * 0.9
-    const r = deg(Math.asin(Math.max(-1, Math.min(1, w / (full || 1)))))
-    return r
+    return deg(Math.asin(Math.max(-1, Math.min(1, w / (full || 1)))))
   }
   let peak = 0
   for (let i = 0; i <= ev.fp; i++) peak = Math.min(peak, rot(F[i]))
@@ -260,17 +265,26 @@ export function frontMetrics(c: Clip, ev: Events, s: Side, heightIn: number, thr
   const abd = angle({ x: sh.x + (hip.x - shm.x), y: sh.y + (hip.y - shm.y) }, sh, el)
   const lh = fp.p[s.lead.heel]
   const lt = fp.p[s.lead.toe]
+  const ppi = pxPerInAt(fp)
   return {
     side_bend_fp: lean(fp),
     torso_rot_fp: rot(fp),
     counter_rot: peak < 0 ? peak : undefined,
     shoulder_abd_fp: abd,
-    stride_dir: ((fp.p[s.lead.an].x - fp.p[s.back.an].x) * -gloveX) / pxPerIn, // + = closed (lands across body)
+    stride_dir: ((fp.p[s.lead.an].x - fp.p[s.back.an].x) * closedX) / ppi, // + = closed
     pelvis_tilt: deg(Math.atan2(fp.p[ki(23)].y - fp.p[ki(24)].y, Math.abs(fp.p[ki(23)].x - fp.p[ki(24)].x) || 1)),
     forearm: deg(Math.atan2(Math.abs(wr.x - el.x), el.y - wr.y)),
     hand_above: wr.y < el.y,
-    foot_flat: Math.abs(lh.y - lt.y) < Hpx * 0.02,
+    foot_flat: Math.abs(lh.y - lt.y) < ppi * 1.5,
   }
+}
+
+/** Joints that left the frame (or nearly) in this frame */
+export function offFrame(c: Clip, i: number) {
+  const f = c.frames[i]
+  if (!f) return false
+  const m = 0.01
+  return f.p.some((p) => p.x < c.width * m || p.x > c.width * (1 - m) || p.y < c.height * m || p.y > c.height * (1 - m))
 }
 
 export const fmt = (m: MetricDef, v: number | null | undefined) => (v == null || !isFinite(v) ? '–' : m.unit === ' m/s' ? `${v.toFixed(2)} m/s` : `${Math.round(v)}${m.unit}`)
