@@ -1,0 +1,76 @@
+'use client'
+
+import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { CloseX } from '@/components/ui'
+import { createClient } from '@/lib/supabase'
+import { unpackClip, type MechResult } from '@/lib/mechanics'
+import MechReport from './MechReport'
+import MechReplay from './MechReplay'
+
+export type SavedCheck = MechResult & { id: number; created_at: string; bucket: string | null; ceiling_mph: number | null }
+const fmtDate = (s: string) => new Date(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+
+/** A saved Mechanics Check: report card + skeleton replay (the video itself stayed on the phone). */
+export default function MechViewer({ athleteId, athleteName, initialId, onClose }: { athleteId: string; athleteName: string; initialId?: number; onClose: () => void }) {
+  const [list, setList] = useState<SavedCheck[] | null>(null)
+  const [id, setId] = useState<number | null>(initialId ?? null)
+  const [replay, setReplay] = useState(false)
+
+  useEffect(() => {
+    let off = false
+    createClient()
+      .from('mechanics_checks')
+      .select('id, created_at, height_in, throws, bucket, ceiling_mph, metrics, extras, drills, skeleton')
+      .eq('athlete_id', athleteId)
+      .order('created_at', { ascending: false })
+      .limit(20)
+      .then(({ data }) => {
+        if (off) return
+        const rows = (data as SavedCheck[]) || []
+        setList(rows)
+        setId((cur) => cur ?? rows[0]?.id ?? null)
+      })
+    document.body.style.overflow = 'hidden'
+    return () => {
+      off = true
+      document.body.style.overflow = ''
+    }
+  }, [athleteId])
+
+  const cur = list?.find((c) => c.id === id) || null
+  const side = useMemo(() => (cur?.skeleton?.side ? { clip: unpackClip(cur.skeleton.side), ev: cur.skeleton.side.ev } : null), [cur])
+
+  return createPortal(
+    <div className="fixed inset-0 z-[70] overflow-y-auto overscroll-contain bg-slate-100 text-slate-900">
+      <div className="bg-[#1746b8] text-white flex items-center gap-2 px-4 pb-1" style={{ paddingTop: 'max(12px, env(safe-area-inset-top))' }}>
+        <div className="flex-1 flex gap-1.5 overflow-x-auto py-1">
+          {(list || []).map((c) => (
+            <button key={c.id} type="button" onClick={() => setId(c.id)} className={`shrink-0 px-3 h-8 rounded-full text-xs font-black cursor-pointer ${c.id === id ? 'bg-white text-[#1746b8]' : 'bg-white/15'}`}>
+              {fmtDate(c.created_at)}
+            </button>
+          ))}
+        </div>
+        <CloseX onClick={onClose} tone="dark" />
+      </div>
+      {!list ? (
+        <div className="m-4 h-60 rounded-3xl bg-white/60 animate-pulse" />
+      ) : !cur ? (
+        <div className="m-4 rounded-2xl bg-white p-5 text-sm font-bold text-slate-600">No Mechanics Checks yet.</div>
+      ) : (
+        <MechReport result={cur} name={athleteName} date={fmtDate(cur.created_at)} onReplay={side ? () => setReplay(true) : undefined} />
+      )}
+      {replay && cur && side && (
+        <MechReplay
+          clip={side.clip}
+          ev={side.ev}
+          throws={cur.throws}
+          heightIn={cur.height_in}
+          tilts={{ pkh: cur.extras.tilt_pkh, fp: cur.metrics.torso_tilt_fp, br: cur.extras.tilt_br }}
+          onClose={() => setReplay(false)}
+        />
+      )}
+    </div>,
+    document.body,
+  )
+}
