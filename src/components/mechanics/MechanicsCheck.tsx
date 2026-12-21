@@ -47,6 +47,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
   const [front, setFront] = useState<Loaded | null>(null)
   const [ask, setAsk] = useState<{ view: 'side' | 'front'; l: Loaded } | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  const [opening, setOpening] = useState(false)
   const [progress, setProgress] = useState({ label: '', p: 0 })
   const [clips, setClips] = useState<{ side: Clip; front: Clip } | null>(null)
   const [ev, setEv] = useState<{ side: Events; front: Events } | null>(null)
@@ -77,16 +78,23 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
       localStorage.setItem(key, JSON.stringify({ ft, inch, throws }))
     } catch {}
   }, [key, ft, inch, throws])
+  const live = useRef<Loaded[]>([])
+  useEffect(() => {
+    live.current = [side, front].filter(Boolean) as Loaded[]
+  }, [side, front])
   useEffect(
     () => () => {
-      ;[side, front].forEach((l) => l && URL.revokeObjectURL(l.url))
+      live.current.forEach((l) => {
+        l.video.remove()
+        URL.revokeObjectURL(l.url)
+      })
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   )
 
   async function pick(view: 'side' | 'front', file: File) {
     setErr(null)
+    setOpening(true)
     try {
       const video = await videoFromFile(file)
       const fps = await probeFps(video)
@@ -100,6 +108,8 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
       view === 'side' ? setStep('front') : runAnalysis(side, l)
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'This video could not be opened.')
+    } finally {
+      setOpening(false)
     }
   }
   function slowed(rate: number | null) {
@@ -306,9 +316,19 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
               ‹ Back to Camera 1
             </button>
           )}
-          <label className="w-full h-12 rounded-2xl bg-[#1746b8] text-white text-[15px] font-extrabold flex items-center justify-center gap-2 cursor-pointer">
-            <Upload className="w-5 h-5" /> Upload Slo-Mo Video
-            <input type="file" accept="video/*" className="sr-only" onChange={(e) => e.target.files?.[0] && pick(step, e.target.files[0])} />
+          <label className={`w-full h-12 rounded-2xl text-white text-[15px] font-extrabold flex items-center justify-center gap-2 ${opening ? 'bg-slate-400' : 'bg-[#1746b8] cursor-pointer'}`}>
+            <Upload className="w-5 h-5" /> {opening ? 'Opening Video…' : 'Upload Slo-Mo Video'}
+            <input
+              type="file"
+              accept="video/*"
+              disabled={opening}
+              className="sr-only"
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                e.target.value = ''
+                if (f) pick(step, f)
+              }}
+            />
           </label>
         </div>
       </div>
