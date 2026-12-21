@@ -23,7 +23,7 @@ export function loadPose(): Promise<Landmarker> {
       const mod = await importUrl(BUNDLE)
       const files = await mod.FilesetResolver.forVisionTasks(WASM)
       const make = (delegate: 'GPU' | 'CPU') =>
-        mod.PoseLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: MODEL, delegate }, runningMode: 'VIDEO', numPoses: 1 })
+        mod.PoseLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: MODEL, delegate }, runningMode: 'VIDEO', numPoses: 4 })
       try {
         return await make('GPU')
       } catch {
@@ -145,6 +145,7 @@ export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number
   const frames: Frame[] = []
   let tried = 0
   let black = 0
+  let prevHip: { x: number; y: number } | null = null
   let ts = 1
   for (let t = 0; t < D; t += step) {
     await seek(v, t)
@@ -157,9 +158,25 @@ export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number
     if (sum < 8 * 8 * 3 * 4) black++
     try {
       const out = lm.detectForVideo(cv, (ts += Math.max(1, Math.round(step * 1000))))
-      const L = out.landmarks?.[0]
+      // Teammates can be in the shot: start with the biggest person, then follow whoever is closest to him
+      const all = out.landmarks || []
+      let pick = -1
+      let best = Infinity
+      all.forEach((c, j) => {
+        const hx = (c[23].x + c[24].x) / 2
+        const hy = (c[23].y + c[24].y) / 2
+        const ys = c.map((q) => q.y)
+        const tall = Math.max(...ys) - Math.min(...ys)
+        const score = prevHip ? Math.hypot(hx - prevHip.x, hy - prevHip.y) : -tall
+        if (score < best) {
+          best = score
+          pick = j
+        }
+      })
+      const L = pick >= 0 ? all[pick] : undefined
       if (L) {
-        const Wl = out.worldLandmarks?.[0]
+        prevHip = { x: (L[23].x + L[24].x) / 2, y: (L[23].y + L[24].y) / 2 }
+        const Wl = out.worldLandmarks?.[pick]
         frames.push({
           t: v.currentTime * opts.timeScale,
           ct: v.currentTime,

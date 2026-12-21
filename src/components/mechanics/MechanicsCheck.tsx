@@ -319,14 +319,14 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     const isSide = step === 'side'
     body = (
       <div className="min-h-full flex flex-col bg-slate-100 text-slate-900">
-        {header(isSide ? 'CAMERA 1 OF 2' : 'CAMERA 2 OF 2', isSide ? 'Side · 15 ft' : 'Behind · 5 ft')}
+        {header(isSide ? 'PHONE LOCATION #1 OF 2' : 'PHONE LOCATION #2 OF 2', isSide ? 'Open Side' : 'Behind')}
         {dots(2)}
-        {isSide ? <SideGuide /> : <BackGuide />}
+        {isSide ? <SideGuide throws={throws} /> : <BackGuide throws={throws} />}
         {err && <div className="mx-3.5 mt-3 rounded-2xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-sm font-bold text-red-800">{err}</div>}
         <div className="mt-auto p-3.5 space-y-2" style={{ paddingBottom: 'max(14px, env(safe-area-inset-bottom))' }}>
           {!isSide && (
             <button type="button" onClick={() => setStep('side')} className="w-full text-sm font-extrabold text-slate-500 py-1 cursor-pointer">
-              ‹ Back to Camera 1
+              ‹ Back to Phone #1
             </button>
           )}
           <label className={`w-full h-12 rounded-2xl text-white text-[15px] font-extrabold flex items-center justify-center gap-2 ${opening ? 'bg-slate-400' : 'bg-[#1746b8] cursor-pointer'}`}>
@@ -371,7 +371,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
               <div key={k} className={`rounded-2xl bg-white p-3.5 border-2 ${d.ok ? 'border-emerald-200' : 'border-red-300'}`}>
                 <div className="flex items-center gap-2">
                   <span className={`w-7 h-7 rounded-full flex items-center justify-center text-sm font-black text-white ${d.ok ? 'bg-emerald-500' : 'bg-red-500'}`}>{d.ok ? '✓' : '!'}</span>
-                  <span className="flex-1 text-[15px] font-black">{k === 'side' ? 'Camera 1 · Side' : 'Camera 2 · Behind'}</span>
+                  <span className="flex-1 text-[15px] font-black">{k === 'side' ? 'Phone #1 · Open Side' : 'Phone #2 · Behind'}</span>
                   {d.stats && <span className="text-[11px] font-bold text-slate-500">{d.stats}</span>}
                 </div>
                 <div className={`mt-2 text-sm font-extrabold ${d.ok ? 'text-emerald-800' : 'text-red-800'}`}>{d.title}</div>
@@ -594,61 +594,71 @@ function MarkStep({
 
 function MoundMap() {
   return (
-    <svg viewBox="0 0 350 290" className="w-full block" role="img" aria-label="Top view drawn to scale, one grid square is 5 feet. Right-hander shown. Camera 1 is 15 feet to the first-base side, square to the middle of the stride. Camera 2 is 5 feet straight behind the rubber on the line to home. Home plate is 60.5 feet away to the right.">
-      <g stroke="#1e3a8a" strokeWidth="1"><line x1="10" y1="0" x2="10" y2="290" /><line x1="55" y1="0" x2="55" y2="290" /><line x1="100" y1="0" x2="100" y2="290" /><line x1="145" y1="0" x2="145" y2="290" /><line x1="190" y1="0" x2="190" y2="290" /><line x1="235" y1="0" x2="235" y2="290" /><line x1="280" y1="0" x2="280" y2="290" /><line x1="325" y1="0" x2="325" y2="290" /><line x1="0" y1="10" x2="350" y2="10" /><line x1="0" y1="55" x2="350" y2="55" /><line x1="0" y1="100" x2="350" y2="100" /><line x1="0" y1="145" x2="350" y2="145" /><line x1="0" y1="190" x2="350" y2="190" /><line x1="0" y1="235" x2="350" y2="235" /><line x1="0" y1="280" x2="350" y2="280" /></g>
-      <circle cx="113.5" cy="175" r="81" fill="#4a3b2d" />
-      <path d="M121.6 40.0 L206.6 163.6 L36.6 163.6 Z" fill="#ffd447" fillOpacity="0.12" />
-      <path d="M55.0 175.0 L149.6 101.1 L149.6 248.9 Z" fill="#5fd38d" fillOpacity="0.12" />
-      <line x1="100" y1="175" x2="342" y2="175" stroke="#fff" strokeWidth="1.5" strokeDasharray="4 4" />
-      <path d="M332 169 L342 175 L332 181" stroke="#fff" strokeWidth="2" fill="none" />
-      <text x="342" y="195" textAnchor="end" fill="#c7d4f5" fontSize="11" fontWeight="800">Home · 60.5 ft</text>
-      <rect x="97.8" y="166" width="4.5" height="18" fill="#fff" />
-      <text x="106" y="196" fill="#fff" fontSize="10" fontWeight="800">Rubber</text>
-      <circle cx="143.2" cy="175" r="4" fill="#ffd447" />
-      <text x="149.2" y="167" fill="#ffd447" fontSize="10" fontWeight="800">Landing</text>
-      <rect x="109.6" y="32.0" width="24" height="16" rx="4" fill="#ffd447" />
-      <text x="137.6" y="44.0" fill="#ffd447" fontSize="12" fontWeight="900">1 · Side</text>
-      <line x1="99.6" y1="40.0" x2="99.6" y2="175" stroke="#ffd447" strokeWidth="1.5" />
-      <text x="105.6" y="111.5" textAnchor="start" fill="#ffd447" fontSize="12" fontWeight="900">15 ft</text>
-      <rect x="47.0" y="163" width="16" height="24" rx="4" fill="#5fd38d" />
-      <text x="55.0" y="207" textAnchor="middle" fill="#5fd38d" fontSize="12" fontWeight="900">2 · Behind</text>
-      <line x1="55.0" y1="153" x2="100" y2="153" stroke="#5fd38d" strokeWidth="1.5" />
-      <text x="77.5" y="148" textAnchor="middle" fill="#5fd38d" fontSize="12" fontWeight="900">5 ft</text>
-      <text x="8" y="282" fill="#94a3b8" fontSize="10" fontWeight="700">Righty shown · lefty: camera 1 on the 3B side · grid = 5 ft</text>
-    </svg>
+    <svg viewBox="0 0 340 300" className="w-full block" role="img" aria-label="Top view drawn to scale. Righty shown with home plate at the bottom. Phone Location 1, Open Side, is on the third base side about 10 feet from the landing spot, square to it. Phone Location 2 is about 5 feet behind the rubber, a step to the open side. For a lefty, flip to the first base side.">
+<rect width="340" height="300" fill="#4f9b4c" />
+<g stroke="#5aa957" strokeWidth="18"><line x1="0" y1="9" x2="340" y2="9" /><line x1="0" y1="45" x2="340" y2="45" /><line x1="0" y1="81" x2="340" y2="81" /><line x1="0" y1="117" x2="340" y2="117" /><line x1="0" y1="153" x2="340" y2="153" /><line x1="0" y1="189" x2="340" y2="189" /><line x1="0" y1="225" x2="340" y2="225" /><line x1="0" y1="261" x2="340" y2="261" /><line x1="0" y1="297" x2="340" y2="297" /></g>
+<circle cx="170" cy="83.5" r="81" fill="#a8572f" />
+<rect x="158" y="68" width="24" height="4" fill="#fff" />
+<text x="186" y="74" fontSize="10" fontWeight="800" fill="#fff">Rubber</text>
+<line x1="170" y1="74" x2="170" y2="292" stroke="#fff" strokeWidth="1.5" strokeDasharray="4 4" />
+<path d="M164 282 L170 292 L176 282" stroke="#fff" strokeWidth="2" fill="none" />
+<text x="178" y="290" fontSize="11" fontWeight="800" fill="#fff">Home · 60.5 ft</text>
+<circle cx="170" cy="119.5" r="4" fill="#ffd447" stroke="#0b1c4d" strokeWidth="1.5" />
+<text x="177" y="123.5" fontSize="10" fontWeight="800" fill="#ffd447">Landing</text>
+<path d="M74 119.5 L182 59.5 L182 179.5 Z" fill="#ffd447" fillOpacity="0.16" />
+<path d="M161 25 L121 159.5 L201 159.5 Z" fill="#5fd38d" fillOpacity="0.16" />
+<line x1="82" y1="119.5" x2="164" y2="119.5" stroke="#ffd447" strokeWidth="1.5" />
+<text x="122.0" y="114.5" textAnchor="middle" fontSize="11" fontWeight="900" fill="#ffd447">~10 ft</text>
+<rect x="66" y="107.5" width="16" height="24" rx="4" fill="#ffd447" stroke="#0b1c4d" strokeWidth="1.5" />
+<text x="74" y="147.5" textAnchor="middle" fontSize="11" fontWeight="900" fill="#ffd447">Phone #1</text>
+<text x="74" y="160.5" textAnchor="middle" fontSize="10" fontWeight="800" fill="#fff">Open Side</text>
+<line x1="161" y1="35" x2="161" y2="67" stroke="#5fd38d" strokeWidth="1.5" />
+<text x="155" y="57.5" textAnchor="end" fontSize="11" fontWeight="900" fill="#5fd38d">~5 ft</text>
+<rect x="149" y="17" width="24" height="16" rx="4" fill="#5fd38d" stroke="#0b1c4d" strokeWidth="1.5" />
+<text x="145" y="29" textAnchor="end" fontSize="11" fontWeight="900" fill="#5fd38d">Phone #2 · Behind</text>
+<text x="8" y="16" fontSize="10" fontWeight="900" fill="#fff">3B Side</text>
+<text x="332" y="16" textAnchor="end" fontSize="10" fontWeight="900" fill="#fff">1B Side</text>
+<line x1="250" y1="250" x2="295" y2="250" stroke="#fff" strokeWidth="3" />
+<text x="272.5" y="244" textAnchor="middle" fontSize="10" fontWeight="800" fill="#fff">5 ft</text>
+</svg>
   )
 }
 
 const Badge = ({ n, green = false }: { n: number; green?: boolean }) => (
   <span className={`w-[22px] h-[22px] shrink-0 rounded-full text-[11px] font-black flex items-center justify-center text-[#0b1c4d] ${green ? 'bg-[#5fd38d]' : 'bg-[#ffd447]'}`}>{n}</span>
 )
-function SideGuide() {
+function SideGuide({ throws }: { throws: 'R' | 'L' }) {
+  const open = throws === 'R' ? '3B' : '1B'
   return (
     <>
       <div className="mx-3.5 p-2 rounded-[26px] bg-slate-900">
-        <svg viewBox="0 0 358 201" className="w-full block rounded-[18px]" role="img" aria-label="Drawn to scale: what the side camera sees at 1.0 times from 15 feet, phone sideways at hip height. A right-hander strides to the left toward home. Rubber at the right mark, landing spot at the left mark, the whole delivery inside the box.">
-            <rect width="358" height="201" fill="#b9d7ef" />
-            <rect y="157.0" width="358" height="44.0" fill="#5a4634" />
-            <rect x="220.2" y="154.0" width="9" height="4" rx="1" fill="#fff" />
-            <rect x="204.4" y="153.0" width="2" height="8" fill="#ffd447" /><rect x="185.5" y="153.0" width="2" height="8" fill="#ffd447" /><rect x="166.7" y="153.0" width="2" height="8" fill="#ffd447" /><rect x="147.9" y="153.0" width="2" height="8" fill="#ffd447" /><rect x="129.0" y="153.0" width="2" height="8" fill="#ffd447" /><rect x="110.2" y="153.0" width="2" height="8" fill="#ffd447" />
-            <rect x="88.2" y="32.7" width="164.3" height="130.4" rx="8" fill="none" stroke="#fff" strokeWidth="2" strokeDasharray="7 5" />
-            <line x1="0" y1="100.5" x2="358" y2="100.5" stroke="#10b981" strokeWidth="1.5" strokeDasharray="3 4" />
-            <g stroke="#0f172a" strokeOpacity="0.85" strokeWidth="8.5" strokeLinecap="round" strokeLinejoin="round" fill="none"><path d="M159.9 82.1 L160.5 114.7 M160.5 114.7 L135.4 126.4 L125.9 152.5 L118.0 154.8 M160.5 114.7 L184.4 128.6 L210.7 137.8 L224.2 153.6 M172.4 82.1 L147.5 82.1 M172.4 82.1 L187.0 81.0 L189.3 66.3 M147.5 82.1 L128.3 84.4 L114.7 79.8" /></g>
-            <circle cx="158.2" cy="69.7" r="7" fill="#0f172a" fillOpacity="0.85" />
-            <path d="M24 186 L10 186 M16 180 L10 186 L16 192" stroke="#0b1c4d" strokeWidth="2.5" fill="none" />
-            <text x="28" y="190" fontSize="11" fontWeight="900" fill="#fff">Home</text>
-            <circle cx="224.2" cy="178" r="10" fill="#ffd447" /><text x="220.7" y="182" fontSize="11" fontWeight="900" fill="#0b1c4d">1</text>
-            <circle cx="125.9" cy="178" r="10" fill="#ffd447" /><text x="122.4" y="182" fontSize="11" fontWeight="900" fill="#0b1c4d">2</text>
-            <circle cx="250.5" cy="34.7" r="10" fill="#ffd447" /><text x="247.0" y="38.7" fontSize="11" fontWeight="900" fill="#0b1c4d">3</text>
-            <circle cx="340" cy="100.5" r="10" fill="#5fd38d" /><text x="336.5" y="104.5" fontSize="11" fontWeight="900" fill="#0b1c4d">4</text>
-          </svg>
+        <svg viewBox="0 0 960 540" className="w-full block rounded-[18px]" role="img" aria-label="Phone Location 1, Open Side. Phone sideways about hip high, on the side the pitcher's chest faces at set, about 10 feet from the landing spot. The pitcher faces the phone at set and strides to the right toward home. Rubber, landing spot and the whole delivery inside the box.">
+<defs><linearGradient id="sky1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#9cc9ee" /><stop offset="1" stopColor="#d7ebf8" /></linearGradient></defs>
+<rect width="960" height="540" fill="url(#sky1)" />
+<path d="M0 150 Q80 70 170 120 Q250 40 340 110 Q440 50 540 105 Q640 45 740 110 Q840 60 960 120 L960 230 L0 230 Z" fill="#3f7d4a" />
+<rect y="215" width="960" height="325" fill="#5fae5a" />
+<path d="M0 300 L960 270" stroke="#6fbe68" strokeWidth="26" />
+<path d="M30 540 L95 352 Q300 318 560 322 Q760 326 870 370 L960 418 L960 540 Z" fill="#a8572f" />
+<path d="M95 352 Q300 318 560 322 Q700 324 790 340" stroke="#c46a3c" strokeWidth="6" fill="none" />
+<path d="M700 330 Q820 360 960 440" stroke="#8d4524" strokeWidth="4" fill="none" strokeDasharray="10 8" />
+<text x="820" y="400" fontSize="22" fontWeight="800" fill="#fff" fillOpacity="0.85" transform="rotate(20 820 400)">slopes down</text>
+<path d="M287 374 L330 374 L298 440 L258 440 Z" fill="#fff" />
+<circle cx="628" cy="422" r="11" fill="#ffd447" stroke="#0b1c4d" strokeWidth="3" />
+<rect x="200" y="22" width="500" height="440" rx="18" fill="none" stroke="#fff" strokeWidth="5" strokeDasharray="18 12" />
+<line x1="0" y1="238" x2="960" y2="238" stroke="#10b981" strokeWidth="4" strokeDasharray="8 10" />
+<g opacity="0.7" fill="#ffffff" stroke="#ffffff" strokeLinecap="round" strokeLinejoin="round"><path d="M484 156 L566 160 L556 278 L498 274 Z" strokeWidth="10.0" /><path d="M482 158 L440 166 L402 112" fill="none" strokeWidth="14.0" /><path d="M566 162 L598 198 L622 190" fill="none" strokeWidth="14.0" /><path d="M552 276 L612 330 L628 412 L662 428" fill="none" strokeWidth="21.0" /><path d="M502 272 L430 338 L372 380 L350 396" fill="none" strokeWidth="21.0" /><path d="M522 126 L524 156" fill="none" strokeWidth="15.0" /><circle cx="522" cy="104" r="23" stroke="none" /><circle cx="624" cy="188" r="15" fill="#7a4a22" stroke="none" /></g>
+<g opacity="0.94" fill="#0f172a" stroke="#0f172a" strokeLinecap="round" strokeLinejoin="round"><path d="M314 104 L398 104 L388 244 L328 244 Z" strokeWidth="10.0" /><path d="M312 108 L298 165 L336 190" fill="none" strokeWidth="15.0" /><path d="M400 108 L412 165 L346 190" fill="none" strokeWidth="15.0" /><path d="M336 240 L340 310 L343 376 L347 392" fill="none" strokeWidth="22.0" /><path d="M380 240 L380 310 L380 372 L386 390" fill="none" strokeWidth="22.0" /><path d="M352 70 L354 104" fill="none" strokeWidth="16.0" /><circle cx="353" cy="46" r="25" stroke="none" /><circle cx="341" cy="186" r="20" fill="#7a4a22" stroke="none" /></g>
+<path d="M860 500 L930 500 M912 484 L930 500 L912 516" stroke="#fff" strokeWidth="6" fill="none" strokeLinecap="round" />
+<text x="850" y="510" textAnchor="end" fontSize="28" fontWeight="900" fill="#fff">Home</text>
+<circle cx="232" cy="470" r="24" fill="#ffd447" stroke="#0b1c4d" strokeWidth="3" /><text x="232" y="479" textAnchor="middle" fontSize="26" fontWeight="900" fill="#0b1c4d">1</text><circle cx="628" cy="478" r="24" fill="#ffd447" stroke="#0b1c4d" strokeWidth="3" /><text x="628" y="487" textAnchor="middle" fontSize="26" fontWeight="900" fill="#0b1c4d">2</text><circle cx="700" cy="30" r="24" fill="#ffd447" stroke="#0b1c4d" strokeWidth="3" /><text x="700" y="39" textAnchor="middle" fontSize="26" fontWeight="900" fill="#0b1c4d">3</text><circle cx="930" cy="238" r="24" fill="#5fd38d" stroke="#0b1c4d" strokeWidth="3" /><text x="930" y="247" textAnchor="middle" fontSize="26" fontWeight="900" fill="#0b1c4d">4</text>
+</svg>
       </div>
       <div className="mx-3.5 mt-3 grid grid-cols-2 gap-2">
         {[
           [1, 'Rubber'],
           [2, 'Landing Spot'],
-          [3, 'Body in Box'],
-          [4, 'Level'],
+          [3, 'Whole Body in Box'],
+          [4, 'Hip High, Level'],
         ].map(([n, t]) => (
           <div key={t} className="flex items-center gap-2 p-2.5 rounded-xl bg-white">
             <Badge n={n as number} green={n === 4} />
@@ -656,47 +666,56 @@ function SideGuide() {
           </div>
         ))}
       </div>
-      <div className="mx-3.5 mt-3 rounded-xl bg-blue-50 px-3.5 py-2.5 text-[13px] font-bold text-[#0b1c4d]">Phone sideways at hip height, 1.0× · square to the middle of the stride · Righty: 1B side, lefty: 3B side</div>
+      <div className="mx-3.5 mt-3 rounded-xl bg-blue-50 px-3.5 py-2.5 text-[13px] font-bold text-[#0b1c4d] leading-snug">
+        <div className="font-black">Open Side = the side his chest faces at set</div>
+        <div>{throws === 'R' ? 'Righty' : 'Lefty'}: stand on the {open} side · about 10 ft from the landing spot, square to it · phone sideways · 0.5× if he doesn’t fit</div>
+        <div className="mt-1 text-slate-600">Keep teammates out of the frame{throws === 'L' ? ' · drawing shows a righty, flip it for a lefty' : ''}</div>
+      </div>
     </>
   )
 }
-function BackGuide() {
+function BackGuide({ throws }: { throws: 'R' | 'L' }) {
+  const open = throws === 'R' ? '3B' : '1B'
   return (
     <>
       <div className="mx-3.5 flex gap-3 items-center">
         <div className="shrink-0 p-[7px] rounded-[28px] bg-slate-900">
-          <svg viewBox="0 0 170 302" className="w-[170px] block rounded-[22px]" role="img" aria-label="Drawn to scale: what the camera sees at 0.5 times from 5 feet behind the rubber, phone upright at hip height. The pitcher's back is centered, head to feet inside the box at leg lift, the rubber near the bottom and home plate small on the center line.">
-            <rect width="170" height="302" fill="#b9d7ef" />
-            <rect y="151.0" width="170" height="151.0" fill="#6a523c" />
-            <path d="M85 151.0 L15.3 302 L154.7 302 Z" fill="#7c6046" />
-            <rect x="83" y="155.0" width="4" height="2" fill="#fff" />
-            <text x="104" y="159.0" fontSize="9" fontWeight="900" fill="#fff">‹ Home</text>
-            <rect x="63.2" y="213.3" width="43.6" height="5" rx="1" fill="#fff" />
-            <line x1="85" y1="0" x2="85" y2="302" stroke="#10b981" strokeWidth="1.5" strokeDasharray="3 4" />
-            <rect x="40" y="13.3" width="90" height="211.0" rx="10" fill="none" stroke="#fff" strokeWidth="2" strokeDasharray="7 5" />
-            <path d="M69.0 113.0 L101.0 113.0 L93.6 151.0 L76.4 151.0 Z" fill="#0f172a" fillOpacity="0.85" />
-            <g stroke="#0f172a" strokeOpacity="0.85" strokeLinecap="round" strokeLinejoin="round" fill="none"><path d="M79.9 150.0 L75.8 139.7 L78.8 166.4 M90.1 150.0 L91.6 179.8 L92.2 209.6" strokeWidth="9.2" /><path d="M70.2 115.0 L67.5 126.3 L81.9 127.4 M99.8 115.0 L102.5 126.3 L88.1 127.4" strokeWidth="6.2" /></g>
-            <circle cx="85.0" cy="98.6" r="7.8" fill="#0f172a" fillOpacity="0.85" />
-            <circle cx="30" cy="21.3" r="10" fill="#ffd447" /><text x="26.5" y="25.3" fontSize="11" fontWeight="900" fill="#0b1c4d">1</text>
-            <circle cx="120.8" cy="216.3" r="10" fill="#ffd447" /><text x="117.3" y="220.3" fontSize="11" fontWeight="900" fill="#0b1c4d">2</text>
-            <circle cx="85" cy="14" r="10" fill="#5fd38d" /><text x="81.5" y="18" fontSize="11" fontWeight="900" fill="#0b1c4d">3</text>
-          </svg>
+          <svg viewBox="0 0 540 960" className="w-[170px] block rounded-[22px]" role="img" aria-label="Phone Location 2, Behind. Phone upright about chest high, about 5 feet behind the rubber and a step to the open side. The pitcher is in side profile looking at home, head to feet in frame, home plate visible in the distance.">
+<defs><linearGradient id="sky2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#b8d3ea" /><stop offset="1" stopColor="#e5eef6" /></linearGradient></defs>
+<rect width="540" height="960" fill="url(#sky2)" />
+<path d="M0 420 Q60 330 150 380 Q230 290 330 360 Q420 280 540 350 L540 470 L0 470 Z" fill="#3f7d4a" />
+<rect y="455" width="540" height="505" fill="#5fae5a" />
+<path d="M262 455 L298 455 L470 700 L90 700 Z" fill="#c9a77d" />
+<rect x="252" y="408" width="56" height="46" fill="#1746b8" />
+<path d="M272 466 L288 466 L288 472 L280 477 L272 472 Z" fill="#fff" />
+<text x="280" y="510" textAnchor="middle" fontSize="24" fontWeight="900" fill="#fff">Home</text>
+<path d="M0 960 L0 690 Q270 650 540 690 L540 960 Z" fill="#a8572f" />
+<path d="M0 690 Q270 650 540 690" stroke="#c46a3c" strokeWidth="6" fill="none" />
+<path d="M150 870 L385 870 L395 900 L140 900 Z" fill="#fff" />
+<line x1="280" y1="0" x2="280" y2="960" stroke="#10b981" strokeWidth="4" strokeDasharray="8 10" />
+<rect x="120" y="210" width="250" height="696" rx="22" fill="none" stroke="#fff" strokeWidth="5" strokeDasharray="18 12" />
+<g opacity="0.94" fill="#0f172a" stroke="#0f172a" strokeLinecap="round" strokeLinejoin="round"><path d="M143 312 L199 318 L207 545 L147 548 Z" strokeWidth="10.0" /><path d="M175 550 L195 665 L191 805 L245 830" fill="none" strokeWidth="30.0" /><path d="M165 550 L169 668 L161 808 L213 842" fill="none" strokeWidth="30.0" /><path d="M175 335 L165 440 L217 470" fill="none" strokeWidth="20.0" /><path d="M167 292 L169 318" fill="none" strokeWidth="22.0" /><circle cx="167" cy="262" r="31" stroke="none" /><circle cx="227" cy="468" r="30" fill="#7a4a22" stroke="none" /></g>
+<circle cx="120" cy="210" r="30" fill="#ffd447" stroke="#0b1c4d" strokeWidth="3" /><text x="120" y="222" textAnchor="middle" fontSize="32" fontWeight="900" fill="#0b1c4d">1</text><circle cx="420" cy="885" r="30" fill="#ffd447" stroke="#0b1c4d" strokeWidth="3" /><text x="420" y="897" textAnchor="middle" fontSize="32" fontWeight="900" fill="#0b1c4d">2</text><circle cx="280" cy="600" r="30" fill="#5fd38d" stroke="#0b1c4d" strokeWidth="3" /><text x="280" y="612" textAnchor="middle" fontSize="32" fontWeight="900" fill="#0b1c4d">3</text>
+</svg>
         </div>
         <div className="flex-1 flex flex-col gap-2">
           {[
-            [1, 'Head to Feet at Leg Lift'],
+            [1, 'Head to Feet'],
             [2, 'Rubber at Bottom'],
-            [3, 'Home Plate on Center Line'],
+            [3, 'Home Plate in View'],
           ].map(([n, t]) => (
             <div key={t} className="flex items-center gap-2 p-2.5 rounded-xl bg-white">
               <Badge n={n as number} green={n === 3} />
               <span className="text-[13px] font-extrabold leading-tight">{t}</span>
             </div>
           ))}
-          <div className="p-2.5 rounded-xl bg-white text-[13px] font-extrabold">0.5× · Upright · Hip High</div>
+          <div className="p-2.5 rounded-xl bg-white text-[13px] font-extrabold">1.0× · Upright · Chest High</div>
         </div>
       </div>
-      <div className="mx-3.5 mt-3 rounded-xl bg-blue-50 px-3.5 py-2.5 text-[13px] font-bold text-[#0b1c4d]">5 ft straight behind the rubber → 0.5× · 9+ ft back → 1.0× · Drawn to scale: he fills about half the screen at the start</div>
+      <div className="mx-3.5 mt-3 rounded-xl bg-blue-50 px-3.5 py-2.5 text-[13px] font-bold text-[#0b1c4d] leading-snug">
+        <div className="font-black">You see his side, looking at home</div>
+        <div>About 5 ft behind the rubber, a step to the {open} side · a fence in front is OK · 0.5× if his head or feet get cut off</div>
+      </div>
     </>
   )
 }
