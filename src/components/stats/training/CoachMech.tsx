@@ -13,9 +13,11 @@ export default function CoachMech() {
   const [open, setOpen] = useState<'new' | 'view' | null>(null)
   const [key, setKey] = useState(0)
   const sorted = useMemo(
-    () => [...players].sort((a, b) => Number(!['pitcher', 'two_way'].includes(a.position_group ?? '')) - Number(!['pitcher', 'two_way'].includes(b.position_group ?? '')) || a.full_name.localeCompare(b.full_name)),
+    () => [...players].filter((p) => p.full_name !== 'Test Player').sort((a, b) => Number(!['pitcher', 'two_way'].includes(a.position_group ?? '')) - Number(!['pitcher', 'two_way'].includes(b.position_group ?? '')) || a.full_name.localeCompare(b.full_name)),
     [players],
   )
+  // Test Player is only visible to Coach Fisher, so this button only shows for him
+  const test = players.find((p) => p.full_name === 'Test Player')
   const names = useMemo(() => new Map(players.map((p) => [p.id, p.full_name])), [players])
   const player = players.find((p) => p.id === pid)
   return (
@@ -24,6 +26,7 @@ export default function CoachMech() {
         <label htmlFor="mech-player" className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Player</label>
         <select id="mech-player" value={pid} onChange={(e) => setPid(e.target.value)} className="mt-1.5 w-full h-11 px-3 rounded-xl border border-slate-300 text-sm font-bold bg-white">
           <option value="">Choose a player</option>
+          {test && <option value={test.id}>Test Player (only you see this)</option>}
           {sorted.map((p) => (
             <option key={p.id} value={p.id}>
               {p.full_name}
@@ -38,6 +41,11 @@ export default function CoachMech() {
             Reports
           </button>
         </div>
+        {test && (
+          <button type="button" onClick={() => (setPid(test.id), setOpen('new'))} className="mt-2 w-full h-10 rounded-2xl bg-slate-100 text-slate-700 text-[13px] font-extrabold cursor-pointer">
+            Test Run on Test Player
+          </button>
+        )}
       </section>
       {players.length > 0 && <MechBuckets key={key} names={names} onOpen={(id) => { setPid(id); setOpen('view') }} />}
       {open === 'new' && player && <MechanicsCheck athleteId={player.id} athleteName={player.full_name} onClose={() => setOpen(null)} onSaved={() => setKey((k) => k + 1)} />}
