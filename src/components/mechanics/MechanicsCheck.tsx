@@ -10,6 +10,7 @@ import { analyzeClip, loadPose, probeFps, seek, videoFromFile } from '@/lib/pose
 import {
   findEvents,
   frontMetrics,
+  offFrame,
   ki,
   packClip,
   pickDrills,
@@ -32,7 +33,7 @@ const MARKS: { view: 'side' | 'front'; ev: keyof Events; label: string }[] = [
   { view: 'side', ev: 'pkh', label: 'PKH' },
   { view: 'side', ev: 'fp', label: 'FP' },
   { view: 'side', ev: 'br', label: 'BR' },
-  { view: 'front', ev: 'fp', label: 'Front FP' },
+  { view: 'front', ev: 'fp', label: 'Back FP' },
 ]
 const today = () => new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 const ok = (v: number | undefined, lo: number, hi: number) => (v != null && isFinite(v) && v >= lo && v <= hi ? v : undefined)
@@ -139,7 +140,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
       setProgress({ label: 'Loading pose tracker', p: 0 })
       await loadPose()
       const sc = await analyzeClip(s.video, { timeScale: s.timeScale, world: true, onProgress: (p) => setProgress({ label: 'Reading side video', p: p / 2 }) })
-      const fc = await analyzeClip(f.video, { timeScale: f.timeScale, world: false, onProgress: (p) => setProgress({ label: 'Reading front video', p: 0.5 + p / 2 }) })
+      const fc = await analyzeClip(f.video, { timeScale: f.timeScale, world: false, onProgress: (p) => setProgress({ label: 'Reading back video', p: 0.5 + p / 2 }) })
       if (sc.frames.length < 10 || fc.frames.length < 10) throw new Error('Couldn’t find the pitcher in one of the videos. Check the camera guide and try again.')
       const sd = sides(throws)
       setClips({ side: sc, front: fc })
@@ -155,7 +156,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
   function finish(c: { side: Clip; front: Clip }, e: { side: Events; front: Events }) {
     const sd = sides(throws)
     const so = sideMetrics(c.side, e.side, sd, heightIn)
-    const fo = frontMetrics(c.front, e.front, sd, heightIn, throws)
+    const fo = frontMetrics(c.front, e.front, sd, heightIn, throws, 'back')
     const metrics: Metrics = {
       torso_tilt_fp: ok(so.torso_tilt_fp, -40, 60),
       stride: ok(so.stride, 30, 130),
@@ -306,9 +307,9 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     const isSide = step === 'side'
     body = (
       <div className="min-h-full flex flex-col bg-slate-100 text-slate-900">
-        {header(isSide ? 'CAMERA 1 OF 2' : 'CAMERA 2 OF 2', isSide ? 'Side · 15 ft' : 'Front · 30 ft')}
+        {header(isSide ? 'CAMERA 1 OF 2' : 'CAMERA 2 OF 2', isSide ? 'Side · 15 ft' : 'Behind · 5 ft')}
         {dots(2)}
-        {isSide ? <SideGuide /> : <FrontGuide />}
+        {isSide ? <SideGuide /> : <BackGuide />}
         {err && <div className="mx-3.5 mt-3 rounded-2xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-sm font-bold text-red-800">{err}</div>}
         <div className="mt-auto p-3.5 space-y-2" style={{ paddingBottom: 'max(14px, env(safe-area-inset-bottom))' }}>
           {!isSide && (
@@ -518,6 +519,11 @@ function MarkStep({
         <div className="absolute left-3 top-3 px-2.5 py-1 rounded-full bg-black/60 text-xs font-black">{m.label}</div>
         <div className="absolute right-3 top-3 px-2.5 py-1 rounded-full bg-emerald-500 text-[11px] font-black">AUTO · DRAG TO FIX</div>
       </div>
+      {offFrame(clip, idx) && (
+        <div className="mx-3.5 mt-2.5 rounded-xl bg-red-500/20 border border-red-400/40 px-3 py-2 text-xs font-extrabold text-red-100">
+          Part of the body is out of frame here. Numbers may be off. Re-film {m.view === 'side' ? 'farther back' : 'from farther back, or at 0.5×'}.
+        </div>
+      )}
       <div className="flex items-center justify-center gap-3 mt-3">
         <button type="button" aria-label="Back one frame" onClick={() => setIdx(idx - 1)} className="w-12 h-12 rounded-xl bg-white/10 flex items-center justify-center cursor-pointer">
           <ChevronLeft className="w-5 h-5" />
@@ -543,26 +549,25 @@ function MarkStep({
 
 function MoundMap() {
   return (
-    <svg viewBox="0 0 350 250" className="w-full block" role="img" aria-label="Top view of the mound: camera 1 to the side 15 feet away, camera 2 in front behind an L-screen 30 feet away">
-      <ellipse cx="120" cy="120" rx="96" ry="72" fill="#4a3b2d" />
-      <rect x="60" y="104" width="8" height="30" rx="2" fill="#fff" />
+    <svg viewBox="0 0 350 250" className="w-full block" role="img" aria-label="Top view of the mound: camera 1 to the side 15 feet away, camera 2 about 5 feet straight behind the rubber">
+      <ellipse cx="150" cy="120" rx="96" ry="72" fill="#4a3b2d" />
+      <rect x="96" y="104" width="8" height="30" rx="2" fill="#fff" />
       <g fill="#ffd447">
-        {[92, 112, 132, 152, 172].map((x) => (
+        {[128, 148, 168, 188, 208].map((x) => (
           <rect key={x} x={x} y="114" width="3" height="9" />
         ))}
       </g>
-      <path d="M64 108 L166 108" stroke="#fff" strokeWidth="2" strokeDasharray="4 4" />
-      <path d="M160 102 L170 108 L160 114" stroke="#fff" strokeWidth="2" fill="none" />
+      <path d="M100 108 L210 108" stroke="#fff" strokeWidth="2" strokeDasharray="4 4" />
+      <path d="M204 102 L214 108 L204 114" stroke="#fff" strokeWidth="2" fill="none" />
       <path d="M318 108 L334 118 L318 128 L308 128 L308 108 Z" fill="#fff" />
-      <rect x="250" y="96" width="8" height="44" rx="2" fill="#94a3b8" />
-      <rect x="266" y="104" width="22" height="30" rx="5" fill="#5fd38d" />
-      <path d="M262 119 L178 119" stroke="#5fd38d" strokeWidth="2" strokeDasharray="3 4" />
-      <text x="252" y="164" fill="#5fd38d" fontSize="13" fontWeight="900">2 · 30 ft</text>
-      <rect x="112" y="212" width="30" height="22" rx="5" fill="#ffd447" />
-      <path d="M127 210 L127 134" stroke="#ffd447" strokeWidth="2" strokeDasharray="3 4" />
-      <text x="150" y="228" fill="#ffd447" fontSize="13" fontWeight="900">1 · 15 ft</text>
-      <text x="44" y="150" fill="#c7d4f5" fontSize="11" fontWeight="700">Rubber</text>
       <text x="300" y="146" fill="#c7d4f5" fontSize="11" fontWeight="700">Home</text>
+      <rect x="62" y="104" width="22" height="30" rx="5" fill="#5fd38d" />
+      <path d="M86 119 L96 119" stroke="#5fd38d" strokeWidth="2" />
+      <text x="20" y="96" fill="#5fd38d" fontSize="13" fontWeight="900">2 · 5 ft behind</text>
+      <rect x="146" y="212" width="30" height="22" rx="5" fill="#ffd447" />
+      <path d="M161 210 L161 134" stroke="#ffd447" strokeWidth="2" strokeDasharray="3 4" />
+      <text x="184" y="228" fill="#ffd447" fontSize="13" fontWeight="900">1 · 15 ft to the side</text>
+      <text x="82" y="152" fill="#c7d4f5" fontSize="11" fontWeight="700">Rubber</text>
     </svg>
   )
 }
@@ -616,40 +621,50 @@ function SideGuide() {
     </>
   )
 }
-function FrontGuide() {
+function BackGuide() {
   return (
     <>
       <div className="mx-3.5 flex gap-3 items-center">
         <div className="shrink-0 p-[7px] rounded-[28px] bg-slate-900">
-          <svg viewBox="0 0 170 300" className="w-[170px] block rounded-[22px]" role="img" aria-label="Front camera guide: phone upright, body inside the box, rubber at the bottom, center line through the rubber">
+          <svg viewBox="0 0 170 300" className="w-[170px] block rounded-[22px]" role="img" aria-label="What the screen should show from behind: the pitcher's back centered, head to feet inside the box at leg lift, home plate small in the distance on the center line">
             <rect width="170" height="300" fill="#b9d7ef" />
-            <path d="M0 200 Q85 184 170 200 L170 300 L0 300 Z" fill="#6a523c" />
-            <rect x="70" y="214" width="30" height="5" rx="1" fill="#fff" />
+            <path d="M0 170 L170 170 L170 300 L0 300 Z" fill="#6a523c" />
+            <path d="M0 170 Q85 160 170 170" fill="#7c6046" />
+            <path d="M78 168 L92 168 L94 172 L85 176 L76 172 Z" fill="#fff" />
             <line x1="85" y1="0" x2="85" y2="300" stroke="#10b981" strokeWidth="1.5" strokeDasharray="3 4" />
-            <rect x="34" y="50" width="102" height="178" rx="10" fill="none" stroke="#fff" strokeWidth="2" strokeDasharray="7 5" />
-            <circle cx="18" cy="62" r="11" fill="#ffd447" />
-            <circle cx="152" cy="226" r="11" fill="#ffd447" />
-            <circle cx="85" cy="20" r="11" fill="#5fd38d" />
-            <text x="14" y="67" fontSize="12" fontWeight="900" fill="#0b1c4d">1</text>
-            <text x="148" y="231" fontSize="12" fontWeight="900" fill="#0b1c4d">2</text>
-            <text x="81" y="25" fontSize="12" fontWeight="900" fill="#0b1c4d">3</text>
+            <rect x="28" y="22" width="114" height="262" rx="10" fill="none" stroke="#fff" strokeWidth="2" strokeDasharray="7 5" />
+            <g fill="#0f172a" fillOpacity="0.85">
+              <circle cx="85" cy="58" r="15" />
+              <path d="M58 82 Q85 72 112 82 L108 160 Q85 166 62 160 Z" />
+              <path d="M58 86 L40 120 L46 124 L64 96 Z" />
+              <path d="M112 86 L126 66 L132 70 L116 98 Z" />
+              <path d="M66 158 L60 270 L74 270 L82 166 Z" />
+              <path d="M104 158 L118 206 L106 214 L92 166 Z" />
+            </g>
+            <rect x="72" y="270" width="26" height="6" rx="1" fill="#fff" />
+            <circle cx="16" cy="34" r="11" fill="#ffd447" />
+            <circle cx="152" cy="272" r="11" fill="#ffd447" />
+            <circle cx="85" cy="12" r="10" fill="#5fd38d" />
+            <text x="12" y="39" fontSize="12" fontWeight="900" fill="#0b1c4d">1</text>
+            <text x="148" y="277" fontSize="12" fontWeight="900" fill="#0b1c4d">2</text>
+            <text x="81" y="16" fontSize="11" fontWeight="900" fill="#0b1c4d">3</text>
           </svg>
         </div>
         <div className="flex-1 flex flex-col gap-2">
           {[
-            [1, 'Body in Box'],
-            [2, 'Rubber'],
-            [3, 'Center Line'],
+            [1, 'Head to Feet at Leg Lift'],
+            [2, 'Rubber at Bottom'],
+            [3, 'Home Plate on Center Line'],
           ].map(([n, t]) => (
             <div key={t} className="flex items-center gap-2 p-2.5 rounded-xl bg-white">
               <Badge n={n as number} green={n === 3} />
-              <span className="text-[13px] font-extrabold">{t}</span>
+              <span className="text-[13px] font-extrabold leading-tight">{t}</span>
             </div>
           ))}
-          <div className="p-2.5 rounded-xl bg-white text-[13px] font-extrabold">Behind L-Screen</div>
+          <div className="p-2.5 rounded-xl bg-white text-[13px] font-extrabold">1.0× · Upright · Chest High</div>
         </div>
       </div>
-      <div className="mx-3.5 mt-3 rounded-xl bg-blue-50 px-3.5 py-2.5 text-[13px] font-bold text-[#0b1c4d]">Phone upright · on the line to home · zoom 2× if small</div>
+      <div className="mx-3.5 mt-3 rounded-xl bg-blue-50 px-3.5 py-2.5 text-[13px] font-bold text-[#0b1c4d]">About 5 ft straight behind the rubber, back up if you can · Doesn’t fit at 1.0×? Use 0.5×</div>
     </>
   )
 }
