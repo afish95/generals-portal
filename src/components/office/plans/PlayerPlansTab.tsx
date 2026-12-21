@@ -11,6 +11,7 @@ import LoadRetry from '@/components/LoadRetry'
 import { useFocusData } from '@/components/plan/useFocusData'
 import { Avatar, NoLoginBadge, TagChip } from '@/components/office/roster/shared'
 import FocusPlanSheet from './FocusPlanSheet'
+import MechBuckets from '@/components/mechanics/MechBuckets'
 import ProfileCard from '@/components/profile/ProfileCard'
 import { suggestWithProfile } from '@/lib/profile'
 import { notifyPlayers } from '@/lib/notify'
@@ -121,6 +122,7 @@ export default function PlayerPlansTab({ initialPlayer = null }: { initialPlayer
     <div className="space-y-3">
       {loadError && <LoadRetry what="player stats" onRetry={retry} />}
       {ready && lines && <ProfileCard coach data={{ lines, ea }} onPickPlayer={(id) => setOpenId(id)} />}
+      {players.length > 0 && <MechBuckets names={new Map(players.map((p) => [p.id, p.full_name]))} onOpen={(id) => setOpenId(id)} />}
       <div className="rounded-2xl bg-blue-50 border border-blue-100 px-4 py-2.5 text-[11px] font-semibold text-[#113694]">
         Each player gets 2–3 focus areas with a goal and drills. The app suggests them from game stats and training numbers; you edit and publish. Players see them at the top of Training.
       </div>
