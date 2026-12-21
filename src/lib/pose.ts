@@ -7,7 +7,7 @@ const WASM = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}/wasm`
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task'
 
 type Lm = { x: number; y: number; z: number; visibility?: number }
-type Landmarker = { detectForVideo: (v: HTMLVideoElement, ts: number) => { landmarks: Lm[][]; worldLandmarks: Lm[][] }; close: () => void }
+type Landmarker = { detectForVideo: (v: HTMLVideoElement | HTMLCanvasElement, ts: number) => { landmarks: Lm[][]; worldLandmarks: Lm[][] }; close: () => void }
 type VisionMod = {
   FilesetResolver: { forVisionTasks: (p: string) => Promise<unknown> }
   PoseLandmarker: { createFromOptions: (f: unknown, o: unknown) => Promise<Landmarker> }
@@ -95,59 +95,93 @@ export async function probeFps(v: VideoWithVFC): Promise<number> {
   return Math.round(1 / d[Math.floor(d.length * 0.25)])
 }
 
+export type Diagnosis = { ok: boolean; code: 'ok' | 'tracker' | 'decode' | 'short' | 'long' | 'nobody' | 'small' | 'cutoff'; title: string; fix: string; stats?: string }
+export type Analyzed = { clip: Clip; diag: Diagnosis }
+
+const DIAG: Record<Exclude<Diagnosis['code'], 'ok'>, { title: string; fix: string }> = {
+  tracker: { title: 'The pose tracker didn’t download', fix: 'Check your signal or Wi-Fi, then tap Try Again. It only downloads once.' },
+  decode: { title: 'This phone couldn’t read the video’s frames', fix: 'Re-film with the Camera app, or turn on Settings › Camera › Formats › Most Compatible and film again.' },
+  short: { title: 'The clip is too short', fix: 'Start filming before the first move and stop after the follow-through.' },
+  long: { title: 'The clip is too long', fix: 'Trim it to one pitch in Photos (Edit, drag the ends), then upload again.' },
+  nobody: { title: 'The pitcher wasn’t found in most frames', fix: 'Make sure he’s the only person in frame, lit from the front or side, and fills about half the screen.' },
+  small: { title: 'The pitcher is too small on screen', fix: 'Move closer or zoom in so he fills about half the screen height.' },
+  cutoff: { title: 'Part of his body leaves the frame', fix: 'Back up, or switch to 0.5×, so head, feet and hands stay in frame through the whole delivery.' },
+}
+const diag = (code: Diagnosis['code'], stats?: string): Diagnosis => (code === 'ok' ? { ok: true, code, title: 'Looks good', fix: '', stats } : { ok: false, code, ...DIAG[code], stats })
+
 /**
- * Plays the clip slowly and runs pose detection on each decoded frame.
+ * Steps through the clip frame by frame (seek → draw → detect). Works on iPhone without playing the video.
  * timeScale turns clip seconds into real seconds (1 for true Slo-Mo files; e.g. 30/240 for a clip already slowed 8×).
  */
-export async function analyzeClip(v: VideoWithVFC, opts: { timeScale: number; world: boolean; onProgress?: (p: number) => void }): Promise<Clip> {
-  const lm = await loadPose()
-  const frames: Frame[] = []
+export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number; fps: number; world: boolean; onProgress?: (p: number) => void }): Promise<Analyzed> {
   const W = v.videoWidth
   const H = v.videoHeight
+  const empty: Clip = { frames: [], width: W, height: H, fps: 0 }
+  let lm: Landmarker
+  try {
+    lm = await loadPose()
+  } catch {
+    return { clip: empty, diag: diag('tracker') }
+  }
+  const D = v.duration
+  if (!isFinite(D) || D <= 0) return { clip: empty, diag: diag('decode') }
+  if (D * opts.timeScale < 0.8) return { clip: empty, diag: diag('short', `${(D * opts.timeScale).toFixed(1)} s`) }
+  if (D * opts.timeScale > 15) return { clip: empty, diag: diag('long', `${(D * opts.timeScale).toFixed(0)} s`) }
+  // iPhone shows real frames after seeking only once the video has started playing
+  try {
+    await v.play()
+    v.pause()
+  } catch {
+    /* fine: seeking still works on most phones */
+  }
+  const scale = Math.min(1, 720 / Math.max(W, H))
+  const cv = document.createElement('canvas')
+  cv.width = Math.round(W * scale)
+  cv.height = Math.round(H * scale)
+  const g = cv.getContext('2d', { willReadFrequently: true })
+  if (!g) return { clip: empty, diag: diag('decode') }
+  const fileFps = opts.fps > 0 ? opts.fps : 240
+  const step = Math.max(1 / fileFps, D / 320)
+  const frames: Frame[] = []
+  let tried = 0
+  let black = 0
   let ts = 1
-  v.currentTime = 0
-  await new Promise((r) => setTimeout(r, 150))
-  v.playbackRate = 0.25
-  await new Promise<void>((done) => {
-    let lastT = -1
-    const grab = (mediaTime: number) => {
-      if (mediaTime <= lastT) return
-      lastT = mediaTime
-      try {
-        const out = lm.detectForVideo(v, (ts += 34))
-        const L = out.landmarks?.[0]
-        if (L) {
-          const Wl = out.worldLandmarks?.[0]
-          frames.push({
-            t: mediaTime * opts.timeScale,
-            ct: mediaTime,
-            p: KEEP.map((i) => ({ x: L[i].x * W, y: L[i].y * H, v: L[i].visibility })),
-            w: opts.world && Wl ? KEEP.map((i) => ({ x: Wl[i].x, y: Wl[i].y, z: Wl[i].z })) : undefined,
-          })
-        }
-      } catch {
-        /* skip a bad frame */
+  for (let t = 0; t < D; t += step) {
+    await seek(v, t)
+    g.drawImage(v, 0, 0, cv.width, cv.height)
+    tried++
+    // all-black frame = the phone didn't decode it
+    const px = g.getImageData(cv.width >> 1, cv.height >> 1, 8, 8).data
+    let sum = 0
+    for (let k = 0; k < px.length; k += 4) sum += px[k] + px[k + 1] + px[k + 2]
+    if (sum < 8 * 8 * 3 * 4) black++
+    try {
+      const out = lm.detectForVideo(cv, (ts += Math.max(1, Math.round(step * 1000))))
+      const L = out.landmarks?.[0]
+      if (L) {
+        const Wl = out.worldLandmarks?.[0]
+        frames.push({
+          t: v.currentTime * opts.timeScale,
+          ct: v.currentTime,
+          p: KEEP.map((i) => ({ x: L[i].x * W, y: L[i].y * H, v: L[i].visibility })),
+          w: opts.world && Wl ? KEEP.map((i) => ({ x: Wl[i].x, y: Wl[i].y, z: Wl[i].z })) : undefined,
+        })
       }
-      opts.onProgress?.(v.duration ? Math.min(1, mediaTime / v.duration) : 0)
+    } catch {
+      /* skip a bad frame */
     }
-    if (v.requestVideoFrameCallback) {
-      const step: VFC = (_n, m) => {
-        grab(m.mediaTime)
-        if (!v.ended) v.requestVideoFrameCallback!(step)
-      }
-      v.requestVideoFrameCallback(step)
-    } else {
-      const tick = () => {
-        grab(v.currentTime)
-        if (!v.ended) requestAnimationFrame(tick)
-      }
-      requestAnimationFrame(tick)
-    }
-    v.onended = () => done()
-    v.play().catch(() => done())
-  })
-  v.pause()
-  return { frames, width: W, height: H, fps: 0 }
+    opts.onProgress?.(Math.min(1, t / D))
+  }
+  const clip: Clip = { frames, width: W, height: H, fps: fileFps }
+  if (tried && black / tried > 0.6) return { clip, diag: diag('decode', `${black} of ${tried} frames came back black`) }
+  const found = frames.length / (tried || 1)
+  if (frames.length < 10 || found < 0.3) return { clip, diag: diag('nobody', `found in ${Math.round(found * 100)}% of frames`) }
+  const heights = frames.map((f) => (Math.max(...f.p.map((p) => p.y)) - Math.min(...f.p.map((p) => p.y))) / H).sort((a, b) => a - b)
+  const med = heights[heights.length >> 1]
+  if (med < 0.18) return { clip, diag: diag('small', `${Math.round(med * 100)}% of screen height`) }
+  const off = frames.filter((f) => f.p.some((p) => p.x < 0 || p.x > W || p.y < 0 || p.y > H)).length / frames.length
+  if (off > 0.4) return { clip, diag: diag('cutoff', `out of frame in ${Math.round(off * 100)}% of frames`) }
+  return { clip, diag: diag('ok', `${frames.length} frames read`) }
 }
 
 /** Draw a frame of the clip at a given time (for the marking screen) */
