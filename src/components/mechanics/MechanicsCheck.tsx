@@ -319,14 +319,14 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     const isSide = step === 'side'
     body = (
       <div className="min-h-full flex flex-col bg-slate-100 text-slate-900">
-        {header(isSide ? 'PHONE LOCATION #1 OF 2' : 'PHONE LOCATION #2 OF 2', isSide ? 'Open Side' : 'Behind')}
+        {header(isSide ? 'PHONE LOCATION #1 OF 2' : 'PHONE LOCATION #2 OF 2', isSide ? 'Chest Side' : 'Behind')}
         {dots(2)}
         {isSide ? <SideGuide throws={throws} /> : <BackGuide throws={throws} />}
         {err && <div className="mx-3.5 mt-3 rounded-2xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-sm font-bold text-red-800">{err}</div>}
         <div className="mt-auto p-3.5 space-y-2" style={{ paddingBottom: 'max(14px, env(safe-area-inset-bottom))' }}>
           {!isSide && (
             <button type="button" onClick={() => setStep('side')} className="w-full text-sm font-extrabold text-slate-500 py-1 cursor-pointer">
-              ‹ Back to Phone #1
+              ‹ Back to Phone Location #1
             </button>
           )}
           <label className={`w-full h-12 rounded-2xl text-white text-[15px] font-extrabold flex items-center justify-center gap-2 ${opening ? 'bg-slate-400' : 'bg-[#1746b8] cursor-pointer'}`}>
@@ -371,7 +371,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
               <div key={k} className={`rounded-2xl bg-white p-3.5 border-2 ${d.ok ? 'border-emerald-200' : 'border-red-300'}`}>
                 <div className="flex items-center gap-2">
                   <span className={`w-7 h-7 rounded-full flex items-center justify-center text-sm font-black text-white ${d.ok ? 'bg-emerald-500' : 'bg-red-500'}`}>{d.ok ? '✓' : '!'}</span>
-                  <span className="flex-1 text-[15px] font-black">{k === 'side' ? 'Phone #1 · Open Side' : 'Phone #2 · Behind'}</span>
+                  <span className="flex-1 text-[15px] font-black">{k === 'side' ? 'Phone Location #1 · Chest Side' : 'Phone Location #2 · Behind'}</span>
                   {d.stats && <span className="text-[11px] font-bold text-slate-500">{d.stats}</span>}
                 </div>
                 <div className={`mt-2 text-sm font-extrabold ${d.ok ? 'text-emerald-800' : 'text-red-800'}`}>{d.title}</div>
@@ -594,7 +594,7 @@ function MarkStep({
 
 function MoundMap() {
   return (
-    <svg viewBox="0 0 340 300" className="w-full block" role="img" aria-label="Top view drawn to scale. Righty shown with home plate at the bottom. Phone Location 1, Open Side, is on the third base side about 10 feet from the landing spot, square to it. Phone Location 2 is about 5 feet behind the rubber, a step to the open side. For a lefty, flip to the first base side.">
+    <svg viewBox="0 0 340 300" className="w-full block" role="img" aria-label="Top view drawn to scale. Righty shown with home plate at the bottom. Phone Location 1, Chest Side, is on the third base side about 10 feet from the landing spot, square to it. Phone Location 2 is about 5 feet behind the rubber, a step to the open side. For a lefty, flip to the first base side.">
 <rect width="340" height="300" fill="#4f9b4c" />
 <g stroke="#5aa957" strokeWidth="18"><line x1="0" y1="9" x2="340" y2="9" /><line x1="0" y1="45" x2="340" y2="45" /><line x1="0" y1="81" x2="340" y2="81" /><line x1="0" y1="117" x2="340" y2="117" /><line x1="0" y1="153" x2="340" y2="153" /><line x1="0" y1="189" x2="340" y2="189" /><line x1="0" y1="225" x2="340" y2="225" /><line x1="0" y1="261" x2="340" y2="261" /><line x1="0" y1="297" x2="340" y2="297" /></g>
 <circle cx="170" cy="83.5" r="81" fill="#a8572f" />
@@ -610,12 +610,12 @@ function MoundMap() {
 <line x1="82" y1="119.5" x2="164" y2="119.5" stroke="#ffd447" strokeWidth="1.5" />
 <text x="122.0" y="114.5" textAnchor="middle" fontSize="11" fontWeight="900" fill="#ffd447">~10 ft</text>
 <rect x="66" y="107.5" width="16" height="24" rx="4" fill="#ffd447" stroke="#0b1c4d" strokeWidth="1.5" />
-<text x="74" y="147.5" textAnchor="middle" fontSize="11" fontWeight="900" fill="#ffd447">Phone #1</text>
-<text x="74" y="160.5" textAnchor="middle" fontSize="10" fontWeight="800" fill="#fff">Open Side</text>
+<text x="74" y="147.5" textAnchor="middle" fontSize="11" fontWeight="900" fill="#ffd447">Phone Location #1</text>
+<text x="74" y="160.5" textAnchor="middle" fontSize="10" fontWeight="800" fill="#fff">Chest Side</text>
 <line x1="161" y1="35" x2="161" y2="67" stroke="#5fd38d" strokeWidth="1.5" />
 <text x="155" y="57.5" textAnchor="end" fontSize="11" fontWeight="900" fill="#5fd38d">~5 ft</text>
 <rect x="149" y="17" width="24" height="16" rx="4" fill="#5fd38d" stroke="#0b1c4d" strokeWidth="1.5" />
-<text x="145" y="29" textAnchor="end" fontSize="11" fontWeight="900" fill="#5fd38d">Phone #2 · Behind</text>
+<text x="145" y="29" textAnchor="end" fontSize="11" fontWeight="900" fill="#5fd38d">Phone Location #2</text><text x="145" y="42" textAnchor="end" fontSize="10" fontWeight="800" fill="#fff">Behind</text>
 <text x="8" y="16" fontSize="10" fontWeight="900" fill="#fff">3B Side</text>
 <text x="332" y="16" textAnchor="end" fontSize="10" fontWeight="900" fill="#fff">1B Side</text>
 <line x1="250" y1="250" x2="295" y2="250" stroke="#fff" strokeWidth="3" />
@@ -632,7 +632,7 @@ function SideGuide({ throws }: { throws: 'R' | 'L' }) {
   return (
     <>
       <div className="mx-3.5 p-2 rounded-[26px] bg-slate-900">
-        <svg viewBox="0 0 960 540" className="w-full block rounded-[18px]" role="img" aria-label="Phone Location 1, Open Side. Phone sideways about hip high, on the side the pitcher's chest faces at set, about 10 feet from the landing spot. The pitcher faces the phone at set and strides to the right toward home. Rubber, landing spot and the whole delivery inside the box.">
+        <svg viewBox="0 0 960 540" className="w-full block rounded-[18px]" role="img" aria-label="Phone Location 1, Chest Side. Phone sideways about hip high, on the side the pitcher's chest faces at set, about 10 feet from the landing spot. The pitcher faces the phone at set and strides to the right toward home. Rubber, landing spot and the whole delivery inside the box.">
 <defs><linearGradient id="sky1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#9cc9ee" /><stop offset="1" stopColor="#d7ebf8" /></linearGradient></defs>
 <rect width="960" height="540" fill="url(#sky1)" />
 <path d="M0 150 Q80 70 170 120 Q250 40 340 110 Q440 50 540 105 Q640 45 740 110 Q840 60 960 120 L960 230 L0 230 Z" fill="#3f7d4a" />
@@ -667,7 +667,7 @@ function SideGuide({ throws }: { throws: 'R' | 'L' }) {
         ))}
       </div>
       <div className="mx-3.5 mt-3 rounded-xl bg-blue-50 px-3.5 py-2.5 text-[13px] font-bold text-[#0b1c4d] leading-snug">
-        <div className="font-black">Open Side = the side his chest faces at set</div>
+        <div className="font-black">Chest Side = the side his chest faces at set</div>
         <div>{throws === 'R' ? 'Righty' : 'Lefty'}: stand on the {open} side · about 10 ft from the landing spot, square to it · phone sideways · 0.5× if he doesn’t fit</div>
         <div className="mt-1 text-slate-600">Keep teammates out of the frame{throws === 'L' ? ' · drawing shows a righty, flip it for a lefty' : ''}</div>
       </div>
