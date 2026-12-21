@@ -4,20 +4,25 @@ import { useEffect, useState } from 'react'
 import { ChevronRight, Play, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import VideoEmbed from '@/components/library/VideoEmbed'
-import { BUCKETS, DRILL_LIBRARY, KEY_LEGEND, METRICS, fmt, fmtElite, mphLost, summarize, type DrillName, type Importance, type MechResult } from '@/lib/mechanics'
+import { BUCKETS, CHECKS, DRILL_LIBRARY, KEY_LEGEND, LOOK_FOR, METRICS, flagsOn, fmt, fmtElite, mphLost, summarize, treadDrills, type DrillName, type Importance, type MechResult, type Source } from '@/lib/mechanics'
 
+const SRC: Record<Source, string> = { Driveline: 'bg-blue-100 text-[#1746b8]', Tread: 'bg-violet-100 text-violet-800', ASMI: 'bg-teal-100 text-teal-800', Generals: 'bg-slate-200 text-slate-600' }
 const IMP: Record<Importance, string> = { High: 'bg-red-100 text-red-700', Med: 'bg-amber-100 text-amber-700', Low: 'bg-slate-200 text-slate-600' }
 type Lib = { id: number; name: string; video_url: string | null }
 
 /** Find the library drill for each Driveline drill name */
-export async function libraryFor(names: DrillName[]): Promise<Map<DrillName, Lib>> {
-  const want = names.flatMap((n) => DRILL_LIBRARY[n])
-  const out = new Map<DrillName, Lib>()
+export async function libraryFor(names: DrillName[], extra: string[] = []): Promise<Map<string, Lib>> {
+  const want = [...names.flatMap((n) => DRILL_LIBRARY[n]), ...extra]
+  const out = new Map<string, Lib>()
   if (!want.length) return out
   const { data } = await createClient().from('exercises').select('id, name, video_url').in('name', want)
   const rows = (data as Lib[]) || []
   names.forEach((n) => {
     const hit = DRILL_LIBRARY[n].map((w) => rows.find((r) => r.name === w)).find(Boolean)
+    if (hit) out.set(n, hit)
+  })
+  extra.forEach((n) => {
+    const hit = rows.find((r) => r.name === n)
     if (hit) out.set(n, hit)
   })
   return out
@@ -41,21 +46,22 @@ export default function MechReport({
   saved?: boolean
 }) {
   const [mode, setMode] = useState<'simple' | 'details'>('simple')
-  const [more, setMore] = useState(false)
-  const [lib, setLib] = useState<Map<DrillName, Lib>>(new Map())
+  const [lib, setLib] = useState<Map<string, Lib>>(new Map())
   const [play, setPlay] = useState<Lib | null>(null)
   const { buckets, bucket } = summarize(result)
   const ordered = [...buckets].sort((a, b) => a.velo - b.velo)
+  const flags = flagsOn(result)
+  const tread = result.drills.length ? [] : treadDrills(result, bucket?.name)
 
   useEffect(() => {
     let off = false
-    libraryFor(result.drills.map((d) => d.name)).then((m) => !off && setLib(m))
+    libraryFor(result.drills.map((d) => d.name), tread).then((m) => !off && setLib(m))
     return () => {
       off = true
     }
-  }, [result.drills])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [result.drills, tread.join('|')])
 
-  const x = result.extras
   return (
     <div className="pb-6">
       <div className="bg-[#1746b8] text-white px-4 pt-2 pb-4">
@@ -82,6 +88,18 @@ export default function MechReport({
 
       <div className="px-3.5 pt-3.5 space-y-3">
         <Spider scores={Object.fromEntries(buckets.filter((b) => b.measured).map((b) => [b.name, b.score]))} />
+        {flags.length > 0 && (
+          <section className="bg-white rounded-2xl px-3.5 py-3">
+            <div className="text-[11px] font-black tracking-wider text-slate-600">FLAGS <span className="text-violet-700">· TREAD</span></div>
+            <div className="flex flex-wrap gap-1.5 mt-2">
+              {flags.map((f) => (
+                <span key={f.name} className="px-2.5 py-1 rounded-full bg-red-50 border border-red-200 text-red-800 text-xs font-extrabold">
+                  {f.name} <span className="font-bold text-red-600">· {f.bucket}</span>
+                </span>
+              ))}
+            </div>
+          </section>
+        )}
 
         {mode === 'details' && (
           <>
@@ -116,6 +134,13 @@ export default function MechReport({
                   <span>{b.name}</span>
                   <span className="text-[#1746b8]">VELO #{b.velo} · AE #{b.ae}</span>
                 </div>
+                {flags.some((f) => f.bucket === b.name) && (
+                  <div className="flex flex-wrap gap-1.5 px-1 pb-1.5">
+                    {flags.filter((f) => f.bucket === b.name).map((f) => (
+                      <span key={f.name} className="px-2 py-0.5 rounded-full bg-red-50 border border-red-200 text-red-800 text-[11px] font-extrabold">{f.name}</span>
+                    ))}
+                  </div>
+                )}
                 <div className="bg-white rounded-2xl px-3.5">
                   {METRICS.filter((m) => m.bucket === b.name).map((m, i, arr) => {
                     const v = result.metrics[m.key]
@@ -125,6 +150,7 @@ export default function MechReport({
                         <div className="flex-1 min-w-0">
                           <div className="text-sm font-extrabold">
                             {m.name} <span className={`ml-1 px-1.5 py-px rounded-md text-[9px] font-black align-[2px] ${IMP[m.importance]}`}>{m.importance.toUpperCase()}</span>
+                            <span className={`ml-1 px-1.5 py-px rounded-md text-[9px] font-black align-[2px] ${SRC.Driveline}`}>DRIVELINE</span>
                           </div>
                           <div className="text-[11px] font-semibold text-slate-500">{m.def}</div>
                         </div>
@@ -137,28 +163,44 @@ export default function MechReport({
                       </div>
                     )
                   })}
-                  {b.name === 'CoG' && x.pkh_br != null && (
-                    <div className="flex items-center gap-2 py-2.5 border-t border-slate-100">
-                      <div className="flex-1">
-                        <div className="text-sm font-extrabold">PKH → BR Time</div>
-                        <div className="text-[11px] font-semibold text-slate-500">Peak knee height to ball release, by frame count</div>
+                  {CHECKS.filter((c) => c.bucket === b.name).map((c) => {
+                    const st = c.status(result)
+                    return (
+                      <div key={c.key} className="flex items-center gap-2 py-2.5 border-t border-slate-100">
+                        <div className="flex-1 min-w-0">
+                          <div className="text-sm font-extrabold">
+                            {c.name} <span className={`ml-1 px-1.5 py-px rounded-md text-[9px] font-black align-[2px] ${SRC[c.src]}`}>{c.src.toUpperCase()}</span>
+                          </div>
+                          <div className="text-[11px] font-semibold text-slate-500">{c.def}</div>
+                        </div>
+                        <div className="text-right tabular-nums">
+                          <div className="text-sm font-black">
+                            {c.value(result)} {c.target !== 'Info' && <span className="text-[11px] font-bold text-slate-500">/ {c.target}</span>}
+                          </div>
+                          <div className={`text-xs font-black ${st == null ? 'text-slate-400' : st ? 'text-emerald-700' : 'text-orange-700'}`}>{st == null ? 'No mph' : st ? '✓' : '✕'}</div>
+                        </div>
                       </div>
-                      <div className="text-right text-sm font-black tabular-nums">
-                        {x.pkh_br.toFixed(2)} s<div className="text-[11px] font-bold text-slate-500">No mph</div>
-                      </div>
-                    </div>
-                  )}
+                    )
+                  })}
                 </div>
               </section>
             ))}
 
-            <button type="button" onClick={() => setMore(!more)} className="w-full flex items-center gap-2 p-3.5 rounded-2xl bg-white border-[1.5px] border-dashed border-slate-300 text-left cursor-pointer">
-              <span className="flex-1 text-sm font-extrabold">
-                More Checkpoints <span className="text-xs font-bold text-slate-500">· not graded</span>
-              </span>
-              <ChevronRight className={`w-5 h-5 text-[#1746b8] transition-transform ${more ? 'rotate-90' : ''}`} />
-            </button>
-            {more && <MoreCheckpoints x={x} />}
+            <div className="text-[11px] font-black tracking-wider text-slate-600 px-1">ALSO LOOK FOR · NOT MEASURED</div>
+            <div className="bg-white rounded-2xl px-3.5">
+              {LOOK_FOR.map(([ph, items], i) => (
+                <div key={ph} className={`flex gap-2.5 py-2.5 ${i < LOOK_FOR.length - 1 ? 'border-b border-slate-100' : ''}`}>
+                  <span className="w-[88px] shrink-0 text-[11px] font-black tracking-wider text-[#1746b8] pt-0.5 whitespace-nowrap">{ph}</span>
+                  <div className="flex-1 flex flex-wrap gap-1.5">
+                    {items.map((t) => (
+                      <span key={t} className="px-2 py-1 rounded-lg bg-slate-100 text-xs font-bold text-slate-700">
+                        {t}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
           </>
         )}
 
@@ -187,6 +229,23 @@ export default function MechReport({
               )
             })}
           </div>
+        ) : tread.length ? (
+          <div className="grid grid-cols-2 gap-2">
+            {tread.map((n) => {
+              const hit = lib.get(n)
+              return (
+                <button key={n} type="button" onClick={() => hit?.video_url && setPlay(hit)} className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-[#0b1c4d] text-white text-left cursor-pointer">
+                  <span className="w-9 h-9 shrink-0 rounded-lg bg-violet-600 flex items-center justify-center">
+                    <Play className="w-4 h-4" fill="currentColor" />
+                  </span>
+                  <span className="text-sm font-extrabold leading-tight">
+                    {n}
+                    <span className="block text-[10px] font-black text-violet-300">TREAD · COACH APPROVES</span>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
         ) : (
           <div className="rounded-2xl border-[1.5px] border-dashed border-slate-300 bg-white px-3.5 py-3 text-sm font-extrabold text-slate-600">Coach Assigns</div>
         )}
@@ -196,7 +255,7 @@ export default function MechReport({
             {saved ? 'Saved · Plan Sent to Coach ✓' : saving ? 'Saving…' : 'Save & Suggest Plan'}
           </button>
         )}
-        <p className="text-[10px] font-semibold text-slate-500 text-center px-2">You / elite avg (Driveline, 90+ mph) · {KEY_LEGEND} · mph = est.</p>
+        <p className="text-[10px] font-semibold text-slate-500 text-center px-2">You / target · mph from Driveline (90+ mph) only · Tread, ASMI and Generals checks have no mph · {KEY_LEGEND} · mph = est.</p>
       </div>
 
       {play && (
@@ -212,65 +271,6 @@ export default function MechReport({
           </div>
         </div>
       )}
-    </div>
-  )
-}
-
-function MoreCheckpoints({ x }: { x: MechResult['extras'] }) {
-  const n = (v: number | undefined, d: number, u: string) => (v == null || !isFinite(v) ? '–' : `${v.toFixed(d)}${u}`)
-  const rows: [string, string, string][] = [
-    ['Hip Drift · PKH', 'CoG · hip travel toward home plate', n(x.hip_drift, 1, ' in')],
-    ['Hip Drop · PKH → FP', 'CoG · hip height change', n(x.hip_drop, 1, ' in')],
-    ['Stride Time · PKH → FP', 'CoG · by frame count', n(x.pkh_fp, 2, ' s')],
-    ['FP → BR Time', 'CoG · by frame count', n(x.fp_br, 2, ' s')],
-    ['Stride Direction · FP', 'Block · lead ankle vs. center line', x.stride_dir == null ? '–' : `${Math.abs(x.stride_dir).toFixed(1)} in ${x.stride_dir >= 0 ? 'Closed' : 'Open'}`],
-    ['Pelvis Side Tilt · FP', 'Posture · belt line vs. level', n(x.pelvis_tilt, 0, '°')],
-    ['Forearm Angle · FP', 'Arm Action · forearm from vertical', n(x.forearm, 0, '°')],
-  ]
-  const look: [string, string[]][] = [
-    ['LEG LIFT', ['Back Hip Load', 'Back Hip Hinge', 'Pelvic Tilt']],
-    ['SEPARATION', ['Glove Break', 'Thumb Down', 'Scap Retraction', 'Forearm Pronation', 'Glove Disconnect']],
-    ['FP → BR', ['Layback', 'Lead Hip Pullback']],
-    ['POST-THROW', ['Arm Decel', 'Weight Inside Lead Foot', 'Glove Arm Clears']],
-  ]
-  return (
-    <div className="space-y-3">
-      <div className="text-[11px] font-black tracking-wider text-slate-600 px-1">MEASURED · NOT GRADED BY DRIVELINE</div>
-      <div className="bg-white rounded-2xl px-3.5">
-        {rows.map(([t, d, v], i) => (
-          <div key={t} className={`flex items-center py-2.5 ${i < rows.length - 1 ? 'border-b border-slate-100' : ''}`}>
-            <div className="flex-1">
-              <div className="text-sm font-extrabold">{t}</div>
-              <div className="text-[11px] font-semibold text-slate-500">{d}</div>
-            </div>
-            <div className="text-sm font-black tabular-nums">{v}</div>
-          </div>
-        ))}
-      </div>
-      <div className="text-[11px] font-black tracking-wider text-slate-600 px-1">CHECKS</div>
-      <div className="bg-white rounded-2xl px-3.5">
-        {([['Hand Above Elbow · FP', x.hand_above], ['Lead Foot Flat · FP', x.foot_flat]] as [string, boolean | undefined][]).map(([t, ok], i) => (
-          <div key={t} className={`flex items-center py-2.5 ${i === 0 ? 'border-b border-slate-100' : ''}`}>
-            <span className="flex-1 text-sm font-extrabold">{t}</span>
-            <span className={`text-base font-black ${ok == null ? 'text-slate-400' : ok ? 'text-emerald-700' : 'text-red-700'}`}>{ok == null ? '–' : ok ? '✓' : '✕'}</span>
-          </div>
-        ))}
-      </div>
-      <div className="text-[11px] font-black tracking-wider text-slate-600 px-1">ALSO LOOK FOR · NOT MEASURED</div>
-      <div className="bg-white rounded-2xl px-3.5">
-        {look.map(([ph, items], i) => (
-          <div key={ph} className={`flex gap-2.5 py-2.5 ${i < look.length - 1 ? 'border-b border-slate-100' : ''}`}>
-            <span className="w-[88px] shrink-0 text-[11px] font-black tracking-wider text-[#1746b8] pt-0.5 whitespace-nowrap">{ph}</span>
-            <div className="flex-1 flex flex-wrap gap-1.5">
-              {items.map((t) => (
-                <span key={t} className="px-2 py-1 rounded-lg bg-slate-100 text-xs font-bold text-slate-700">
-                  {t}
-                </span>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
     </div>
   )
 }

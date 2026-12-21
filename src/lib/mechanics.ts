@@ -27,15 +27,14 @@ export type MetricDef = {
   importance: Importance
   camera: 'side' | 'front'
 }
+/** Graded by Driveline (mph). Torso Rotation and Counter Rot are flags only: a phone can't measure turning reliably (Tread doc, Dec 21). */
 export const METRICS: MetricDef[] = [
   { key: 'torso_tilt_fp', bucket: 'Posture', name: 'Torso Forward Tilt · FP', def: 'Torso lean toward home from vertical', unit: '°', elite: 1, per1: 8.7, dir: 'near', importance: 'Med', camera: 'side' },
   { key: 'side_bend_fp', bucket: 'Posture', name: 'Torso Side Bend · FP', def: 'Torso lean toward glove side', unit: '°', elite: 2, per1: 12.66, dir: 'near', importance: 'Low', camera: 'front' },
-  { key: 'torso_rot_fp', bucket: 'Posture', name: 'Torso Rotation · FP', def: 'Chest turned toward home plate', unit: '°', elite: 9, per1: 10.98, dir: 'near', importance: 'Med', camera: 'front' },
-  { key: 'counter_rot', bucket: 'Posture', name: 'Torso Counter Rot (Coil)', def: 'Peak torso turn away from home plate', unit: '°', elite: -36, per1: 13.67, dir: 'less', importance: 'Med', camera: 'front' },
-  { key: 'shoulder_abd_fp', bucket: 'Arm Action', name: 'Shoulder Abduction · FP', def: 'Elbow height vs. shoulder line', unit: '°', elite: 84, per1: 25.29, dir: 'near', importance: 'Low', camera: 'front' },
+  { key: 'shoulder_abd_fp', bucket: 'Arm Action', name: 'Shoulder Abduction · FP', def: 'Elbow height vs. shoulder line · Tread 90°', unit: '°', elite: 84, per1: 25.29, dir: 'near', importance: 'Low', camera: 'front' },
   { key: 'cog_velo', bucket: 'CoG', name: 'Max CoG Velo', def: 'Hip speed into FP', unit: ' m/s', elite: 2.72, per1: 0.35, dir: 'more', importance: 'Med', camera: 'side' },
   { key: 'stride', bucket: 'Block', name: 'Stride Length', def: 'Rubber to lead ankle, % of height', unit: '%', elite: 78, per1: 7, dir: 'more', importance: 'High', camera: 'side' },
-  { key: 'knee_ext', bucket: 'Block', name: 'Lead Knee Extension', def: 'Knee straightening, FP → BR', unit: '°', elite: 10, per1: 7.15, dir: 'more', importance: 'High', camera: 'side' },
+  { key: 'knee_ext', bucket: 'Block', name: 'Lead Knee Extension', def: 'Knee straightening, FP → BR · ASMI 12 ± 9°', unit: '°', elite: 10, per1: 7.15, dir: 'more', importance: 'High', camera: 'side' },
 ]
 
 /** mph lost vs. the elite median (0 when at or better than elite). */
@@ -330,5 +329,58 @@ export function planWhy(r: MechResult, date: string) {
     .filter((x) => x.l != null && x.l > 0)
     .sort((a, b) => (b.l || 0) - (a.l || 0))
     .map((x) => `${x.m.name}: ${fmt(x.m, x.v)} vs. elite ${fmtElite(x.m)} (est. −${(x.l || 0).toFixed(1)} mph)`)
-  return `From the ${date} Mechanics Check. ${bucket.name} costs about ${bucket.mph.toFixed(1)} mph. ${lines.join('; ')}.`
+  const flags = FLAGS.filter((f) => f.on(r)).map((f) => f.name)
+  const rollIn = r.drills.some((d) => d.name.includes('Roll In')) ? ' Screen hip rotation before roll-ins (Tread: roll-ins don’t fit every hip).' : ''
+  return `From the ${date} Mechanics Check. ${bucket.name} costs about ${bucket.mph.toFixed(1)} mph. ${lines.join('; ')}.${flags.length ? ` Tread flags: ${flags.join(', ')}.` : ''}${rollIn}`
 }
+
+// ---- Tread / ASMI / Generals checkpoints, shown inside each bucket next to Driveline's graded numbers (no mph) ----
+export type Source = 'Driveline' | 'Tread' | 'ASMI' | 'Generals'
+export type Check = { key: string; bucket: Bucket; name: string; def: string; src: Source; target: string; value: (r: MechResult) => string; status: (r: MechResult) => boolean | null }
+const num = (v: number | undefined, d: number, u: string) => (v == null || !isFinite(v) ? '–' : `${v.toFixed(d)}${u}`)
+const has = (v: number | undefined) => v != null && isFinite(v)
+const yn = (b: boolean | undefined) => (b == null ? '–' : b ? 'Yes' : 'No')
+export const CHECKS: Check[] = [
+  { key: 'chest_open', bucket: 'Posture', name: 'Chest Open · FP', def: 'Torso already turned toward home (2D estimate)', src: 'Driveline', target: 'Closed', value: (r) => (has(r.metrics.torso_rot_fp) ? (r.metrics.torso_rot_fp! > 14 ? 'Open' : 'Closed') : '–'), status: (r) => (has(r.metrics.torso_rot_fp) ? r.metrics.torso_rot_fp! <= 14 : null) },
+  { key: 'coil', bucket: 'Posture', name: 'Torso Counter Rot (Coil)', def: 'Back turned toward the hitter before FP (2D estimate)', src: 'Driveline', target: 'Shown', value: (r) => (has(r.metrics.counter_rot) ? (r.metrics.counter_rot! <= -30 ? 'Shown' : 'Little') : 'None'), status: (r) => (r.metrics.counter_rot == null ? false : r.metrics.counter_rot <= -30) },
+  { key: 'tilt_br', bucket: 'Posture', name: 'Torso Forward Tilt · BR', def: 'Torso lean toward home at release', src: 'Tread', target: '36° (fast throwers)', value: (r) => num(r.extras.tilt_br, 0, '°'), status: (r) => (has(r.extras.tilt_br) ? r.extras.tilt_br! >= 30 : null) },
+  { key: 'pelvis_tilt', bucket: 'Posture', name: 'Pelvis Side Tilt · FP', def: 'Belt line vs. level', src: 'Generals', target: 'Level', value: (r) => num(r.extras.pelvis_tilt == null ? undefined : Math.abs(r.extras.pelvis_tilt), 0, '°'), status: (r) => (has(r.extras.pelvis_tilt) ? Math.abs(r.extras.pelvis_tilt!) <= 8 : null) },
+  { key: 'hand_above', bucket: 'Arm Action', name: 'Hand Above Elbow · FP', def: 'Forearm up at FP', src: 'Tread', target: 'Yes', value: (r) => yn(r.extras.hand_above), status: (r) => (r.extras.hand_above == null ? null : r.extras.hand_above) },
+  { key: 'forearm', bucket: 'Arm Action', name: 'Forearm Angle · FP', def: 'Forearm from vertical (shoulder ER ~45°)', src: 'ASMI', target: '25–65°', value: (r) => num(r.extras.forearm, 0, '°'), status: (r) => (has(r.extras.forearm) ? r.extras.forearm! >= 25 && r.extras.forearm! <= 65 : null) },
+  { key: 'tempo', bucket: 'CoG', name: 'Tempo · PKH → BR', def: 'Peak knee height to ball release, by frame count', src: 'Tread', target: '0.67–0.83 s', value: (r) => num(r.extras.pkh_br, 2, ' s'), status: (r) => (has(r.extras.pkh_br) ? r.extras.pkh_br! <= 0.83 : null) },
+  { key: 'drift', bucket: 'CoG', name: 'Drift · PKH', def: 'Hips out in front of the rubber at peak knee', src: 'Tread', target: '6–8 in', value: (r) => num(r.extras.hip_drift, 1, ' in'), status: (r) => (has(r.extras.hip_drift) ? r.extras.hip_drift! >= 5 : null) },
+  { key: 'stride_time', bucket: 'CoG', name: 'Stride Time · PKH → FP', def: 'By frame count', src: 'Generals', target: 'Info', value: (r) => num(r.extras.pkh_fp, 2, ' s'), status: () => null },
+  { key: 'fp_br', bucket: 'CoG', name: 'FP → BR Time', def: 'By frame count', src: 'ASMI', target: '~0.15 s', value: (r) => num(r.extras.fp_br, 2, ' s'), status: () => null },
+  { key: 'hip_drop', bucket: 'CoG', name: 'Hip Drop · PKH → FP', def: 'Hip height change', src: 'Generals', target: 'Info', value: (r) => num(r.extras.hip_drop, 1, ' in'), status: () => null },
+  { key: 'knee_fp', bucket: 'Block', name: 'Lead Knee Flexion · FP', def: 'Knee bend when the foot lands', src: 'ASMI', target: '35–54°', value: (r) => num(has(r.extras.knee_fp) ? 180 - r.extras.knee_fp! : undefined, 0, '°'), status: (r) => (has(r.extras.knee_fp) ? 180 - r.extras.knee_fp! >= 30 && 180 - r.extras.knee_fp! <= 60 : null) },
+  { key: 'stride_dir', bucket: 'Block', name: 'Stride Direction · FP', def: 'Lead ankle vs. center line', src: 'ASMI', target: '4–14 in closed', value: (r) => (has(r.extras.stride_dir) ? `${Math.abs(r.extras.stride_dir!).toFixed(1)} in ${r.extras.stride_dir! >= 0 ? 'Closed' : 'Open'}` : '–'), status: (r) => (has(r.extras.stride_dir) ? r.extras.stride_dir! >= 2 && r.extras.stride_dir! <= 16 : null) },
+  { key: 'foot_flat', bucket: 'Block', name: 'Lead Foot Flat · FP', def: 'Heel and toe down together', src: 'Generals', target: 'Yes', value: (r) => yn(r.extras.foot_flat), status: (r) => (r.extras.foot_flat == null ? null : r.extras.foot_flat) },
+]
+
+/** Tread's fault names, each lit only when its measured number crosses the line */
+export type Flag = { name: string; bucket: Bucket; on: (r: MechResult) => boolean; tread: string[] }
+export const FLAGS: Flag[] = [
+  { name: 'Flying Open', bucket: 'Posture', on: (r) => (r.metrics.torso_rot_fp ?? 0) > 14, tread: [] },
+  { name: 'Throwing Uphill', bucket: 'Posture', on: (r) => (r.metrics.torso_tilt_fp ?? 0) < -5 && (r.metrics.shoulder_abd_fp ?? 0) > 95, tread: [] },
+  { name: 'Arm Drag', bucket: 'Arm Action', on: (r) => (r.metrics.shoulder_abd_fp ?? 90) < 78, tread: ['Long Toss'] },
+  { name: 'Bad Tempo', bucket: 'CoG', on: (r) => (r.extras.pkh_br ?? 0) > 0.83, tread: ['Walking Wind-Ups', 'Rocker (Tread)'] },
+  { name: 'No Drift', bucket: 'CoG', on: (r) => r.extras.hip_drift != null && r.extras.hip_drift < 5, tread: ['Walking Wind-Ups', 'Rocker (Tread)'] },
+  { name: 'Front-Leg Leak', bucket: 'Block', on: (r) => r.metrics.knee_ext != null && r.metrics.knee_ext < 0, tread: ['J-Bands'] },
+]
+export const flagsOn = (r: MechResult) => FLAGS.filter((f) => f.on(r))
+
+/** Tread's published fixes for the flags in the player's bucket (used where Driveline links no drill) */
+export function treadDrills(r: MechResult, bucket: Bucket | undefined) {
+  const out: string[] = []
+  flagsOn(r)
+    .filter((f) => !bucket || f.bucket === bucket)
+    .forEach((f) => f.tread.forEach((d) => !out.includes(d) && out.push(d)))
+  return out.slice(0, 2)
+}
+
+export const LOOK_FOR: [string, string[]][] = [
+  ['LEG LIFT', ['Back Hip Load', 'Back Hip Hinge', 'Pelvic Tilt']],
+  ['SEPARATION', ['Glove Break', 'Thumb Down', 'Scap Retraction', 'Forearm Pronation', 'Glove Disconnect']],
+  ['FP → BR', ['Layback (Tread ~180°)', 'Lead Hip Pullback', 'Hip-Shoulder Separation (Tread 29–36°)']],
+  ['POST-THROW', ['Arm Decel', 'Weight Inside Lead Foot', 'Glove Arm Clears']],
+]
