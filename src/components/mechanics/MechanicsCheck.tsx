@@ -17,6 +17,7 @@ import {
   sideMetrics,
   sides,
   summarize,
+  treadDrills,
   type Clip,
   type Events,
   type MechResult,
@@ -187,8 +188,9 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     setErr(null)
     try {
       const { bucket, ceiling, buckets } = summarize(result)
-      const lib = await libraryFor(result.drills.map((d) => d.name))
-      const plan_drills = result.drills.map((d) => lib.get(d.name)).filter(Boolean).map((l) => ({ kind: 'exercise', id: l!.id, name: l!.name }))
+      const tread = result.drills.length ? [] : treadDrills(result, bucket?.name)
+      const lib = await libraryFor(result.drills.map((d) => d.name), tread)
+      const plan_drills = [...result.drills.map((d) => d.name as string), ...tread].map((n) => lib.get(n)).filter(Boolean).map((l) => ({ kind: 'exercise', id: l!.id, name: l!.name }))
       const { error } = await createClient().rpc('save_mechanics_check', {
         p_athlete: athleteId,
         p: {

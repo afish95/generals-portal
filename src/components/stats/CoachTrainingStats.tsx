@@ -10,12 +10,13 @@ import StaffCompare from './training/StaffCompare'
 import PrWall from './training/PrWall'
 import ProgramTrends from './training/ProgramTrends'
 import CoachTools from './training/CoachTools'
+import CoachMech from './training/CoachMech'
 import { findPrs, useMarks } from './training/marks'
 import { useCohorts } from './training/useCohorts'
 
-type Tile = 'arsenals' | 'leaders' | 'prs' | 'pct' | 'trends' | 'tools'
+type Tile = 'mech' | 'arsenals' | 'leaders' | 'prs' | 'pct' | 'trends' | 'tools'
 const TILE_KEY = 'generals.trainingTile'
-const TITLES: Record<Tile, string> = { arsenals: 'Pitching Arsenals', leaders: 'Leaderboards', prs: 'PR Wall', pct: 'Percentile Charts', trends: 'Program Trends', tools: 'Training Tools' }
+const TITLES: Record<Tile, string> = { mech: 'Mechanics Check', arsenals: 'Pitching Arsenals', leaders: 'Leaderboards', prs: 'PR Wall', pct: 'Percentile Charts', trends: 'Program Trends', tools: 'Training Tools' }
 
 /** Stats → Training for coaches: a tile home, each tile opening one training view */
 export default function CoachTrainingStats({ myId }: { myId: string }) {
@@ -59,6 +60,7 @@ export default function CoachTrainingStats({ myId }: { myId: string }) {
       {tile === 'pct' && <Percentiles initial={linkPlayer} />}
       {tile === 'trends' && <ProgramTrends />}
       {tile === 'tools' && <CoachTools initialPlayer={linkPlayer} />}
+      {tile === 'mech' && <CoachMech />}
     </div>
   )
 }
@@ -89,6 +91,26 @@ function TileHome({ open }: { open: (t: Tile) => void }) {
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-3">
+        <button type="button" onClick={() => open('mech')} className="col-span-2 text-left rounded-3xl overflow-hidden bg-gradient-to-br from-[#1746b8] to-[#0b1c4d] text-white p-4 shadow-xs cursor-pointer active:scale-[0.99] transition flex items-center gap-3.5">
+          <svg width="56" height="56" viewBox="0 0 64 64" aria-hidden="true" className="shrink-0 rounded-2xl bg-white/10">
+            <g stroke="#fff" strokeWidth="4" strokeLinecap="round" fill="none">
+              <circle cx="34" cy="14" r="5" fill="#fff" />
+              <path d="M33 20 L31 34" />
+              <path d="M31 34 L44 40 L48 52" />
+              <path d="M31 34 L20 44 L10 50" />
+              <path d="M26 22 L16 22 L14 12" />
+              <path d="M38 22 L50 24" />
+            </g>
+            <circle cx="31" cy="34" r="3.5" fill="#ffd447" />
+            <circle cx="44" cy="40" r="3.5" fill="#ffd447" />
+            <circle cx="48" cy="52" r="3.5" fill="#ffd447" />
+          </svg>
+          <div className="flex-1 min-w-0">
+            <div className="text-lg font-black">Mechanics Check</div>
+            <div className="text-[11px] font-extrabold text-blue-200 mt-0.5">Run a check · reports · team buckets</div>
+          </div>
+          <ChevronLeft className="w-5 h-5 rotate-180" />
+        </button>
         <Small
           t="arsenals"
           icon={<Target className="w-5 h-5 text-[#1746b8]" />}
