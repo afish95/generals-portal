@@ -104,7 +104,14 @@ export async function POST(req: Request) {
       for (const u of data.users) if (!u.last_sign_in_at) ids.push(u.id)
       if (data.users.length < 1000) break
     }
-    return Response.json({ ok: true, ids })
+    // Send the people too (fresh from the database), so the list never depends on a roster the screen loaded earlier
+    const { data: ppl } = ids.length
+      ? await admin.from('profiles').select('id, full_name, username, role, is_active, is_demo, has_login, is_alumni').in('id', ids)
+      : { data: [] }
+    const people = ((ppl as { id: string; full_name: string; username: string; role: string; is_active: boolean; is_demo: boolean | null; has_login: boolean | null; is_alumni: boolean | null }[]) || [])
+      .filter((p) => p.is_active && !p.is_demo && p.has_login !== false && (p.role === 'player' || p.role === 'coach'))
+      .map((p) => ({ id: p.id, full_name: p.full_name, username: p.username, role: p.role }))
+    return Response.json({ ok: true, ids, people })
   }
 
   if (action === 'create') {

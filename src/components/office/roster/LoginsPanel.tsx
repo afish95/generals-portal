@@ -12,24 +12,21 @@ import type { Profile } from '@/lib/training'
  * one easy password (typed by the coach) instead of the random temporary ones.
  */
 function NeverSignedIn({ people }: { people: Profile[] }) {
-  const [ids, setIds] = useState<Set<string> | null>(null)
+  type Person = { id: string; full_name: string; username: string; role: string }
+  const [list, setList] = useState<Person[] | null>(null)
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [pw, setPw] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
   const [result, setResult] = useState<{ done: number; errors: string[] } | null>(null)
   useEffect(() => {
-    callApi<{ ids: string[] }>('/api/players', { body: { action: 'never_signed_in' } }).then((r) => {
-      if (!r.ok) return setIds(new Set())
-      const s = new Set(r.data.ids)
-      setIds(s)
-      setPicked(new Set(people.filter((p) => s.has(p.id) && p.is_active && !p.is_demo && p.has_login !== false && p.role !== 'parent').map((p) => p.id)))
+    // Straight from the server every time (the roster on screen can be older than a login made a minute ago)
+    callApi<{ people: Person[] }>('/api/players', { body: { action: 'never_signed_in' } }).then((r) => {
+      const l = r.ok ? [...(r.data.people || [])].sort((a, b) => (a.role === b.role ? a.full_name.localeCompare(b.full_name) : a.role === 'player' ? -1 : 1)) : []
+      setList(l)
+      setPicked(new Set(l.map((p) => p.id)))
     })
   }, [people])
-  if (!ids) return null
-  const list = people
-    .filter((p) => ids.has(p.id) && p.is_active && !p.is_demo && p.has_login !== false && p.role !== 'parent')
-    .sort((a, b) => (a.role === b.role ? a.full_name.localeCompare(b.full_name) : a.role === 'player' ? -1 : 1))
-  if (!list.length) return null
+  if (!list || !list.length) return null
   const chosen = list.filter((p) => picked.has(p.id))
   const run = async () => {
     if (pw.length < 6 || !chosen.length) return
