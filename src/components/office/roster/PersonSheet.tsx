@@ -50,7 +50,7 @@ export default function PersonSheet({
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [username, setUsername] = useState(person.username)
-  const [credential, setCredential] = useState<{ username: string; password: string } | null>(null)
+  const [credential, setCredential] = useState<{ username: string; password: string; chosen?: boolean } | null>(null)
   const [newPw, setNewPw] = useState('')
   const [pwSaved, setPwSaved] = useState(false)
   const [stats, setStats] = useState(false)
@@ -120,9 +120,11 @@ export default function PersonSheet({
 
   const createLogin = async () => {
     setError(null)
-    const res = await callApi<{ username: string; password: string }>('/api/players', { body: { action: 'create_login', id: person.id, username } })
+    if (newPw.length < 6) return setError('Type a password (at least 6 characters).')
+    const res = await callApi<{ username: string; password: string }>('/api/players', { body: { action: 'create_login', id: person.id, username, password: newPw } })
     if (!res.ok) return setError(res.error)
-    setCredential(res.data)
+    setNewPw('')
+    setCredential({ ...res.data, chosen: true })
     onChanged()
   }
 
@@ -270,8 +272,14 @@ export default function PersonSheet({
         {credential ? (
           <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 space-y-1">
             <div className="text-sm font-bold text-emerald-900">Username: {credential.username}</div>
-            <div className="text-sm font-bold text-emerald-900">Temporary password: {credential.password}</div>
-            <p className="text-[11px] font-semibold text-emerald-800">Send this to them now. It won’t be shown again.</p>
+            {credential.chosen ? (
+              <p className="text-[11px] font-semibold text-emerald-800">Login created with the password you typed.</p>
+            ) : (
+              <>
+                <div className="text-sm font-bold text-emerald-900">Temporary password: {credential.password}</div>
+                <p className="text-[11px] font-semibold text-emerald-800">Send this to them now. It won’t be shown again. You can type a new one anytime below.</p>
+              </>
+            )}
           </div>
         ) : person.has_login === false ? (
           <>
@@ -280,7 +288,10 @@ export default function PersonSheet({
             </p>
             <div className="flex gap-2">
               <input value={username} onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9._]/g, ''))} autoCapitalize="none" className={inputClass} aria-label="Username" />
-              <button type="button" onClick={createLogin} className="px-4 rounded-xl bg-[#1746b8] text-white text-sm font-extrabold whitespace-nowrap cursor-pointer">Create Login</button>
+            </div>
+            <div className="flex gap-2">
+              <input value={newPw} onChange={(e) => setNewPw(e.target.value)} placeholder="Password" autoComplete="off" autoCapitalize="none" className={inputClass} aria-label="Password" />
+              <button type="button" onClick={createLogin} disabled={newPw.length < 6} className="px-4 rounded-xl bg-[#1746b8] text-white text-sm font-extrabold whitespace-nowrap disabled:opacity-40 cursor-pointer">Create Login</button>
             </div>
           </>
         ) : (
