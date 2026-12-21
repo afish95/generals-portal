@@ -41,12 +41,35 @@ type VideoWithVFC = HTMLVideoElement & { requestVideoFrameCallback?: (cb: VFC) =
 export function videoFromFile(file: File): Promise<HTMLVideoElement> {
   return new Promise((res, rej) => {
     const v = document.createElement('video')
+    // iPhone Safari only loads (and plays) a video that's muted, inline and on the page
     v.muted = true
+    v.defaultMuted = true
     v.playsInline = true
+    v.setAttribute('muted', '')
+    v.setAttribute('playsinline', '')
+    v.setAttribute('webkit-playsinline', '')
     v.preload = 'auto'
+    v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none;z-index:-1'
+    document.body.appendChild(v)
+    let done = false
+    const ok = () => {
+      if (done || !v.videoWidth) return
+      done = true
+      res(v)
+    }
+    const fail = (msg: string) => {
+      if (done) return
+      done = true
+      v.remove()
+      rej(new Error(msg))
+    }
+    v.addEventListener('loadedmetadata', ok)
+    v.addEventListener('loadeddata', ok)
+    v.addEventListener('canplay', ok)
+    v.onerror = () => fail('This video could not be opened. Try exporting it from Photos as Most Compatible.')
+    setTimeout(() => (v.videoWidth ? ok() : fail('This video took too long to open. Trim it to one pitch in Photos and try again.')), 15000)
     v.src = URL.createObjectURL(file)
-    v.onloadeddata = () => res(v)
-    v.onerror = () => rej(new Error('This video could not be opened.'))
+    v.load()
   })
 }
 
