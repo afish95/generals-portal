@@ -95,6 +95,18 @@ export async function POST(req: Request) {
     return Response.json({ ok: true, created, errors })
   }
 
+  // Who has a login but has never signed in (Roster → Logins → Haven't Signed In Yet)
+  if (action === 'never_signed_in') {
+    const ids: string[] = []
+    for (let page = 1; page <= 10; page++) {
+      const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 })
+      if (error) return Response.json({ error: error.message }, { status: 500 })
+      for (const u of data.users) if (!u.last_sign_in_at) ids.push(u.id)
+      if (data.users.length < 1000) break
+    }
+    return Response.json({ ok: true, ids })
+  }
+
   if (action === 'create') {
     const full_name = String(body.full_name || '').trim().slice(0, 80)
     const username = cleanUsername(String(body.username || ''))
