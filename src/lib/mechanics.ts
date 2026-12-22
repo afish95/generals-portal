@@ -359,12 +359,25 @@ export type MechResult = {
   height_in: number
   throws: 'R' | 'L'
   metrics: Metrics
-  extras: { pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; stride_dir?: number; pelvis_tilt?: number; forearm?: number; hand_above?: boolean; foot_flat?: boolean; tilt_pkh?: number; tilt_br?: number; knee_fp?: number; missing?: Partial<Record<Bucket, string>>; velo?: number; quality?: Quality; raw?: Record<string, number | null> }
+  extras: { pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; stride_dir?: number; pelvis_tilt?: number; forearm?: number; hand_above?: boolean; foot_flat?: boolean; tilt_pkh?: number; tilt_br?: number; knee_fp?: number; missing?: Partial<Record<Bucket, string>>; velo?: number; quality?: Quality; cal?: Partial<Record<MetricKey, number>>; raw?: Record<string, number | null> }
   drills: { name: DrillName; score: number }[]
   skeleton?: { side?: SavedClip; front?: SavedClip }
 }
 const r3 = (n: number) => Math.round(n * 1000) / 1000
-export function packClip(c: Clip, ev: Events, world: boolean): SavedClip {
+/** Saved skeletons keep at most this many frames (key moments always kept): about half the storage, replay still smooth */
+const SAVE_FRAMES = 160
+export function packClip(c0: Clip, ev0: Events, world: boolean): SavedClip {
+  let c = c0
+  let ev = ev0
+  if (c0.frames.length > SAVE_FRAMES) {
+    const n = c0.frames.length
+    const keep = new Set<number>([ev0.pkh, ev0.fp, ev0.br, 0, n - 1])
+    for (let k = 0; k < SAVE_FRAMES; k++) keep.add(Math.round((k * (n - 1)) / (SAVE_FRAMES - 1)))
+    const idx = [...keep].sort((a, b) => a - b)
+    const at = (i: number) => idx.indexOf(i)
+    c = { ...c0, frames: idx.map((i) => c0.frames[i]) }
+    ev = { pkh: at(ev0.pkh), fp: at(ev0.fp), br: at(ev0.br) }
+  }
   return {
     w: c.width,
     h: c.height,

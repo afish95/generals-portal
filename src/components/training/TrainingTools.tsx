@@ -78,7 +78,12 @@ export default function TrainingTools({ athleteId, refreshKey = 0, onStart, onAs
           <div className="flex-1 min-w-0">
             <div className="text-lg font-black">Mechanics Check</div>
             <div className="text-[11px] font-extrabold text-blue-200 mt-0.5">
-              {lastMech ? `Last ${prettyDate(lastMech.created_at.slice(0, 10))} · ${lastMech.bucket ? `${lastMech.bucket} −${Number(lastMech.ceiling_mph ?? 0).toFixed(1)} mph` : 'Elite'}` : '2 Slo-Mo videos · ~10 min'}
+              {lastMech
+                ? (() => {
+                    const left = 21 - Math.floor((Date.now() - Date.parse(lastMech.created_at)) / 86400000)
+                    return `${lastMech.bucket ? `Focus ${lastMech.bucket}` : 'On track'} · ${left > 0 ? `Retest in ${left} day${left === 1 ? '' : 's'}` : 'Retest due now'}`
+                  })()
+                : '3 pitches · 2 phones · ~10 min'}
             </div>
           </div>
         </div>

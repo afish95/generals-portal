@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import MechanicsCheck from '@/components/mechanics/MechanicsCheck'
 import MechViewer from '@/components/mechanics/MechViewer'
 import MechBuckets from '@/components/mechanics/MechBuckets'
+import MechEngine from '@/components/mechanics/MechEngine'
 import { useCohorts } from './useCohorts'
 
 /** Stats → Training → Mechanics Check (coaches): run a check for any player, open their reports, and see everyone's bucket. */
@@ -47,6 +48,16 @@ export default function CoachMech() {
           </button>
         )}
       </section>
+      {players.length > 0 && (
+        <MechEngine
+          key={`e${key}`}
+          pitchers={[...sorted.filter((p) => ['pitcher', 'two_way'].includes(p.position_group ?? '')), ...(test ? [test] : [])]}
+          onOpen={(id) => {
+            setPid(id)
+            setOpen('view')
+          }}
+        />
+      )}
       {players.length > 0 && <MechBuckets key={key} names={names} onOpen={(id) => { setPid(id); setOpen('view') }} />}
       {open === 'new' && player && <MechanicsCheck athleteId={player.id} athleteName={player.full_name} onClose={() => setOpen(null)} onSaved={() => setKey((k) => k + 1)} />}
       {open === 'view' && player && <MechViewer key={`${pid}-${key}`} athleteId={player.id} athleteName={player.full_name} onClose={() => setOpen(null)} />}
