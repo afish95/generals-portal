@@ -1,4 +1,4 @@
-// Mechanics Check: Driveline Biomech V1.5 standards, phone-video metrics, buckets, scores and drill picks.
+// Mechanics Check: Driveline Biomech V1.5 standards (Aug 2025, their most recent model), phone-video metrics, buckets, scores and drill picks.
 // Sources: claude/driveline-biomech-score-reference.md and claude/driveline-drill-score-reference.md (project docs).
 
 export type Bucket = 'Posture' | 'Arm Action' | 'CoG' | 'Block'
@@ -30,7 +30,7 @@ export type MetricDef = {
 /** Graded by Driveline (mph). Torso Rotation and Counter Rot are flags only: a phone can't measure turning reliably (Tread doc, Dec 21). */
 export const METRICS: MetricDef[] = [
   { key: 'torso_tilt_fp', bucket: 'Posture', name: 'Torso Forward Tilt · FP', def: 'Torso lean toward home from vertical', unit: '°', elite: 1, per1: 8.7, dir: 'near', importance: 'Med', camera: 'side' },
-  { key: 'side_bend_fp', bucket: 'Posture', name: 'Torso Side Bend · FP', def: 'Torso lean toward glove side', unit: '°', elite: 2, per1: 12.66, dir: 'near', importance: 'Low', camera: 'front' },
+  { key: 'side_bend_fp', bucket: 'Posture', name: 'Torso Side Bend · FP', def: 'Torso lean: + toward glove side, − toward arm side', unit: '°', elite: -2, per1: 12.66, dir: 'near', importance: 'Low', camera: 'front' },
   { key: 'shoulder_abd_fp', bucket: 'Arm Action', name: 'Shoulder Abduction · FP', def: 'Elbow height vs. shoulder line', unit: '°', elite: 84, per1: 25.29, dir: 'near', importance: 'Low', camera: 'front' },
   { key: 'cog_velo', bucket: 'CoG', name: 'Max CoG Velo', def: 'Hip speed into FP', unit: ' m/s', elite: 2.72, per1: 0.35, dir: 'more', importance: 'Med', camera: 'side' },
   { key: 'stride', bucket: 'Block', name: 'Stride Length', def: 'Rubber to lead ankle, % of height', unit: '%', elite: 78, per1: 7, dir: 'more', importance: 'High', camera: 'side' },
@@ -288,6 +288,17 @@ export function offFrame(c: Clip, i: number) {
 }
 
 export const fmt = (m: MetricDef, v: number | null | undefined) => (v == null || !isFinite(v) ? '–' : m.unit === ' m/s' ? `${v.toFixed(2)} m/s` : `${Math.round(v)}${m.unit}`)
+/** mph rounded to the nearest 0.5: phone video is good to about ±0.5 mph per measurement */
+export const mph5 = (x: number) => Math.round(x * 2) / 2
+/** Short: "1.5" (rounded); 0 when under 0.25 */
+export const mphShort = (x: number) => mph5(x).toFixed(1)
+/** Range for the open rows: "about 1–1.5 mph" */
+export const mphRange = (x: number) => {
+  if (x < 0.25) return 'under 0.5 mph'
+  const lo = Math.max(0, mph5(x) - 0.5)
+  const hi = mph5(x) + 0.5
+  return `about ${lo === 0 ? '0' : lo.toFixed(1).replace('.0', '')}–${hi.toFixed(1).replace('.0', '')} mph`
+}
 export const fmtElite = (m: MetricDef) => (m.unit === ' m/s' ? `${m.elite.toFixed(2)}` : `${m.elite}${m.unit}`)
 
 export const KEY_LEGEND = 'FP = foot plant · BR = ball release · PKH = peak knee height'
@@ -342,10 +353,10 @@ export function planWhy(r: MechResult, date: string) {
     .map((m) => ({ m, v: r.metrics[m.key], l: mphLost(m, r.metrics[m.key]) }))
     .filter((x) => x.l != null && x.l > 0)
     .sort((a, b) => (b.l || 0) - (a.l || 0))
-    .map((x) => `${x.m.name}: ${fmt(x.m, x.v)} vs. 90 mph avg ${fmtElite(x.m)} (est. −${(x.l || 0).toFixed(1)} mph)`)
+    .map((x) => `${x.m.name}: ${fmt(x.m, x.v)} vs. 90 mph avg ${fmtElite(x.m)} (est. ${mphRange(x.l || 0)})`)
   const flags = FLAGS.filter((f) => f.on(r)).map((f) => f.name)
   const rollIn = r.drills.some((d) => d.name.includes('Roll In')) ? ' Screen hip rotation before roll-ins (they don’t fit every hip).' : ''
-  return `From the ${date} Mechanics Check. ${bucket.name} costs about ${bucket.mph.toFixed(1)} mph. ${lines.join('; ')}.${flags.length ? ` Flags: ${flags.join(', ')}.` : ''}${rollIn}`
+  return `From the ${date} Mechanics Check. ${bucket.name} costs ${mphRange(bucket.mph)}. ${lines.join('; ')}.${flags.length ? ` Flags: ${flags.join(', ')}.` : ''}${rollIn}`
 }
 
 // ---- Tread / ASMI / Generals checkpoints, shown inside each bucket next to Driveline's graded numbers (no mph) ----
@@ -426,7 +437,7 @@ export const BUCKET_INFO: Record<Bucket, { what: string; why: string; weight: st
 /** Tap-to-open detail for each graded measurement. rank = where it falls among the 20 lab measurements in the 90 mph velo model (1 = most important). */
 export const METRIC_INFO: Record<MetricKey, { how: string; why: string; rank?: number }> = {
   torso_tilt_fp: { rank: 15, how: 'Angle of the line from mid-hips to mid-shoulders vs. straight up, at foot plant, from Phone Location #1. Positive = leaning toward home.', why: 'Leaning toward home too early uses up forward tilt before the arm gets there. 90 mph pitchers land nearly upright and tilt forward late, near release.' },
-  side_bend_fp: { rank: 19, how: 'Torso lean toward the glove side vs. straight up, at foot plant, from Phone Location #2.', why: 'A big lean to the glove side at foot plant usually means the torso is already tipping over instead of staying stacked for the turn.' },
+  side_bend_fp: { rank: 19, how: 'Torso lean vs. straight up at foot plant, from Phone Location #2. Plus = toward the glove side, minus = toward the arm side. 90 mph pitchers are nearly straight, a hair toward the arm side.', why: 'A big lean to the glove side at foot plant usually means the torso is already tipping over instead of staying stacked for the turn.' },
   torso_rot_fp: { how: 'How open the shoulders look at foot plant (2D estimate).', why: 'Turning the chest toward home before the foot lands spends rotation early.' },
   counter_rot: { how: 'How far the back turns toward the hitter before foot plant (2D estimate).', why: 'Coiling stores turn that the torso can use later.' },
   shoulder_abd_fp: { rank: 17, how: 'Angle between the torso line and the throwing upper arm at foot plant, from Phone Location #2. About 90° = elbow level with the shoulders.', why: 'An elbow near shoulder height at foot plant keeps the arm on time. Too low (arm drag) makes the arm late; too high strains the shoulder.' },
