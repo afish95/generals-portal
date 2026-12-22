@@ -84,10 +84,11 @@ export function bucketResults(vals: Metrics): BucketResult[] {
 
 /** The player's bucket: the most mph lost; a close call (within 0.2 mph) goes to Driveline's higher-ranked model. */
 export function pickBucket(rs: BucketResult[]): BucketResult | null {
-  // Driveline's way: the focus is the lowest-scoring area (under 100); a tie (within 2 points) goes to the higher velo rank
-  const live = rs.filter((r) => r.measured > 0 && r.score < 100 && r.mph > 0)
+  // Focus order (Coach): 1) the area costing the most top-end velo, 2) then the lowest 100+ score,
+  // 3) then Driveline's velo rank. mph within 0.25 counts as a tie (phone video is good to about ±0.5).
+  const live = rs.filter((r) => r.measured > 0 && r.mph > 0)
   if (!live.length) return null
-  return [...live].sort((a, b) => (Math.abs(a.score - b.score) <= 2 ? a.velo - b.velo : a.score - b.score))[0]
+  return [...live].sort((a, b) => (Math.abs(b.mph - a.mph) > 0.25 ? b.mph - a.mph : a.score !== b.score ? a.score - b.score : a.velo - b.velo))[0]
 }
 
 // ---- Drill picks (Driveline Drill Scores: positions → drills; the two highest totals win) ----
