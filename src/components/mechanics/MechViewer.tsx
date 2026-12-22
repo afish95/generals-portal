@@ -22,7 +22,7 @@ export default function MechViewer({ athleteId, athleteName, initialId, onClose 
     let off = false
     createClient()
       .from('mechanics_checks')
-      .select('id, created_at, height_in, throws, bucket, ceiling_mph, metrics, extras, drills, skeleton')
+      .select('id, created_at, height_in, throws, bucket, ceiling_mph, metrics, extras, drills')
       .eq('athlete_id', athleteId)
       .order('created_at', { ascending: false })
       .limit(20)
@@ -39,9 +39,21 @@ export default function MechViewer({ athleteId, athleteName, initialId, onClose 
     }
   }, [athleteId])
 
-  const cur = list?.find((c) => c.id === id) || null
-  const side = useMemo(() => (cur?.skeleton?.side ? { clip: unpackClip(cur.skeleton.side), ev: cur.skeleton.side.ev } : null), [cur])
-  const back = useMemo(() => (cur?.skeleton?.front ? { clip: unpackClip(cur.skeleton.front), ev: cur.skeleton.front.ev } : undefined), [cur])
+  // Skeletons are the heavy part: load only the one being looked at
+  const [skel, setSkel] = useState<Record<number, SavedCheck['skeleton'] | null>>({})
+  useEffect(() => {
+    if (id == null || skel[id] !== undefined) return
+    createClient()
+      .from('mechanics_checks')
+      .select('skeleton')
+      .eq('id', id)
+      .maybeSingle()
+      .then(({ data }) => setSkel((m) => ({ ...m, [id]: (data as { skeleton?: SavedCheck['skeleton'] } | null)?.skeleton ?? null })))
+  }, [id, skel])
+  const base = list?.find((c) => c.id === id) || null
+  const cur = base ? { ...base, skeleton: skel[base.id] ?? undefined } : null
+  const side = useMemo(() => (cur?.skeleton?.side ? { clip: unpackClip(cur.skeleton.side), ev: cur.skeleton.side.ev } : null), [cur?.skeleton])
+  const back = useMemo(() => (cur?.skeleton?.front ? { clip: unpackClip(cur.skeleton.front), ev: cur.skeleton.front.ev } : undefined), [cur?.skeleton])
 
   return createPortal(
     <div className="fixed inset-0 z-[70] overflow-y-auto overscroll-contain bg-slate-100 text-slate-900">
