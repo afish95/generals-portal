@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { ChevronDown, ChevronRight, Info, Play, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
-import VideoEmbed from '@/components/library/VideoEmbed'
+import VideoEmbed, { VideoThumb } from '@/components/library/VideoEmbed'
 import { BUCKET_INFO, BUCKETS, CHECK_INFO, CHECKS, FLAG_INFO, METRIC_INFO, DRILL_LIBRARY, KEY_LEGEND, LOOK_FOR, METRICS, flagsOn, fmt, fmtElite, mphLost, mphRange, mphShort, summarize, treadDrills, type DrillName, type Importance, type MechResult } from '@/lib/mechanics'
 
 const IMP: Record<Importance, string> = { High: 'bg-red-100 text-red-700', Med: 'bg-amber-100 text-amber-700', Low: 'bg-slate-200 text-slate-600' }
@@ -37,14 +37,14 @@ const Icon = ({ k }: { k: string }) => (
     <path d={ICON[k] || 'M10 10 m-3 0 a3 3 0 1 0 6 0 a3 3 0 1 0 -6 0'} />
   </svg>
 )
-type Lib = { id: number; name: string; video_url: string | null }
+type Lib = { id: number; name: string; video_url: string | null; notes?: string | null; default_sets?: string | null; default_reps?: string | null; default_seconds?: string | null }
 
 /** Find the library drill for each drill name */
 export async function libraryFor(names: DrillName[], extra: string[] = []): Promise<Map<string, Lib>> {
   const want = [...names.flatMap((n) => DRILL_LIBRARY[n]), ...extra]
   const out = new Map<string, Lib>()
   if (!want.length) return out
-  const { data } = await createClient().from('exercises').select('id, name, video_url').in('name', want)
+  const { data } = await createClient().from('exercises').select('id, name, video_url, notes, default_sets, default_reps, default_seconds').in('name', want)
   const rows = (data as Lib[]) || []
   names.forEach((n) => {
     const hit = DRILL_LIBRARY[n].map((w) => rows.find((r) => r.name === w)).find(Boolean)
@@ -62,6 +62,7 @@ export default function MechReport({
   name,
   date,
   onReplay,
+  onVelo,
   onSave,
   saving = false,
   saved = false,
@@ -70,15 +71,16 @@ export default function MechReport({
   name: string
   date: string
   onReplay?: () => void
+  onVelo?: (mph: number | undefined) => void
   onSave?: () => void
   saving?: boolean
   saved?: boolean
 }) {
   const [mode, setMode] = useState<'simple' | 'details'>('simple')
   const [lib, setLib] = useState<Map<string, Lib>>(new Map())
-  const [play, setPlay] = useState<Lib | null>(null)
   const [info, setInfo] = useState<string | null>(null)
   const [open, setOpen] = useState<string | null>(null)
+  const [drillsOpen, setDrillsOpen] = useState(false)
   const tog = (k: string) => setOpen(open === k ? null : k)
   const { buckets, bucket } = summarize(result)
   const ordered = [...buckets].sort((a, b) => a.velo - b.velo)
@@ -109,6 +111,57 @@ export default function MechReport({
             <div className="text-xl font-black text-orange-700 tabular-nums">{bucket ? `−${mphShort(bucket.mph)}` : '0.0'} <span className="text-xs">mph</span></div>
           </div>
         </div>
+        {(() => {
+          const total = buckets.filter((b) => b.measured).reduce((a, b) => a + b.mph, 0)
+          const v = result.extras.velo
+          return (
+            <div className="mt-2 rounded-2xl bg-white/12 border border-white/20 px-4 py-3">
+              {v ? (
+                <div className="flex items-end gap-3">
+                  <div>
+                    <div className="text-[10px] font-extrabold tracking-wider text-blue-200">NOW</div>
+                    <div className="text-2xl font-black tabular-nums">
+                      {v.toFixed(1).replace('.0', '')} <span className="text-xs">mph</span>
+                    </div>
+                  </div>
+                  <span className="pb-1.5 text-blue-200 font-black">→</span>
+                  <div className="flex-1">
+                    <div className="text-[10px] font-extrabold tracking-wider text-blue-200">CEILING · MEASURED</div>
+                    <div className="text-2xl font-black tabular-nums">
+                      ~{(Math.round((v + total) * 2) / 2).toFixed(1).replace('.0', '')} <span className="text-xs">mph</span>
+                    </div>
+                  </div>
+                  {onVelo && (
+                    <button type="button" onClick={() => onVelo(undefined)} className="pb-1 text-xs font-extrabold text-blue-200 underline cursor-pointer">
+                      Edit
+                    </button>
+                  )}
+                </div>
+              ) : onVelo ? (
+                <label className="flex items-center gap-3">
+                  <span className="flex-1 text-sm font-extrabold">Pitch velo<span className="block text-[11px] font-semibold text-blue-200">Adds now vs. ceiling</span></span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={30}
+                    max={105}
+                    step="0.1"
+                    placeholder="mph"
+                    aria-label="Pitch velo in mph"
+                    onBlur={(e) => {
+                      const n = Number(e.target.value)
+                      if (n >= 30 && n <= 105) onVelo(n)
+                    }}
+                    className="w-24 h-11 rounded-xl bg-white text-slate-900 text-lg font-black text-center"
+                  />
+                </label>
+              ) : (
+                <div className="text-sm font-extrabold">All measured areas: −{mphShort(total)} mph</div>
+              )}
+              {v ? <div className="mt-1.5 text-[11px] font-semibold text-blue-100">If the 6 measured mechanics reach the 90 mph avg (all areas −{mphShort(total)} mph). Not a lab ceiling.</div> : null}
+            </div>
+          )
+        })()}
         <div className="mt-3 grid grid-cols-2 gap-1 p-1 rounded-xl bg-white/15">
           {(['simple', 'details'] as const).map((m) => (
             <button key={m} type="button" onClick={() => setMode(m)} className={`h-9 rounded-lg text-sm font-black cursor-pointer ${mode === m ? 'bg-white text-[#1746b8]' : 'text-white'}`}>
@@ -330,41 +383,74 @@ export default function MechReport({
           </button>
         )}
 
-        <div className="text-[11px] font-black tracking-wider text-slate-600 px-1 pt-1">DRILLS</div>
-        {result.drills.length ? (
-          <div className="grid grid-cols-2 gap-2">
-            {result.drills.map((d) => {
-              const hit = lib.get(d.name)
-              return (
-                <button key={d.name} type="button" onClick={() => hit?.video_url && setPlay(hit)} className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-[#0b1c4d] text-white text-left cursor-pointer">
-                  <span className="w-9 h-9 shrink-0 rounded-lg bg-[#1746b8] flex items-center justify-center">
-                    <Play className="w-4 h-4" fill="currentColor" />
-                  </span>
-                  <span className="text-sm font-extrabold leading-tight">{show(hit?.name || d.name)}</span>
-                </button>
-              )
-            })}
-          </div>
-        ) : tread.length ? (
-          <div className="grid grid-cols-2 gap-2">
-            {tread.map((n) => {
-              const hit = lib.get(n)
-              return (
-                <button key={n} type="button" onClick={() => hit?.video_url && setPlay(hit)} className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-[#0b1c4d] text-white text-left cursor-pointer">
-                  <span className="w-9 h-9 shrink-0 rounded-lg bg-violet-600 flex items-center justify-center">
-                    <Play className="w-4 h-4" fill="currentColor" />
-                  </span>
-                  <span className="text-sm font-extrabold leading-tight">
-                    {show(n)}
-                    <span className="block text-[10px] font-black text-blue-200">COACH APPROVES</span>
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        ) : (
-          <div className="rounded-2xl border-[1.5px] border-dashed border-slate-300 bg-white px-3.5 py-3 text-sm font-extrabold text-slate-600">Coach Assigns</div>
-        )}
+        {(() => {
+          const list: { key: string; label: string; hit?: Lib }[] = result.drills.length
+            ? result.drills.map((d) => ({ key: d.name, label: show(lib.get(d.name)?.name || d.name), hit: lib.get(d.name) }))
+            : tread.map((n) => ({ key: n, label: show(lib.get(n)?.name || n), hit: lib.get(n) }))
+          if (!list.length) return <div className="rounded-2xl border-[1.5px] border-dashed border-slate-300 bg-white px-3.5 py-3 text-sm font-extrabold text-slate-600">Drills: Coach Assigns</div>
+          return (
+            <>
+              <button type="button" onClick={() => setDrillsOpen(true)} className="w-full flex items-center gap-3 p-3 rounded-2xl bg-[#0b1c4d] text-white text-left cursor-pointer">
+                <span className="flex -space-x-3">
+                  {list.slice(0, 3).map((d) => (
+                    <VideoThumb key={d.key} url={d.hit?.video_url} className="w-12 h-9 ring-2 ring-[#0b1c4d]" />
+                  ))}
+                </span>
+                <span className="flex-1">
+                  <span className="block text-[15px] font-extrabold">See Your Recommended Drills</span>
+                  <span className="block text-xs font-semibold text-blue-200">{list.map((d) => d.label).join(' · ')}</span>
+                </span>
+                <ChevronRight className="w-5 h-5" />
+              </button>
+              {drillsOpen && (
+                <div className="fixed inset-0 z-[85] bg-black/50 flex items-end justify-center" onClick={() => setDrillsOpen(false)}>
+                  <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto overscroll-contain bg-[#f2f2f7] rounded-t-3xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Recommended Drills">
+                    <div className="sticky top-0 z-10 bg-[#f2f2f7]/95 backdrop-blur px-4 pt-3 pb-2">
+                      <div className="mx-auto w-10 h-1.5 rounded-full bg-slate-300 mb-2" />
+                      <div className="flex items-center">
+                        <div className="flex-1">
+                          <div className="text-[13px] font-semibold text-[#8e8e93]">{bucket ? `For ${bucket.name}` : 'For You'}</div>
+                          <div className="text-2xl font-bold tracking-tight">Recommended Drills</div>
+                        </div>
+                        <button type="button" aria-label="Close" onClick={() => setDrillsOpen(false)} className="w-9 h-9 rounded-full bg-[#e5e5ea] flex items-center justify-center cursor-pointer">
+                          <X className="w-[18px] h-[18px]" strokeWidth={2.5} />
+                        </button>
+                      </div>
+                      <div className="flex gap-2 mt-2 overflow-x-auto no-scrollbar">
+                        {list.map((d) => (
+                          <a key={d.key} href={`#drill-${d.key.replace(/\W+/g, '-')}`} className="shrink-0 flex items-center gap-2 pl-1 pr-3 py-1 rounded-xl bg-white text-[13px] font-semibold">
+                            <VideoThumb url={d.hit?.video_url} className="w-10 h-7" />
+                            {d.label}
+                          </a>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="px-4 pb-8 pt-1 space-y-4">
+                      {list.map((d) => {
+                        const h = d.hit
+                        const dose = h ? [h.default_sets && `${h.default_sets} sets`, h.default_reps && `${h.default_reps} reps`, h.default_seconds && `${h.default_seconds} sec`].filter(Boolean).join(' · ') : ''
+                        return (
+                          <section key={d.key} id={`drill-${d.key.replace(/\W+/g, '-')}`} className="bg-white rounded-2xl overflow-hidden scroll-mt-36">
+                            {h?.video_url ? <VideoEmbed url={h.video_url} title={d.label} /> : <div className="aspect-video bg-slate-200 flex items-center justify-center text-sm font-semibold text-slate-500">Video coming soon</div>}
+                            <div className="p-4">
+                              <div className="text-lg font-bold">{d.label}</div>
+                              {dose && <div className="text-sm font-semibold text-[#1746b8] mt-0.5">{dose}</div>}
+                              {h?.notes ? (
+                                <p className="text-[15px] text-slate-700 leading-relaxed mt-2 whitespace-pre-line">{h.notes.replace(/; (?=\d\)|Heat Zone|\*\*)/g, '\n')}</p>
+                              ) : (
+                                <p className="text-sm text-slate-400 mt-2">{h ? 'No instructions saved yet.' : 'Not in the drill library yet. Coach will add it.'}</p>
+                              )}
+                            </div>
+                          </section>
+                        )
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </>
+          )
+        })()}
 
         {onSave && (
           <button type="button" onClick={onSave} disabled={saving || saved} data-saved={saved ? '' : undefined} className={`w-full h-12 rounded-2xl text-white text-[15px] font-extrabold cursor-pointer ${saved ? 'bg-emerald-600' : 'bg-[#1746b8]'} disabled:cursor-default`}>
@@ -374,19 +460,6 @@ export default function MechReport({
         <p className="text-[10px] font-semibold text-slate-500 text-center px-2">You / 90 mph avg · mph rounded to 0.5, good to about ±0.5 each · velo left counts only the 6 measured · rows without mph are checkpoints · {KEY_LEGEND}</p>
       </div>
 
-      {play && (
-        <div className="fixed inset-0 z-[80] bg-black/70 flex items-end sm:items-center justify-center" onClick={() => setPlay(null)}>
-          <div className="w-full max-w-lg bg-white rounded-t-3xl sm:rounded-3xl p-4" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center gap-2 mb-3">
-              <div className="flex-1 text-base font-black">{show(play.name)}</div>
-              <button type="button" aria-label="Close" onClick={() => setPlay(null)} className="w-9 h-9 rounded-full bg-slate-100 flex items-center justify-center cursor-pointer">
-                <X className="w-[18px] h-[18px]" strokeWidth={2.5} />
-              </button>
-            </div>
-            <VideoEmbed url={play.video_url} title={play.name} />
-          </div>
-        </div>
-      )}
     </div>
   )
 }
