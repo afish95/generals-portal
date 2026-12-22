@@ -17,7 +17,7 @@ import { useCohorts } from './training/useCohorts'
 
 type Tile = 'mech' | 'combine' | 'arsenals' | 'leaders' | 'prs' | 'pct' | 'trends' | 'tools'
 const TILE_KEY = 'generals.trainingTile'
-const TITLES: Record<Tile, string> = { mech: 'Mechanics Check', combine: 'Generals Combine', arsenals: 'Pitching Arsenals', leaders: 'Leaderboards', prs: 'PR Wall', pct: 'Percentile Charts', trends: 'Program Trends', tools: 'Training Tools' }
+const TITLES: Record<Tile, string> = { mech: 'Mechanics Check', combine: 'Strength Combine', arsenals: 'Pitching Arsenals', leaders: 'Leaderboards', prs: 'PR Wall', pct: 'Percentile Charts', trends: 'Program Trends', tools: 'Training Tools' }
 
 /** Stats → Training for coaches: a tile home, each tile opening one training view */
 export default function CoachTrainingStats({ myId }: { myId: string }) {
@@ -116,8 +116,8 @@ function TileHome({ open }: { open: (t: Tile) => void }) {
         <button type="button" onClick={() => open('combine')} className={`${card} col-span-2 flex items-center gap-3.5`}>
           <div className="w-11 h-11 rounded-2xl bg-blue-50 flex items-center justify-center shrink-0"><Dumbbell className="w-6 h-6 text-[#1746b8]" /></div>
           <div className="flex-1 min-w-0">
-            <div className="text-base font-black text-slate-900">Generals Combine</div>
-            <div className={sub}>Power, strength and speed vs the team</div>
+            <div className="text-base font-black text-slate-900">Strength Combine</div>
+            <div className={sub}>Players log it. 0–100 scores vs the team</div>
           </div>
           <ChevronLeft className="w-5 h-5 rotate-180 text-slate-300" />
         </button>

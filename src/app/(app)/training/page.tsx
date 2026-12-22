@@ -19,6 +19,7 @@ import TrainingOverview from '@/components/training/TrainingOverview'
 import WeekAtAGlance from '@/components/training/WeekAtAGlance'
 import StatLogCard from '@/components/training/StatLogCard'
 import TrainingPercentiles from '@/components/training/TrainingPercentiles'
+import StrengthCombineCard from '@/components/combine/StrengthCombineCard'
 import { celebratePr } from '@/lib/celebrate'
 import { PointBubble, buzz } from '@/components/points/PointBurst'
 import { withPointsDelta } from '@/lib/pointsDelta'
@@ -96,6 +97,7 @@ export default function TrainingPage() {
 
       {tab === 'overview' && (
         <>
+          {!profile.is_alumni && <StrengthCombineCard athleteId={profile.id} name={profile.full_name} />}
           <TrainingOverview athleteId={profile.id} position={profile.position_group} key={`ov-${refreshKey}`} />
           <ArsenalCard athleteId={profile.id} />
           <ProfileCard athleteId={profile.id} position={profile.position_group} />

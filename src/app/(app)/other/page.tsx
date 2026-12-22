@@ -13,7 +13,6 @@ import SocialLinks from '@/components/SocialLinks'
 import ChangePassword from '@/components/ChangePassword'
 import { signOutSafely } from '@/components/OfflineStatus'
 import InviteParentCard from '@/components/parent/InviteParentCard'
-import MyCombine from '@/components/combine/MyCombine'
 import TrainingTools from '@/components/training/TrainingTools'
 import { CalendarSync, MyTeams } from '@/components/staff/StaffExtras'
 import ToolRunnerSheet from '@/components/training/ToolRunnerSheet'
@@ -80,7 +79,6 @@ export default function OtherPage() {
         </div>
       </section>
       )}
-      {!isCoach && !isParent && !isStaff && <MyCombine athleteId={profile.id} name={profile.full_name} />}
       {/* Coaches run the bullpen tools for a chosen player */}
       {isCoach && !isStaff && !viewAs.active && (
         <section className="space-y-2">
