@@ -44,6 +44,16 @@ export function mphLost(m: MetricDef, v: number | null | undefined) {
   return Math.max(0, gap) / m.per1
 }
 
+/**
+ * mph above (+) or below (−) the 90 mph median, the way Driveline's model pages count "velocity added":
+ * better than the median earns credit. "Near" measurements (tilt, side bend, elbow height) can't beat the target.
+ */
+export function mphAdded(m: MetricDef, v: number | null | undefined) {
+  if (v == null || !isFinite(v)) return null
+  const d = m.dir === 'more' ? v - m.elite : m.dir === 'less' ? m.elite - v : -Math.abs(v - m.elite)
+  return d / m.per1
+}
+
 export type Metrics = Partial<Record<MetricKey, number>>
 export type BucketResult = { name: Bucket; mph: number; score: number; velo: number; ae: number; measured: number }
 
@@ -51,16 +61,21 @@ export function bucketResults(vals: Metrics): BucketResult[] {
   return BUCKETS.map((b) => {
     const ms = METRICS.filter((m) => m.bucket === b.name)
     let mph = 0
+    let added = 0
     let measured = 0
     ms.forEach((m) => {
       const l = mphLost(m, vals[m.key])
-      if (l != null) {
+      const a = mphAdded(m, vals[m.key])
+      if (l != null && a != null) {
         mph += l
+        added += a
         measured++
       }
     })
     mph = Math.round(mph * 10) / 10
-    return { name: b.name, mph, score: Math.round(100 - b.ptsPerMph * mph), velo: b.velo, ae: b.ae, measured }
+    // Driveline-style score: 100 + points per mph × mph added, so beating the median scores over 100 (e.g. 117)
+    const score = Math.round(Math.max(50, Math.min(150, 100 + b.ptsPerMph * added)))
+    return { name: b.name, mph, score, velo: b.velo, ae: b.ae, measured }
   })
 }
 

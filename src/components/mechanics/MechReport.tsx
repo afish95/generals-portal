@@ -480,7 +480,7 @@ export function Spider({ scores }: { scores: Record<string, number> }) {
   const cy = 140
   const R = 100
   const lo = 70
-  const hi = 120
+  const hi = 130
   const r = (s: number) => ((Math.max(lo, Math.min(hi, s)) - lo) / (hi - lo)) * R
   const pt = (s: number, a: number) => [cx + r(s) * Math.cos((a * Math.PI) / 180), cy + r(s) * Math.sin((a * Math.PI) / 180)]
   const poly = (f: (n: string) => number) => axes.map(([n, a]) => pt(f(n), a).map((v) => v.toFixed(1)).join(',')).join(' ')
@@ -498,7 +498,7 @@ export function Spider({ scores }: { scores: Record<string, number> }) {
         </span>
       </div>
       <svg viewBox="0 0 300 276" className="w-full max-w-[300px] mx-auto block" role="img" aria-label={`Spider chart of estimated scores: ${axes.map(([n]) => `${n} ${scores[n] ?? '–'}`).join(', ')}; elite is 100`}>
-        {[80, 90, 100, 110, 120].map((v) => (
+        {[80, 90, 100, 110, 120, 130].map((v) => (
           <polygon key={v} points={poly(() => v)} fill="none" stroke={v === 100 ? '#64748b' : '#e2e8f0'} strokeWidth={v === 100 ? 1.5 : 1} />
         ))}
         {axes.map(([n, a]) => {
@@ -523,7 +523,7 @@ export function Spider({ scores }: { scores: Record<string, number> }) {
           </div>
         ))}
       </div>
-      <div className="text-[10px] font-semibold text-slate-500 text-center mt-1.5">100 = 90 mph avg on what the app measures · not the same scale as a lab report</div>
+      <div className="text-[10px] font-semibold text-slate-500 text-center mt-1.5">100 = 90 mph avg · over 100 = better than the 90 mph avg · based on the 6 measured</div>
     </section>
   )
 }
