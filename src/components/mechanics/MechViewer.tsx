@@ -40,7 +40,7 @@ export default function MechViewer({ athleteId, athleteName, initialId, onClose 
   }, [athleteId])
 
   // Skeletons are the heavy part: load only the one being looked at
-  const [skel, setSkel] = useState<Record<number, SavedCheck['skeleton']>>({})
+  const [skel, setSkel] = useState<Record<number, SavedCheck['skeleton'] | null>>({})
   useEffect(() => {
     if (id == null || skel[id] !== undefined) return
     createClient()
@@ -52,7 +52,7 @@ export default function MechViewer({ athleteId, athleteName, initialId, onClose 
   }, [id, skel])
   const base = list?.find((c) => c.id === id) || null
   const cur = base ? { ...base, skeleton: skel[base.id] ?? undefined } : null
-  const side = useMemo(() => (cur?.skeleton?.side ? { clip: unpackClip(cur.skeleton.side), ev: cur.skeleton.side.ev } : null), [cur])
+  const side = useMemo(() => (cur?.skeleton?.side ? { clip: unpackClip(cur.skeleton.side), ev: cur.skeleton.side.ev } : null), [cur?.skeleton])
   const back = useMemo(() => (cur?.skeleton?.front ? { clip: unpackClip(cur.skeleton.front), ev: cur.skeleton.front.ev } : undefined), [cur?.skeleton])
 
   return createPortal(
