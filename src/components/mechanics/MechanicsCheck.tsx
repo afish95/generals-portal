@@ -60,6 +60,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [confirmX, setConfirmX] = useState(false)
+  const [velo, setVelo] = useState('')
   /** X asks first, unless the report is already saved */
   const requestClose = () => (saved ? onClose() : setConfirmX(true))
   /** Back one step; marks go back one moment at a time */
@@ -275,6 +276,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
         tilt_pkh: so.tilt_pkh,
         tilt_br: so.tilt_br,
         knee_fp: so.knee_fp,
+        velo: Number(velo) >= 30 && Number(velo) <= 105 ? Number(velo) : undefined,
         raw: { cog_velo: so.cog_velo ?? null, shoulder_abd_fp: fo.shoulder_abd_fp ?? null, stride: so.stride ?? null, knee_ext: so.knee_ext ?? null, torso_tilt_fp: so.torso_tilt_fp ?? null, side_bend_fp: fo.side_bend_fp ?? null, pkh_br: so.pkh_br ?? null },
         missing: {
           ...(metrics.cog_velo == null && {
@@ -468,6 +470,24 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
             </button>
           ) : (
             <>
+              <label className="flex items-center gap-3 bg-white rounded-xl px-4 py-2 mb-2">
+                <span className="flex-1 text-base">
+                  Pitch velo
+                  <span className="block text-[13px] text-[#8e8e93]">The pitch in these videos · optional</span>
+                </span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  min={30}
+                  max={105}
+                  step="0.1"
+                  placeholder="mph"
+                  aria-label="Pitch velo in mph"
+                  value={velo}
+                  onChange={(e) => setVelo(e.target.value)}
+                  className="w-24 h-10 rounded-lg bg-[#f2f2f7] text-[17px] font-semibold text-center"
+                />
+              </label>
               {(side || front) && (
                 <div className="bg-white rounded-xl overflow-hidden divide-y divide-[#d1d1d6]/70 [&>*]:ml-4 mb-2">
                   {(['side', 'front'] as const).map((k) => {
@@ -597,7 +617,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
           <CloseX onClick={requestClose} tone="dark" />
         </div>
         {err && <div className="mx-3.5 mt-3 rounded-2xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-sm font-bold text-red-800">{err}</div>}
-        <MechReport result={result} name={athleteName} date={today()} onReplay={() => setStep('replay')} onSave={save} saving={saving} saved={saved} />
+        <MechReport result={result} name={athleteName} date={today()} onReplay={() => setStep('replay')} onVelo={saved ? undefined : (mph) => (setVelo(mph ? String(mph) : ''), setResult({ ...result, extras: { ...result.extras, velo: mph } }))} onSave={save} saving={saving} saved={saved} />
         {step === 'replay' && clips && ev && (
           <MechReplay
             clip={clips.side}

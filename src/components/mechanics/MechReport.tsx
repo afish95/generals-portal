@@ -62,6 +62,7 @@ export default function MechReport({
   name,
   date,
   onReplay,
+  onVelo,
   onSave,
   saving = false,
   saved = false,
@@ -70,6 +71,7 @@ export default function MechReport({
   name: string
   date: string
   onReplay?: () => void
+  onVelo?: (mph: number | undefined) => void
   onSave?: () => void
   saving?: boolean
   saved?: boolean
@@ -109,6 +111,57 @@ export default function MechReport({
             <div className="text-xl font-black text-orange-700 tabular-nums">{bucket ? `−${mphShort(bucket.mph)}` : '0.0'} <span className="text-xs">mph</span></div>
           </div>
         </div>
+        {(() => {
+          const total = buckets.filter((b) => b.measured).reduce((a, b) => a + b.mph, 0)
+          const v = result.extras.velo
+          return (
+            <div className="mt-2 rounded-2xl bg-white/12 border border-white/20 px-4 py-3">
+              {v ? (
+                <div className="flex items-end gap-3">
+                  <div>
+                    <div className="text-[10px] font-extrabold tracking-wider text-blue-200">NOW</div>
+                    <div className="text-2xl font-black tabular-nums">
+                      {v.toFixed(1).replace('.0', '')} <span className="text-xs">mph</span>
+                    </div>
+                  </div>
+                  <span className="pb-1.5 text-blue-200 font-black">→</span>
+                  <div className="flex-1">
+                    <div className="text-[10px] font-extrabold tracking-wider text-blue-200">CEILING · MEASURED</div>
+                    <div className="text-2xl font-black tabular-nums">
+                      ~{(Math.round((v + total) * 2) / 2).toFixed(1).replace('.0', '')} <span className="text-xs">mph</span>
+                    </div>
+                  </div>
+                  {onVelo && (
+                    <button type="button" onClick={() => onVelo(undefined)} className="pb-1 text-xs font-extrabold text-blue-200 underline cursor-pointer">
+                      Edit
+                    </button>
+                  )}
+                </div>
+              ) : onVelo ? (
+                <label className="flex items-center gap-3">
+                  <span className="flex-1 text-sm font-extrabold">Pitch velo<span className="block text-[11px] font-semibold text-blue-200">Adds now vs. ceiling</span></span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={30}
+                    max={105}
+                    step="0.1"
+                    placeholder="mph"
+                    aria-label="Pitch velo in mph"
+                    onBlur={(e) => {
+                      const n = Number(e.target.value)
+                      if (n >= 30 && n <= 105) onVelo(n)
+                    }}
+                    className="w-24 h-11 rounded-xl bg-white text-slate-900 text-lg font-black text-center"
+                  />
+                </label>
+              ) : (
+                <div className="text-sm font-extrabold">All measured areas: −{mphShort(total)} mph</div>
+              )}
+              {v ? <div className="mt-1.5 text-[11px] font-semibold text-blue-100">If the 6 measured mechanics reach the 90 mph avg (all areas −{mphShort(total)} mph). Not a lab ceiling.</div> : null}
+            </div>
+          )
+        })()}
         <div className="mt-3 grid grid-cols-2 gap-1 p-1 rounded-xl bg-white/15">
           {(['simple', 'details'] as const).map((m) => (
             <button key={m} type="button" onClick={() => setMode(m)} className={`h-9 rounded-lg text-sm font-black cursor-pointer ${mode === m ? 'bg-white text-[#1746b8]' : 'text-white'}`}>
