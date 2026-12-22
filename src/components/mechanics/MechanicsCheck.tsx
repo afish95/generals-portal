@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronLeft, ChevronRight, Lock, Upload } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Lock, Undo2, Upload } from 'lucide-react'
 import { CloseX } from '@/components/ui'
 import { createClient } from '@/lib/supabase'
 import { notifySaved } from '@/lib/feedback'
-import { analyzeClip, loadPose, probeFps, seek, videoFromFile, type Analyzed, type Diagnosis } from '@/lib/pose'
+import { analyzeClip, loadPose, paintFrame, probeFps, seek, videoFromFile, type Analyzed, type Diagnosis } from '@/lib/pose'
 import {
   findEvents,
   frontMetrics,
@@ -59,6 +59,19 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
   const [result, setResult] = useState<MechResult | null>(null)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [confirmX, setConfirmX] = useState(false)
+  /** X asks first, unless the report is already saved */
+  const requestClose = () => (saved ? onClose() : setConfirmX(true))
+  /** Back one step; marks go back one moment at a time */
+  const goBack = () => {
+    setErr(null)
+    if (step === 'side') setStep('setup')
+    else if (step === 'front') setStep('side')
+    else if (step === 'fix') setStep('front')
+    else if (step === 'mark') mark > 0 ? setMark(mark - 1) : setStep('front')
+    else if (step === 'report') setStep('mark')
+    else if (step === 'replay') setStep('report')
+  }
   const key = `generals.mech.${athleteId}`
   const heightIn = ft * 12 + inch
 
@@ -297,13 +310,21 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     }
   }
 
+  const canBack = step !== 'setup' && step !== 'analyzing'
+  const backBtn = (dark = false) =>
+    canBack ? (
+      <button type="button" onClick={goBack} className={`-ml-2 mr-1 h-9 pl-1 pr-2.5 rounded-full flex items-center gap-0.5 text-[15px] font-semibold cursor-pointer ${dark ? 'text-white' : 'text-[#1746b8]'}`}>
+        <ChevronLeft className="w-5 h-5" strokeWidth={2.5} /> Back
+      </button>
+    ) : null
   const header = (eyebrow: string, title: string, dark = false) => (
     <div className="flex items-center px-4 pb-2" style={{ paddingTop: 'max(16px, env(safe-area-inset-top))' }}>
+      {backBtn(dark)}
       <div className="flex-1">
         {eyebrow && <div className={`text-[11px] font-extrabold tracking-wider ${dark ? 'text-blue-300' : 'text-[#1746b8]'}`}>{eyebrow}</div>}
         <div className="text-2xl font-black tracking-tight">{title}</div>
       </div>
-      <CloseX onClick={onClose} tone={dark ? 'dark' : 'light'} />
+      <CloseX onClick={requestClose} tone={dark ? 'dark' : 'light'} />
     </div>
   )
 
@@ -311,8 +332,11 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
   const iosTop = (eyebrow: string, title: string, sub: string) => (
     <>
       <div className="flex items-center justify-between px-4" style={{ paddingTop: 'max(14px, env(safe-area-inset-top))' }}>
-        <span className="text-[13px] font-semibold text-[#8e8e93]">{eyebrow}</span>
-        <CloseX onClick={onClose} tone="light" />
+        <span className="flex items-center">
+          {backBtn()}
+          <span className="text-[13px] font-semibold text-[#8e8e93]">{eyebrow}</span>
+        </span>
+        <CloseX onClick={requestClose} tone="light" />
       </div>
       <h2 className="text-[32px] font-bold tracking-[-.6px] px-4 pt-1.5 leading-tight">{title}</h2>
       <div className="text-[15px] text-[#3c3c43]/60 px-4 pb-3.5">{sub}</div>
@@ -468,11 +492,6 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
               <p className="text-[13px] text-[#8e8e93] text-center px-4">Pick both clips in your library: the sideways one is #1, the upright one is #2.</p>
             </>
           )}
-          {!isSide && (
-            <button type="button" onClick={() => setStep('side')} className="w-full text-[15px] font-medium text-[#1746b8] py-1.5 cursor-pointer">
-              Back to Phone Location #1
-            </button>
-          )}
         </div>
       </div>
     )
@@ -547,15 +566,15 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
           setEv(e)
         }}
         onNext={() => (mark < MARKS.length - 1 ? setMark(mark + 1) : finish(clips, ev))}
-        onBack={() => setMark(Math.max(0, mark - 1))}
       />
     )
   else if ((step === 'report' || step === 'replay') && result)
     body = (
       <div className="min-h-full bg-slate-100 text-slate-900">
         <div className="bg-[#1746b8] text-white flex items-center px-4" style={{ paddingTop: 'max(12px, env(safe-area-inset-top))' }}>
+          {backBtn(true)}
           <div className="flex-1" />
-          <CloseX onClick={onClose} tone="dark" />
+          <CloseX onClick={requestClose} tone="dark" />
         </div>
         {err && <div className="mx-3.5 mt-3 rounded-2xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-sm font-bold text-red-800">{err}</div>}
         <MechReport result={result} name={athleteName} date={today()} onReplay={() => setStep('replay')} onSave={save} saving={saving} saved={saved} />
@@ -576,6 +595,24 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
   return createPortal(
     <div className="fixed inset-0 z-[70] overflow-y-auto overscroll-contain bg-slate-100">
       {body}
+      {confirmX && (
+        <div className="fixed inset-0 z-[95] bg-black/50 flex items-center justify-center p-8" role="alertdialog" aria-modal="true" aria-labelledby="mech-x-title">
+          <div className="w-full max-w-[290px] bg-white/95 backdrop-blur rounded-[14px] text-center text-black overflow-hidden">
+            <div className="px-4 pt-5 pb-4">
+              <div id="mech-x-title" className="text-[17px] font-semibold">Are You Sure?</div>
+              <p className="text-[13px] text-[#3c3c43] mt-1">Leaving now loses these videos and marks{result ? ' and the unsaved report' : ''}.</p>
+            </div>
+            <div className="grid grid-cols-2 border-t border-[#d1d1d6]">
+              <button type="button" onClick={() => setConfirmX(false)} className="h-11 text-[17px] text-[#1746b8] font-semibold border-r border-[#d1d1d6] cursor-pointer">
+                Stay
+              </button>
+              <button type="button" onClick={onClose} className="h-11 text-[17px] text-[#ff3b30] cursor-pointer">
+                Leave
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {ask && (
         <div className="fixed inset-0 z-[90] bg-black/60 flex items-end sm:items-center justify-center">
           <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 text-slate-900">
@@ -612,7 +649,6 @@ function MarkStep({
   header,
   onChange,
   onNext,
-  onBack,
 }: {
   clips: { side: Clip; front: Clip }
   ev: { side: Events; front: Events }
@@ -622,23 +658,47 @@ function MarkStep({
   header: React.ReactNode
   onChange: (c: { side: Clip; front: Clip }, e: { side: Events; front: Events }) => void
   onNext: () => void
-  onBack: () => void
 }) {
   const m = MARKS[mark]
   const clip = clips[m.view]
   const idx = ev[m.view][m.ev]
   const f = clip.frames[idx]
-  const vref = useRef<HTMLVideoElement | null>(null)
+  const cvs = useRef<HTMLCanvasElement | null>(null)
   const svg = useRef<SVGSVGElement | null>(null)
+  // Undo: every frame step and every dot drag can be taken back
+  const history = useRef<{ clips: { side: Clip; front: Clip }; ev: { side: Events; front: Events } }[]>([])
+  const [undoN, setUndoN] = useState(0)
+  const remember = () => {
+    history.current.push({ clips, ev })
+    setUndoN(history.current.length)
+  }
+  const undo = () => {
+    const h = history.current.pop()
+    setUndoN(history.current.length)
+    if (h) onChange(h.clips, h.ev)
+  }
   const dragK = useRef<number | null>(null)
   const s = sides(throws)
 
+  // The real footage, faded behind the dots: painted from the same video the tracker read
+  const vid = loaded[m.view].video
   useEffect(() => {
-    const v = vref.current
-    if (v && f?.ct != null) seek(v, f.ct)
-  }, [f?.ct, m.view])
+    history.current = []
+    setUndoN(0)
+  }, [mark])
+  useEffect(() => {
+    const v = vid
+    const c = cvs.current
+    if (!v || !c || f?.ct == null) return
+    let off = false
+    seek(v, f.ct).then(() => !off && paintFrame(v, clip.way, c))
+    return () => {
+      off = true
+    }
+  }, [f?.ct, vid, clip.way])
 
   const setIdx = (n: number) => {
+    remember()
     const k = Math.max(0, Math.min(clip.frames.length - 1, n))
     onChange(clips, { ...ev, [m.view]: { ...ev[m.view], [m.ev]: k } })
   }
@@ -682,7 +742,7 @@ function MarkStep({
         ))}
       </div>
       <div className="relative mx-3.5 mt-3 rounded-2xl overflow-hidden bg-black" style={{ aspectRatio: `${clip.width} / ${clip.height}`, maxHeight: '58vh' }}>
-        <video ref={vref} src={loaded[m.view].url} muted playsInline preload="auto" className="absolute inset-0 w-full h-full object-fill" />
+        <canvas ref={cvs} width={Math.round(clip.width * Math.min(1, 900 / Math.max(clip.width, clip.height)))} height={Math.round(clip.height * Math.min(1, 900 / Math.max(clip.width, clip.height)))} className="absolute inset-0 w-full h-full opacity-60" aria-hidden="true" />
         <svg ref={svg} viewBox={`0 0 ${clip.width} ${clip.height}`} className="absolute inset-0 w-full h-full touch-none" onPointerMove={move} onPointerUp={() => (dragK.current = null)} onPointerCancel={() => (dragK.current = null)}>
           {segs.map(([a, b, c], k) => (
             <line key={k} x1={P(a).x} y1={P(a).y} x2={P(b).x} y2={P(b).y} stroke={c} strokeWidth={r * 0.8} strokeLinecap="round" />
@@ -699,6 +759,7 @@ function MarkStep({
               strokeWidth={r * 0.4}
               onPointerDown={(e) => {
                 ;(e.target as Element).setPointerCapture?.(e.pointerId)
+                remember()
                 dragK.current = k
               }}
             />
@@ -717,16 +778,14 @@ function MarkStep({
           <ChevronLeft className="w-5 h-5" />
         </button>
         <span className="text-xs font-extrabold text-slate-300 w-28 text-center">Not the right frame? Step it.</span>
+        <button type="button" aria-label="Undo" disabled={!undoN} onClick={undo} className="h-12 px-3.5 rounded-xl bg-white/10 flex items-center gap-1.5 text-sm font-extrabold cursor-pointer disabled:opacity-35">
+          <Undo2 className="w-[18px] h-[18px]" /> Undo
+        </button>
         <button type="button" aria-label="Forward one frame" onClick={() => setIdx(idx + 1)} className="w-12 h-12 rounded-xl bg-white/10 flex items-center justify-center cursor-pointer">
           <ChevronRight className="w-5 h-5" />
         </button>
       </div>
       <div className="mt-auto p-3.5 flex gap-2" style={{ paddingBottom: 'max(14px, env(safe-area-inset-bottom))' }}>
-        {mark > 0 && (
-          <button type="button" onClick={onBack} className="h-12 px-4 rounded-2xl bg-white/10 font-extrabold cursor-pointer">
-            ‹
-          </button>
-        )}
         <button type="button" onClick={onNext} className="flex-1 h-12 rounded-2xl bg-[#1746b8] text-[15px] font-extrabold cursor-pointer">
           Looks Right ✓
         </button>

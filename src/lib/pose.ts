@@ -255,7 +255,7 @@ export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number
     }
     opts.onProgress?.(Math.min(1, t / D))
   }
-  const clip: Clip = { frames, width: OW, height: OH, fps: fileFps }
+  const clip: Clip = { frames, width: OW, height: OH, fps: fileFps, way: way.name }
   if (tried && black / tried > 0.6) return { clip, diag: diag('decode', `${black} of ${tried} frames came back black`) }
   const found = frames.length / (tried || 1)
   if (frames.length < 10 || found < 0.3) return { clip, diag: diag('nobody', `found in ${Math.round(found * 100)}% of frames${W !== H ? ' · tried 5 ways' : ''}`) }
@@ -281,4 +281,30 @@ export function seek(v: HTMLVideoElement, t: number) {
     v.currentTime = Math.max(0, Math.min(v.duration || t, t))
     setTimeout(done, 800)
   })
+}
+
+/** Paint the video's current frame into a canvas the same way the tracker read it (so dots line up on iPhone) */
+export function paintFrame(v: HTMLVideoElement, way: string | undefined, out: HTMLCanvasElement) {
+  const g = out.getContext('2d')
+  if (!g) return
+  if (!way || way === 'as-is') {
+    g.drawImage(v, 0, 0, out.width, out.height)
+    return
+  }
+  const src = document.createElement('canvas')
+  src.width = out.height
+  src.height = out.width
+  const sg = src.getContext('2d')
+  if (!sg) return
+  sg.drawImage(v, 0, 0, src.width, src.height)
+  g.save()
+  if (way.endsWith('right')) {
+    g.translate(out.width, 0)
+    g.rotate(Math.PI / 2)
+  } else {
+    g.translate(0, out.height)
+    g.rotate(-Math.PI / 2)
+  }
+  g.drawImage(src, 0, 0)
+  g.restore()
 }
