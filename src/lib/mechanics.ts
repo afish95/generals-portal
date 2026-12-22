@@ -137,10 +137,12 @@ export function pickDrills(v: Metrics): { name: DrillName; score: number }[] {
 export const LM = { nose: 0, lSh: 11, rSh: 12, lEl: 13, rEl: 14, lWr: 15, rWr: 16, lHip: 23, rHip: 24, lKn: 25, rKn: 26, lAn: 27, rAn: 28, lHeel: 29, rHeel: 30, lToe: 31, rToe: 32 }
 /** Joints we keep per frame (saved skeleton is just these) */
 export const KEEP = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32]
-export type Pt = { x: number; y: number; z?: number; v?: number }
+/** pinned = a coach moved this dot by hand: never repaired or filtered */
+export type Pt = { x: number; y: number; z?: number; v?: number; pinned?: boolean }
 /** One analyzed frame: t = real seconds from clip start; p = KEEP joints in image px; w = world meters (side clip only) */
 export type Frame = { t: number; ct?: number; p: Pt[]; w?: Pt[] }
-export type Clip = { frames: Frame[]; width: number; height: number; fps: number; way?: string }
+/** clock = how much the times were stretched to undo a wrong Slo-Mo speed (see clockFix) */
+export type Clip = { frames: Frame[]; width: number; height: number; fps: number; way?: string; clock?: number }
 export const ki = (lm: number) => KEEP.indexOf(lm)
 
 export type Side = { lead: { hip: number; kn: number; an: number; heel: number; toe: number }; back: { hip: number; kn: number; an: number }; arm: { sh: number; el: number; wr: number }; glove: { sh: number } }
@@ -179,39 +181,350 @@ export function heightPx(f: Frame) {
 }
 
 export type Events = { pkh: number; fp: number; br: number }
-const smooth = (xs: number[], w = 2) => xs.map((_, i) => {
-  let s = 0
-  let n = 0
-  for (let j = i - w; j <= i + w; j++) if (xs[j] != null) { s += xs[j]; n++ }
-  return s / n
-})
 
-/** Guess PKH, FP and BR frames. Side view: x toward home is dirX. */
+const pctl = (xs: number[], q: number) => {
+  const a = xs.filter((x) => isFinite(x)).sort((m, n) => m - n)
+  return a.length ? a[Math.min(a.length - 1, Math.max(0, Math.round(q * (a.length - 1))))] : NaN
+}
+const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y)
+
+/**
+ * Standing height in px from the whole windup, not one frame: 85th percentile of nose-to-ankle height up to leg lift.
+ * Checked against thigh + shank + trunk (≈ 77% of height), so starting in a crouch doesn't shrink the scale.
+ */
+export function clipHeightPx(c: Clip, pkhIdx?: number) {
+  const F = c.frames
+  if (!F.length) return 1
+  const win = F.slice(0, Math.max(3, pkhIdx ?? Math.floor(F.length * 0.4)) + 1)
+  const stand = pctl(win.map(heightPx), 0.85)
+  const segs = pctl(
+    win.map((f) => {
+      const leg = (h: number, k: number, a: number) => dist(f.p[ki(h)], f.p[ki(k)]) + dist(f.p[ki(k)], f.p[ki(a)])
+      return (Math.max(leg(23, 25, 27), leg(24, 26, 28)) + dist(shMid(f), hipMid(f))) / 0.77
+    }),
+    0.85,
+  )
+  if (!(stand > 0)) return segs > 0 ? segs : 1
+  // standing height wins unless he never stood up in the clip
+  return segs > stand * 1.12 ? segs : stand
+}
+
+/**
+ * Zero-lag 2nd-order low-pass Butterworth (run forward, then backward). The cutoff is corrected for the two passes,
+ * and the ends are mirrored so the first and last frames don't bend.
+ */
+export function butterworthZeroLag(xs: number[], fs: number, cutoffHz: number): number[] {
+  const n = xs.length
+  if (n < 6 || cutoffHz >= fs * 0.45) return xs
+  const fc = Math.min(cutoffHz / 0.802, fs * 0.45)
+  const k = Math.tan((Math.PI * fc) / fs)
+  const q = Math.SQRT2 * k
+  const d = 1 + q + k * k
+  const b0 = (k * k) / d
+  const a1 = (2 * (k * k - 1)) / d
+  const a2 = (1 - q + k * k) / d
+  const pad = Math.min(n - 1, Math.ceil((fs / fc) * 1.5))
+  const x: number[] = []
+  for (let i = pad; i > 0; i--) x.push(2 * xs[0] - xs[i])
+  for (const v of xs) x.push(v)
+  for (let i = 1; i <= pad; i++) x.push(2 * xs[n - 1] - xs[n - 1 - i])
+  const pass = (u: number[]) => {
+    const y = new Array<number>(u.length)
+    let x1 = u[0]
+    let x2 = u[0]
+    let y1 = u[0]
+    let y2 = u[0]
+    for (let i = 0; i < u.length; i++) {
+      const v = b0 * (u[i] + 2 * x1 + x2) - a1 * y1 - a2 * y2
+      x2 = x1
+      x1 = u[i]
+      y2 = y1
+      y1 = v
+      y[i] = v
+    }
+    return y
+  }
+  return pass(pass(x).reverse()).reverse().slice(pad, pad + n)
+}
+
+/** Shoulders, elbows and wrists move faster than the rest, so they keep more detail */
+const FAST = new Set([11, 12, 13, 14, 15, 16].map((l) => KEEP.indexOf(l)))
+const CUT = { body: 12, arm: 20 }
+
+/**
+ * Repair tracker slips, then smooth without shifting anything in time.
+ * A dot is a slip when it sits far (12% of his height) from where it was just before and after: one bad frame, or a few
+ * in a row when the tracker swaps legs or grabs someone else. Low-confidence dots are bridged only over short gaps;
+ * over long ones (a leg hidden from behind) the tracker's own guess beats a straight line.
+ */
+export function cleanAndFilterClip(c: Clip): Clip {
+  const F = c.frames
+  if (F.length < 6) return c
+  const t = F.map((f) => f.t)
+  const dts = t.slice(1).map((x, i) => x - t[i]).filter((x) => x > 1e-5)
+  const fs = Math.max(24, Math.min(300, 1 / (pctl(dts, 0.5) || 1 / 60)))
+  const H = clipHeightPx(c)
+  const n = F.length
+  const med = (a: number[]) => a.sort((p, q) => p - q)[a.length >> 1]
+  const R = 4
+  const m = Math.max(2, Math.floor((t[n - 1] - t[0]) * fs) + 1)
+  const grid = Array.from({ length: m }, (_, i) => t[0] + i / fs)
+  /** value at time q from samples (tt, xx), straight line between */
+  const lerpAt = (tt: number[], xx: number[], qs: number[]) => {
+    let j = 0
+    return qs.map((q) => {
+      while (j < tt.length - 2 && tt[j + 1] < q) j++
+      if (tt.length === 1 || q <= tt[0]) return xx[0]
+      if (q >= tt[tt.length - 1]) return xx[tt.length - 1]
+      const w = (q - tt[j]) / (tt[j + 1] - tt[j] || 1e-9)
+      return xx[j] + (xx[j + 1] - xx[j]) * w
+    })
+  }
+  const joints = F[0].p.length
+  const p = F.map((f) => f.p.map((q) => ({ ...q })))
+  const w = F.map((f) => f.w?.map((q) => ({ ...q })))
+  const hasW = w.every((x) => x && x.length === joints)
+  for (let k = 0; k < joints; k++) {
+    const bad = F.map((f, i) => {
+      const q = f.p[k]
+      if (q.pinned) return false
+      const nb: Pt[] = []
+      for (let d = -R; d <= R; d++) {
+        const g = F[i + d]
+        if (g && Math.abs(g.t - f.t) <= 0.06) nb.push(g.p[k])
+      }
+      return nb.length >= 5 && Math.hypot(q.x - med(nb.map((a) => a.x)), q.y - med(nb.map((a) => a.y))) > 0.12 * H
+    })
+    const faint = F.map((f) => !f.p[k].pinned && f.p[k].v != null && f.p[k].v! < 0.45)
+    for (let i = 0; i < n; ) {
+      if (!faint[i]) {
+        i++
+        continue
+      }
+      let j = i
+      while (j + 1 < n && faint[j + 1]) j++
+      if (i > 0 && j < n - 1 && t[j + 1] - t[i - 1] <= 0.1) for (let x = i; x <= j; x++) bad[x] = true
+      i = j + 1
+    }
+    const good = F.map((_, i) => i).filter((i) => !bad[i])
+    if (good.length < 4) continue
+    const gt = good.map((i) => t[i])
+    const cut = FAST.has(k) ? CUT.arm : CUT.body
+    const run = (get: (i: number) => number) => lerpAt(grid, butterworthZeroLag(lerpAt(gt, good.map(get), grid), fs, cut), t)
+    const X = run((i) => F[i].p[k].x)
+    const Y = run((i) => F[i].p[k].y)
+    for (let i = 0; i < n; i++) if (!F[i].p[k].pinned) Object.assign(p[i][k], { x: X[i], y: Y[i] })
+    if (hasW) {
+      const wx = run((i) => F[i].w![k].x)
+      const wy = run((i) => F[i].w![k].y)
+      const wz = run((i) => F[i].w![k].z || 0)
+      for (let i = 0; i < n; i++) if (!F[i].p[k].pinned) Object.assign(w[i]![k], { x: wx[i], y: wy[i], z: wz[i] })
+    }
+  }
+  return { ...c, frames: F.map((f, i) => ({ ...f, p: p[i], w: w[i] })) }
+}
+
+// Real deliveries: foot plant → release about 0.12–0.18 s, leg lift → release about 0.6–0.9 s
+export const FP_BR_MIN = 0.11
+export const PKH_BR_MIN = 0.5
+/**
+ * How much to stretch a Slo-Mo clip's clock (1 = already right).
+ * iPhone "240" exports can play only 4× slow, not 8×, so the clock runs double and every speed doubles. Proven on a real
+ * clip from the ball: at 8× the pitch would be about 250 mph. When both timings are too fast and doubling makes both
+ * normal, use double. A regular clip answered as Slo-Mo is undone the same way.
+ */
+export function clockFix(F: Frame[], ev: Events, timeScale: number): number {
+  const pk = F[ev.pkh]
+  const fp = F[ev.fp]
+  const br = F[ev.br]
+  if (!pk || !fp || !br || timeScale >= 1) return 1
+  const a = br.t - pk.t
+  const b = br.t - fp.t
+  if (a <= 0 || b <= 0 || (a >= PKH_BR_MIN && b >= FP_BR_MIN)) return 1
+  if (a * 2 >= 0.55 && a * 2 <= 1.1 && b * 2 >= FP_BR_MIN && b * 2 <= 0.26) return 2
+  const full = 1 / timeScale
+  return a < 0.4 && a * full >= 0.4 && a * full <= 1.8 ? full : 1
+}
+export const stretchClock = (c: Clip, k: number): Clip => (k === 1 ? c : { ...c, clock: (c.clock || 1) * k, frames: c.frames.map((f) => ({ ...f, t: f.t * k })) })
+
+/** Layback (max external rotation) comes just before release: about 22% of the way back to foot plant, 0.025–0.045 s */
+export function merIndex(F: Frame[], ev: Events): number {
+  const back = Math.max(0.025, Math.min(0.045, 0.22 * (F[ev.br].t - F[ev.fp].t)))
+  let k = ev.br
+  while (k > ev.fp && F[ev.br].t - F[k].t < back) k--
+  return k
+}
+
+/** Where the back foot sits on the rubber: its middle spot over the last moments before leg lift, before any drag */
+export function rubberPoint(F: Frame[], ev: Events, s: Side): { x: number; y: number } {
+  const win = F.slice(0, ev.pkh + 1).filter((f) => F[ev.pkh].t - f.t <= 0.35)
+  const use = win.length ? win : [F[ev.pkh]]
+  return { x: pctl(use.map((f) => f.p[s.back.an].x), 0.5), y: pctl(use.map((f) => f.p[s.back.an].y), 0.5) }
+}
+/** Stride so far in a frame, % of height: rubber to lead ankle, straight line (follows the mound's slope) */
+export const strideAt = (f: Frame, rubber: { x: number; y: number }, s: Side, Hpx: number) => (Math.hypot(f.p[s.lead.an].x - rubber.x, f.p[s.lead.an].y - rubber.y) / Hpx) * 100
+
+/** Speed of a joint in px/s at each frame, over the frames on either side */
+const speedOf = (F: Frame[], k: number) =>
+  F.map((_, i) => {
+    const a = F[Math.max(0, i - 1)]
+    const b = F[Math.min(F.length - 1, i + 1)]
+    return dist(a.p[k], b.p[k]) / Math.max(1e-3, b.t - a.t)
+  })
+
+/** How high the lead knee is above the hips, as a share of his height, in every frame (reads the same from both phones) */
+function liftCurve(c: Clip, s: Side): number[] {
+  const H = clipHeightPx(c)
+  const raw = c.frames.map((f) => (hipMid(f).y - f.p[s.lead.kn].y) / H)
+  // middle value of the neighbors, so one bad frame can't be the peak
+  return raw.map((_, i) => pctl(raw.slice(Math.max(0, i - 3), i + 4), 0.5))
+}
+
+/** Guess PKH, FP and BR frames (give it a cleaned clip). */
 export function findEvents(c: Clip, s: Side, view: 'side' | 'front'): Events {
   const F = c.frames
-  if (F.length < 5) return { pkh: 0, fp: Math.max(0, F.length - 2), br: F.length - 1 }
-  const kneeY = smooth(F.map((f) => f.p[s.lead.kn].y))
-  // PKH = lead knee highest (smallest y) in the first 80% of the clip
-  let pkh = 0
-  for (let i = 0; i < Math.floor(F.length * 0.8); i++) if (kneeY[i] < kneeY[pkh]) pkh = i
-  // FP = after PKH, lead ankle reaches its lowest point and stops moving down
-  const anY = smooth(F.map((f) => f.p[s.lead.an].y))
-  let low = pkh
-  for (let i = pkh; i < F.length; i++) if (anY[i] > anY[low]) low = i
-  const thresh = anY[low] - Math.abs(anY[low] - anY[pkh]) * 0.06
-  let fp = low
-  for (let i = pkh + 1; i <= low; i++) if (anY[i] >= thresh) { fp = i; break }
-  // BR = after FP, throwing wrist fastest (front view: biggest jump toward camera = in y; side: in x)
-  let br = Math.min(F.length - 1, fp + 1)
-  let best = -1
-  for (let i = fp + 1; i < F.length; i++) {
-    const a = F[i - 1].p[s.arm.wr]
-    const b = F[i].p[s.arm.wr]
-    const dt = F[i].t - F[i - 1].t || 1e-3
-    const sp = (view === 'side' ? Math.abs(b.x - a.x) : Math.hypot(b.x - a.x, b.y - a.y)) / dt
-    if (sp > best) { best = sp; br = i }
+  const n = F.length
+  if (n < 5) return { pkh: 0, fp: Math.max(0, n - 2), br: n - 1 }
+  // PKH = lead knee highest above the hips. The first real peak wins: a knee can read high again after he finishes.
+  const lift = liftCurve(c, s)
+  const end = Math.max(1, Math.floor(n * 0.8))
+  const lo = pctl(lift, 0.2)
+  const top = Math.max(...lift.slice(0, end))
+  let pkh = Math.max(0, lift.findIndex((v) => v >= lo + (top - lo) * 0.85))
+  for (let i = pkh; i < end && lift[i] >= lo + (top - lo) * 0.7; i++) if (lift[i] > lift[pkh]) pkh = i
+  // FP = after PKH, the lead foot has covered the stride AND stopped (under 22% of its fastest stride speed).
+  // Speed comes first: with the phone off to the side, the foot can look lower in mid-stride than where it lands.
+  const an = speedOf(F, s.lead.an)
+  const toe = speedOf(F, s.lead.toe)
+  const foot = an.map((v, i) => (v + toe[i]) / 2)
+  const gone = F.map((f) => dist(f.p[s.lead.an], F[pkh].p[s.lead.an]))
+  const far = pctl(gone.slice(pkh), 0.9)
+  let fp = -1
+  let peak = 0
+  for (let i = pkh + 1; i < n - 1; i++) {
+    peak = Math.max(peak, foot[i])
+    if (gone[i] < far * 0.85 || foot[i] >= peak * 0.22) continue
+    // and stays stopped for 0.02 s, so one quiet frame in mid-stride doesn't count
+    let j = i
+    while (j < n - 1 && F[j].t - F[i].t < 0.02 && foot[j] < peak * 0.22) j++
+    if (F[j].t - F[i].t >= 0.02 || j === n - 1) {
+      fp = i
+      break
+    }
   }
+  if (fp < 0) {
+    // never clearly stopped: first frame within 8% of its lowest point
+    const y = F.map((f) => f.p[s.lead.an].y)
+    let low = pkh
+    for (let i = pkh; i < n; i++) if (y[i] > y[low]) low = i
+    fp = low
+    for (let i = pkh + 1; i <= low; i++)
+      if (y[i] >= y[low] - Math.abs(y[low] - y[pkh]) * 0.08) {
+        fp = i
+        break
+      }
+  }
+  // BR = after FP, throwing wrist fastest; from the side, once the hand is level with or past the shoulder
+  const dirX = F[fp].p[s.lead.an].x >= F[fp].p[s.back.an].x ? 1 : -1
+  const H = clipHeightPx(c, pkh)
+  const wr = speedOf(F, s.arm.wr)
+  const best = (ok: (i: number) => boolean) => {
+    let b = -1
+    for (let i = fp + 1; i < n; i++) if (ok(i) && (b < 0 || wr[i] > wr[b])) b = i
+    return b
+  }
+  const inWin = (i: number) => F[i].t - F[fp].t >= 0.08 && F[i].t - F[fp].t <= 0.25
+  const past = (i: number) => view !== 'side' || (F[i].p[s.arm.wr].x - F[i].p[s.arm.sh].x) * dirX >= -0.02 * H
+  let br = best((i) => inWin(i) && past(i))
+  if (br < 0) br = best(inWin)
+  if (br < 0) br = best(() => true)
+  if (br < 0) br = Math.min(n - 1, fp + 1)
   return { pkh, fp, br }
+}
+
+/**
+ * Line up Phone #2 with Phone #1. Slides the whole knee-lift curve (up, peak, down) along Phone #2 until it matches,
+ * which is steadier than matching one peak frame; then every moment comes from Phone #1's marks.
+ */
+export function syncFront(side: Clip, front: Clip, s: Side, eSide: Events, eFront: Events): Events {
+  const S = side.frames
+  const G = front.frames
+  if (!S[eSide.pkh] || !S[eSide.fp] || !S[eSide.br] || !G[eFront.pkh]) return eFront
+  const at = (F: Frame[], v: number[], t: number) => {
+    let a = 0
+    let b = F.length - 1
+    while (b - a > 1) {
+      const m = (a + b) >> 1
+      if (F[m].t <= t) a = m
+      else b = m
+    }
+    return v[a] + (v[b] - v[a]) * Math.max(0, Math.min(1, (t - F[a].t) / (F[b].t - F[a].t || 1)))
+  }
+  const ls = liftCurve(side, s)
+  const lg = liftCurve(front, s)
+  const t0 = Math.max(S[0].t, S[eSide.pkh].t - 0.45)
+  const t1 = S[eSide.fp].t
+  const ts: number[] = []
+  for (let t = t0; t <= t1; t += 0.01) ts.push(t)
+  const a = ts.map((t) => at(S, ls, t))
+  const mean = (x: number[]) => x.reduce((p, q) => p + q, 0) / (x.length || 1)
+  const corr = (x: number[], y: number[]) => {
+    const mx = mean(x)
+    const my = mean(y)
+    let xy = 0
+    let xx = 0
+    let yy = 0
+    for (let i = 0; i < x.length; i++) {
+      xy += (x[i] - mx) * (y[i] - my)
+      xx += (x[i] - mx) ** 2
+      yy += (y[i] - my) ** 2
+    }
+    return xx && yy ? xy / Math.sqrt(xx * yy) : 0
+  }
+  let off = G[eFront.pkh].t - S[eSide.pkh].t
+  let best = 0.85 // not a clear match: fall back to lining up the two peaks
+  if (ts.length >= 20 && ts.length < 400)
+    for (let d = G[0].t - t0; d <= G[G.length - 1].t - t1; d += 0.01) {
+      const r = corr(a, ts.map((t) => at(G, lg, t + d)))
+      if (r > best) {
+        best = r
+        off = d
+      }
+    }
+  const near = (t: number) => G.reduce((b, g, k) => (Math.abs(g.t - t) < Math.abs(G[b].t - t) ? k : b), 0)
+  return { pkh: near(S[eSide.pkh].t + off), fp: near(S[eSide.fp].t + off), br: near(S[eSide.br].t + off) }
+}
+
+/** Raw tracker output from both phones → right clock, cleaned tracks and first-guess marks */
+export function prepareClips(raw: { side: Clip; front: Clip }, s: Side, scale: { side: number; front: number }) {
+  const read = (k: number) => {
+    const side = cleanAndFilterClip(stretchClock(raw.side, k))
+    return { side, ev: findEvents(side, s, 'side') }
+  }
+  // Cutoffs and search windows are in real seconds, so settle the clock first: read the clip at each speed it could
+  // be playing and keep the one whose timing looks like a real delivery (leg lift → plant ~0.58 s, plant → release
+  // ~0.155 s). The answer the person gave wins unless another speed fits clearly better.
+  let k = 1
+  let got = read(1)
+  if (scale.side < 1) {
+    const miss = (r: { side: Clip; ev: Events }) => {
+      const F = r.side.frames
+      const a = F[r.ev.fp].t - F[r.ev.pkh].t
+      const b = F[r.ev.br].t - F[r.ev.fp].t
+      return ((a - 0.58) / 0.1) ** 2 + ((b - 0.155) / 0.03) ** 2
+    }
+    let low = Math.max(0, miss(got) - 2)
+    for (const q of [2, 1 / scale.side]) {
+      const r = read(q)
+      if (miss(r) < low) {
+        low = miss(r)
+        k = q
+        got = r
+      }
+    }
+  }
+  const front = cleanAndFilterClip(stretchClock(raw.front, Math.abs(scale.front - scale.side) < 0.01 ? k : 1))
+  return { clips: { side: got.side, front }, ev: { side: got.ev, front: syncFront(got.side, front, s, got.ev, findEvents(front, s, 'front')) } }
 }
 
 export type SideOut = { torso_tilt_mer?: number; cog_pkh?: number; stride?: number; knee_ext?: number; torso_tilt_fp?: number; cog_velo?: number; tilt_pkh?: number; tilt_br?: number; knee_fp?: number; pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; dirX: 1 | -1 }
@@ -221,7 +534,8 @@ export function sideMetrics(c: Clip, ev: Events, s: Side, heightIn: number): Sid
   const br = F[ev.br]
   const pkh = F[ev.pkh]
   const dirX: 1 | -1 = fp.p[s.lead.an].x >= fp.p[s.back.an].x ? 1 : -1
-  const Hpx = heightPx(F[0]) || 1
+  const Hpx = clipHeightPx(c, ev.pkh)
+  const rubber = rubberPoint(F, ev, s)
   const pxPerIn = Hpx / heightIn
   const kneeFp = angle(fp.p[s.lead.hip], fp.p[s.lead.kn], fp.p[s.lead.an])
   const kneeBr = angle(br.p[s.lead.hip], br.p[s.lead.kn], br.p[s.lead.an])
@@ -255,12 +569,7 @@ export function sideMetrics(c: Clip, ev: Events, s: Side, heightIn: number): Sid
   }
   speeds.sort((a, b) => a - b)
   const vmax = speeds.length ? speeds[Math.min(speeds.length - 1, Math.floor(speeds.length * 0.9))] : 0
-  // Layback (max external rotation) comes about 0.03 s before release: use that frame
-  const mer = (() => {
-    let k = ev.br
-    while (k > ev.fp && F[ev.br].t - F[k].t < 0.03) k--
-    return F[k]
-  })()
+  const mer = F[merIndex(F, ev)]
   // Hip speed toward home right at peak knee height (±0.05 s, smoothed track)
   let pa = ev.pkh
   let pb = ev.pkh
@@ -273,7 +582,7 @@ export function sideMetrics(c: Clip, ev: Events, s: Side, heightIn: number): Sid
     dirX,
     torso_tilt_mer: torsoLean(mer, dirX),
     cog_pkh: cogPkh,
-    stride: (Math.abs(fp.p[s.lead.an].x - fp.p[s.back.an].x) / Hpx) * 100,
+    stride: strideAt(fp, rubber, s, Hpx),
     knee_fp: kneeFp,
     knee_ext: kneeBr - kneeFp,
     torso_tilt_fp: torsoLean(fp, dirX),
@@ -284,7 +593,7 @@ export function sideMetrics(c: Clip, ev: Events, s: Side, heightIn: number): Sid
     pkh_fp: fp.t - pkh.t,
     fp_br: br.t - fp.t,
     hip_drift: ((hipMid(pkh).x - h0.x) * dirX) / pxPerIn,
-    hip_drop: (hipMid(pkh).y - hipMid(fp).y) / pxPerIn,
+    hip_drop: (hipMid(fp).y - hipMid(pkh).y) / pxPerIn, // + = hips dropped (screen y grows downward)
   }
 }
 
@@ -293,7 +602,7 @@ export type FrontOut = { side_bend_fp?: number; side_bend_mer?: number; torso_ro
  * Camera 2: behind the pitcher (default; ~5 ft behind the rubber) or in front of him.
  * Distances use the body's size in the same frame, because a close camera sees the pitcher shrink as he strides away.
  */
-export function frontMetrics(c: Clip, ev: Events, s: Side, heightIn: number, throws: 'R' | 'L', view: 'back' | 'front' = 'back'): FrontOut {
+export function frontMetrics(c: Clip, ev: Events, s: Side, heightIn: number, throws: 'R' | 'L', view: 'back' | 'front' = 'back', tiltDegAt: (frontIdx: number) => number = () => 0): FrontOut {
   const F = c.frames
   const fp = F[ev.fp]
   // Glove side on screen: from the front a RHP's glove side is image-right; from behind it's image-left
@@ -302,15 +611,21 @@ export function frontMetrics(c: Clip, ev: Events, s: Side, heightIn: number, thr
   const closedX = ((throws === 'R' ? -1 : 1) * (view === 'front' ? 1 : -1)) as 1 | -1
   const lean = (f: Frame) => torsoLean(f, gloveX)
   const trunk = (f: Frame) => Math.hypot(shMid(f).x - hipMid(f).x, shMid(f).y - hipMid(f).y)
-  // Body height in px in this frame (hip-to-shoulder ≈ 28.8% of height)
-  const pxPerInAt = (f: Frame) => (trunk(f) / 0.288 || 1) / heightIn
-  // Torso rotation from how wide the shoulders look: side-on ≈ 0°, square to the camera ≈ 90°; + = turned toward home
-  const rot = (f: Frame) => {
-    // Facing the front camera, the left shoulder is image-right; from behind it's image-left
-    const w = (f.p[ki(11)].x - f.p[ki(12)].x) * (view === 'front' ? 1 : -1)
-    const full = trunk(f) * 0.9
-    return deg(Math.asin(Math.max(-1, Math.min(1, w / (full || 1)))))
+  // Body height in px in this frame (hip-to-shoulder ≈ 28.8% of height). Leaning toward home makes the trunk look
+  // short from behind, so allow for the tilt Phone #1 saw at that moment.
+  const pxPerInAt = (k: number) => (trunk(F[k]) / Math.max(0.7, Math.cos((tiltDegAt(k) * Math.PI) / 180)) / 0.288 || 1) / heightIn
+  // Shoulder width along the line square to his spine, so side bend doesn't read as turning
+  const across = (f: Frame) => {
+    const h = hipMid(f)
+    const m = shMid(f)
+    const d = Math.hypot(m.x - h.x, m.y - h.y) || 1
+    return ((f.p[ki(11)].x - f.p[ki(12)].x) * -(m.y - h.y) + (f.p[ki(11)].y - f.p[ki(12)].y) * (m.x - h.x)) / d
   }
+  // His own widest look in this clip (vs. trunk length) = square to the camera
+  const wide = Math.max(0.68, Math.min(0.92, pctl(F.map((f) => Math.abs(across(f)) / (trunk(f) || 1)), 0.9) || 0.9))
+  // Torso rotation: side-on ≈ 0°, square to the camera ≈ 90°; + = turned toward home
+  // (facing the front camera, the left shoulder is image-right; from behind it's image-left)
+  const rot = (f: Frame) => deg(Math.asin(Math.max(-1, Math.min(1, (across(f) * (view === 'front' ? 1 : -1)) / (trunk(f) * wide || 1)))))
   let peak = 0
   for (let i = 0; i <= ev.fp; i++) peak = Math.min(peak, rot(F[i]))
   const sh = fp.p[s.arm.sh]
@@ -321,9 +636,8 @@ export function frontMetrics(c: Clip, ev: Events, s: Side, heightIn: number, thr
   const abd = angle({ x: sh.x + (hip.x - shm.x), y: sh.y + (hip.y - shm.y) }, sh, el)
   const lh = fp.p[s.lead.heel]
   const lt = fp.p[s.lead.toe]
-  const ppi = pxPerInAt(fp)
-  let mk = ev.br
-  while (mk > ev.fp && F[ev.br].t - F[mk].t < 0.03) mk--
+  const ppi = pxPerInAt(ev.fp)
+  const mk = merIndex(F, ev)
   return {
     side_bend_fp: lean(fp),
     side_bend_mer: lean(F[mk]),
@@ -382,9 +696,19 @@ export function packClip(c0: Clip, ev0: Events, world: boolean): SavedClip {
   let c = c0
   let ev = ev0
   if (c0.frames.length > SAVE_FRAMES) {
-    const n = c0.frames.length
+    const F = c0.frames
+    const n = F.length
     const keep = new Set<number>([ev0.pkh, ev0.fp, ev0.br, 0, n - 1])
-    for (let k = 0; k < SAVE_FRAMES; k++) keep.add(Math.round((k * (n - 1)) / (SAVE_FRAMES - 1)))
+    /** up to `count` evenly spaced picks from a list */
+    const spread = (list: number[], count: number) => {
+      if (list.length <= count) list.forEach((k) => keep.add(k))
+      else for (let k = 0; k < count; k++) keep.add(list[Math.round((k * (list.length - 1)) / Math.max(1, count - 1))])
+    }
+    // The delivery itself keeps every frame (up to 120); the windup and follow-through share what's left
+    const all = F.map((_, i) => i)
+    const live = all.filter((i) => F[i].t >= F[ev0.pkh].t - 0.08 && F[i].t <= F[ev0.br].t + 0.08)
+    spread(live, 120)
+    spread(all.filter((i) => !live.includes(i)), Math.max(0, SAVE_FRAMES - keep.size))
     const idx = [...keep].sort((a, b) => a - b)
     const at = (i: number) => idx.indexOf(i)
     c = { ...c0, frames: idx.map((i) => c0.frames[i]) }
