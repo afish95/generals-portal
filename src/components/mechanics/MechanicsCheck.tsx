@@ -289,16 +289,26 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
       c = { side: fix(c.side, side), front: fix(c.front, front) }
     }
     const so = sideMetrics(c.side, e.side, sd, heightIn)
-    const fo = frontMetrics(c.front, e.front, sd, heightIn, throws, 'back')
+    // Only foot plant is marked on Phone #2. Release and layback there come from Phone #1's timing
+    // (same delivery, lined up on foot plant), not from guessing the fastest wrist from behind.
+    const eFront = (() => {
+      const G = c.front.frames
+      const S = c.side.frames
+      const fp = e.front.fp
+      if (!G[fp] || !S[e.side.fp] || !S[e.side.br] || !S[e.side.pkh]) return e.front
+      const near = (t: number) => G.reduce((b, g, k) => (Math.abs(g.t - t) < Math.abs(G[b].t - t) ? k : b), 0)
+      return { pkh: near(G[fp].t - (S[e.side.fp].t - S[e.side.pkh].t)), fp, br: near(G[fp].t + (S[e.side.br].t - S[e.side.fp].t)) }
+    })()
+    const fo = frontMetrics(c.front, eFront, sd, heightIn, throws, 'back')
     const metrics: Metrics = {
       torso_tilt_fp: ok(so.torso_tilt_fp, -40, 60),
       stride: ok(so.stride, 30, 130),
       knee_ext: ok(so.knee_ext, -40, 60),
-      cog_velo: ok(so.cog_velo, 0.4, 6),
+      cog_velo: so.pkh_br != null && so.pkh_br < 0.35 ? undefined : ok(so.cog_velo, 0.4, 4.5),
       side_bend_fp: ok(fo.side_bend_fp, -40, 50),
       torso_tilt_mer: ok(so.torso_tilt_mer, -20, 70),
       side_bend_mer: ok(fo.side_bend_mer, -30, 70),
-      cog_pkh: ok(so.cog_pkh, -1, 2),
+      cog_pkh: so.pkh_br != null && so.pkh_br < 0.35 ? undefined : ok(so.cog_pkh, -1, 2),
       torso_rot_fp: ok(fo.torso_rot_fp, -70, 90),
       counter_rot: ok(fo.counter_rot, -90, 0),
       shoulder_abd_fp: ok(fo.shoulder_abd_fp, 20, 170),
@@ -337,7 +347,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
         raw: { cog_velo: so.cog_velo ?? null, shoulder_abd_fp: fo.shoulder_abd_fp ?? null, stride: so.stride ?? null, knee_ext: so.knee_ext ?? null, torso_tilt_fp: so.torso_tilt_fp ?? null, side_bend_fp: fo.side_bend_fp ?? null, pkh_br: so.pkh_br ?? null },
         missing: {
           ...(metrics.cog_velo == null && {
-            CoG: so.cog_velo == null ? 'His hips weren’t tracked from leg lift to foot plant in Phone Location #1.' : `Hip speed read ${so.cog_velo.toFixed(1)} m/s, which isn’t possible. ${so.pkh_br != null && so.pkh_br < 0.4 ? 'The timing reads too fast: check the Slo-Mo answer.' : 'Check the Peak Knee Height and Foot Plant marks, and that his hips stay in view on Phone Location #1.'}`,
+            CoG: so.pkh_br != null && so.pkh_br < 0.35 ? `Leg lift to release read ${so.pkh_br.toFixed(2)} s, too fast for a real delivery. Check the Slo-Mo answer, and in Photos make sure the slow part covers the whole pitch.` : so.cog_velo == null ? 'His hips weren’t tracked from leg lift to foot plant in Phone Location #1.' : `Hip speed read ${so.cog_velo.toFixed(1)} m/s, which isn’t possible. ${so.pkh_br != null && so.pkh_br < 0.4 ? 'The timing reads too fast: check the Slo-Mo answer.' : 'Check the Peak Knee Height and Foot Plant marks, and that his hips stay in view on Phone Location #1.'}`,
           }),
           ...(metrics.shoulder_abd_fp == null && {
             'Arm Action': fo.shoulder_abd_fp == null ? 'His throwing elbow wasn’t found at foot plant in Phone Location #2.' : `Elbow angle read ${Math.round(fo.shoulder_abd_fp)}°, which isn’t possible. Check the foot plant mark in Phone Location #2.`,
@@ -519,6 +529,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
               <Row title="Zoom" value="1× · 0.5× if cut off" />
             </Group>
             <Foot>Filming through a fence is fine. Example from our bullpen: leg lift{throws === 'L' ? ', righty shown' : ''}.</Foot>
+            <Foot>Slo-Mo tip: in Photos, tap Edit and drag the slow part of the timeline to cover the whole pitch, leg lift through release. Sped-up ends throw off the timing.</Foot>
           </>
         )}
         {err && <div className="mx-4 mt-3 rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-sm font-semibold text-red-800">{err}</div>}
