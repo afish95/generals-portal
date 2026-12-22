@@ -1,10 +1,10 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { ChevronRight, Play, X } from 'lucide-react'
+import { ChevronRight, Info, Play, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import VideoEmbed from '@/components/library/VideoEmbed'
-import { BUCKETS, CHECKS, DRILL_LIBRARY, KEY_LEGEND, LOOK_FOR, METRICS, flagsOn, fmt, fmtElite, mphLost, summarize, treadDrills, type DrillName, type Importance, type MechResult } from '@/lib/mechanics'
+import { BUCKET_INFO, BUCKETS, CHECKS, DRILL_LIBRARY, KEY_LEGEND, LOOK_FOR, METRICS, flagsOn, fmt, fmtElite, mphLost, summarize, treadDrills, type DrillName, type Importance, type MechResult } from '@/lib/mechanics'
 
 const IMP: Record<Importance, string> = { High: 'bg-red-100 text-red-700', Med: 'bg-amber-100 text-amber-700', Low: 'bg-slate-200 text-slate-600' }
 /** Drill names as players see them (no source tags) */
@@ -77,6 +77,7 @@ export default function MechReport({
   const [mode, setMode] = useState<'simple' | 'details'>('simple')
   const [lib, setLib] = useState<Map<string, Lib>>(new Map())
   const [play, setPlay] = useState<Lib | null>(null)
+  const [info, setInfo] = useState<string | null>(null)
   const { buckets, bucket } = summarize(result)
   const ordered = [...buckets].sort((a, b) => a.velo - b.velo)
   const flags = flagsOn(result)
@@ -171,10 +172,36 @@ export default function MechReport({
 
             {ordered.map((b) => (
               <section key={b.name}>
-                <div className="flex justify-between text-[11px] font-black tracking-wider text-slate-600 px-1 pb-1.5 pt-1 uppercase">
+                <div className="flex items-center gap-1.5 text-[11px] font-black tracking-wider text-slate-600 px-1 pb-1.5 pt-1 uppercase">
                   <span>{b.name}</span>
+                  <button
+                    type="button"
+                    aria-label={`About ${b.name}`}
+                    aria-expanded={info === b.name}
+                    onClick={() => setInfo(info === b.name ? null : b.name)}
+                    className={`w-6 h-6 -my-1 rounded-full flex items-center justify-center cursor-pointer ${info === b.name ? 'bg-[#1746b8] text-white' : 'text-[#1746b8]'}`}
+                  >
+                    <Info className="w-4 h-4" strokeWidth={2.4} />
+                  </button>
+                  <span className="flex-1" />
                   <span className="text-[#1746b8]">VELO #{b.velo} · AE #{b.ae}</span>
                 </div>
+                {info === b.name && (
+                  <div className="mb-2 rounded-2xl bg-blue-50 border border-blue-100 px-3.5 py-3 space-y-2 text-[13px] leading-snug text-slate-700">
+                    <p>
+                      <span className="font-black text-slate-900">What it is. </span>
+                      {BUCKET_INFO[b.name].what}
+                    </p>
+                    <p>
+                      <span className="font-black text-slate-900">Why it matters. </span>
+                      {BUCKET_INFO[b.name].why}
+                    </p>
+                    <p>
+                      <span className="font-black text-slate-900">How much for velo. </span>
+                      {BUCKET_INFO[b.name].weight}
+                    </p>
+                  </div>
+                )}
                 {flags.some((f) => f.bucket === b.name) && (
                   <div className="flex flex-wrap gap-1.5 px-1 pb-1.5">
                     {flags.filter((f) => f.bucket === b.name).map((f) => (
