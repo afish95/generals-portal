@@ -26,6 +26,7 @@ import {
 } from '@/lib/mechanics'
 import MechReport, { libraryFor } from './MechReport'
 import MechReplay from './MechReplay'
+import { callApi } from '@/lib/api'
 import { BehindPhoto, ChestSidePhoto, Foot, Group, MoundMap, Row } from './SetupGuides'
 
 type Step = 'setup' | 'side' | 'front' | 'analyzing' | 'fix' | 'mark' | 'report' | 'replay'
@@ -308,7 +309,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
       const tread = result.drills.length ? [] : treadDrills(result, bucket?.name)
       const lib = await libraryFor(result.drills.map((d) => d.name), tread)
       const plan_drills = [...result.drills.map((d) => d.name as string), ...tread].map((n) => lib.get(n)).filter(Boolean).map((l) => ({ kind: 'exercise', id: l!.id, name: l!.name }))
-      const { error } = await createClient().rpc('save_mechanics_check', {
+      const { data: newId, error } = await createClient().rpc('save_mechanics_check', {
         p_athlete: athleteId,
         p: {
           height_in: result.height_in,
@@ -327,6 +328,8 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
       if (error) throw error
       setSaved(true)
       notifySaved('Mechanics Check')
+      // let the coaches know (never blocks the save)
+      if (newId) callApi('/api/mech-notify', { body: { id: newId } }).catch(() => {})
       onSaved?.()
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Couldn’t save. Try again.')
@@ -629,7 +632,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
             throws={throws}
             heightIn={heightIn}
             tilts={{ pkh: result.extras.tilt_pkh, fp: result.metrics.torso_tilt_fp, br: result.extras.tilt_br }}
-            videoUrl={side?.url}
+            videos={{ side: side ? { video: side.video, clip: clips.side, ev: ev.side } : undefined, front: front ? { video: front.video, clip: clips.front, ev: ev.front } : undefined }}
             onClose={() => setStep('report')}
           />
         )}

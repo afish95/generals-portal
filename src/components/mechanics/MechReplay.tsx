@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCw } from 'lucide-react'
 import { CloseX } from '@/components/ui'
+import { paintFrame, seek } from '@/lib/pose'
 import { BUCKETS, KEY_LEGEND, heightPx, hipMid, ki, sides, type Clip, type Events, type Pt } from '@/lib/mechanics'
 
 type V3 = { x: number; y: number; z: number }
@@ -16,13 +17,15 @@ const PRESETS: { key: string; yaw: number; pitch: number }[] = [
 ]
 
 /** 3D replay of the side clip (MediaPipe world joints + hip travel), with a video + skeleton view while the clip is still on this phone. */
+type VidSrc = { video: HTMLVideoElement; clip: Clip; ev: Events }
+
 export default function MechReplay({
   clip,
   ev,
   throws,
   heightIn,
   tilts,
-  videoUrl,
+  videos,
   onClose,
 }: {
   clip: Clip
@@ -30,17 +33,31 @@ export default function MechReplay({
   throws: 'R' | 'L'
   heightIn: number
   tilts: { pkh?: number; fp?: number; br?: number }
-  videoUrl?: string | null
+  /** The real videos (only while the check is open; videos never leave the phone) */
+  videos?: { side?: VidSrc; front?: VidSrc }
   onClose: () => void
 }) {
   const s = sides(throws)
   const F = clip.frames
   const [i, setI] = useState(ev.fp)
-  const [mode, setMode] = useState<'3d' | 'video'>('3d')
+  const [mode, setMode] = useState<'3d' | 'side' | 'front'>('3d')
+  const vcv = useRef<HTMLCanvasElement | null>(null)
+  const src = mode === '3d' ? null : videos?.[mode] || null
+  /** Frame of the chosen video that lines up with replay frame i (lined up on foot plant) */
+  const srcIdx = (() => {
+    if (!src) return 0
+    if (mode === 'side') return i
+    const G = src.clip.frames
+    const t = F[i].t - F[ev.fp].t + (G[src.ev.fp]?.t ?? 0)
+    let best = 0
+    G.forEach((g, k) => {
+      if (Math.abs(g.t - t) < Math.abs(G[best].t - t)) best = k
+    })
+    return best
+  })()
   const [view, setView] = useState({ yaw: PRESETS[3].yaw, pitch: PRESETS[3].pitch, key: 'Free' })
   const [playing, setPlaying] = useState(false)
   const cv = useRef<HTMLCanvasElement | null>(null)
-  const vid = useRef<HTMLVideoElement | null>(null)
   const drag = useRef<{ x: number; y: number; yaw: number; pitch: number } | null>(null)
 
   // World skeletons placed on the mound: home is +X, up is +Y
@@ -85,12 +102,20 @@ export default function MechReplay({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playing])
 
-  // Video mode: follow the frame
+  // Video modes: paint the real frame (same way the tracker read it, so the skeleton lines up)
   useEffect(() => {
-    if (mode !== 'video' || !vid.current) return
-    const ct = F[i].ct
-    if (ct != null) vid.current.currentTime = ct
-  }, [i, mode, F])
+    const c = vcv.current
+    const f = src?.clip.frames[srcIdx]
+    if (!src || !c || f?.ct == null) return
+    const k = Math.min(1, 900 / Math.max(src.clip.width, src.clip.height))
+    c.width = Math.round(src.clip.width * k)
+    c.height = Math.round(src.clip.height * k)
+    let off = false
+    seek(src.video, f.ct).then(() => !off && paintFrame(src.video, src.clip.way, c))
+    return () => {
+      off = true
+    }
+  }, [src, srcIdx])
 
   useEffect(() => {
     const c = cv.current
@@ -104,13 +129,14 @@ export default function MechReplay({
     if (!g) return
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
     g.clearRect(0, 0, W, Hh)
-    if (mode === 'video') {
-      // 2D skeleton over the video frame
-      const sc = Math.min(W / clip.width, Hh / clip.height)
-      const ox = (W - clip.width * sc) / 2
-      const oy = (Hh - clip.height * sc) / 2
-      const P = F[i].p.map((p) => ({ x: ox + p.x * sc, y: oy + p.y * sc }))
-      drawBody(g, (k) => P[k], s, 5)
+    if (src) {
+      // 2D skeleton over the real video frame
+      const C = src.clip
+      const sc = Math.min(W / C.width, Hh / C.height)
+      const ox = (W - C.width * sc) / 2
+      const oy = (Hh - C.height * sc) / 2
+      const P = C.frames[srcIdx].p.map((p) => ({ x: ox + p.x * sc, y: oy + p.y * sc }))
+      drawBody(g, (k) => P[k], s, 4)
       return
     }
     const cy = Math.cos(view.yaw)
@@ -172,7 +198,7 @@ export default function MechReplay({
     })
     const P = world[i].map(proj)
     drawBody(g, (k) => P[k], s, 6)
-  }, [i, view, mode, world, F, clip.width, clip.height, ev, s, tilts])
+  }, [i, view, mode, world, F, clip.width, clip.height, ev, s, tilts, src, srcIdx])
 
   const onDown = (e: React.PointerEvent) => {
     if (mode !== '3d') return
@@ -201,10 +227,10 @@ export default function MechReplay({
         <CloseX onClick={onClose} tone="dark" />
       </div>
       <div className="flex gap-2 px-3.5 pb-2.5 items-center">
-        <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white/10 w-[150px]">
-          {(['3d', 'video'] as const).map((m) => (
-            <button key={m} type="button" disabled={m === 'video' && !videoUrl} onClick={() => setMode(m)} className={`h-8 rounded-lg text-xs font-black cursor-pointer disabled:opacity-40 ${mode === m ? 'bg-white text-[#0b1020]' : ''}`}>
-              {m === '3d' ? '3D' : 'Video'}
+        <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-white/10 w-[210px]">
+          {(['3d', 'side', 'front'] as const).map((m) => (
+            <button key={m} type="button" disabled={m !== '3d' && !videos?.[m]} onClick={() => setMode(m)} className={`h-8 rounded-lg text-[11px] font-black cursor-pointer disabled:opacity-40 leading-tight ${mode === m ? 'bg-white text-[#0b1020]' : ''}`}>
+              {m === '3d' ? '3D' : m === 'side' ? 'Video #1' : 'Video #2'}
             </button>
           ))}
         </div>
@@ -217,7 +243,9 @@ export default function MechReplay({
         </div>
       </div>
       <div className="relative mx-3.5 rounded-2xl overflow-hidden bg-slate-900" style={{ height: 'min(56vh, 440px)' }}>
-        {mode === 'video' && videoUrl && <video ref={vid} src={videoUrl} muted playsInline className="absolute inset-0 w-full h-full object-contain" />}
+        {src && <canvas ref={vcv} className="absolute inset-0 w-full h-full object-contain" aria-hidden="true" />}
+        {src && <div className="absolute right-3 top-3 px-2.5 py-1 rounded-full bg-black/60 text-[11px] font-extrabold">{mode === 'side' ? 'Phone Location #1 · Chest Side' : 'Phone Location #2 · Behind'}</div>}
+        {!videos?.side && !videos?.front && mode === '3d' && <div className="absolute left-3 bottom-14 text-[10px] font-semibold text-slate-400">Videos stay on the phone that filmed them, so saved reports replay the skeleton only.</div>}
         <canvas ref={cv} className="absolute inset-0 w-full h-full touch-none" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={() => (drag.current = null)} onPointerCancel={() => (drag.current = null)} />
         <div className="absolute left-3 top-3 px-2.5 py-1 rounded-full bg-black/60 text-xs font-black">{i === ev.pkh ? 'PKH' : i === ev.fp ? 'FP' : i === ev.br ? 'BR' : `${(F[i].t - F[0].t).toFixed(2)} s`}</div>
         {mode === '3d' && (
