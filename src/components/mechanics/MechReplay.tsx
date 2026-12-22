@@ -4,9 +4,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCw } from 'lucide-react'
 import { CloseX } from '@/components/ui'
 import { paintFrame, seek } from '@/lib/pose'
-import { BUCKETS, KEY_LEGEND, angle, heightPx, hipMid, ki, shMid, sides, torsoLean, type Clip, type Events, type Frame, type Pt } from '@/lib/mechanics'
+import { BUCKETS, KEY_LEGEND, angle, cleanAndFilterClip, clipHeightPx, hipMid, ki, merIndex, rubberPoint, shMid, sides, strideAt, torsoLean, type Clip, type Events } from '@/lib/mechanics'
+import { buildScene, type Scene, type V3 } from '@/lib/mechScene'
 
-type V3 = { x: number; y: number; z: number }
 const COL = Object.fromEntries(BUCKETS.map((b) => [b.name, b.color])) as Record<string, string>
 const GREY = '#cbd5e1'
 const PRESETS: { key: string; yaw: number; pitch: number }[] = [
@@ -15,33 +15,6 @@ const PRESETS: { key: string; yaw: number; pitch: number }[] = [
   { key: 'Top', yaw: 0, pitch: 1.45 },
   { key: 'Free', yaw: -0.65, pitch: 0.3 },
 ]
-
-/** Smooth joint tracks over neighboring frames (weights 1..r+1..1) so the figure doesn't jitter. Display only. */
-function smoothFrames(F: Frame[], r: number): Frame[] {
-  if (r < 1 || F.length < 3) return F
-  const avg = (get: (f: Frame) => Pt[] | undefined, i: number, k: number) => {
-    let x = 0
-    let y = 0
-    let zz = 0
-    let w = 0
-    for (let d = -r; d <= r; d++) {
-      const f = F[i + d]
-      const q = f && get(f)?.[k]
-      if (!q) continue
-      const wt = r + 1 - Math.abs(d)
-      x += q.x * wt
-      y += q.y * wt
-      zz += (q.z || 0) * wt
-      w += wt
-    }
-    return { x: x / w, y: y / w, z: zz / w }
-  }
-  return F.map((f, i) => ({
-    ...f,
-    p: f.p.map((q, k) => ({ ...q, ...avg((g) => g.p, i, k) })),
-    w: f.w ? f.w.map((q, k) => ({ ...q, ...avg((g) => g.w, i, k) })) : f.w,
-  }))
-}
 
 type Card = 'tilt' | 'side' | 'knee' | 'stride' | 'elbow' | 'hips'
 const CARDS: { key: Card; name: string; cam: 'side' | 'front'; avg: string }[] = [
@@ -79,11 +52,11 @@ export default function MechReplay({
 }) {
   const s = sides(throws)
   const F = clip.frames
-  // Smoothed copies for drawing (3D a little more than the video overlay)
-  const F3 = useMemo(() => smoothFrames(F, 3), [F])
-  const F2 = useMemo(() => smoothFrames(F, 1), [F])
+  // Tracks are already cleaned when the video is read, so the numbers here match the report exactly
+  const F2 = F
   const fClip = front?.clip || videos?.front?.clip
-  const B2 = useMemo(() => (fClip ? smoothFrames(fClip.frames, 1) : null), [fClip])
+  const fEv = front?.ev || videos?.front?.ev
+  const B2 = fClip ? fClip.frames : null
   const [card, setCard] = useState<Card>('tilt')
   const [i, setI] = useState(ev.fp)
   const [mode, setMode] = useState<'3d' | 'side' | 'front'>('3d')
@@ -108,40 +81,27 @@ export default function MechReplay({
   const cv = useRef<HTMLCanvasElement | null>(null)
   const drag = useRef<{ x: number; y: number; yaw: number; pitch: number } | null>(null)
 
-  // World skeletons placed on the mound: home is +X, up is +Y
-  const world = useMemo(() => {
-    const f0 = F[0]
-    const dirX = F[ev.fp].p[s.lead.an].x >= F[ev.fp].p[s.back.an].x ? 1 : -1
-    const H = heightPx(f0) || 1
-    const m = (heightIn * 0.0254) / H
-    const ground = Math.max(f0.p[ki(27)].y, f0.p[ki(28)].y)
-    const x0 = Math.min(f0.p[ki(27)].x * dirX, f0.p[ki(28)].x * dirX)
-    return F3.map((f) => {
-      const hm = hipMid(f)
-      const T = { x: (hm.x * dirX - x0) * m, y: (ground - hm.y) * m }
-      const pts: V3[] = f.w && f.w.length
-        ? f.w.map((p: Pt) => ({ x: p.x * dirX + T.x, y: -p.y + T.y, z: -(p.z || 0) }))
-        : f.p.map((p: Pt) => ({ x: (p.x * dirX - x0) * m, y: (ground - p.y) * m, z: 0 }))
-      return pts
-    })
-  }, [F, F3, ev.fp, heightIn, s.lead.an, s.back.an])
+  // The 3D scene: both phones combined, bones held to one length, feet on the slope. Home is +X, up is +Y.
+  // (Saved checks come back as fps 0 and older ones were never cleaned, so clean those first.)
+  const scene = useMemo<Scene>(() => {
+    const ready = (c: Clip) => (c.fps === 0 ? cleanAndFilterClip(c) : c)
+    return buildScene({ side: ready(clip), ev, front: fClip && fEv ? { clip: ready(fClip), ev: fEv } : null, throws, heightIn })
+  }, [clip, ev, fClip, fEv, throws, heightIn])
+  const world = scene.frames
 
   // ---- Measurement cards: live values on every frame, drawn on the figure ----
   const dirX: 1 | -1 = F[ev.fp].p[s.lead.an].x >= F[ev.fp].p[s.back.an].x ? 1 : -1
   const gloveX: 1 | -1 = throws === 'R' ? -1 : 1 // behind view
-  const H0 = heightPx(F[0]) || 1
+  const H0 = clipHeightPx(clip, ev.pkh)
   const mPerPx = (heightIn * 0.0254) / H0
-  const merIdx = (() => {
-    let k = ev.br
-    while (k > ev.fp && F[ev.br].t - F[k].t < 0.03) k--
-    return k
-  })()
+  const rubber = rubberPoint(F, ev, s)
+  const merIdx = merIndex(F, ev)
   const val = (c: Card, k: number): number | null => {
     const f = F2[k]
     if (!f) return null
     if (c === 'tilt') return torsoLean(f, dirX)
     if (c === 'knee') return angle(f.p[s.lead.hip], f.p[s.lead.kn], f.p[s.lead.an])
-    if (c === 'stride') return (Math.abs(f.p[s.lead.an].x - f.p[s.back.an].x) / H0) * 100
+    if (c === 'stride') return strideAt(f, rubber, s, H0)
     if (c === 'hips') {
       const a = Math.max(0, k - 3)
       const b = Math.min(F2.length - 1, k + 3)
@@ -273,8 +233,7 @@ export default function MechReplay({
     const f = C?.frames[srcIdx]
     if (!src || !C || !c || !o || f?.ct == null) return
     const k = Math.min(1, 900 / Math.max(C.width, C.height))
-    c.width = Math.round(C.width * k)
-    c.height = Math.round(C.height * k)
+    sizeTo(c, Math.round(C.width * k), Math.round(C.height * k))
     let off = false
     seek(src.video, f.ct).then(() => {
       if (off) return
@@ -282,8 +241,7 @@ export default function MechReplay({
       const dpr = window.devicePixelRatio || 1
       const W = o.clientWidth
       const Hh = o.clientHeight
-      o.width = W * dpr
-      o.height = Hh * dpr
+      sizeTo(o, Math.round(W * dpr), Math.round(Hh * dpr))
       const g = o.getContext('2d')
       if (!g) return
       g.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -310,8 +268,7 @@ export default function MechReplay({
     const dpr = window.devicePixelRatio || 1
     const W = c.clientWidth
     const Hh = c.clientHeight
-    c.width = W * dpr
-    c.height = Hh * dpr
+    sizeTo(c, Math.round(W * dpr), Math.round(Hh * dpr))
     const g = c.getContext('2d')
     if (!g) return
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -321,24 +278,29 @@ export default function MechReplay({
     const cp = Math.cos(view.pitch)
     const sp = Math.sin(view.pitch)
     const scale = Math.min(W, Hh) / 2.6
-    const proj = (p: V3) => {
+    // Slight perspective: nearer parts draw a little bigger
+    const D = 5.5
+    const proj = (p: V3): P3 => {
       const x = p.x - 1
       const xr = x * cy + p.z * sy
       const zr = -x * sy + p.z * cy
       const yr = p.y * cp - zr * sp
-      return { x: W / 2 + xr * scale, y: Hh * 0.72 - yr * scale }
+      const near = zr * cp + p.y * sp
+      const k = D / Math.max(1.8, D - near)
+      return { x: W / 2 + xr * scale * k, y: Hh * 0.72 - yr * scale * k, z: near, s: k }
     }
-    // Ground grid, rubber (square to home) and the line to home
+    const onGround = (x: number, z: number) => proj({ x, y: scene.groundY(x), z })
+    // Mound surface, rubber (square to home) and the line to home
     g.lineWidth = 1
     g.strokeStyle = '#334155'
-    for (let x = -0.5; x <= 2.51; x += 0.25) line(g, proj({ x, y: 0, z: -1 }), proj({ x, y: 0, z: 1 }))
-    for (let z = -1; z <= 1.01; z += 0.25) line(g, proj({ x: -0.5, y: 0, z }), proj({ x: 2.5, y: 0, z }))
+    for (let x = -0.5; x <= 2.51; x += 0.25) line(g, onGround(x, -1), onGround(x, 1))
+    for (let z = -1; z <= 1.01; z += 0.25) for (let x = -0.5; x < 2.49; x += 0.25) line(g, onGround(x, z), onGround(x + 0.25, z))
     g.strokeStyle = '#64748b'
     g.lineWidth = 2
-    line(g, proj({ x: 0, y: 0, z: 0 }), proj({ x: 2.5, y: 0, z: 0 }))
+    for (let x = 0; x < 2.49; x += 0.25) line(g, onGround(x, 0), onGround(x + 0.25, 0))
     g.strokeStyle = '#fff'
     g.lineWidth = 5
-    line(g, proj({ x: 0, y: 0, z: -0.3 }), proj({ x: 0, y: 0, z: 0.3 }))
+    line(g, onGround(0, -0.3), onGround(0, 0.3))
     // CoG: hip path with PKH / FP / BR dots
     const hip = (k: number) => {
       const w = world[k]
@@ -373,11 +335,25 @@ export default function MechReplay({
       dot(g, h, 6, COL.CoG)
       label(g, sh.x + 6, sh.y - 10, `${lab}${tv != null ? ` ${Math.round(tv)}°` : ''}`, k === i ? COL.Posture : 'rgba(251,191,36,0.35)', k === i ? '#0b1020' : '#fde68a')
     })
-    const P = world[i].map(proj)
-    drawBody(g, (k) => P[k], s, 6)
+    // Shadow on the ground, then the body from back to front
+    const W3 = world[i]
+    const flat = W3.map((p) => onGround(p.x, p.z))
+    g.strokeStyle = 'rgba(0,0,0,0.28)'
+    g.lineCap = 'round'
+    g.lineWidth = 7
+    g.beginPath()
+    bodySegs(s, 6).forEach(({ a, b }) => {
+      const p = midOf(flat, a)
+      const q = midOf(flat, b)
+      g.moveTo(p.x, p.y)
+      g.lineTo(q.x, q.y)
+    })
+    g.stroke()
+    const P = W3.map(proj)
+    drawBody3(g, P, s, 6)
     drawCard(g, (k) => P[k], val(card, i), 1)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [i, view, mode, world, F, clip.width, clip.height, ev, s, tilts, src, srcIdx, card])
+  }, [i, view, mode, scene, F, clip.width, clip.height, ev, s, tilts, src, srcIdx, card])
 
   const onDown = (e: React.PointerEvent) => {
     if (mode !== '3d') return
@@ -518,6 +494,66 @@ export default function MechReplay({
 }
 
 type P2 = { x: number; y: number }
+/** A projected point: z = how near to the viewer, s = perspective size */
+type P3 = P2 & { z: number; s: number }
+/** Only resize a canvas when it really changed: resizing throws away and rebuilds its memory */
+function sizeTo(c: HTMLCanvasElement, w: number, h: number) {
+  if (c.width !== w) c.width = w
+  if (c.height !== h) c.height = h
+}
+/** Every body line, colored by area. a and b are one joint, or two joints to use the middle of. */
+function bodySegs(s: ReturnType<typeof sides>, w: number): { a: number[]; b: number[]; c: string; w: number }[] {
+  const L = s.glove.sh === ki(11)
+  const gEl = L ? ki(13) : ki(14)
+  const gWr = L ? ki(15) : ki(16)
+  const back = L ? { heel: ki(30), toe: ki(32) } : { heel: ki(29), toe: ki(31) }
+  const seg = (a: number | number[], b: number | number[], c: string, lw = w) => ({ a: [a].flat(), b: [b].flat(), c, w: lw })
+  return [
+    seg(s.back.hip, s.back.kn, GREY),
+    seg(s.back.kn, s.back.an, GREY),
+    seg(s.back.an, back.toe, GREY, w - 2),
+    seg(s.glove.sh, gEl, GREY, w - 1),
+    seg(gEl, gWr, GREY, w - 1),
+    seg([ki(23), ki(24)], [ki(11), ki(12)], COL.Posture, w + 1),
+    seg(ki(11), ki(12), COL.Posture),
+    seg(ki(23), ki(24), COL.Posture, w - 1),
+    seg(s.lead.hip, s.lead.kn, COL.Block),
+    seg(s.lead.kn, s.lead.an, COL.Block),
+    seg(s.lead.an, s.lead.toe, COL.Block, w - 2),
+    seg(s.arm.sh, s.arm.el, COL['Arm Action']),
+    seg(s.arm.el, s.arm.wr, COL['Arm Action']),
+  ]
+}
+const midOf = (P: P3[], k: number[]): P3 => {
+  const n = k.length
+  const sum = k.reduce((q, j) => ({ x: q.x + P[j].x / n, y: q.y + P[j].y / n, z: q.z + P[j].z / n, s: q.s + P[j].s / n }), { x: 0, y: 0, z: 0, s: 0 })
+  return sum
+}
+/** The 3D figure: farthest parts first, each with a dark edge, so crossing limbs read clearly from any angle */
+function drawBody3(g: CanvasRenderingContext2D, P: P3[], s: ReturnType<typeof sides>, w: number) {
+  const items: { z: number; draw: () => void }[] = bodySegs(s, w).map((q) => {
+    const a = midOf(P, q.a)
+    const b = midOf(P, q.b)
+    const k = (a.s + b.s) / 2
+    return {
+      z: (a.z + b.z) / 2,
+      draw: () => {
+        g.strokeStyle = '#0b1020'
+        g.lineWidth = q.w * k + 2.5
+        line(g, a, b)
+        g.strokeStyle = q.c
+        g.lineWidth = q.w * k
+        line(g, a, b)
+      },
+    }
+  })
+  const nose = P[ki(0)]
+  items.push({ z: nose.z, draw: () => { dot(g, nose, w * 1.8 * nose.s + 1.5, '#0b1020'); dot(g, nose, w * 1.8 * nose.s, GREY) } })
+  ;[s.lead.hip, s.lead.kn, s.lead.an, s.back.kn, s.back.an, s.arm.sh, s.arm.el, s.arm.wr, s.glove.sh].forEach((k) => items.push({ z: P[k].z + 0.03, draw: () => dot(g, P[k], 3.5 * P[k].s, '#fff') }))
+  g.lineCap = 'round'
+  g.lineJoin = 'round'
+  items.sort((a, b) => a.z - b.z).forEach((q) => q.draw())
+}
 function line(g: CanvasRenderingContext2D, a: P2, b: P2) {
   g.beginPath()
   g.moveTo(a.x, a.y)
