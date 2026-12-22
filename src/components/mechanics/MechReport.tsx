@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { ChevronDown, ChevronRight, Info, Play, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import VideoEmbed from '@/components/library/VideoEmbed'
-import { BUCKET_INFO, BUCKETS, CHECK_INFO, CHECKS, FLAG_INFO, METRIC_INFO, DRILL_LIBRARY, KEY_LEGEND, LOOK_FOR, METRICS, flagsOn, fmt, fmtElite, mphLost, summarize, treadDrills, type DrillName, type Importance, type MechResult } from '@/lib/mechanics'
+import { BUCKET_INFO, BUCKETS, CHECK_INFO, CHECKS, FLAG_INFO, METRIC_INFO, DRILL_LIBRARY, KEY_LEGEND, LOOK_FOR, METRICS, flagsOn, fmt, fmtElite, mphLost, mphRange, mphShort, summarize, treadDrills, type DrillName, type Importance, type MechResult } from '@/lib/mechanics'
 
 const IMP: Record<Importance, string> = { High: 'bg-red-100 text-red-700', Med: 'bg-amber-100 text-amber-700', Low: 'bg-slate-200 text-slate-600' }
 /** Drill names as players see them (no source tags) */
@@ -105,8 +105,8 @@ export default function MechReport({
             <div className="text-2xl font-black text-[#1746b8]">{bucket ? bucket.name : 'On Track'}</div>
           </div>
           <div className="text-right">
-            <div className="text-[10px] font-extrabold tracking-wider text-slate-500">CEILING</div>
-            <div className="text-xl font-black text-orange-700 tabular-nums">{bucket ? `−${bucket.mph.toFixed(1)}` : '0.0'} <span className="text-xs">mph</span></div>
+            <div className="text-[10px] font-extrabold tracking-wider text-slate-500">VELO LEFT · MEASURED</div>
+            <div className="text-xl font-black text-orange-700 tabular-nums">{bucket ? `−${mphShort(bucket.mph)}` : '0.0'} <span className="text-xs">mph</span></div>
           </div>
         </div>
         <div className="mt-3 grid grid-cols-2 gap-1 p-1 rounded-xl bg-white/15">
@@ -147,7 +147,7 @@ export default function MechReport({
                       <span className="flex-1 text-sm font-extrabold text-red-800">
                         {f.name} <span className="font-bold text-slate-500">· {f.bucket}</span>
                       </span>
-                      {mph != null && mph > 0.05 && <span className="text-sm font-black text-orange-700 tabular-nums">−{mph.toFixed(1)}</span>}
+                      {mph != null && mph >= 0.25 && <span className="text-sm font-black text-orange-700 tabular-nums">−{mphShort(mph)}</span>}
                       <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${open === k ? 'rotate-180' : ''}`} />
                     </button>
                     {open === k && fi && (
@@ -155,7 +155,7 @@ export default function MechReport({
                         <p className="text-[13px] font-semibold text-slate-700 leading-snug pb-1">{fi.what}</p>
                         <Line k="You" v={fi.you(result)} />
                         <Line k="Goal" v={fi.goal} />
-                        <Line k="Costing you" v={mph == null ? 'No mph estimate: it isn’t in the velo model, so treat it as a checkpoint.' : mph > 0.05 ? `About ${mph.toFixed(1)} mph of his ceiling (estimate)` : 'Less than 0.1 mph'} />
+                        <Line k="Costing you" v={mph == null ? 'No mph estimate: it isn’t in the velo model, so treat it as a checkpoint.' : mph >= 0.25 ? `${mphRange(mph)[0].toUpperCase()}${mphRange(mph).slice(1)} (estimate)` : 'Under 0.5 mph'} />
                       </div>
                     )}
                   </div>
@@ -186,7 +186,7 @@ export default function MechReport({
                     <div className="absolute right-1/2 top-0 bottom-0 rounded-l-full" style={{ width: `${Math.min(50, (b.mph / 3) * 50)}%`, background: bucket?.name === b.name ? '#f97316' : '#fdba74' }} />
                     <div className="absolute left-1/2 -top-1 w-0.5 h-5 bg-slate-900" />
                   </div>
-                  <span className="w-11 text-right text-sm font-black text-orange-700 tabular-nums">{b.measured ? `−${b.mph.toFixed(1)}` : '–'}</span>
+                  <span className="w-11 text-right text-sm font-black text-orange-700 tabular-nums">{b.measured ? `−${mphShort(b.mph)}` : '–'}</span>
                 </div>
               ))}
             </section>
@@ -250,7 +250,7 @@ export default function MechReport({
                             <div className="text-sm font-black">
                               {fmt(m, v)} <span className="text-[11px] font-bold text-slate-500">/ {fmtElite(m)}</span>
                             </div>
-                            <div className={`text-xs font-black ${l ? 'text-orange-700' : 'text-emerald-700'}`}>{l == null ? 'Not seen' : l > 0.05 ? `−${l.toFixed(1)}` : '✓'}</div>
+                            <div className={`text-xs font-black ${l ? 'text-orange-700' : 'text-emerald-700'}`}>{l == null ? 'Not seen' : l >= 0.25 ? `−${mphShort(l)}` : '✓'}</div>
                           </div>
                           <ChevronDown className={`w-4 h-4 text-slate-400 shrink-0 transition-transform ${open === k ? 'rotate-180' : ''}`} />
                         </button>
@@ -260,7 +260,7 @@ export default function MechReport({
                             <Line k="You" v={fmt(m, v)} />
                             <Line k="90 mph avg" v={fmtElite(m)} />
                             <Line k="Impact" v={`${m.importance} importance for velo${mi.rank ? ` · #${mi.rank} of 20 lab measurements` : ''} · ${perText(m)}`} />
-                            <Line k="Costing you" v={l == null ? 'Not measured this time' : l > 0.05 ? `About ${l.toFixed(1)} mph of his ceiling (estimate)` : 'Nothing: at or past the 90 mph avg'} />
+                            <Line k="Costing you" v={l == null ? 'Not measured this time' : l >= 0.25 ? `${mphRange(l)[0].toUpperCase()}${mphRange(l).slice(1)} (estimate)` : 'Under 0.5 mph: at or near the 90 mph avg'} />
                             <Line k="Why" v={mi.why} />
                           </div>
                         )}
@@ -371,7 +371,7 @@ export default function MechReport({
             {saved ? 'Saved · Plan Sent to Coach ✓' : saving ? 'Saving…' : 'Save & Suggest Plan'}
           </button>
         )}
-        <p className="text-[10px] font-semibold text-slate-500 text-center px-2">You / 90 mph avg · mph = estimated ceiling vs. a 90 mph model · rows without mph are checkpoints · {KEY_LEGEND}</p>
+        <p className="text-[10px] font-semibold text-slate-500 text-center px-2">You / 90 mph avg · mph rounded to 0.5, good to about ±0.5 each · velo left counts only the 6 measured · rows without mph are checkpoints · {KEY_LEGEND}</p>
       </div>
 
       {play && (
@@ -410,7 +410,7 @@ export function Spider({ scores }: { scores: Record<string, number> }) {
   return (
     <section className="bg-white rounded-2xl px-3.5 py-3">
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-black tracking-wider text-slate-600">MECHANICAL SCORES</span>
+        <span className="text-[11px] font-black tracking-wider text-slate-600">MECHANICS SCORE · 6 OF 20 MEASURED</span>
         <span className="flex gap-2.5 text-[11px] font-extrabold text-slate-600">
           <span>
             <span className="inline-block w-3.5 h-[3px] bg-[#1746b8] align-[3px]" /> You
@@ -446,7 +446,7 @@ export function Spider({ scores }: { scores: Record<string, number> }) {
           </div>
         ))}
       </div>
-      <div className="text-[10px] font-semibold text-slate-500 text-center mt-1.5">Est. score · 100 = 90 mph avg · higher is better</div>
+      <div className="text-[10px] font-semibold text-slate-500 text-center mt-1.5">100 = 90 mph avg on what the app measures · not the same scale as a lab report</div>
     </section>
   )
 }
