@@ -22,7 +22,9 @@ import {
   type Clip,
   type Events,
   type MechResult,
-  type Metrics,, gradeCheck } from '@/lib/mechanics'
+  type Metrics,
+  gradeCheck,
+} from '@/lib/mechanics'
 import MechReport, { libraryFor } from './MechReport'
 import MechReplay from './MechReplay'
 import { callApi } from '@/lib/api'
