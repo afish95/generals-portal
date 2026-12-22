@@ -291,7 +291,7 @@ function Results({ players, bestOf, scoresOf, onOpen }: { players: CPlayer[]; be
             <button type="button" onClick={() => onOpen(p.id)} className="w-full py-2.5 flex items-center gap-1 text-left cursor-pointer">
               <span className="w-6 text-xs font-black text-slate-400 tabular-nums">{rep.score == null ? '–' : i + 1}</span>
               <span className="flex-1 min-w-0">
-                <span className="block text-sm font-extrabold text-slate-900 truncate">{p.full_name}</span>
+                <span className="block text-sm font-extrabold leading-tight text-slate-900 break-words">{p.full_name}</span>
                 <span className="block text-[11px] font-semibold text-slate-500">{[p.grad_year, `${rep.done}/${SCORED} tests`].filter(Boolean).join(' · ')}</span>
                 {check.length > 0 && <span className="block text-[11px] font-bold text-[#1746b8]">Double-check: {check.map((t) => `${TEST[t.test].short} ${fmtValue(t.test, t.value as number)}`).join(', ')}</span>}
               </span>
