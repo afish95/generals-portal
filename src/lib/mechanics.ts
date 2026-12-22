@@ -84,9 +84,10 @@ export function bucketResults(vals: Metrics): BucketResult[] {
 
 /** The player's bucket: the most mph lost; a close call (within 0.2 mph) goes to Driveline's higher-ranked model. */
 export function pickBucket(rs: BucketResult[]): BucketResult | null {
-  const live = rs.filter((r) => r.measured > 0 && r.mph > 0)
+  // Driveline's way: the focus is the lowest-scoring area (under 100); a tie (within 2 points) goes to the higher velo rank
+  const live = rs.filter((r) => r.measured > 0 && r.score < 100 && r.mph > 0)
   if (!live.length) return null
-  return [...live].sort((a, b) => (Math.abs(b.mph - a.mph) <= 0.2 ? a.velo - b.velo : b.mph - a.mph))[0]
+  return [...live].sort((a, b) => (Math.abs(a.score - b.score) <= 2 ? a.velo - b.velo : a.score - b.score))[0]
 }
 
 // ---- Drill picks (Driveline Drill Scores: positions → drills; the two highest totals win) ----
@@ -236,13 +237,23 @@ export function sideMetrics(c: Clip, ev: Events, s: Side, heightIn: number): Sid
     }
     return sum / n
   })
-  let vmax = 0
+  // A sudden hip jump (tracker slipping to someone else for a frame) isn't real speed: skip windows that contain one,
+  // and take the 90th percentile of the windows instead of the single fastest.
+  const jumpPx = Hpx * 0.06
+  const jump = F.map((_, i) => (i > 0 ? Math.abs(hipMid(F[i]).x - hipMid(F[i - 1]).x) > jumpPx : false))
+  const speeds: number[] = []
   for (let i = ev.pkh; i <= ev.fp; i++) {
     let j = i
-    while (j < ev.fp && F[j].t - F[i].t < 0.1) j++
+    let bad = false
+    while (j < ev.fp && F[j].t - F[i].t < 0.1) {
+      j++
+      if (jump[j]) bad = true
+    }
     const dt = F[j].t - F[i].t
-    if (dt >= 0.06) vmax = Math.max(vmax, (Math.abs(hx[j] - hx[i]) * mPerPx) / dt)
+    if (dt >= 0.06 && !bad) speeds.push((Math.abs(hx[j] - hx[i]) * mPerPx) / dt)
   }
+  speeds.sort((a, b) => a - b)
+  const vmax = speeds.length ? speeds[Math.min(speeds.length - 1, Math.floor(speeds.length * 0.9))] : 0
   // Layback (max external rotation) comes about 0.03 s before release: use that frame
   const mer = (() => {
     let k = ev.br
