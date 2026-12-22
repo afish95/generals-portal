@@ -120,7 +120,7 @@ export const KEEP = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30, 
 export type Pt = { x: number; y: number; z?: number; v?: number }
 /** One analyzed frame: t = real seconds from clip start; p = KEEP joints in image px; w = world meters (side clip only) */
 export type Frame = { t: number; ct?: number; p: Pt[]; w?: Pt[] }
-export type Clip = { frames: Frame[]; width: number; height: number; fps: number }
+export type Clip = { frames: Frame[]; width: number; height: number; fps: number; way?: string }
 export const ki = (lm: number) => KEEP.indexOf(lm)
 
 export type Side = { lead: { hip: number; kn: number; an: number; heel: number; toe: number }; back: { hip: number; kn: number; an: number }; arm: { sh: number; el: number; wr: number }; glove: { sh: number } }
