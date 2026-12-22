@@ -377,7 +377,8 @@ function liftCurve(c: Clip, s: Side): number[] {
   const H = clipHeightPx(c)
   const raw = c.frames.map((f) => (hipMid(f).y - f.p[s.lead.kn].y) / H)
   // middle value of the neighbors, so one bad frame can't be the peak
-  return raw.map((_, i) => pctl(raw.slice(Math.max(0, i - 3), i + 4), 0.5))
+  const F = c.frames
+  return raw.map((_, i) => pctl(raw.filter((_v, j) => Math.abs(j - i) <= 3 && Math.abs(F[j].t - F[i].t) <= 0.06), 0.5))
 }
 
 /** Guess PKH, FP and BR frames (give it a cleaned clip). */
@@ -444,12 +445,13 @@ export function findEvents(c: Clip, s: Side, view: 'side' | 'front'): Events {
 
 /**
  * Line up Phone #2 with Phone #1. Slides the whole knee-lift curve (up, peak, down) along Phone #2 until it matches,
- * which is steadier than matching one peak frame; then every moment comes from Phone #1's marks.
+ * which is steadier than matching one peak frame. Returns seconds to add to a Phone #1 time to get the Phone #2 time;
+ * it's the same all through the clip, so moving a mark later never needs it worked out again.
  */
-export function syncFront(side: Clip, front: Clip, s: Side, eSide: Events, eFront: Events): Events {
+export function phoneOffset(side: Clip, front: Clip, s: Side, eSide: Events, eFront: Events): number {
   const S = side.frames
   const G = front.frames
-  if (!S[eSide.pkh] || !S[eSide.fp] || !S[eSide.br] || !G[eFront.pkh]) return eFront
+  if (!S[eSide.pkh] || !S[eSide.fp] || !G[eFront.pkh]) return 0
   const at = (F: Frame[], v: number[], t: number) => {
     let a = 0
     let b = F.length - 1
@@ -491,8 +493,14 @@ export function syncFront(side: Clip, front: Clip, s: Side, eSide: Events, eFron
         off = d
       }
     }
-  const near = (t: number) => G.reduce((b, g, k) => (Math.abs(g.t - t) < Math.abs(G[b].t - t) ? k : b), 0)
-  return { pkh: near(S[eSide.pkh].t + off), fp: near(S[eSide.fp].t + off), br: near(S[eSide.br].t + off) }
+  return off
+}
+export const nearestFrame = (F: Frame[], t: number) => F.reduce((b, g, k) => (Math.abs(g.t - t) < Math.abs(F[b].t - t) ? k : b), 0)
+/** Phone #1's moments, found in Phone #2 */
+export function shiftEvents(side: Clip, front: Clip, eSide: Events, off: number): Events {
+  const S = side.frames
+  const at = (k: number) => nearestFrame(front.frames, (S[k]?.t ?? 0) + off)
+  return { pkh: at(eSide.pkh), fp: at(eSide.fp), br: at(eSide.br) }
 }
 
 /** Raw tracker output from both phones → right clock, cleaned tracks and first-guess marks */
@@ -524,7 +532,8 @@ export function prepareClips(raw: { side: Clip; front: Clip }, s: Side, scale: {
     }
   }
   const front = cleanAndFilterClip(stretchClock(raw.front, Math.abs(scale.front - scale.side) < 0.01 ? k : 1))
-  return { clips: { side: got.side, front }, ev: { side: got.ev, front: syncFront(got.side, front, s, got.ev, findEvents(front, s, 'front')) } }
+  const offset = phoneOffset(got.side, front, s, got.ev, findEvents(front, s, 'front'))
+  return { clips: { side: got.side, front }, offset, ev: { side: got.ev, front: shiftEvents(got.side, front, got.ev, offset) } }
 }
 
 export type SideOut = { torso_tilt_mer?: number; cog_pkh?: number; stride?: number; knee_ext?: number; torso_tilt_fp?: number; cog_velo?: number; tilt_pkh?: number; tilt_br?: number; knee_fp?: number; pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; dirX: 1 | -1 }
@@ -934,7 +943,7 @@ export function gradeCheck(metrics: Metrics, c: { side: Clip; front: Clip }, e: 
   if (off >= 0.1) notes.push(`body out of frame in ${Math.round(off * 100)}% of frames`)
   if (frames < 60) notes.push(`only ${frames} frames read`)
   if (!sane) notes.push('leg lift → foot plant timing looks off: check the marks')
-  if (slowFixed) notes.push('Slo-Mo answer was corrected')
+  if (slowFixed) notes.push('Slo-Mo speed was corrected from his timing')
   const grade: Quality['grade'] = measured >= 8 && off < 0.1 && frames >= 60 && sane && !slowFixed ? 'A' : measured >= 6 && off < 0.25 && frames >= 30 && sane ? 'B' : 'C'
   return { grade, notes }
 }
