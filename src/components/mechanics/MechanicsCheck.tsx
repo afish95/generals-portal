@@ -731,9 +731,56 @@ function MarkStep({
 
   // The real footage, faded behind the dots: painted from the same video the tracker read
   const vid = loaded[m.view].video
+  // Marks are locked until "Edit Marks"; pinch (or drag when zoomed) to look closer
+  const [editing, setEditing] = useState(false)
+  const [z, setZ] = useState({ s: 1, x: 0, y: 0 })
+  const box = useRef<HTMLDivElement | null>(null)
+  const pts = useRef(new Map<number, { x: number; y: number }>())
+  const pinch = useRef<{ d: number; mx: number; my: number; z: { s: number; x: number; y: number } } | null>(null)
+  const pan = useRef<{ x: number; y: number; z: { s: number; x: number; y: number } } | null>(null)
+  const clampZ = (n: { s: number; x: number; y: number }) => {
+    const b = box.current?.getBoundingClientRect()
+    if (!b) return n
+    const sc = Math.max(1, Math.min(5, n.s))
+    return { s: sc, x: Math.min(0, Math.max(b.width * (1 - sc), n.x)), y: Math.min(0, Math.max(b.height * (1 - sc), n.y)) }
+  }
+  const zDown = (e: React.PointerEvent) => {
+    if (dragK.current != null) return
+    pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    ;(e.currentTarget as Element).setPointerCapture?.(e.pointerId)
+    const b = box.current!.getBoundingClientRect()
+    const ps = [...pts.current.values()]
+    if (ps.length === 2) {
+      pan.current = null
+      pinch.current = { d: Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y), mx: (ps[0].x + ps[1].x) / 2 - b.left, my: (ps[0].y + ps[1].y) / 2 - b.top, z }
+    } else if (ps.length === 1 && z.s > 1) pan.current = { x: e.clientX, y: e.clientY, z }
+  }
+  const zMove = (e: React.PointerEvent) => {
+    if (dragK.current != null || !pts.current.has(e.pointerId)) return
+    pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    const ps = [...pts.current.values()]
+    if (pinch.current && ps.length >= 2) {
+      const P0 = pinch.current
+      const d = Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y)
+      const sc = Math.max(1, Math.min(5, (P0.z.s * d) / Math.max(1, P0.d)))
+      // keep the spot between the fingers in place
+      const cx = (P0.mx - P0.z.x) / P0.z.s
+      const cy = (P0.my - P0.z.y) / P0.z.s
+      setZ(clampZ({ s: sc, x: P0.mx - cx * sc, y: P0.my - cy * sc }))
+    } else if (pan.current) {
+      const P0 = pan.current
+      setZ(clampZ({ s: P0.z.s, x: P0.z.x + e.clientX - P0.x, y: P0.z.y + e.clientY - P0.y }))
+    }
+  }
+  const zUp = (e: React.PointerEvent) => {
+    pts.current.delete(e.pointerId)
+    if (pts.current.size < 2) pinch.current = null
+    if (!pts.current.size) pan.current = null
+  }
   useEffect(() => {
     history.current = []
     setUndoN(0)
+    setEditing(false)
   }, [mark])
   useEffect(() => {
     const v = vid
@@ -799,23 +846,35 @@ function MarkStep({
           </button>
         ))}
       </div>
-      <div className="relative mx-3.5 mt-3 rounded-2xl overflow-hidden bg-black" style={{ aspectRatio: `${clip.width} / ${clip.height}`, maxHeight: '58vh' }}>
+      <div
+        ref={box}
+        className="relative mx-3.5 mt-3 rounded-2xl overflow-hidden bg-black touch-none select-none"
+        style={{ aspectRatio: `${clip.width} / ${clip.height}`, maxHeight: '58vh' }}
+        onPointerDown={zDown}
+        onPointerMove={zMove}
+        onPointerUp={zUp}
+        onPointerCancel={zUp}
+      >
+        <div className="absolute inset-0 origin-top-left" style={{ transform: `translate(${z.x}px, ${z.y}px) scale(${z.s})` }}>
         <canvas ref={cvs} width={Math.round(clip.width * Math.min(1, 900 / Math.max(clip.width, clip.height)))} height={Math.round(clip.height * Math.min(1, 900 / Math.max(clip.width, clip.height)))} className="absolute inset-0 w-full h-full opacity-60" aria-hidden="true" />
         <svg ref={svg} viewBox={`0 0 ${clip.width} ${clip.height}`} className="absolute inset-0 w-full h-full touch-none" onPointerMove={move} onPointerUp={() => (dragK.current = null)} onPointerCancel={() => (dragK.current = null)}>
           {segs.map(([a, b, c], k) => (
-            <line key={k} x1={P(a).x} y1={P(a).y} x2={P(b).x} y2={P(b).y} stroke={c} strokeWidth={r * 0.8} strokeLinecap="round" />
+            <line key={k} x1={P(a).x} y1={P(a).y} x2={P(b).x} y2={P(b).y} stroke={c} strokeWidth={(r * 0.8) / Math.sqrt(z.s)} strokeLinecap="round" />
           ))}
           {joints.map((k) => (
             <circle
               key={k}
               cx={P(k).x}
               cy={P(k).y}
-              r={r * 1.5}
+              r={(r * 1.5) / Math.sqrt(z.s)}
               fill="#fff"
-              fillOpacity={0.9}
-              stroke="#0ea5e9"
-              strokeWidth={r * 0.4}
+              fillOpacity={editing ? 0.95 : 0.7}
+              stroke={editing ? '#22c55e' : '#0ea5e9'}
+              strokeWidth={(r * 0.4) / Math.sqrt(z.s)}
+              style={{ pointerEvents: editing ? 'auto' : 'none', cursor: editing ? 'grab' : 'default' }}
               onPointerDown={(e) => {
+                if (!editing) return
+                e.stopPropagation()
                 ;(e.target as Element).setPointerCapture?.(e.pointerId)
                 remember()
                 dragK.current = k
@@ -823,10 +882,25 @@ function MarkStep({
             />
           ))}
         </svg>
-        <div className="absolute left-3 top-3 px-2.5 py-1 rounded-full bg-black/60 text-xs font-black">
+        </div>
+        <div className="absolute left-3 top-3 px-2.5 py-1 rounded-full bg-black/60 text-xs font-black pointer-events-none">
           {m.full} ({m.label}) · {m.cam}
         </div>
-        <div className="absolute right-3 bottom-3 px-2.5 py-1 rounded-full bg-emerald-500 text-[11px] font-black">AUTO · DRAG TO FIX</div>
+        {z.s > 1.01 && (
+          <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => setZ({ s: 1, x: 0, y: 0 })} className="absolute left-3 bottom-3 h-9 px-3 rounded-full bg-black/70 text-xs font-black cursor-pointer">
+            Reset Zoom
+          </button>
+        )}
+        <button
+          type="button"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => setEditing(!editing)}
+          aria-pressed={editing}
+          className={`absolute right-3 bottom-3 h-9 px-3.5 rounded-full text-xs font-black cursor-pointer ${editing ? 'bg-emerald-500 text-white' : 'bg-white text-[#0b1020]'}`}
+        >
+          {editing ? 'Save Marks' : 'Edit Marks'}
+        </button>
+        {!editing && z.s <= 1.01 && <div className="absolute left-3 bottom-3 px-2.5 py-1 rounded-full bg-black/60 text-[11px] font-bold text-slate-300 pointer-events-none">Pinch to zoom</div>}
       </div>
       {offFrame(clip, idx) && (
         <div className="mx-3.5 mt-2.5 rounded-xl bg-red-500/20 border border-red-400/40 px-3 py-2 text-xs font-extrabold text-red-100">
