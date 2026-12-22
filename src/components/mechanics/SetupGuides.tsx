@@ -87,7 +87,7 @@ export function MoundMap({ throws }: { throws: 'R' | 'L' }) {
   )
 }
 
-/** Phone Location #1 example: set faded over foot plant, from our bullpen (faces blurred). */
+/** Phone Location #1 example: Jinki's set faded over his foot plant (faces blurred). */
 export function ChestSidePhoto() {
   return (
     <div className="mx-4 rounded-[28px] bg-[#1c1c1e] p-[9px]">
@@ -95,14 +95,14 @@ export function ChestSidePhoto() {
         <svg viewBox="0 0 1440 810" className="w-full block" role="img" aria-label="Phone held sideways on the chest side. The pitcher's set and foot plant both fit inside the box, with the rubber and landing spot in view.">
           <image href="/mechanics/chest-side.jpg" width="1440" height="810" />
           <rect width="1440" height="810" fill="#000" opacity=".18" />
-          <path d="M0 0 H1440 V810 H0 Z M389 16 V713 H1066 V16 Z" fill="#000" fillOpacity=".38" fillRule="evenodd" />
-          <rect x="389" y="16" width="677" height="697" rx="18" fill="none" stroke="#fff" strokeWidth="5" strokeDasharray="22 14" />
+          <path d="M0 0 H1440 V810 H0 Z M190 25 V690 H900 V25 Z" fill="#000" fillOpacity=".38" fillRule="evenodd" />
+          <rect x="190" y="25" width="710" height="665" rx="18" fill="none" stroke="#fff" strokeWidth="5" strokeDasharray="22 14" />
           <path d="M0 360 H1440" stroke="#fff" strokeWidth="3" strokeDasharray="10 12" opacity=".9" />
-          <circle cx="440" cy="606" r="16" fill="none" stroke="#fff" strokeWidth="5" />
-          <circle cx="952" cy="650" r="16" fill="none" stroke="#fff" strokeWidth="5" />
-          <Mark x={440} y={660} n={1} r={30} />
-          <Mark x={952} y={720} n={2} r={30} />
-          <Mark x={1066} y={16} n={3} r={30} />
+          <circle cx="195" cy="612" r="18" fill="none" stroke="#fff" strokeWidth="5" />
+          <circle cx="814" cy="626" r="18" fill="none" stroke="#fff" strokeWidth="5" />
+          <Mark x={195} y={672} n={1} r={30} />
+          <Mark x={814} y={690} n={2} r={30} />
+          <Mark x={900} y={25} n={3} r={30} />
           <Mark x={1395} y={360} n={4} r={30} />
           <text x="1400" y="790" textAnchor="end" fontSize="36" fontWeight={600} fill="#fff">
             Home →
@@ -113,21 +113,21 @@ export function ChestSidePhoto() {
   )
 }
 
-/** Phone Location #2 example: leg lift from behind, through the bullpen fence (face blurred). */
+/** Phone Location #2 example: Jinki's leg lift from behind (face blurred). */
 export function BehindPhoto() {
   return (
     <div className="w-[164px] shrink-0 rounded-[28px] bg-[#1c1c1e] p-[7px]">
       <div className="rounded-[21px] overflow-hidden">
-        <svg viewBox="0 0 720 1280" className="w-full block" role="img" aria-label="Phone held upright behind the rubber. The pitcher is in side profile at leg lift, head to feet inside the box, rubber at the bottom and home plate in view.">
+        <svg viewBox="0 0 720 1280" className="w-full block" role="img" aria-label="Phone held upright behind the rubber. The pitcher is in side profile at leg lift, head to feet inside the box, rubber at the bottom and the landing area toward home in view.">
           <image href="/mechanics/behind.jpg" width="720" height="1280" />
           <rect width="720" height="1280" fill="#000" opacity=".12" />
-          <path d="M0 0 H720 V1280 H0 Z M14 358 V1240 H500 V358 Z" fill="#000" fillOpacity=".38" fillRule="evenodd" />
-          <rect x="14" y="358" width="486" height="882" rx="24" fill="none" stroke="#fff" strokeWidth="7" strokeDasharray="28 18" />
-          <circle cx="225" cy="1206" r="22" fill="none" stroke="#fff" strokeWidth="7" />
-          <circle cx="418" cy="600" r="22" fill="none" stroke="#fff" strokeWidth="7" />
-          <Mark x={14} y={358} n={1} r={40} />
-          <Mark x={290} y={1206} n={2} r={40} />
-          <Mark x={500} y={600} n={3} r={40} />
+          <path d="M0 0 H720 V1280 H0 Z M70 235 V1165 H530 V235 Z" fill="#000" fillOpacity=".38" fillRule="evenodd" />
+          <rect x="70" y="235" width="460" height="930" rx="24" fill="none" stroke="#fff" strokeWidth="7" strokeDasharray="28 18" />
+          <circle cx="245" cy="1112" r="24" fill="none" stroke="#fff" strokeWidth="7" />
+          <circle cx="470" cy="792" r="24" fill="none" stroke="#fff" strokeWidth="7" />
+          <Mark x={70} y={235} n={1} r={40} />
+          <Mark x={330} y={1112} n={2} r={40} />
+          <Mark x={530} y={850} n={3} r={40} />
         </svg>
       </div>
     </div>

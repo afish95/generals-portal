@@ -510,7 +510,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
               <Row title="Hold" value="Sideways" />
               <Row title="Zoom" value="1× · 0.5× if he doesn’t fit" />
             </Group>
-            <Foot>Keep teammates out of the shot. Example from our bullpen: set faded over foot plant{throws === 'L' ? ', righty shown' : ''}.</Foot>
+            <Foot>Keep teammates out of the shot. Use a tripod or lean the phone on something so it doesn't move. Example: set faded over foot plant{throws === 'L' ? ', righty shown' : ''}.</Foot>
           </>
         ) : (
           <>
@@ -519,7 +519,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
               <div className="flex-1 self-start bg-white rounded-xl overflow-hidden divide-y divide-[#d1d1d6]/70 [&>*]:ml-3">
                 <Row n={1} title="Head to feet" />
                 <Row n={2} title="Rubber at the bottom" />
-                <Row n={3} title="Home plate in view" />
+                <Row n={3} title="Landing spot toward home in view" />
               </div>
             </div>
             <Group label="Phone">
@@ -528,7 +528,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
               <Row title="Hold" value="Upright, chest high" />
               <Row title="Zoom" value="1× · 0.5× if cut off" />
             </Group>
-            <Foot>Filming through a fence is fine. Example from our bullpen: leg lift{throws === 'L' ? ', righty shown' : ''}.</Foot>
+            <Foot>Filming through a fence is fine. Example: leg lift{throws === 'L' ? ', righty shown' : ''}.</Foot>
             <Foot>Slo-Mo tip: in Photos, tap Edit and drag the slow part of the timeline to cover the whole pitch, leg lift through release. Sped-up ends throw off the timing.</Foot>
           </>
         )}
