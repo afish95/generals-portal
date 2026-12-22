@@ -30,11 +30,11 @@ import { BehindPhoto, ChestSidePhoto, Foot, Group, MoundMap, Row } from './Setup
 
 type Step = 'setup' | 'side' | 'front' | 'analyzing' | 'fix' | 'mark' | 'report' | 'replay'
 type Loaded = { file: File; url: string; video: HTMLVideoElement; fps: number; timeScale: number }
-const MARKS: { view: 'side' | 'front'; ev: keyof Events; label: string }[] = [
-  { view: 'side', ev: 'pkh', label: 'PKH' },
-  { view: 'side', ev: 'fp', label: 'FP' },
-  { view: 'side', ev: 'br', label: 'BR' },
-  { view: 'front', ev: 'fp', label: 'Back FP' },
+const MARKS: { view: 'side' | 'front'; ev: keyof Events; label: string; full: string; cam: string }[] = [
+  { view: 'side', ev: 'pkh', label: 'PKH', full: 'Peak Knee Height', cam: 'Phone Location #1' },
+  { view: 'side', ev: 'fp', label: 'FP', full: 'Foot Plant', cam: 'Phone Location #1' },
+  { view: 'side', ev: 'br', label: 'BR', full: 'Ball Release', cam: 'Phone Location #1' },
+  { view: 'front', ev: 'fp', label: 'FP', full: 'Foot Plant · Behind', cam: 'Phone Location #2' },
 ]
 const today = () => new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 const ok = (v: number | undefined, lo: number, hi: number) => (v != null && isFinite(v) && v >= lo && v <= hi ? v : undefined)
@@ -606,6 +606,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
           setEv(e)
         }}
         onNext={() => (mark < MARKS.length - 1 ? setMark(mark + 1) : finish(clips, ev))}
+        onJump={setMark}
       />
     )
   else if ((step === 'report' || step === 'replay') && result)
@@ -689,6 +690,7 @@ function MarkStep({
   header,
   onChange,
   onNext,
+  onJump,
 }: {
   clips: { side: Clip; front: Clip }
   ev: { side: Events; front: Events }
@@ -698,6 +700,7 @@ function MarkStep({
   header: React.ReactNode
   onChange: (c: { side: Clip; front: Clip }, e: { side: Events; front: Events }) => void
   onNext: () => void
+  onJump: (k: number) => void
 }) {
   const m = MARKS[mark]
   const clip = clips[m.view]
@@ -768,17 +771,26 @@ function MarkStep({
     [s.arm.el, s.arm.wr, '#38bdf8'],
   ]
   const r = Math.max(6, clip.width / 90)
-  const done = (k: number) => k < mark
+  // moments he has looked at (jumping around with the tiles counts)
+  const [seen, setSeen] = useState<Set<number>>(() => new Set([0]))
+  useEffect(() => setSeen((x) => (x.has(mark) ? x : new Set([...x, mark]))), [mark])
+  const done = (k: number) => k !== mark && seen.has(k)
 
   return (
     <div className="min-h-full flex flex-col bg-[#0b1020] text-white">
       {header}
       <div className="grid grid-cols-4 gap-2 px-3.5">
         {MARKS.map((x, k) => (
-          <div key={x.label} className={`rounded-xl py-2 text-center text-[11px] font-extrabold ${k === mark ? 'bg-[#ffd447] text-[#1a1a1a]' : done(k) ? 'bg-emerald-500/20 text-slate-200' : 'bg-white/10 text-slate-400'}`}>
-            <div className="text-sm font-black">{done(k) ? '✓' : k === mark ? '●' : '○'}</div>
-            {x.label}
-          </div>
+          <button
+            key={k}
+            type="button"
+            onClick={() => onJump(k)}
+            aria-current={k === mark ? 'step' : undefined}
+            className={`rounded-xl px-1 py-2 text-center cursor-pointer ${k === mark ? 'bg-[#ffd447] text-[#1a1a1a]' : done(k) ? 'bg-emerald-500/20 text-slate-100' : 'bg-white/10 text-slate-300'}`}
+          >
+            <div className="text-[11px] font-black">{done(k) ? '✓ ' : ''}{x.label}</div>
+            <div className="text-[11px] font-bold leading-tight mt-0.5">{x.full}</div>
+          </button>
         ))}
       </div>
       <div className="relative mx-3.5 mt-3 rounded-2xl overflow-hidden bg-black" style={{ aspectRatio: `${clip.width} / ${clip.height}`, maxHeight: '58vh' }}>
@@ -805,8 +817,10 @@ function MarkStep({
             />
           ))}
         </svg>
-        <div className="absolute left-3 top-3 px-2.5 py-1 rounded-full bg-black/60 text-xs font-black">{m.label}</div>
-        <div className="absolute right-3 top-3 px-2.5 py-1 rounded-full bg-emerald-500 text-[11px] font-black">AUTO · DRAG TO FIX</div>
+        <div className="absolute left-3 top-3 px-2.5 py-1 rounded-full bg-black/60 text-xs font-black">
+          {m.full} ({m.label}) · {m.cam}
+        </div>
+        <div className="absolute right-3 bottom-3 px-2.5 py-1 rounded-full bg-emerald-500 text-[11px] font-black">AUTO · DRAG TO FIX</div>
       </div>
       {offFrame(clip, idx) && (
         <div className="mx-3.5 mt-2.5 rounded-xl bg-red-500/20 border border-red-400/40 px-3 py-2 text-xs font-extrabold text-red-100">
