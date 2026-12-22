@@ -14,6 +14,9 @@ const ICON: Record<string, string> = {
   torso_tilt_fp: 'M7 17 L12 4 M12 4 m-1.6 0 a1.6 1.6 0 1 0 3.2 0 a1.6 1.6 0 1 0 -3.2 0',
   tilt_br: 'M6 17 L14 5',
   side_bend_fp: 'M7 5 L13 5 M10 5 L9 17',
+  side_bend_mer: 'M6 6 L13 4 M9 5 L11 17',
+  torso_tilt_mer: 'M5 16 L15 6',
+  cog_pkh: 'M5 11 m-2 0 a2 2 0 1 0 4 0 a2 2 0 1 0 -4 0 M8 11 L14 11 M11 8 L14 11 L11 14',
   chest_open: 'M4 12 a7 4 -15 1 0 14 -4 a7 4 -15 1 0 -14 4 M16 6 l2 2 -3 1',
   coil: 'M4 15 L16 6',
   pelvis_tilt: 'M4 13 L16 9 M10 11 L10 16',
@@ -158,7 +161,7 @@ export default function MechReport({
               ) : (
                 <div className="text-sm font-extrabold">All measured areas: −{mphShort(total)} mph</div>
               )}
-              {v ? <div className="mt-1.5 text-[11px] font-semibold text-blue-100">If the 6 measured mechanics reach the 90 mph avg (all areas −{mphShort(total)} mph). Not a lab ceiling.</div> : null}
+              {v ? <div className="mt-1.5 text-[11px] font-semibold text-blue-100">If the 9 measured mechanics reach the 90 mph avg (all areas −{mphShort(total)} mph). Not a lab ceiling.</div> : null}
             </div>
           )
         })()}
@@ -461,7 +464,7 @@ export default function MechReport({
             {saved ? 'Saved · Plan Sent to Coach ✓' : saving ? 'Saving…' : 'Save & Suggest Plan'}
           </button>
         )}
-        <p className="text-[10px] font-semibold text-slate-500 text-center px-2">You / 90 mph avg · mph rounded to 0.5, good to about ±0.5 each · velo left counts only the 6 measured · rows without mph are checkpoints · {KEY_LEGEND}</p>
+        <p className="text-[10px] font-semibold text-slate-500 text-center px-2">You / 90 mph avg · mph rounded to 0.5, good to about ±0.5 each · velo left counts only the 9 measured · rows without mph are checkpoints · {KEY_LEGEND}</p>
       </div>
 
     </div>
@@ -480,14 +483,14 @@ export function Spider({ scores }: { scores: Record<string, number> }) {
   const cy = 140
   const R = 100
   const lo = 70
-  const hi = 120
+  const hi = 130
   const r = (s: number) => ((Math.max(lo, Math.min(hi, s)) - lo) / (hi - lo)) * R
   const pt = (s: number, a: number) => [cx + r(s) * Math.cos((a * Math.PI) / 180), cy + r(s) * Math.sin((a * Math.PI) / 180)]
   const poly = (f: (n: string) => number) => axes.map(([n, a]) => pt(f(n), a).map((v) => v.toFixed(1)).join(',')).join(' ')
   return (
     <section className="bg-white rounded-2xl px-3.5 py-3">
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-black tracking-wider text-slate-600">MECHANICS SCORE · 6 OF 20 MEASURED</span>
+        <span className="text-[11px] font-black tracking-wider text-slate-600">MECHANICS SCORE · 9 OF 20 MEASURED</span>
         <span className="flex gap-2.5 text-[11px] font-extrabold text-slate-600">
           <span>
             <span className="inline-block w-3.5 h-[3px] bg-[#1746b8] align-[3px]" /> You
@@ -498,7 +501,7 @@ export function Spider({ scores }: { scores: Record<string, number> }) {
         </span>
       </div>
       <svg viewBox="0 0 300 276" className="w-full max-w-[300px] mx-auto block" role="img" aria-label={`Spider chart of estimated scores: ${axes.map(([n]) => `${n} ${scores[n] ?? '–'}`).join(', ')}; elite is 100`}>
-        {[80, 90, 100, 110, 120].map((v) => (
+        {[80, 90, 100, 110, 120, 130].map((v) => (
           <polygon key={v} points={poly(() => v)} fill="none" stroke={v === 100 ? '#64748b' : '#e2e8f0'} strokeWidth={v === 100 ? 1.5 : 1} />
         ))}
         {axes.map(([n, a]) => {
@@ -523,7 +526,7 @@ export function Spider({ scores }: { scores: Record<string, number> }) {
           </div>
         ))}
       </div>
-      <div className="text-[10px] font-semibold text-slate-500 text-center mt-1.5">100 = 90 mph avg on what the app measures · not the same scale as a lab report</div>
+      <div className="text-[10px] font-semibold text-slate-500 text-center mt-1.5">100 = 90 mph avg · over 100 = better than the 90 mph avg · based on the 9 measured</div>
     </section>
   )
 }

@@ -12,7 +12,7 @@ export const BUCKETS: { name: Bucket; velo: number; ae: number; ptsPerMph: numbe
   { name: 'Block', velo: 5, ae: 4, ptsPerMph: 3.4, color: '#f97316' },
 ]
 
-export type MetricKey = 'torso_tilt_fp' | 'side_bend_fp' | 'torso_rot_fp' | 'counter_rot' | 'shoulder_abd_fp' | 'cog_velo' | 'stride' | 'knee_ext'
+export type MetricKey = 'torso_tilt_fp' | 'side_bend_fp' | 'torso_tilt_mer' | 'side_bend_mer' | 'torso_rot_fp' | 'counter_rot' | 'shoulder_abd_fp' | 'cog_velo' | 'cog_pkh' | 'stride' | 'knee_ext'
 
 /** dir: 'more' = higher is better (only a shortfall costs mph), 'less' = lower is better, 'near' = any miss either way costs mph */
 export type MetricDef = {
@@ -31,8 +31,11 @@ export type MetricDef = {
 export const METRICS: MetricDef[] = [
   { key: 'torso_tilt_fp', bucket: 'Posture', name: 'Torso Forward Tilt · FP', def: 'Torso lean toward home from vertical', unit: '°', elite: 1, per1: 8.7, dir: 'near', importance: 'Med', camera: 'side' },
   { key: 'side_bend_fp', bucket: 'Posture', name: 'Torso Side Bend · FP', def: 'Torso lean: + toward glove side, − toward arm side', unit: '°', elite: -2, per1: 12.66, dir: 'near', importance: 'Low', camera: 'front' },
+  { key: 'torso_tilt_mer', bucket: 'Posture', name: 'Torso Forward Tilt · Layback', def: 'Torso lean toward home just before release', unit: '°', elite: 25, per1: 6.82, dir: 'more', importance: 'Med', camera: 'side' },
+  { key: 'side_bend_mer', bucket: 'Posture', name: 'Torso Side Bend · Layback', def: 'Torso lean to the glove side just before release', unit: '°', elite: 23, per1: 5.62, dir: 'more', importance: 'Med', camera: 'front' },
   { key: 'shoulder_abd_fp', bucket: 'Arm Action', name: 'Shoulder Abduction · FP', def: 'Elbow height vs. shoulder line', unit: '°', elite: 84, per1: 25.29, dir: 'near', importance: 'Low', camera: 'front' },
   { key: 'cog_velo', bucket: 'CoG', name: 'Max CoG Velo', def: 'Hip speed into FP', unit: ' m/s', elite: 2.72, per1: 0.35, dir: 'more', importance: 'Med', camera: 'side' },
+  { key: 'cog_pkh', bucket: 'CoG', name: 'CoG Velo · PKH', def: 'Hip speed toward home at peak knee height', unit: ' m/s', elite: 0.33, per1: 0.16, dir: 'more', importance: 'Med', camera: 'side' },
   { key: 'stride', bucket: 'Block', name: 'Stride Length', def: 'Rubber to lead ankle, % of height', unit: '%', elite: 78, per1: 7, dir: 'more', importance: 'High', camera: 'side' },
   { key: 'knee_ext', bucket: 'Block', name: 'Lead Knee Extension', def: 'Knee straightening, FP → BR', unit: '°', elite: 10, per1: 7.15, dir: 'more', importance: 'High', camera: 'side' },
 ]
@@ -44,6 +47,16 @@ export function mphLost(m: MetricDef, v: number | null | undefined) {
   return Math.max(0, gap) / m.per1
 }
 
+/**
+ * mph above (+) or below (−) the 90 mph median, the way Driveline's model pages count "velocity added":
+ * better than the median earns credit. "Near" measurements (tilt, side bend, elbow height) can't beat the target.
+ */
+export function mphAdded(m: MetricDef, v: number | null | undefined) {
+  if (v == null || !isFinite(v)) return null
+  const d = m.dir === 'more' ? v - m.elite : m.dir === 'less' ? m.elite - v : -Math.abs(v - m.elite)
+  return d / m.per1
+}
+
 export type Metrics = Partial<Record<MetricKey, number>>
 export type BucketResult = { name: Bucket; mph: number; score: number; velo: number; ae: number; measured: number }
 
@@ -51,16 +64,21 @@ export function bucketResults(vals: Metrics): BucketResult[] {
   return BUCKETS.map((b) => {
     const ms = METRICS.filter((m) => m.bucket === b.name)
     let mph = 0
+    let added = 0
     let measured = 0
     ms.forEach((m) => {
       const l = mphLost(m, vals[m.key])
-      if (l != null) {
+      const a = mphAdded(m, vals[m.key])
+      if (l != null && a != null) {
         mph += l
+        added += a
         measured++
       }
     })
     mph = Math.round(mph * 10) / 10
-    return { name: b.name, mph, score: Math.round(100 - b.ptsPerMph * mph), velo: b.velo, ae: b.ae, measured }
+    // Driveline-style score: 100 + points per mph × mph added, so beating the median scores over 100 (e.g. 117)
+    const score = Math.round(Math.max(50, Math.min(150, 100 + b.ptsPerMph * added)))
+    return { name: b.name, mph, score, velo: b.velo, ae: b.ae, measured }
   })
 }
 
@@ -194,7 +212,7 @@ export function findEvents(c: Clip, s: Side, view: 'side' | 'front'): Events {
   return { pkh, fp, br }
 }
 
-export type SideOut = { stride?: number; knee_ext?: number; torso_tilt_fp?: number; cog_velo?: number; tilt_pkh?: number; tilt_br?: number; knee_fp?: number; pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; dirX: 1 | -1 }
+export type SideOut = { torso_tilt_mer?: number; cog_pkh?: number; stride?: number; knee_ext?: number; torso_tilt_fp?: number; cog_velo?: number; tilt_pkh?: number; tilt_br?: number; knee_fp?: number; pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; dirX: 1 | -1 }
 export function sideMetrics(c: Clip, ev: Events, s: Side, heightIn: number): SideOut {
   const F = c.frames
   const fp = F[ev.fp]
@@ -225,9 +243,24 @@ export function sideMetrics(c: Clip, ev: Events, s: Side, heightIn: number): Sid
     const dt = F[j].t - F[i].t
     if (dt >= 0.06) vmax = Math.max(vmax, (Math.abs(hx[j] - hx[i]) * mPerPx) / dt)
   }
+  // Layback (max external rotation) comes about 0.03 s before release: use that frame
+  const mer = (() => {
+    let k = ev.br
+    while (k > ev.fp && F[ev.br].t - F[k].t < 0.03) k--
+    return F[k]
+  })()
+  // Hip speed toward home right at peak knee height (±0.05 s, smoothed track)
+  let pa = ev.pkh
+  let pb = ev.pkh
+  while (pa > 0 && F[ev.pkh].t - F[pa].t < 0.05) pa--
+  while (pb < F.length - 1 && F[pb].t - F[ev.pkh].t < 0.05) pb++
+  const pdt = F[pb].t - F[pa].t
+  const cogPkh = pdt > 0.03 ? ((hx[pb] - hx[pa]) * dirX * mPerPx) / pdt : undefined
   const h0 = hipMid(F[0])
   return {
     dirX,
+    torso_tilt_mer: torsoLean(mer, dirX),
+    cog_pkh: cogPkh,
     stride: (Math.abs(fp.p[s.lead.an].x - fp.p[s.back.an].x) / Hpx) * 100,
     knee_fp: kneeFp,
     knee_ext: kneeBr - kneeFp,
@@ -243,7 +276,7 @@ export function sideMetrics(c: Clip, ev: Events, s: Side, heightIn: number): Sid
   }
 }
 
-export type FrontOut = { side_bend_fp?: number; torso_rot_fp?: number; counter_rot?: number; shoulder_abd_fp?: number; stride_dir?: number; pelvis_tilt?: number; forearm?: number; hand_above?: boolean; foot_flat?: boolean }
+export type FrontOut = { side_bend_fp?: number; side_bend_mer?: number; torso_rot_fp?: number; counter_rot?: number; shoulder_abd_fp?: number; stride_dir?: number; pelvis_tilt?: number; forearm?: number; hand_above?: boolean; foot_flat?: boolean }
 /**
  * Camera 2: behind the pitcher (default; ~5 ft behind the rubber) or in front of him.
  * Distances use the body's size in the same frame, because a close camera sees the pitcher shrink as he strides away.
@@ -277,8 +310,11 @@ export function frontMetrics(c: Clip, ev: Events, s: Side, heightIn: number, thr
   const lh = fp.p[s.lead.heel]
   const lt = fp.p[s.lead.toe]
   const ppi = pxPerInAt(fp)
+  let mk = ev.br
+  while (mk > ev.fp && F[ev.br].t - F[mk].t < 0.03) mk--
   return {
     side_bend_fp: lean(fp),
+    side_bend_mer: lean(F[mk]),
     torso_rot_fp: rot(fp),
     counter_rot: peak < 0 ? peak : undefined,
     shoulder_abd_fp: abd,
@@ -379,7 +415,6 @@ const yn = (b: boolean | undefined) => (b == null ? '–' : b ? 'Yes' : 'No')
 export const CHECKS: Check[] = [
   { key: 'chest_open', bucket: 'Posture', name: 'Chest Open · FP', def: 'Torso already turned toward home (2D estimate)', src: 'Driveline', target: 'Closed', value: (r) => (has(r.metrics.torso_rot_fp) ? (r.metrics.torso_rot_fp! > 14 ? 'Open' : 'Closed') : '–'), status: (r) => (has(r.metrics.torso_rot_fp) ? r.metrics.torso_rot_fp! <= 14 : null) },
   { key: 'coil', bucket: 'Posture', name: 'Torso Counter Rot (Coil)', def: 'Back turned toward the hitter before FP (2D estimate)', src: 'Driveline', target: 'Shown', value: (r) => (has(r.metrics.counter_rot) ? (r.metrics.counter_rot! <= -30 ? 'Shown' : 'Little') : 'None'), status: (r) => (r.metrics.counter_rot == null ? false : r.metrics.counter_rot <= -30) },
-  { key: 'tilt_br', bucket: 'Posture', name: 'Torso Forward Tilt · BR', def: 'Torso lean toward home at release', src: 'Tread', target: '36° (fast throwers)', value: (r) => num(r.extras.tilt_br, 0, '°'), status: (r) => (has(r.extras.tilt_br) ? r.extras.tilt_br! >= 30 : null) },
   { key: 'pelvis_tilt', bucket: 'Posture', name: 'Pelvis Side Tilt · FP', def: 'Belt line vs. level', src: 'Generals', target: 'Level', value: (r) => num(r.extras.pelvis_tilt == null ? undefined : Math.abs(r.extras.pelvis_tilt), 0, '°'), status: (r) => (has(r.extras.pelvis_tilt) ? Math.abs(r.extras.pelvis_tilt!) <= 8 : null) },
   { key: 'hand_above', bucket: 'Arm Action', name: 'Hand Above Elbow · FP', def: 'Forearm up at FP', src: 'Tread', target: 'Yes', value: (r) => yn(r.extras.hand_above), status: (r) => (r.extras.hand_above == null ? null : r.extras.hand_above) },
   { key: 'forearm', bucket: 'Arm Action', name: 'Forearm Angle · FP', def: 'Forearm from vertical (shoulder ER ~45°)', src: 'ASMI', target: '25–65°', value: (r) => num(r.extras.forearm, 0, '°'), status: (r) => (has(r.extras.forearm) ? r.extras.forearm! >= 25 && r.extras.forearm! <= 65 : null) },
@@ -432,7 +467,7 @@ export const BUCKET_INFO: Record<Bucket, { what: string; why: string; weight: st
   Posture: {
     what: 'How the torso is set and moves: forward tilt, lean to the glove side, and turn, at foot plant and at release.',
     why: 'The torso links the legs to the arm. Staying closed and fairly upright at foot plant, then tilting forward and to the glove side late, lets the energy from the legs reach the arm instead of leaking out early.',
-    weight: '#1 of the 5 areas for velo. Hip-shoulder separation is its biggest lever (high importance). Tilt at foot plant is medium and side bend at foot plant is low, which are the two the app measures.',
+    weight: '#1 of the 5 areas for velo. Hip-shoulder separation is its biggest lever (high importance). The app measures tilt and side bend at foot plant (medium and low) and at layback, just before release (both medium).',
   },
   'Arm Action': {
     what: 'Where the throwing arm is at foot plant (elbow height vs. the shoulder line) and how fast it whips through release.',
@@ -442,7 +477,7 @@ export const BUCKET_INFO: Record<Bucket, { what: string; why: string; weight: st
   CoG: {
     what: 'How fast the body moves down the mound from leg lift to foot plant (center of gravity speed), and how quickly it gets there.',
     why: 'Momentum built down the mound is energy the front leg turns into arm speed. 90 mph pitchers are already moving at the top of the leg lift instead of pausing, and get from leg lift to release in about 0.67–0.83 seconds.',
-    weight: '#4 of the 5 areas for velo. How hard the body stops at foot plant is high importance but needs a lab. Top hip speed, what the app measures, is medium.',
+    weight: '#4 of the 5 areas for velo. How hard the body stops at foot plant is high importance but needs a lab. The app measures top hip speed and hip speed at peak knee height (both medium).',
   },
   Block: {
     what: 'How the front leg lands and firms up: stride length (rubber to front ankle, as a % of height) and how much the front knee straightens from foot plant to release.',
@@ -457,7 +492,10 @@ export const METRIC_INFO: Record<MetricKey, { how: string; why: string; rank?: n
   side_bend_fp: { rank: 19, how: 'Torso lean vs. straight up at foot plant, from Phone Location #2. Plus = toward the glove side, minus = toward the arm side. 90 mph pitchers are nearly straight, a hair toward the arm side.', why: 'A big lean to the glove side at foot plant usually means the torso is already tipping over instead of staying stacked for the turn.' },
   torso_rot_fp: { how: 'How open the shoulders look at foot plant (2D estimate).', why: 'Turning the chest toward home before the foot lands spends rotation early.' },
   counter_rot: { how: 'How far the back turns toward the hitter before foot plant (2D estimate).', why: 'Coiling stores turn that the torso can use later.' },
+  torso_tilt_mer: { rank: 6, how: 'Angle of the hips-to-shoulders line vs. straight up, about 0.03 s before release (when the arm is laid back), from Phone Location #1. Positive = leaning toward home.', why: 'Fast throwers get their chest out over the front leg late in the delivery. Tilting forward at layback lets the torso add speed to the arm instead of staying upright.' },
+  side_bend_mer: { rank: 8, how: 'Torso lean to the glove side about 0.03 s before release, from Phone Location #2.', why: 'Leaning to the glove side late lifts the throwing shoulder so the arm works on top of the ball. 90 mph pitchers lean a lot here, about 23°.' },
   shoulder_abd_fp: { rank: 17, how: 'Angle between the torso line and the throwing upper arm at foot plant, from Phone Location #2. About 90° = elbow level with the shoulders.', why: 'An elbow near shoulder height at foot plant keeps the arm on time. Too low (arm drag) makes the arm late; too high strains the shoulder.' },
+  cog_pkh: { rank: 12, how: 'Speed of the mid-hip point toward home right at peak knee height, from Phone Location #1, sized by his height.', why: '90 mph pitchers are already moving toward home at the top of the leg lift instead of pausing. Stopping at the top throws away momentum.' },
   cog_velo: { rank: 13, how: 'Fastest the mid-hip point moves toward home between leg lift and foot plant, from Phone Location #1, sized by his height.', why: 'More speed down the mound is more energy for the front leg to turn into arm speed.' },
   stride: { rank: 5, how: 'Distance from the back ankle at the rubber to the front ankle at foot plant, as a % of his height, from Phone Location #1.', why: 'A longer stride gives the body more distance to build speed and puts the release closer to home. It’s the most accurate measurement on phone video.' },
   knee_ext: { rank: 9, how: 'Front-knee angle at release minus the angle at foot plant, from Phone Location #1. Positive = the knee straightened; negative = it kept bending.', why: 'A front knee that firms up and straightens stops the lower body so the torso and arm whip over it. A knee that keeps bending leaks that energy.' },
@@ -467,7 +505,6 @@ export const METRIC_INFO: Record<MetricKey, { how: string; why: string; rank?: n
 export const CHECK_INFO: Record<string, string> = {
   chest_open: 'Shows whether the chest has already turned toward home when the front foot lands. Staying closed saves rotation for later.',
   coil: 'Shows whether the back turns toward the hitter before foot plant. A little coil stores turn the torso can use.',
-  tilt_br: 'Fast throwers are tilted well forward over the front leg at release. Staying upright at release usually means the torso didn’t finish.',
   pelvis_tilt: 'A belt line that tips a lot at foot plant often means the front hip collapsed or he landed on a heel.',
   hand_above: 'The throwing hand above the elbow at foot plant means the arm is up and on time.',
   forearm: 'Forearm angle at foot plant shows how far the arm has turned back. Most good arms sit between 25° and 65°.',
@@ -481,6 +518,7 @@ export const CHECK_INFO: Record<string, string> = {
   foot_flat: 'Heel and toe landing together gives the front leg a solid base to block against.',
 }
 
+const MK = (k: MetricKey) => METRICS.find((m) => m.key === k)!
 /** Tap-to-open detail for each flag: what it is, his number, the goal, and the mph it costs (null = not in the velo model) */
 export const FLAG_INFO: Record<string, { what: string; you: (r: MechResult) => string; goal: string; mph: (r: MechResult) => number | null }> = {
   'Flying Open': {
@@ -493,13 +531,13 @@ export const FLAG_INFO: Record<string, { what: string; you: (r: MechResult) => s
     what: 'Leaning back at foot plant with the elbow above the shoulders, so the ball is released going up instead of down and through.',
     you: (r) => `Torso tilt ${Math.round(r.metrics.torso_tilt_fp ?? 0)}°, elbow ${Math.round(r.metrics.shoulder_abd_fp ?? 0)}°`,
     goal: 'Tilt near upright (90 mph avg 1°) with the elbow near shoulder height (84°)',
-    mph: (r) => (mphLost(METRICS[0], r.metrics.torso_tilt_fp) ?? 0) + (mphLost(METRICS[2], r.metrics.shoulder_abd_fp) ?? 0),
+    mph: (r) => (mphLost(MK('torso_tilt_fp'), r.metrics.torso_tilt_fp) ?? 0) + (mphLost(MK('shoulder_abd_fp'), r.metrics.shoulder_abd_fp) ?? 0),
   },
   'Arm Drag': {
     what: 'The throwing elbow is well below the shoulder line at foot plant, so the arm is late and has to catch up to the body.',
     you: (r) => `Elbow ${Math.round(r.metrics.shoulder_abd_fp ?? 0)}° at foot plant`,
     goal: '78–95° at foot plant (90 mph avg 84°)',
-    mph: (r) => mphLost(METRICS[2], r.metrics.shoulder_abd_fp) ?? null,
+    mph: (r) => mphLost(MK('shoulder_abd_fp'), r.metrics.shoulder_abd_fp) ?? null,
   },
   'Bad Tempo': {
     what: 'Too much time from peak knee height to release: a pause at the top or a slow move down the mound, which bleeds momentum.',
@@ -517,6 +555,6 @@ export const FLAG_INFO: Record<string, { what: string; you: (r: MechResult) => s
     what: 'The front knee keeps bending after foot plant instead of firming up, so the lower body never stops and energy leaks out.',
     you: (r) => `${Math.round(r.metrics.knee_ext ?? 0)}° from foot plant to release`,
     goal: 'Straightens 10° or more (90 mph avg 10°)',
-    mph: (r) => mphLost(METRICS[5], r.metrics.knee_ext) ?? null,
+    mph: (r) => mphLost(MK('knee_ext'), r.metrics.knee_ext) ?? null,
   },
 }
