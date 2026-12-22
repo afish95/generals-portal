@@ -112,7 +112,7 @@ export default function MechReport({
         <div className="text-xl font-black">{name}</div>
         <div className="mt-3 flex items-center gap-3 rounded-2xl bg-white text-slate-900 px-4 py-3">
           <div className="flex-1">
-            <div className="text-[10px] font-extrabold tracking-wider text-slate-500">BUCKET</div>
+            <div className="text-[10px] font-extrabold tracking-wider text-slate-500">FOCUS · BIGGEST VELO LIMIT</div>
             <div className="text-2xl font-black text-[#1746b8]">{bucket ? bucket.name : 'On Track'}</div>
           </div>
           <div className="text-right">
@@ -120,6 +120,17 @@ export default function MechReport({
             <div className="text-xl font-black text-orange-700 tabular-nums">{bucket ? `−${mphShort(bucket.mph)}` : '0.0'} <span className="text-xs">mph</span></div>
           </div>
         </div>
+        {(() => {
+          // Focus order: most top-end velo lost first, then lowest score
+          const next = buckets
+            .filter((b) => b.measured && b.mph >= 0.25 && b.name !== bucket?.name)
+            .sort((a, b) => (Math.abs(b.mph - a.mph) > 0.25 ? b.mph - a.mph : a.score - b.score))
+          return next.length ? (
+            <div className="mt-1.5 px-1 text-[11px] font-bold text-blue-100">
+              Then: {next.map((b) => `${b.name} −${mphShort(b.mph)} (${b.score})`).join(' · ')}
+            </div>
+          ) : null
+        })()}
         {(() => {
           const total = buckets.filter((b) => b.measured).reduce((a, b) => a + b.mph, 0)
           const v = result.extras.velo
