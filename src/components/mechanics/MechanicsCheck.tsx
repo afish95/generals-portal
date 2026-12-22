@@ -96,48 +96,103 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     [],
   )
 
+  const cur = useRef<{ side: Loaded | null; front: Loaded | null }>({ side: null, front: null })
+  const queue = useRef<{ view: 'side' | 'front'; l: Loaded }[]>([])
+  // both clips the same shape: we can't tell which is which, so wait for Read Videos (and a chance to Swap)
+  const hold = useRef(false)
+  const place = (view: 'side' | 'front', l: Loaded) => {
+    cur.current = { ...cur.current, [view]: l }
+    if (view === 'side') setSide(l)
+    else setFront(l)
+  }
+  /** After every video is placed and every Slo-Mo question answered, read both */
+  const next = () => {
+    const q = queue.current.shift()
+    if (q) {
+      setAsk(q)
+      return
+    }
+    const { side: s, front: f } = cur.current
+    if (s && f && !hold.current) runAnalysis(s, f)
+  }
+  const open = async (file: File): Promise<Loaded> => {
+    const video = await videoFromFile(file)
+    const fps = await probeFps(video)
+    return { file, url: video.src, video, fps, timeScale: 1 }
+  }
+  /** One video for one spot (re-upload from Fix a Video) */
   async function pick(view: 'side' | 'front', file: File) {
+    hold.current = false
     setErr(null)
     setOpening(true)
     try {
-      const video = await videoFromFile(file)
-      const fps = await probeFps(video)
-      const l: Loaded = { file, url: video.src, video, fps, timeScale: 1 }
-      if (fps && fps < 90) {
-        setAsk({ view, l })
-        return
-      }
-      if (video.duration > 8) setErr('Long clip: trim it to one pitch in Photos for a faster, better read.')
-      if (view === 'side') {
-        setSide(l)
-        front ? runAnalysis(l, front) : setStep('front')
-      } else {
-        setFront(l)
-        runAnalysis(side, l)
-      }
+      const l = await open(file)
+      if (l.video.duration > 8) setErr('Long clip: trim it to one pitch in Photos for a faster, better read.')
+      place(view, l)
+      if (l.fps && l.fps < 90) queue.current.push({ view, l })
+      next()
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'This video could not be opened.')
     } finally {
       setOpening(false)
     }
   }
+  /** Both videos at once from the library: sideways clip = Phone Location #1, upright clip = #2 (else pick order) */
+  async function pickMany(files: File[]) {
+    setErr(null)
+    setOpening(true)
+    try {
+      const ls: Loaded[] = []
+      for (const f of files.slice(0, 2)) ls.push(await open(f))
+      let s: Loaded | undefined
+      let f: Loaded | undefined
+      if (ls.length === 2) {
+        const wide = (l: Loaded) => l.video.videoWidth > l.video.videoHeight
+        ;[s, f] = wide(ls[1]) && !wide(ls[0]) ? [ls[1], ls[0]] : [ls[0], ls[1]]
+        hold.current = wide(ls[0]) === wide(ls[1])
+      } else if (ls.length === 1) {
+        const l = ls[0]
+        const upright = l.video.videoHeight > l.video.videoWidth
+        if (cur.current.side && !cur.current.front) f = l
+        else if (cur.current.front && !cur.current.side) s = l
+        else if (upright) f = l
+        else s = l
+      }
+      queue.current = []
+      if (s) place('side', s)
+      if (f) place('front', f)
+      for (const [view, l] of [['side', s], ['front', f]] as const) if (l && l.fps && l.fps < 90) queue.current.push({ view, l })
+      if ([s, f].some((l) => l && l.video.duration > 8)) setErr('Long clip: trim it to one pitch in Photos for a faster, better read.')
+      const { side: cs, front: cf } = cur.current
+      if (cs && cf) next()
+      else if (queue.current.length) next()
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'This video could not be opened.')
+    } finally {
+      setOpening(false)
+    }
+  }
+  function swap() {
+    done.current.clear()
+    const { side: s, front: f } = cur.current
+    cur.current = { side: f, front: s }
+    setSide(f)
+    setFront(s)
+  }
+  /** Slo-Mo question answer: 240 or 120 = filmed in Slo-Mo; null = regular video, read it at its own speed */
   function slowed(rate: number | null) {
     if (!ask) return
-    if (rate == null) {
-      setErr('This clip isn’t Slo-Mo. Re-film it with the Camera app in Slo-Mo.')
-      setAsk(null)
-      return
-    }
-    const l = { ...ask.l, timeScale: ask.l.fps / rate }
-    const view = ask.view
+    const apply = (x: Loaded) => (rate == null ? x : { ...x, timeScale: x.fps / rate })
+    place(ask.view, apply(ask.l))
+    // same answer for the other video when it plays at the same speed
+    queue.current = queue.current.filter((q) => {
+      if (q.l.fps !== ask.l.fps) return true
+      place(q.view, apply(q.l))
+      return false
+    })
     setAsk(null)
-    if (view === 'side') {
-      setSide(l)
-      front ? runAnalysis(l, front) : setStep('front')
-    } else {
-      setFront(l)
-      runAnalysis(side, l)
-    }
+    const { side: s, front: f } = cur.current
+    if (queue.current.length || (s && f)) next()
   }
 
   async function runAnalysis(s: Loaded | null, f: Loaded | null) {
@@ -363,20 +418,56 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
         )}
         {err && <div className="mx-4 mt-3 rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-sm font-semibold text-red-800">{err}</div>}
         <div className="mt-auto p-4 space-y-2" style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
-          <label className={`w-full h-[50px] rounded-[14px] text-white text-[17px] font-semibold flex items-center justify-center gap-2 ${opening ? 'bg-slate-400' : 'bg-[#1746b8] cursor-pointer'}`}>
-            <Upload className="w-5 h-5" /> {opening ? 'Opening Video…' : 'Upload Video'}
-            <input
-              type="file"
-              accept="video/*"
-              disabled={opening}
-              className="sr-only"
-              onChange={(e) => {
-                const f = e.target.files?.[0]
-                e.target.value = ''
-                if (f) pick(step, f)
-              }}
-            />
-          </label>
+          {isSide ? (
+            <button type="button" onClick={() => setStep('front')} className="w-full h-[50px] rounded-[14px] bg-[#1746b8] text-white text-[17px] font-semibold cursor-pointer">
+              Next
+            </button>
+          ) : (
+            <>
+              {(side || front) && (
+                <div className="bg-white rounded-xl overflow-hidden divide-y divide-[#d1d1d6]/70 [&>*]:ml-4 mb-2">
+                  {(['side', 'front'] as const).map((k) => {
+                    const l = k === 'side' ? side : front
+                    return (
+                      <div key={k} className="flex items-center gap-3 py-3 pr-4">
+                        <span className={`w-[22px] h-[22px] shrink-0 rounded-full text-white text-xs font-bold flex items-center justify-center ${l ? 'bg-[#34c759]' : 'bg-[#d1d1d6]'}`}>{l ? '✓' : k === 'side' ? 1 : 2}</span>
+                        <span className="flex-1 text-base">
+                          Phone Location #{k === 'side' ? 1 : 2}
+                          <span className="block text-[13px] text-[#8e8e93]">{l ? `${l.video.videoWidth > l.video.videoHeight ? 'Sideways' : 'Upright'} · ${l.video.duration.toFixed(1)} s` : 'Not chosen yet'}</span>
+                        </span>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+              {side && front && (
+                <button type="button" onClick={swap} className="w-full text-[15px] font-medium text-[#1746b8] py-1.5 cursor-pointer">
+                  Swap #1 and #2
+                </button>
+              )}
+              <label className={`w-full h-[50px] rounded-[14px] text-white text-[17px] font-semibold flex items-center justify-center gap-2 ${opening ? 'bg-slate-400' : 'bg-[#1746b8] cursor-pointer'}`}>
+                <Upload className="w-5 h-5" /> {opening ? 'Opening Videos…' : side && !front ? 'Choose Phone Location #2 Video' : front && !side ? 'Choose Phone Location #1 Video' : 'Choose Both Videos'}
+                <input
+                  type="file"
+                  accept="video/*"
+                  multiple
+                  disabled={opening}
+                  className="sr-only"
+                  onChange={(e) => {
+                    const fs = Array.from(e.target.files || [])
+                    e.target.value = ''
+                    if (fs.length) pickMany(fs)
+                  }}
+                />
+              </label>
+              {side && front && (
+                <button type="button" onClick={() => ((hold.current = false), runAnalysis(side, front))} className="w-full h-[50px] rounded-[14px] bg-[#1c1c1e] text-white text-[17px] font-semibold cursor-pointer">
+                  Read Videos
+                </button>
+              )}
+              <p className="text-[13px] text-[#8e8e93] text-center px-4">Pick both clips in your library: the sideways one is #1, the upright one is #2.</p>
+            </>
+          )}
           {!isSide && (
             <button type="button" onClick={() => setStep('side')} className="w-full text-[15px] font-medium text-[#1746b8] py-1.5 cursor-pointer">
               Back to Phone Location #1
@@ -416,9 +507,20 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
                 <div className={`mt-2 text-sm font-extrabold ${d.ok ? 'text-emerald-800' : 'text-red-800'}`}>{d.title}</div>
                 {!d.ok && <div className="mt-1 text-sm font-semibold text-slate-700">{d.fix}</div>}
                 {!d.ok && d.code !== 'tracker' && (
-                  <button type="button" onClick={() => setStep(k)} className="mt-3 w-full h-11 rounded-xl bg-[#1746b8] text-white text-sm font-extrabold cursor-pointer">
-                    Re-Upload {k === 'side' ? 'Side' : 'Behind'} Video
-                  </button>
+                  <label className={`mt-3 w-full h-11 rounded-xl text-white text-sm font-extrabold flex items-center justify-center ${opening ? 'bg-slate-400' : 'bg-[#1746b8] cursor-pointer'}`}>
+                    {opening ? 'Opening Video…' : `Re-Upload Phone Location #${k === 'side' ? 1 : 2} Video`}
+                    <input
+                      type="file"
+                      accept="video/*"
+                      disabled={opening}
+                      className="sr-only"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0]
+                        e.target.value = ''
+                        if (f) pick(k, f)
+                      }}
+                    />
+                  </label>
                 )}
               </div>
             )
@@ -478,16 +580,18 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
         <div className="fixed inset-0 z-[90] bg-black/60 flex items-end sm:items-center justify-center">
           <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 text-slate-900">
             <div className="text-lg font-black">Was This Filmed in Slo-Mo?</div>
-            <p className="text-sm font-semibold text-slate-600 mt-1">This file plays at {ask.l.fps} fps. Pick the Slo-Mo speed it was filmed at so timing comes out right.</p>
+            <p className="text-sm font-semibold text-slate-600 mt-1">
+              {queue.current.some((q) => q.l.fps === ask.l.fps) ? 'Both videos play' : `The ${ask.view === 'side' ? 'Phone Location #1' : 'Phone Location #2'} video plays`} at {ask.l.fps} fps. Pick how it was filmed so the timing comes out right.
+            </p>
             <div className="grid grid-cols-3 gap-2 mt-4">
               <button type="button" onClick={() => slowed(240)} className="h-12 rounded-xl bg-[#1746b8] text-white font-black cursor-pointer">
-                240
+                Slo-Mo 240
               </button>
               <button type="button" onClick={() => slowed(120)} className="h-12 rounded-xl bg-[#1746b8] text-white font-black cursor-pointer">
-                120
+                Slo-Mo 120
               </button>
               <button type="button" onClick={() => slowed(null)} className="h-12 rounded-xl bg-slate-100 font-black cursor-pointer">
-                Not Slo-Mo
+                Regular
               </button>
             </div>
           </div>
