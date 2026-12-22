@@ -21,12 +21,10 @@ import {
   offFrame,
   ki,
   packClip,
-  pickDrills,
   planWhy,
   sideMetrics,
   sides,
   summarize,
-  treadDrills,
   type Clip,
   type Events,
   type MechResult,
@@ -34,6 +32,7 @@ import {
   gradeCheck,
 } from '@/lib/mechanics'
 import MechReport, { libraryFor } from './MechReport'
+import { DRILL_CARDS, buildPlan, planDrills, planOrder } from '@/lib/mechPlan'
 import MechReplay from './MechReplay'
 import { callApi } from '@/lib/api'
 import { BehindPhoto, ChestSidePhoto, Foot, Group, MoundMap, Row } from './SetupGuides'
@@ -419,11 +418,12 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
           ...(metrics.stride == null && metrics.knee_ext == null && { Block: 'His front leg wasn’t clear at foot plant and release in Phone Location #1.' }),
         },
       },
-      drills: pickDrills(metrics),
+      drills: [],
       skeleton: { side: packClip(c.side, e.side, true), front: packClip(c.front, eFront, false) },
     }
     // replay shows the same synced moments the report used
     setEv({ side: e.side, front: eFront })
+    r.drills = planDrills(buildPlan(r)).map((k, i) => ({ name: DRILL_CARDS[k].name, score: 10 - i }))
     setResult(r)
     setStep('report')
   }
@@ -434,9 +434,10 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     setErr(null)
     try {
       const { bucket, ceiling, buckets } = summarize(result)
-      const tread = result.drills.length ? [] : treadDrills(result, bucket?.name)
-      const lib = await libraryFor(result.drills.map((d) => d.name), tread)
-      const plan_drills = [...result.drills.map((d) => d.name as string), ...tread].map((n) => lib.get(n)).filter(Boolean).map((l) => ({ kind: 'exercise', id: l!.id, name: l!.name }))
+      const fixes = buildPlan(result)
+      const picks = planDrills(fixes)
+      const lib = await libraryFor(picks)
+      const plan_drills = picks.map((k) => lib.get(k)).filter(Boolean).map((l) => ({ kind: 'exercise', id: l!.id, name: l!.name }))
       const { data: newId, error } = await createClient().rpc('save_mechanics_check', {
         p_athlete: athleteId,
         p: {
@@ -449,7 +450,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
           extras: result.extras,
           drills: result.drills,
           skeleton: result.skeleton,
-          why: planWhy(result, today()),
+          why: planWhy(result, today()) + planOrder(fixes),
           plan_drills,
         },
       })

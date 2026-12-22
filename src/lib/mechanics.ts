@@ -82,55 +82,25 @@ export function bucketResults(vals: Metrics): BucketResult[] {
   })
 }
 
-/** The player's bucket: the most mph lost; a close call (within 0.2 mph) goes to Driveline's higher-ranked model. */
-export function pickBucket(rs: BucketResult[]): BucketResult | null {
-  // Focus order (Coach): 1) the area costing the most top-end velo, 2) then the lowest 100+ score,
-  // 3) then Driveline's velo rank. mph within 0.25 counts as a tie (phone video is good to about ±0.5).
-  const live = rs.filter((r) => r.measured > 0 && r.mph > 0)
-  if (!live.length) return null
-  return [...live].sort((a, b) => (Math.abs(b.mph - a.mph) > 0.25 ? b.mph - a.mph : a.score !== b.score ? a.score - b.score : a.velo - b.velo))[0]
-}
-
-// ---- Drill picks (Driveline Drill Scores: positions → drills; the two highest totals win) ----
-export const DRILLS = ['Pivot Pick', 'Constrained Pivot Pick', 'Scap Retraction', 'Constrained Roll In', 'Roll In', 'Drop Step', 'Step Back', 'Janitor', 'Foot Up Rocker'] as const
-export type DrillName = (typeof DRILLS)[number]
-/** Library names to look for, in order, for each Driveline drill */
-export const DRILL_LIBRARY: Record<DrillName, string[]> = {
-  'Pivot Pick': ['Pivot Pickoffs (Full Arm Action)', 'Pivot Picks (Full Swing)', 'Pivot Pick'],
-  'Constrained Pivot Pick': ['Pivot Pick (Constrained)', 'Constrained Pivot Pick'],
-  'Scap Retraction': ['Scap Retraction'],
-  'Constrained Roll In': ['Constrained Roll In', 'Roll In (Constrained)'],
-  'Roll In': ['Roll In'],
-  'Drop Step': ['Drop Steps', 'Drop Step'],
-  'Step Back': ['Step Back'],
-  Janitor: ['Janitor'],
-  'Foot Up Rocker': ['Foot Up Rocker'],
-}
-type Rule = { test: (v: Metrics) => number; weights: Partial<Record<DrillName, number>> }
-const sev = (x: number) => Math.max(0, Math.min(2, x))
-const RULES: Rule[] = [
-  // Leaning forward early at FP
-  { test: (v) => (v.torso_tilt_fp == null ? 0 : sev((v.torso_tilt_fp - 4) / 5)), weights: { 'Step Back': 1.4, 'Foot Up Rocker': 1.4, Janitor: 0.7 } },
-  // Leaning to the glove side at FP
-  { test: (v) => (v.side_bend_fp == null ? 0 : sev((v.side_bend_fp - 6) / 6)), weights: { 'Roll In': 1.85, 'Drop Step': 1.85, 'Step Back': 0.9 } },
-  // Torso open at FP
-  { test: (v) => (v.torso_rot_fp == null ? 0 : sev((v.torso_rot_fp - 14) / 8)), weights: { 'Step Back': 1.45, Janitor: 0.95, 'Pivot Pick': 0.5, 'Foot Up Rocker': 0.5, 'Constrained Pivot Pick': 0.25 } },
-  // Not enough coil
-  { test: (v) => (v.counter_rot == null ? 0 : sev((v.counter_rot + 30) / 8)), weights: { 'Constrained Roll In': 1.65, 'Roll In': 1.65, 'Pivot Pick': 1.05, 'Constrained Pivot Pick': 1.05 } },
-  // Elbow above the shoulder line at FP
-  { test: (v) => (v.shoulder_abd_fp == null ? 0 : sev((v.shoulder_abd_fp - 92) / 8)), weights: { 'Pivot Pick': 1.5, 'Constrained Roll In': 0.7 } },
-]
-export function pickDrills(v: Metrics): { name: DrillName; score: number }[] {
-  const tot = new Map<DrillName, number>()
-  RULES.forEach((r) => {
-    const s = r.test(v)
-    if (s <= 0) return
-    Object.entries(r.weights).forEach(([d, w]) => tot.set(d as DrillName, (tot.get(d as DrillName) || 0) + (w as number) * s))
-  })
-  return [...tot.entries()]
-    .map(([name, score]) => ({ name, score: Math.round(score * 10) / 10 }))
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 2)
+/**
+ * mph lost with early faults counting more than late ones (Coach): load 2×, stride ~1.3×, foot plant 1×, layback ~0.7×,
+ * release 0.5×. Only used to set the order; what players see stays plain mph.
+ */
+export const earlyWeight = (t: number) => 2 - 1.5 * t
+const WHEN_AT: Partial<Record<MetricKey, number>> = { cog_pkh: 0, cog_velo: 0.45, stride: 0.45, torso_tilt_fp: 0.65, side_bend_fp: 0.65, shoulder_abd_fp: 0.65, torso_tilt_mer: 0.85, side_bend_mer: 0.85, knee_ext: 1 }
+const weighted = (b: Bucket, vals: Metrics) => METRICS.filter((m) => m.bucket === b).reduce((a, m) => a + (mphLost(m, vals[m.key]) ?? 0) * earlyWeight(WHEN_AT[m.key] ?? 0.65), 0)
+/**
+ * Areas in the order to work on them: most top-end velo lost first (early faults count more), then the lowest 100+
+ * score, then velo rank. Within 0.25 counts as a tie (phone video is good to about ±0.5 mph).
+ */
+export function focusOrder(rs: BucketResult[], vals: Metrics): BucketResult[] {
+  const w = new Map(rs.map((r) => [r.name, weighted(r.name, vals)]))
+  return rs
+    .filter((r) => r.measured > 0 && r.mph > 0)
+    .sort((a, b) => {
+      const d = w.get(b.name)! - w.get(a.name)!
+      return Math.abs(d) > 0.25 ? d : a.score !== b.score ? a.score - b.score : a.velo - b.velo
+    })
 }
 
 // ---- Pose geometry (MediaPipe landmark indexes) ----
@@ -648,7 +618,6 @@ export function sideMetrics(c: Clip, ev: Events, s: Side, heightIn: number): Sid
   while (pb < F.length - 1 && F[pb].t - F[ev.pkh].t < 0.05) pb++
   const pdt = F[pb].t - F[pa].t
   const cogPkh = pdt > 0.03 ? ((hx[pb] - hx[pa]) * dirX * mPerPx) / pdt : undefined
-  const h0 = hipMid(F[0])
   return {
     dirX,
     torso_tilt_mer: tilt(merIndex(F, ev)),
@@ -663,7 +632,8 @@ export function sideMetrics(c: Clip, ev: Events, s: Side, heightIn: number): Sid
     pkh_br: br.t - pkh.t,
     pkh_fp: fp.t - pkh.t,
     fp_br: br.t - fp.t,
-    hip_drift: ((hipMid(pkh).x - h0.x) * dirX) / pxPerIn,
+    // from the back ankle at the rubber, not from where he started his set
+    hip_drift: ((hipMid(pkh).x - rubber.x) * dirX) / pxPerIn,
     hip_drop: (hipMid(fp).y - hipMid(pkh).y) / pxPerIn, // + = hips dropped (screen y grows downward)
   }
 }
@@ -759,7 +729,8 @@ export type MechResult = {
   throws: 'R' | 'L'
   metrics: Metrics
   extras: { pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; stride_dir?: number; pelvis_tilt?: number; forearm?: number; hand_above?: boolean; foot_flat?: boolean; tilt_pkh?: number; tilt_br?: number; knee_fp?: number; missing?: Partial<Record<Bucket, string>>; velo?: number; quality?: Quality; cal?: Partial<Record<MetricKey, number>>; raw?: Record<string, number | null> }
-  drills: { name: DrillName; score: number }[]
+  /** names picked when it was saved; the report rebuilds the full plan from the numbers (mechPlan.ts) */
+  drills: { name: string; score: number }[]
   skeleton?: { side?: SavedClip; front?: SavedClip }
 }
 const r3 = (n: number) => Math.round(n * 1000) / 1000
@@ -811,7 +782,7 @@ export function unpackClip(s: SavedClip): Clip {
 }
 export function summarize(r: MechResult) {
   const buckets = bucketResults(r.metrics)
-  const bucket = pickBucket(buckets)
+  const bucket = focusOrder(buckets, r.metrics)[0] ?? null
   return { buckets, bucket, ceiling: bucket ? bucket.mph : 0 }
 }
 /** The "why" text for the coach's draft plan goal */
@@ -824,8 +795,7 @@ export function planWhy(r: MechResult, date: string) {
     .sort((a, b) => (b.l || 0) - (a.l || 0))
     .map((x) => `${x.m.name}: ${fmt(x.m, x.v)} vs. 90 mph avg ${fmtElite(x.m)} (est. ${mphRange(x.l || 0)})`)
   const flags = FLAGS.filter((f) => f.on(r)).map((f) => f.name)
-  const rollIn = r.drills.some((d) => d.name.includes('Roll In')) ? ' Screen hip rotation before roll-ins (they don’t fit every hip).' : ''
-  return `From the ${date} Mechanics Check. ${bucket.name} costs ${mphRange(bucket.mph)}. ${lines.join('; ')}.${flags.length ? ` Flags: ${flags.join(', ')}.` : ''}${rollIn}`
+  return `From the ${date} Mechanics Check. ${bucket.name} costs ${mphRange(bucket.mph)}. ${lines.join('; ')}.${flags.length ? ` Flags: ${flags.join(', ')}.` : ''}`
 }
 
 // ---- Tread / ASMI / Generals checkpoints, shown inside each bucket next to Driveline's graded numbers (no mph) ----
@@ -842,7 +812,7 @@ export const CHECKS: Check[] = [
   { key: 'pelvis_tilt', bucket: 'Posture', name: 'Pelvis Side Tilt · FP', def: 'Belt line vs. level', src: 'Generals', target: 'Level', value: (r) => num(r.extras.pelvis_tilt == null ? undefined : Math.abs(r.extras.pelvis_tilt), 0, '°'), status: (r) => (has(r.extras.pelvis_tilt) ? Math.abs(r.extras.pelvis_tilt!) <= 8 : null) },
   { key: 'hand_above', bucket: 'Arm Action', name: 'Hand Above Elbow · FP', def: 'Forearm up at FP', src: 'Tread', target: 'Yes', value: (r) => yn(r.extras.hand_above), status: (r) => (r.extras.hand_above == null ? null : r.extras.hand_above) },
   { key: 'forearm', bucket: 'Arm Action', name: 'Forearm Angle · FP', def: 'Forearm from vertical (shoulder ER ~45°)', src: 'ASMI', target: '25–65°', value: (r) => num(r.extras.forearm, 0, '°'), status: (r) => (has(r.extras.forearm) ? r.extras.forearm! >= 25 && r.extras.forearm! <= 65 : null) },
-  { key: 'tempo', bucket: 'CoG', name: 'Tempo · PKH → BR', def: 'Peak knee height to ball release', src: 'Tread', target: '0.67–0.83 s', value: (r) => num(r.extras.pkh_br, 2, ' s'), status: (r) => (has(r.extras.pkh_br) ? r.extras.pkh_br! <= 0.83 : null), frames: (r) => frameCount(r.extras.pkh_br, 30, '20–25') },
+  { key: 'tempo', bucket: 'CoG', name: 'Tempo · PKH → BR', def: 'Peak knee height to ball release', src: 'Tread', target: '0.67–0.83 s', value: (r) => num(r.extras.pkh_br, 2, ' s'), status: (r) => (has(r.extras.pkh_br) ? Math.round(r.extras.pkh_br! * 30) <= 25 : null), frames: (r) => frameCount(r.extras.pkh_br, 30, '20–25') },
   { key: 'drift', bucket: 'CoG', name: 'Drift · PKH', def: 'Hips out in front of the rubber at peak knee', src: 'Tread', target: '6–8 in', value: (r) => num(r.extras.hip_drift, 1, ' in'), status: (r) => (has(r.extras.hip_drift) ? r.extras.hip_drift! >= 5 : null) },
   { key: 'stride_time', bucket: 'CoG', name: 'Stride Time · PKH → FP', def: 'Peak knee height to foot plant', src: 'Generals', target: 'Info', value: (r) => num(r.extras.pkh_fp, 2, ' s'), status: () => null, frames: (r) => frameCount(r.extras.pkh_fp, 30) },
   { key: 'fp_br', bucket: 'CoG', name: 'FP → BR Time', def: 'Foot plant to ball release', src: 'ASMI', target: '~0.15 s', value: (r) => num(r.extras.fp_br, 2, ' s'), status: () => null, frames: (r) => frameCount(r.extras.fp_br, 240, '~35') },
@@ -853,14 +823,14 @@ export const CHECKS: Check[] = [
 ]
 
 /** Tread's fault names, each lit only when its measured number crosses the line */
-export type Flag = { name: string; bucket: Bucket; on: (r: MechResult) => boolean; tread: string[] }
+export type Flag = { name: string; bucket: Bucket; on: (r: MechResult) => boolean }
 export const FLAGS: Flag[] = [
-  { name: 'Flying Open', bucket: 'Posture', on: (r) => (r.metrics.torso_rot_fp ?? 0) > 14, tread: [] },
-  { name: 'Throwing Uphill', bucket: 'Posture', on: (r) => (r.metrics.torso_tilt_fp ?? 0) < -5 && (r.metrics.shoulder_abd_fp ?? 0) > 95, tread: [] },
-  { name: 'Arm Drag', bucket: 'Arm Action', on: (r) => (r.metrics.shoulder_abd_fp ?? 90) < 78, tread: ['Long Toss'] },
-  { name: 'Bad Tempo', bucket: 'CoG', on: (r) => (r.extras.pkh_br ?? 0) > 0.83, tread: ['Walking Wind-Ups', 'Rocker (Tread)'] },
-  { name: 'No Drift', bucket: 'CoG', on: (r) => r.extras.hip_drift != null && r.extras.hip_drift < 5, tread: ['Walking Wind-Ups', 'Rocker (Tread)'] },
-  { name: 'Front-Leg Leak', bucket: 'Block', on: (r) => r.metrics.knee_ext != null && r.metrics.knee_ext < 0, tread: ['J-Bands'] },
+  { name: 'Flying Open', bucket: 'Posture', on: (r) => (r.metrics.torso_rot_fp ?? 0) > 14 },
+  { name: 'Throwing Uphill', bucket: 'Posture', on: (r) => (r.metrics.torso_tilt_fp ?? 0) < -5 && (r.metrics.shoulder_abd_fp ?? 0) > 95 },
+  { name: 'Arm Drag', bucket: 'Arm Action', on: (r) => (r.metrics.shoulder_abd_fp ?? 90) < 78 },
+  { name: 'Bad Tempo', bucket: 'CoG', on: (r) => Math.round((r.extras.pkh_br ?? 0) * 30) > 25 },
+  { name: 'No Drift', bucket: 'CoG', on: (r) => r.extras.hip_drift != null && r.extras.hip_drift < 5 },
+  { name: 'Front-Leg Leak', bucket: 'Block', on: (r) => r.metrics.knee_ext != null && r.metrics.knee_ext < 0 },
 ]
 export const flagsOn = (r: MechResult) => FLAGS.filter((f) => f.on(r))
 /** How much a flag matters for velo: big (1+ mph, red), small (under 1 mph), or a timing/position checkpoint with no mph */
@@ -868,15 +838,6 @@ export function flagImpact(f: Flag, r: MechResult): { level: 'big' | 'small' | '
   const mph = FLAG_INFO[f.name]?.mph(r) ?? null
   if (mph == null) return { level: 'check', mph: null }
   return { level: mph >= 1 ? 'big' : 'small', mph }
-}
-
-/** Tread's published fixes for the flags in the player's bucket (used where Driveline links no drill) */
-export function treadDrills(r: MechResult, bucket: Bucket | undefined) {
-  const out: string[] = []
-  flagsOn(r)
-    .filter((f) => !bucket || f.bucket === bucket)
-    .forEach((f) => f.tread.forEach((d) => !out.includes(d) && out.push(d)))
-  return out.slice(0, 2)
 }
 
 export const LOOK_FOR: [string, string[]][] = [
@@ -917,7 +878,7 @@ export const METRIC_INFO: Record<MetricKey, { how: string; why: string; rank?: n
   torso_rot_fp: { how: 'How open the shoulders look at foot plant (2D estimate).', why: 'Turning the chest toward home before the foot lands spends rotation early.' },
   counter_rot: { how: 'How far the back turns toward the hitter before foot plant (2D estimate).', why: 'Coiling stores turn that the torso can use later.' },
   torso_tilt_mer: { rank: 6, how: 'Angle of the hips-to-shoulders line vs. straight up, about 0.03 s before release (when the arm is laid back), from Phone Location #1. Positive = leaning toward home.', why: 'Fast throwers get their chest out over the front leg late in the delivery. Tilting forward at layback lets the torso add speed to the arm instead of staying upright.' },
-  side_bend_mer: { rank: 8, how: 'Torso lean to the glove side about 0.03 s before release, from Phone Location #2.', why: 'Leaning to the glove side late lifts the throwing shoulder so the arm works on top of the ball. 90 mph pitchers lean a lot here, about 23°.' },
+  side_bend_mer: { rank: 8, how: 'Torso lean to the glove side about 0.03 s before release, from Phone Location #2.', why: 'Late side bend lifts the throwing shoulder as the chest turns over the front leg. 90 mph pitchers are around 23°. It should come from the turn, not from leaning on purpose: forced side bend adds arm stress.' },
   shoulder_abd_fp: { rank: 17, how: 'Angle between the torso line and the throwing upper arm at foot plant, from Phone Location #2. About 90° = elbow level with the shoulders.', why: 'An elbow near shoulder height at foot plant keeps the arm on time. Too low (arm drag) makes the arm late; too high strains the shoulder.' },
   cog_pkh: { rank: 12, how: 'Speed of the mid-hip point toward home right at peak knee height, from Phone Location #1, sized by his height.', why: '90 mph pitchers are already moving toward home at the top of the leg lift instead of pausing. Stopping at the top throws away momentum.' },
   cog_velo: { rank: 13, how: 'Fastest the mid-hip point moves toward home between leg lift and foot plant, from Phone Location #1, sized by his height.', why: 'More speed down the mound is more energy for the front leg to turn into arm speed.' },
@@ -933,7 +894,7 @@ export const CHECK_INFO: Record<string, string> = {
   hand_above: 'The throwing hand above the elbow at foot plant means the arm is up and on time.',
   forearm: 'Forearm angle at foot plant shows how far the arm has turned back. Most good arms sit between 25° and 65°.',
   tempo: 'Time from peak knee height to release. Faster throwers usually get there in 0.67–0.83 seconds; slower can mean a pause or a slow stride.',
-  drift: 'How far the hips move toward home before the knee peaks. Moving early (6–8 in) starts momentum instead of standing still at the top.',
+  drift: 'How far the hips are in front of the back ankle (at the rubber) when the knee peaks. Getting 6–8 in out front starts momentum instead of standing still at the top.',
   stride_time: 'Time from peak knee height to foot plant. For reference.',
   fp_br: 'Time from foot plant to release. Most pitchers are around 0.15 seconds.',
   hip_drop: 'How much the hips lower from leg lift to foot plant. For reference.',
