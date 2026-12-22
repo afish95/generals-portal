@@ -7,6 +7,10 @@ const WASM = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}/wasm`
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task'
 
 type Lm = { x: number; y: number; z: number; visibility?: number }
+// The tracker is shared across every video in the session and only accepts timestamps that keep going up.
+// Each clip used to restart at 1, so the second video read got rejected frame after frame ("found in 0%").
+let clock = 0
+const tick = (ms: number) => (clock += Math.max(1, Math.round(ms)))
 type Landmarker = { detectForVideo: (v: HTMLVideoElement | HTMLCanvasElement, ts: number) => { landmarks: Lm[][]; worldLandmarks: Lm[][] }; close: () => void }
 type VisionMod = {
   FilesetResolver: { forVisionTasks: (p: string) => Promise<unknown> }
@@ -146,7 +150,7 @@ export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number
   let tried = 0
   let black = 0
   let prevHip: { x: number; y: number } | null = null
-  let ts = 1
+  tick(5000) // fresh start for this clip, well past the last one
   // Upright (portrait) iPhone videos: some iPhones hand the canvas the frame sideways or stretched,
   // so the tracker sees nobody. Try each way of drawing on a few frames and keep the one that finds him.
   // A "swap" way means the phone reported the size sideways, so the picture is turned and the size flipped.
@@ -193,7 +197,7 @@ export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number
         await seek(v, D * f)
         w.draw()
         try {
-          if (lm.detectForVideo(w.out, (ts += 200)).landmarks?.length) hit++
+          if (lm.detectForVideo(w.out, tick(200)).landmarks?.length) hit++
         } catch {
           /* skip */
         }
@@ -204,7 +208,7 @@ export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number
       }
       if (best >= 3) break
     }
-    ts += 1000
+    tick(5000)
   }
   const OW = way.swap ? H : W
   const OH = way.swap ? W : H
@@ -219,7 +223,7 @@ export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number
     for (let k = 0; k < px.length; k += 4) sum += px[k] + px[k + 1] + px[k + 2]
     if (sum < 8 * 8 * 3 * 4) black++
     try {
-      const out = lm.detectForVideo(way.out, (ts += Math.max(1, Math.round(step * 1000))))
+      const out = lm.detectForVideo(way.out, tick(step * 1000))
       // Teammates can be in the shot: start with the biggest person, then follow whoever is closest to him
       const all = out.landmarks || []
       let pick = -1
