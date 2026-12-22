@@ -1,16 +1,45 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { ChevronRight, Play, X } from 'lucide-react'
+import { ChevronRight, Info, Play, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import VideoEmbed from '@/components/library/VideoEmbed'
-import { BUCKETS, CHECKS, DRILL_LIBRARY, KEY_LEGEND, LOOK_FOR, METRICS, flagsOn, fmt, fmtElite, mphLost, summarize, treadDrills, type DrillName, type Importance, type MechResult, type Source } from '@/lib/mechanics'
+import { BUCKET_INFO, BUCKETS, CHECKS, DRILL_LIBRARY, KEY_LEGEND, LOOK_FOR, METRICS, flagsOn, fmt, fmtElite, mphLost, summarize, treadDrills, type DrillName, type Importance, type MechResult } from '@/lib/mechanics'
 
-const SRC: Record<Source, string> = { Driveline: 'bg-blue-100 text-[#1746b8]', Tread: 'bg-violet-100 text-violet-800', ASMI: 'bg-teal-100 text-teal-800', Generals: 'bg-slate-200 text-slate-600' }
 const IMP: Record<Importance, string> = { High: 'bg-red-100 text-red-700', Med: 'bg-amber-100 text-amber-700', Low: 'bg-slate-200 text-slate-600' }
+/** Drill names as players see them (no source tags) */
+const show = (n: string) => n.replace(/\s*\((Tread|Driveline|ASMI|Generals)\)/g, '')
+/** Small line icon for each measurement, like the original report card */
+const ICON: Record<string, string> = {
+  torso_tilt_fp: 'M7 17 L12 4 M12 4 m-1.6 0 a1.6 1.6 0 1 0 3.2 0 a1.6 1.6 0 1 0 -3.2 0',
+  tilt_br: 'M6 17 L14 5',
+  side_bend_fp: 'M7 5 L13 5 M10 5 L9 17',
+  chest_open: 'M4 12 a7 4 -15 1 0 14 -4 a7 4 -15 1 0 -14 4 M16 6 l2 2 -3 1',
+  coil: 'M4 15 L16 6',
+  pelvis_tilt: 'M4 13 L16 9 M10 11 L10 16',
+  shoulder_abd_fp: 'M4 15 L10 15 L16 8',
+  hand_above: 'M10 17 L10 5 M6 9 L10 5 L14 9',
+  forearm: 'M6 16 L10 10 L13 4',
+  cog_velo: 'M5 11 m-2 0 a2 2 0 1 0 4 0 a2 2 0 1 0 -4 0 M8 11 L17 11 M14 8 L17 11 L14 14',
+  tempo: 'M10 10 m-7 0 a7 7 0 1 0 14 0 a7 7 0 1 0 -14 0 M10 6 L10 10 L13 12',
+  stride_time: 'M10 10 m-7 0 a7 7 0 1 0 14 0 a7 7 0 1 0 -14 0 M10 6 L10 10 L13 12',
+  fp_br: 'M10 10 m-7 0 a7 7 0 1 0 14 0 a7 7 0 1 0 -14 0 M10 6 L10 10 L13 12',
+  drift: 'M4 10 L15 10 M12 7 L15 10 L12 13',
+  hip_drop: 'M10 4 L10 15 M7 12 L10 15 L13 12',
+  stride: 'M3 11 L17 11 M3 8 L3 14 M17 8 L17 14',
+  knee_ext: 'M7 4 L12 11 L11 17',
+  knee_fp: 'M7 4 L13 10 L8 17',
+  stride_dir: 'M5 16 L15 6 M10 6 L15 6 L15 11',
+  foot_flat: 'M4 15 L16 15 M5 15 L6 11 L11 11 L16 15',
+}
+const Icon = ({ k }: { k: string }) => (
+  <svg viewBox="0 0 20 20" className="w-6 h-6 shrink-0 text-[#1746b8]" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={ICON[k] || 'M10 10 m-3 0 a3 3 0 1 0 6 0 a3 3 0 1 0 -6 0'} />
+  </svg>
+)
 type Lib = { id: number; name: string; video_url: string | null }
 
-/** Find the library drill for each Driveline drill name */
+/** Find the library drill for each drill name */
 export async function libraryFor(names: DrillName[], extra: string[] = []): Promise<Map<string, Lib>> {
   const want = [...names.flatMap((n) => DRILL_LIBRARY[n]), ...extra]
   const out = new Map<string, Lib>()
@@ -48,6 +77,7 @@ export default function MechReport({
   const [mode, setMode] = useState<'simple' | 'details'>('simple')
   const [lib, setLib] = useState<Map<string, Lib>>(new Map())
   const [play, setPlay] = useState<Lib | null>(null)
+  const [info, setInfo] = useState<string | null>(null)
   const { buckets, bucket } = summarize(result)
   const ordered = [...buckets].sort((a, b) => a.velo - b.velo)
   const flags = flagsOn(result)
@@ -88,9 +118,21 @@ export default function MechReport({
 
       <div className="px-3.5 pt-3.5 space-y-3">
         <Spider scores={Object.fromEntries(buckets.filter((b) => b.measured).map((b) => [b.name, b.score]))} />
+        {buckets.some((b) => !b.measured) && (
+          <section className="bg-white rounded-2xl px-3.5 py-3 space-y-1.5">
+            <div className="text-[11px] font-black tracking-wider text-slate-600">NOT MEASURED THIS TIME</div>
+            {buckets
+              .filter((b) => !b.measured)
+              .map((b) => (
+                <div key={b.name} className="text-sm">
+                  <span className="font-extrabold">{b.name}:</span> <span className="font-semibold text-slate-600">{result.extras.missing?.[b.name] || 'Not seen in the video.'}</span>
+                </div>
+              ))}
+          </section>
+        )}
         {flags.length > 0 && (
           <section className="bg-white rounded-2xl px-3.5 py-3">
-            <div className="text-[11px] font-black tracking-wider text-slate-600">FLAGS <span className="text-violet-700">· TREAD</span></div>
+            <div className="text-[11px] font-black tracking-wider text-slate-600">FLAGS</div>
             <div className="flex flex-wrap gap-1.5 mt-2">
               {flags.map((f) => (
                 <span key={f.name} className="px-2.5 py-1 rounded-full bg-red-50 border border-red-200 text-red-800 text-xs font-extrabold">
@@ -130,10 +172,36 @@ export default function MechReport({
 
             {ordered.map((b) => (
               <section key={b.name}>
-                <div className="flex justify-between text-[11px] font-black tracking-wider text-slate-600 px-1 pb-1.5 pt-1 uppercase">
+                <div className="flex items-center gap-1.5 text-[11px] font-black tracking-wider text-slate-600 px-1 pb-1.5 pt-1 uppercase">
                   <span>{b.name}</span>
+                  <button
+                    type="button"
+                    aria-label={`About ${b.name}`}
+                    aria-expanded={info === b.name}
+                    onClick={() => setInfo(info === b.name ? null : b.name)}
+                    className={`w-6 h-6 -my-1 rounded-full flex items-center justify-center cursor-pointer ${info === b.name ? 'bg-[#1746b8] text-white' : 'text-[#1746b8]'}`}
+                  >
+                    <Info className="w-4 h-4" strokeWidth={2.4} />
+                  </button>
+                  <span className="flex-1" />
                   <span className="text-[#1746b8]">VELO #{b.velo} · AE #{b.ae}</span>
                 </div>
+                {info === b.name && (
+                  <div className="mb-2 rounded-2xl bg-blue-50 border border-blue-100 px-3.5 py-3 space-y-2 text-[13px] leading-snug text-slate-700">
+                    <p>
+                      <span className="font-black text-slate-900">What it is. </span>
+                      {BUCKET_INFO[b.name].what}
+                    </p>
+                    <p>
+                      <span className="font-black text-slate-900">Why it matters. </span>
+                      {BUCKET_INFO[b.name].why}
+                    </p>
+                    <p>
+                      <span className="font-black text-slate-900">How much for velo. </span>
+                      {BUCKET_INFO[b.name].weight}
+                    </p>
+                  </div>
+                )}
                 {flags.some((f) => f.bucket === b.name) && (
                   <div className="flex flex-wrap gap-1.5 px-1 pb-1.5">
                     {flags.filter((f) => f.bucket === b.name).map((f) => (
@@ -146,11 +214,11 @@ export default function MechReport({
                     const v = result.metrics[m.key]
                     const l = mphLost(m, v)
                     return (
-                      <div key={m.key} className={`flex items-center gap-2 py-2.5 ${i < arr.length - 1 ? 'border-b border-slate-100' : ''}`}>
+                      <div key={m.key} className={`flex items-center gap-2.5 py-2.5 ${i < arr.length - 1 ? 'border-b border-slate-100' : ''}`}>
+                        <Icon k={m.key} />
                         <div className="flex-1 min-w-0">
                           <div className="text-sm font-extrabold">
                             {m.name} <span className={`ml-1 px-1.5 py-px rounded-md text-[9px] font-black align-[2px] ${IMP[m.importance]}`}>{m.importance.toUpperCase()}</span>
-                            <span className={`ml-1 px-1.5 py-px rounded-md text-[9px] font-black align-[2px] ${SRC.Driveline}`}>DRIVELINE</span>
                           </div>
                           <div className="text-[11px] font-semibold text-slate-500">{m.def}</div>
                         </div>
@@ -166,11 +234,10 @@ export default function MechReport({
                   {CHECKS.filter((c) => c.bucket === b.name).map((c) => {
                     const st = c.status(result)
                     return (
-                      <div key={c.key} className="flex items-center gap-2 py-2.5 border-t border-slate-100">
+                      <div key={c.key} className="flex items-center gap-2.5 py-2.5 border-t border-slate-100">
+                        <Icon k={c.key} />
                         <div className="flex-1 min-w-0">
-                          <div className="text-sm font-extrabold">
-                            {c.name} <span className={`ml-1 px-1.5 py-px rounded-md text-[9px] font-black align-[2px] ${SRC[c.src]}`}>{c.src.toUpperCase()}</span>
-                          </div>
+                          <div className="text-sm font-extrabold">{c.name}</div>
                           <div className="text-[11px] font-semibold text-slate-500">{c.def}</div>
                         </div>
                         <div className="text-right tabular-nums">
@@ -224,7 +291,7 @@ export default function MechReport({
                   <span className="w-9 h-9 shrink-0 rounded-lg bg-[#1746b8] flex items-center justify-center">
                     <Play className="w-4 h-4" fill="currentColor" />
                   </span>
-                  <span className="text-sm font-extrabold leading-tight">{hit?.name || d.name}</span>
+                  <span className="text-sm font-extrabold leading-tight">{show(hit?.name || d.name)}</span>
                 </button>
               )
             })}
@@ -239,8 +306,8 @@ export default function MechReport({
                     <Play className="w-4 h-4" fill="currentColor" />
                   </span>
                   <span className="text-sm font-extrabold leading-tight">
-                    {n}
-                    <span className="block text-[10px] font-black text-violet-300">TREAD · COACH APPROVES</span>
+                    {show(n)}
+                    <span className="block text-[10px] font-black text-blue-200">COACH APPROVES</span>
                   </span>
                 </button>
               )
@@ -255,14 +322,14 @@ export default function MechReport({
             {saved ? 'Saved · Plan Sent to Coach ✓' : saving ? 'Saving…' : 'Save & Suggest Plan'}
           </button>
         )}
-        <p className="text-[10px] font-semibold text-slate-500 text-center px-2">You / target · mph from Driveline (90+ mph) only · Tread, ASMI and Generals checks have no mph · {KEY_LEGEND} · mph = est.</p>
+        <p className="text-[10px] font-semibold text-slate-500 text-center px-2">You / target · mph = estimated vs. a 90 mph model · rows without mph are checkpoints · {KEY_LEGEND}</p>
       </div>
 
       {play && (
         <div className="fixed inset-0 z-[80] bg-black/70 flex items-end sm:items-center justify-center" onClick={() => setPlay(null)}>
           <div className="w-full max-w-lg bg-white rounded-t-3xl sm:rounded-3xl p-4" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center gap-2 mb-3">
-              <div className="flex-1 text-base font-black">{play.name}</div>
+              <div className="flex-1 text-base font-black">{show(play.name)}</div>
               <button type="button" aria-label="Close" onClick={() => setPlay(null)} className="w-9 h-9 rounded-full bg-slate-100 flex items-center justify-center cursor-pointer">
                 <X className="w-[18px] h-[18px]" strokeWidth={2.5} />
               </button>
@@ -275,7 +342,7 @@ export default function MechReport({
   )
 }
 
-/** Spider chart of estimated scores (100 = elite avg), Driveline-style */
+/** Spider chart of estimated scores (100 = elite avg) */
 export function Spider({ scores }: { scores: Record<string, number> }) {
   const axes: [string, number][] = [
     ['Arm Action', -90],
@@ -313,6 +380,9 @@ export function Spider({ scores }: { scores: Record<string, number> }) {
           return <line key={n} x1={cx} y1={cy} x2={x} y2={y} stroke="#e2e8f0" />
         })}
         <polygon points={poly(() => 100)} fill="none" stroke="#f59e0b" strokeWidth={2} strokeDasharray="5 4" />
+        <text x={cx + 6} y={pt(100, -90)[1] - 4} fontSize="10" fontWeight="700" fill="#64748b">
+          100
+        </text>
         <polygon points={poly((n) => scores[n] ?? 100)} fill="#1746b8" fillOpacity={0.12} stroke="#1746b8" strokeWidth={2.5} />
         <text x={cx} y={cy - R - 10} textAnchor="middle" fontSize="12" fontWeight="800" fill="#0f172a">Arm Action</text>
         <text x={cx + R + 6} y={cy + 4} fontSize="12" fontWeight="800" fill="#0f172a">Block</text>

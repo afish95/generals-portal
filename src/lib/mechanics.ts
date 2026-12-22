@@ -31,10 +31,10 @@ export type MetricDef = {
 export const METRICS: MetricDef[] = [
   { key: 'torso_tilt_fp', bucket: 'Posture', name: 'Torso Forward Tilt · FP', def: 'Torso lean toward home from vertical', unit: '°', elite: 1, per1: 8.7, dir: 'near', importance: 'Med', camera: 'side' },
   { key: 'side_bend_fp', bucket: 'Posture', name: 'Torso Side Bend · FP', def: 'Torso lean toward glove side', unit: '°', elite: 2, per1: 12.66, dir: 'near', importance: 'Low', camera: 'front' },
-  { key: 'shoulder_abd_fp', bucket: 'Arm Action', name: 'Shoulder Abduction · FP', def: 'Elbow height vs. shoulder line · Tread 90°', unit: '°', elite: 84, per1: 25.29, dir: 'near', importance: 'Low', camera: 'front' },
+  { key: 'shoulder_abd_fp', bucket: 'Arm Action', name: 'Shoulder Abduction · FP', def: 'Elbow height vs. shoulder line', unit: '°', elite: 84, per1: 25.29, dir: 'near', importance: 'Low', camera: 'front' },
   { key: 'cog_velo', bucket: 'CoG', name: 'Max CoG Velo', def: 'Hip speed into FP', unit: ' m/s', elite: 2.72, per1: 0.35, dir: 'more', importance: 'Med', camera: 'side' },
   { key: 'stride', bucket: 'Block', name: 'Stride Length', def: 'Rubber to lead ankle, % of height', unit: '%', elite: 78, per1: 7, dir: 'more', importance: 'High', camera: 'side' },
-  { key: 'knee_ext', bucket: 'Block', name: 'Lead Knee Extension', def: 'Knee straightening, FP → BR · ASMI 12 ± 9°', unit: '°', elite: 10, per1: 7.15, dir: 'more', importance: 'High', camera: 'side' },
+  { key: 'knee_ext', bucket: 'Block', name: 'Lead Knee Extension', def: 'Knee straightening, FP → BR', unit: '°', elite: 10, per1: 7.15, dir: 'more', importance: 'High', camera: 'side' },
 ]
 
 /** mph lost vs. the elite median (0 when at or better than elite). */
@@ -301,7 +301,7 @@ export type MechResult = {
   height_in: number
   throws: 'R' | 'L'
   metrics: Metrics
-  extras: { pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; stride_dir?: number; pelvis_tilt?: number; forearm?: number; hand_above?: boolean; foot_flat?: boolean; tilt_pkh?: number; tilt_br?: number; knee_fp?: number }
+  extras: { pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; stride_dir?: number; pelvis_tilt?: number; forearm?: number; hand_above?: boolean; foot_flat?: boolean; tilt_pkh?: number; tilt_br?: number; knee_fp?: number; missing?: Partial<Record<Bucket, string>>; raw?: Record<string, number | null> }
   drills: { name: DrillName; score: number }[]
   skeleton?: { side?: SavedClip; front?: SavedClip }
 }
@@ -344,8 +344,8 @@ export function planWhy(r: MechResult, date: string) {
     .sort((a, b) => (b.l || 0) - (a.l || 0))
     .map((x) => `${x.m.name}: ${fmt(x.m, x.v)} vs. elite ${fmtElite(x.m)} (est. −${(x.l || 0).toFixed(1)} mph)`)
   const flags = FLAGS.filter((f) => f.on(r)).map((f) => f.name)
-  const rollIn = r.drills.some((d) => d.name.includes('Roll In')) ? ' Screen hip rotation before roll-ins (Tread: roll-ins don’t fit every hip).' : ''
-  return `From the ${date} Mechanics Check. ${bucket.name} costs about ${bucket.mph.toFixed(1)} mph. ${lines.join('; ')}.${flags.length ? ` Tread flags: ${flags.join(', ')}.` : ''}${rollIn}`
+  const rollIn = r.drills.some((d) => d.name.includes('Roll In')) ? ' Screen hip rotation before roll-ins (they don’t fit every hip).' : ''
+  return `From the ${date} Mechanics Check. ${bucket.name} costs about ${bucket.mph.toFixed(1)} mph. ${lines.join('; ')}.${flags.length ? ` Flags: ${flags.join(', ')}.` : ''}${rollIn}`
 }
 
 // ---- Tread / ASMI / Generals checkpoints, shown inside each bucket next to Driveline's graded numbers (no mph) ----
@@ -395,6 +395,30 @@ export function treadDrills(r: MechResult, bucket: Bucket | undefined) {
 export const LOOK_FOR: [string, string[]][] = [
   ['LEG LIFT', ['Back Hip Load', 'Back Hip Hinge', 'Pelvic Tilt']],
   ['SEPARATION', ['Glove Break', 'Thumb Down', 'Scap Retraction', 'Forearm Pronation', 'Glove Disconnect']],
-  ['FP → BR', ['Layback (Tread ~180°)', 'Lead Hip Pullback', 'Hip-Shoulder Separation (Tread 29–36°)']],
+  ['FP → BR', ['Layback (~180°)', 'Lead Hip Pullback', 'Hip-Shoulder Separation (29–36°)']],
   ['POST-THROW', ['Arm Decel', 'Weight Inside Lead Foot', 'Glove Arm Clears']],
 ]
+
+/** "i" box text for each area in Details: what it is, why it matters, and how much it matters for velo (from the 90+ mph biomech model) */
+export const BUCKET_INFO: Record<Bucket, { what: string; why: string; weight: string }> = {
+  Posture: {
+    what: 'How the torso is set and moves: forward tilt, lean to the glove side, and turn, at foot plant and at release.',
+    why: 'The torso links the legs to the arm. Staying closed and fairly upright at foot plant, then tilting forward and to the glove side late, lets the energy from the legs reach the arm instead of leaking out early.',
+    weight: '#1 of the 5 areas for raw velo and #2 for velo above expected. Hip-shoulder separation is its biggest lever (high importance). Tilt at foot plant is medium and side bend at foot plant is low, which are the two the app measures.',
+  },
+  'Arm Action': {
+    what: 'Where the throwing arm is at foot plant (elbow height vs. the shoulder line) and how fast it whips through release.',
+    why: 'Arm speed has the strongest link to velo of anything measured in a pitching lab. An elbow near shoulder height at foot plant keeps the arm on time with the body, so it isn’t late and dragging.',
+    weight: '#2 for raw velo and #1 for velo above expected. Arm rotation speed is the most important single measurement overall, but it needs lab sensors. Elbow height at foot plant, what video can measure, is low importance.',
+  },
+  CoG: {
+    what: 'How fast the body moves down the mound from leg lift to foot plant (center of gravity speed), and how quickly it gets there.',
+    why: 'Momentum built down the mound is energy the front leg turns into arm speed. Elite pitchers are already moving at the top of the leg lift instead of pausing, and get from leg lift to release in about 0.67–0.83 seconds.',
+    weight: '#4 for raw velo and #5 for velo above expected. How hard the body stops at foot plant is high importance but needs a lab. Top hip speed, what the app measures, is medium.',
+  },
+  Block: {
+    what: 'How the front leg lands and firms up: stride length (rubber to front ankle, as a % of height) and how much the front knee straightens from foot plant to release.',
+    why: 'A firm front leg stops the lower body so the torso and arm whip forward over it. A short stride or a knee that keeps bending leaks energy before it reaches the ball.',
+    weight: '#5 for raw velo and #4 for velo above expected, but both of its measurements are high importance and the most accurate on phone video. Elite stride is about 78% of height (7% more ≈ 1 mph); elite knee straightening is about 10° (7° more ≈ 1 mph).',
+  },
+}
