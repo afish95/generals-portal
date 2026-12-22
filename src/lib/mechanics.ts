@@ -290,7 +290,7 @@ export function offFrame(c: Clip, i: number) {
 export const fmt = (m: MetricDef, v: number | null | undefined) => (v == null || !isFinite(v) ? '–' : m.unit === ' m/s' ? `${v.toFixed(2)} m/s` : `${Math.round(v)}${m.unit}`)
 export const fmtElite = (m: MetricDef) => (m.unit === ' m/s' ? `${m.elite.toFixed(2)}` : `${m.elite}${m.unit}`)
 
-export const KEY_LEGEND = 'FP = foot plant · BR = ball release · PKH = peak knee height · AE = above expected'
+export const KEY_LEGEND = 'FP = foot plant · BR = ball release · PKH = peak knee height'
 
 // ---- A finished check (what's shown on the report and saved) ----
 /** Saved skeleton: per frame [t, x0, y0, x1, y1, …] with x/y as 0–1 of the frame; world [x,y,z,…] in meters (side only) */
@@ -342,7 +342,7 @@ export function planWhy(r: MechResult, date: string) {
     .map((m) => ({ m, v: r.metrics[m.key], l: mphLost(m, r.metrics[m.key]) }))
     .filter((x) => x.l != null && x.l > 0)
     .sort((a, b) => (b.l || 0) - (a.l || 0))
-    .map((x) => `${x.m.name}: ${fmt(x.m, x.v)} vs. elite ${fmtElite(x.m)} (est. −${(x.l || 0).toFixed(1)} mph)`)
+    .map((x) => `${x.m.name}: ${fmt(x.m, x.v)} vs. 90 mph avg ${fmtElite(x.m)} (est. −${(x.l || 0).toFixed(1)} mph)`)
   const flags = FLAGS.filter((f) => f.on(r)).map((f) => f.name)
   const rollIn = r.drills.some((d) => d.name.includes('Roll In')) ? ' Screen hip rotation before roll-ins (they don’t fit every hip).' : ''
   return `From the ${date} Mechanics Check. ${bucket.name} costs about ${bucket.mph.toFixed(1)} mph. ${lines.join('; ')}.${flags.length ? ` Flags: ${flags.join(', ')}.` : ''}${rollIn}`
@@ -404,21 +404,91 @@ export const BUCKET_INFO: Record<Bucket, { what: string; why: string; weight: st
   Posture: {
     what: 'How the torso is set and moves: forward tilt, lean to the glove side, and turn, at foot plant and at release.',
     why: 'The torso links the legs to the arm. Staying closed and fairly upright at foot plant, then tilting forward and to the glove side late, lets the energy from the legs reach the arm instead of leaking out early.',
-    weight: '#1 of the 5 areas for raw velo and #2 for velo above expected. Hip-shoulder separation is its biggest lever (high importance). Tilt at foot plant is medium and side bend at foot plant is low, which are the two the app measures.',
+    weight: '#1 of the 5 areas for velo. Hip-shoulder separation is its biggest lever (high importance). Tilt at foot plant is medium and side bend at foot plant is low, which are the two the app measures.',
   },
   'Arm Action': {
     what: 'Where the throwing arm is at foot plant (elbow height vs. the shoulder line) and how fast it whips through release.',
     why: 'Arm speed has the strongest link to velo of anything measured in a pitching lab. An elbow near shoulder height at foot plant keeps the arm on time with the body, so it isn’t late and dragging.',
-    weight: '#2 for raw velo and #1 for velo above expected. Arm rotation speed is the most important single measurement overall, but it needs lab sensors. Elbow height at foot plant, what video can measure, is low importance.',
+    weight: '#2 of the 5 areas for velo. Arm rotation speed is the most important single measurement overall, but it needs lab sensors. Elbow height at foot plant, what video can measure, is low importance.',
   },
   CoG: {
     what: 'How fast the body moves down the mound from leg lift to foot plant (center of gravity speed), and how quickly it gets there.',
-    why: 'Momentum built down the mound is energy the front leg turns into arm speed. Elite pitchers are already moving at the top of the leg lift instead of pausing, and get from leg lift to release in about 0.67–0.83 seconds.',
-    weight: '#4 for raw velo and #5 for velo above expected. How hard the body stops at foot plant is high importance but needs a lab. Top hip speed, what the app measures, is medium.',
+    why: 'Momentum built down the mound is energy the front leg turns into arm speed. 90 mph pitchers are already moving at the top of the leg lift instead of pausing, and get from leg lift to release in about 0.67–0.83 seconds.',
+    weight: '#4 of the 5 areas for velo. How hard the body stops at foot plant is high importance but needs a lab. Top hip speed, what the app measures, is medium.',
   },
   Block: {
     what: 'How the front leg lands and firms up: stride length (rubber to front ankle, as a % of height) and how much the front knee straightens from foot plant to release.',
     why: 'A firm front leg stops the lower body so the torso and arm whip forward over it. A short stride or a knee that keeps bending leaks energy before it reaches the ball.',
-    weight: '#5 for raw velo and #4 for velo above expected, but both of its measurements are high importance and the most accurate on phone video. Elite stride is about 78% of height (7% more ≈ 1 mph); elite knee straightening is about 10° (7° more ≈ 1 mph).',
+    weight: '#5 of the 5 areas for velo, but both of its measurements are high importance and the most accurate on phone video. The 90 mph average stride is about 78% of height (7% more ≈ 1 mph); the 90 mph average knee straightening is about 10° (7° more ≈ 1 mph).',
+  },
+}
+
+/** Tap-to-open detail for each graded measurement. rank = where it falls among the 20 lab measurements in the 90 mph velo model (1 = most important). */
+export const METRIC_INFO: Record<MetricKey, { how: string; why: string; rank?: number }> = {
+  torso_tilt_fp: { rank: 15, how: 'Angle of the line from mid-hips to mid-shoulders vs. straight up, at foot plant, from Phone Location #1. Positive = leaning toward home.', why: 'Leaning toward home too early uses up forward tilt before the arm gets there. 90 mph pitchers land nearly upright and tilt forward late, near release.' },
+  side_bend_fp: { rank: 19, how: 'Torso lean toward the glove side vs. straight up, at foot plant, from Phone Location #2.', why: 'A big lean to the glove side at foot plant usually means the torso is already tipping over instead of staying stacked for the turn.' },
+  torso_rot_fp: { how: 'How open the shoulders look at foot plant (2D estimate).', why: 'Turning the chest toward home before the foot lands spends rotation early.' },
+  counter_rot: { how: 'How far the back turns toward the hitter before foot plant (2D estimate).', why: 'Coiling stores turn that the torso can use later.' },
+  shoulder_abd_fp: { rank: 17, how: 'Angle between the torso line and the throwing upper arm at foot plant, from Phone Location #2. About 90° = elbow level with the shoulders.', why: 'An elbow near shoulder height at foot plant keeps the arm on time. Too low (arm drag) makes the arm late; too high strains the shoulder.' },
+  cog_velo: { rank: 13, how: 'Fastest the mid-hip point moves toward home between leg lift and foot plant, from Phone Location #1, sized by his height.', why: 'More speed down the mound is more energy for the front leg to turn into arm speed.' },
+  stride: { rank: 5, how: 'Distance from the back ankle at the rubber to the front ankle at foot plant, as a % of his height, from Phone Location #1.', why: 'A longer stride gives the body more distance to build speed and puts the release closer to home. It’s the most accurate measurement on phone video.' },
+  knee_ext: { rank: 9, how: 'Front-knee angle at release minus the angle at foot plant, from Phone Location #1. Positive = the knee straightened; negative = it kept bending.', why: 'A front knee that firms up and straightens stops the lower body so the torso and arm whip over it. A knee that keeps bending leaks that energy.' },
+}
+
+/** Tap-to-open detail for each checkpoint (no mph in the velo model) */
+export const CHECK_INFO: Record<string, string> = {
+  chest_open: 'Shows whether the chest has already turned toward home when the front foot lands. Staying closed saves rotation for later.',
+  coil: 'Shows whether the back turns toward the hitter before foot plant. A little coil stores turn the torso can use.',
+  tilt_br: 'Fast throwers are tilted well forward over the front leg at release. Staying upright at release usually means the torso didn’t finish.',
+  pelvis_tilt: 'A belt line that tips a lot at foot plant often means the front hip collapsed or he landed on a heel.',
+  hand_above: 'The throwing hand above the elbow at foot plant means the arm is up and on time.',
+  forearm: 'Forearm angle at foot plant shows how far the arm has turned back. Most good arms sit between 25° and 65°.',
+  tempo: 'Time from peak knee height to release. Faster throwers usually get there in 0.67–0.83 seconds; slower can mean a pause or a slow stride.',
+  drift: 'How far the hips move toward home before the knee peaks. Moving early (6–8 in) starts momentum instead of standing still at the top.',
+  stride_time: 'Time from peak knee height to foot plant. For reference.',
+  fp_br: 'Time from foot plant to release. Most pitchers are around 0.15 seconds.',
+  hip_drop: 'How much the hips lower from leg lift to foot plant. For reference.',
+  knee_fp: 'How bent the front knee is when the foot lands. Too straight jars the body; too bent makes it hard to firm up.',
+  stride_dir: 'Where the front foot lands vs. the line to home. A little closed (4–14 in) helps the hips and torso turn in order.',
+  foot_flat: 'Heel and toe landing together gives the front leg a solid base to block against.',
+}
+
+/** Tap-to-open detail for each flag: what it is, his number, the goal, and the mph it costs (null = not in the velo model) */
+export const FLAG_INFO: Record<string, { what: string; you: (r: MechResult) => string; goal: string; mph: (r: MechResult) => number | null }> = {
+  'Flying Open': {
+    what: 'The chest is already turned toward home when the front foot lands, so the torso has less turn left for the throw.',
+    you: (r) => `${Math.round(r.metrics.torso_rot_fp ?? 0)}° turned at foot plant`,
+    goal: 'Under 14° turned at foot plant (90 mph avg about 9°)',
+    mph: (r) => (r.metrics.torso_rot_fp == null ? null : Math.max(0, (r.metrics.torso_rot_fp - 9) / 10.98)),
+  },
+  'Throwing Uphill': {
+    what: 'Leaning back at foot plant with the elbow above the shoulders, so the ball is released going up instead of down and through.',
+    you: (r) => `Torso tilt ${Math.round(r.metrics.torso_tilt_fp ?? 0)}°, elbow ${Math.round(r.metrics.shoulder_abd_fp ?? 0)}°`,
+    goal: 'Tilt near upright (90 mph avg 1°) with the elbow near shoulder height (84°)',
+    mph: (r) => (mphLost(METRICS[0], r.metrics.torso_tilt_fp) ?? 0) + (mphLost(METRICS[2], r.metrics.shoulder_abd_fp) ?? 0),
+  },
+  'Arm Drag': {
+    what: 'The throwing elbow is well below the shoulder line at foot plant, so the arm is late and has to catch up to the body.',
+    you: (r) => `Elbow ${Math.round(r.metrics.shoulder_abd_fp ?? 0)}° at foot plant`,
+    goal: '78–95° at foot plant (90 mph avg 84°)',
+    mph: (r) => mphLost(METRICS[2], r.metrics.shoulder_abd_fp) ?? null,
+  },
+  'Bad Tempo': {
+    what: 'Too much time from peak knee height to release: a pause at the top or a slow move down the mound, which bleeds momentum.',
+    you: (r) => `${(r.extras.pkh_br ?? 0).toFixed(2)} s from leg lift to release`,
+    goal: '0.67–0.83 s',
+    mph: () => null,
+  },
+  'No Drift': {
+    what: 'The hips stay over the rubber until the knee peaks instead of starting toward home, so momentum starts late.',
+    you: (r) => `${(r.extras.hip_drift ?? 0).toFixed(1)} in of drift at peak knee`,
+    goal: '6–8 in toward home by peak knee',
+    mph: () => null,
+  },
+  'Front-Leg Leak': {
+    what: 'The front knee keeps bending after foot plant instead of firming up, so the lower body never stops and energy leaks out.',
+    you: (r) => `${Math.round(r.metrics.knee_ext ?? 0)}° from foot plant to release`,
+    goal: 'Straightens 10° or more (90 mph avg 10°)',
+    mph: (r) => mphLost(METRICS[5], r.metrics.knee_ext) ?? null,
   },
 }

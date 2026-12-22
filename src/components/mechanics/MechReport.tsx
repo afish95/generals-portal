@@ -1,10 +1,10 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { ChevronRight, Info, Play, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, Info, Play, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import VideoEmbed from '@/components/library/VideoEmbed'
-import { BUCKET_INFO, BUCKETS, CHECKS, DRILL_LIBRARY, KEY_LEGEND, LOOK_FOR, METRICS, flagsOn, fmt, fmtElite, mphLost, summarize, treadDrills, type DrillName, type Importance, type MechResult } from '@/lib/mechanics'
+import { BUCKET_INFO, BUCKETS, CHECK_INFO, CHECKS, FLAG_INFO, METRIC_INFO, DRILL_LIBRARY, KEY_LEGEND, LOOK_FOR, METRICS, flagsOn, fmt, fmtElite, mphLost, summarize, treadDrills, type DrillName, type Importance, type MechResult } from '@/lib/mechanics'
 
 const IMP: Record<Importance, string> = { High: 'bg-red-100 text-red-700', Med: 'bg-amber-100 text-amber-700', Low: 'bg-slate-200 text-slate-600' }
 /** Drill names as players see them (no source tags) */
@@ -78,6 +78,8 @@ export default function MechReport({
   const [lib, setLib] = useState<Map<string, Lib>>(new Map())
   const [play, setPlay] = useState<Lib | null>(null)
   const [info, setInfo] = useState<string | null>(null)
+  const [open, setOpen] = useState<string | null>(null)
+  const tog = (k: string) => setOpen(open === k ? null : k)
   const { buckets, bucket } = summarize(result)
   const ordered = [...buckets].sort((a, b) => a.velo - b.velo)
   const flags = flagsOn(result)
@@ -100,7 +102,7 @@ export default function MechReport({
         <div className="mt-3 flex items-center gap-3 rounded-2xl bg-white text-slate-900 px-4 py-3">
           <div className="flex-1">
             <div className="text-[10px] font-extrabold tracking-wider text-slate-500">BUCKET</div>
-            <div className="text-2xl font-black text-[#1746b8]">{bucket ? bucket.name : 'Elite'}</div>
+            <div className="text-2xl font-black text-[#1746b8]">{bucket ? bucket.name : 'On Track'}</div>
           </div>
           <div className="text-right">
             <div className="text-[10px] font-extrabold tracking-wider text-slate-500">CEILING</div>
@@ -133,12 +135,32 @@ export default function MechReport({
         {flags.length > 0 && (
           <section className="bg-white rounded-2xl px-3.5 py-3">
             <div className="text-[11px] font-black tracking-wider text-slate-600">FLAGS</div>
-            <div className="flex flex-wrap gap-1.5 mt-2">
-              {flags.map((f) => (
-                <span key={f.name} className="px-2.5 py-1 rounded-full bg-red-50 border border-red-200 text-red-800 text-xs font-extrabold">
-                  {f.name} <span className="font-bold text-red-600">· {f.bucket}</span>
-                </span>
-              ))}
+            <div className="mt-1.5 divide-y divide-slate-100">
+              {flags.map((f) => {
+                const fi = FLAG_INFO[f.name]
+                const k = `flag:${f.name}`
+                const mph = fi?.mph(result)
+                return (
+                  <div key={f.name}>
+                    <button type="button" aria-expanded={open === k} onClick={() => tog(k)} className="w-full flex items-center gap-2 py-2.5 text-left cursor-pointer">
+                      <span className="w-2 h-2 rounded-full bg-red-500 shrink-0" />
+                      <span className="flex-1 text-sm font-extrabold text-red-800">
+                        {f.name} <span className="font-bold text-slate-500">· {f.bucket}</span>
+                      </span>
+                      {mph != null && mph > 0.05 && <span className="text-sm font-black text-orange-700 tabular-nums">−{mph.toFixed(1)}</span>}
+                      <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${open === k ? 'rotate-180' : ''}`} />
+                    </button>
+                    {open === k && fi && (
+                      <div className="pb-3 pl-4">
+                        <p className="text-[13px] font-semibold text-slate-700 leading-snug pb-1">{fi.what}</p>
+                        <Line k="You" v={fi.you(result)} />
+                        <Line k="Goal" v={fi.goal} />
+                        <Line k="Costing you" v={mph == null ? 'No mph estimate: it isn’t in the velo model, so treat it as a checkpoint.' : mph > 0.05 ? `About ${mph.toFixed(1)} mph of his ceiling (estimate)` : 'Less than 0.1 mph'} />
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
             </div>
           </section>
         )}
@@ -150,8 +172,7 @@ export default function MechReport({
                 <span className="w-[86px]" />
                 <div className="flex-1 relative h-4 text-[10px] font-black tracking-wider text-slate-500">
                   <span className="absolute left-0">POOR</span>
-                  <span className="absolute left-1/2 -translate-x-1/2">AVG</span>
-                  <span className="absolute right-0">ELITE</span>
+                  <span className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap">90 MPH AVG</span>
                 </div>
                 <span className="w-11" />
               </div>
@@ -159,7 +180,7 @@ export default function MechReport({
                 <div key={b.name} className={`flex items-center gap-2.5 py-2.5 ${i < ordered.length - 1 ? 'border-b border-slate-100' : ''}`}>
                   <span className="w-[86px] text-sm font-extrabold leading-tight">
                     <span className={bucket?.name === b.name ? 'text-[#1746b8] font-black' : ''}>{b.name}</span>
-                    <span className="block text-[10px] font-extrabold text-slate-500">Velo #{b.velo} · AE #{b.ae}</span>
+                    <span className="block text-[10px] font-extrabold text-slate-500">#{b.velo} for velo</span>
                   </span>
                   <div className="flex-1 relative h-3 rounded-full bg-slate-100">
                     <div className="absolute right-1/2 top-0 bottom-0 rounded-l-full" style={{ width: `${Math.min(50, (b.mph / 3) * 50)}%`, background: bucket?.name === b.name ? '#f97316' : '#fdba74' }} />
@@ -184,7 +205,7 @@ export default function MechReport({
                     <Info className="w-4 h-4" strokeWidth={2.4} />
                   </button>
                   <span className="flex-1" />
-                  <span className="text-[#1746b8]">VELO #{b.velo} · AE #{b.ae}</span>
+                  <span className="text-[#1746b8]">#{b.velo} FOR VELO</span>
                 </div>
                 {info === b.name && (
                   <div className="mb-2 rounded-2xl bg-blue-50 border border-blue-100 px-3.5 py-3 space-y-2 text-[13px] leading-snug text-slate-700">
@@ -213,39 +234,67 @@ export default function MechReport({
                   {METRICS.filter((m) => m.bucket === b.name).map((m, i, arr) => {
                     const v = result.metrics[m.key]
                     const l = mphLost(m, v)
+                    const mi = METRIC_INFO[m.key]
+                    const k = `m:${m.key}`
                     return (
-                      <div key={m.key} className={`flex items-center gap-2.5 py-2.5 ${i < arr.length - 1 ? 'border-b border-slate-100' : ''}`}>
-                        <Icon k={m.key} />
-                        <div className="flex-1 min-w-0">
-                          <div className="text-sm font-extrabold">
-                            {m.name} <span className={`ml-1 px-1.5 py-px rounded-md text-[9px] font-black align-[2px] ${IMP[m.importance]}`}>{m.importance.toUpperCase()}</span>
+                      <div key={m.key} className={i < arr.length - 1 ? 'border-b border-slate-100' : ''}>
+                        <button type="button" aria-expanded={open === k} onClick={() => tog(k)} className="w-full flex items-center gap-2.5 py-2.5 text-left cursor-pointer">
+                          <Icon k={m.key} />
+                          <div className="flex-1 min-w-0">
+                            <div className="text-sm font-extrabold">
+                              {m.name} <span className={`ml-1 px-1.5 py-px rounded-md text-[9px] font-black align-[2px] ${IMP[m.importance]}`}>{m.importance.toUpperCase()}</span>
+                            </div>
+                            <div className="text-[11px] font-semibold text-slate-500">{m.def}</div>
                           </div>
-                          <div className="text-[11px] font-semibold text-slate-500">{m.def}</div>
-                        </div>
-                        <div className="text-right tabular-nums">
-                          <div className="text-sm font-black">
-                            {fmt(m, v)} <span className="text-[11px] font-bold text-slate-500">/ {fmtElite(m)}</span>
+                          <div className="text-right tabular-nums">
+                            <div className="text-sm font-black">
+                              {fmt(m, v)} <span className="text-[11px] font-bold text-slate-500">/ {fmtElite(m)}</span>
+                            </div>
+                            <div className={`text-xs font-black ${l ? 'text-orange-700' : 'text-emerald-700'}`}>{l == null ? 'Not seen' : l > 0.05 ? `−${l.toFixed(1)}` : '✓'}</div>
                           </div>
-                          <div className={`text-xs font-black ${l ? 'text-orange-700' : 'text-emerald-700'}`}>{l == null ? 'Not seen' : l > 0.05 ? `−${l.toFixed(1)}` : '✓'}</div>
-                        </div>
+                          <ChevronDown className={`w-4 h-4 text-slate-400 shrink-0 transition-transform ${open === k ? 'rotate-180' : ''}`} />
+                        </button>
+                        {open === k && (
+                          <div className="pb-3 pl-[34px]">
+                            <Line k="Measuring" v={mi.how} />
+                            <Line k="You" v={fmt(m, v)} />
+                            <Line k="90 mph avg" v={fmtElite(m)} />
+                            <Line k="Impact" v={`${m.importance} importance for velo${mi.rank ? ` · #${mi.rank} of 20 lab measurements` : ''} · ${perText(m)}`} />
+                            <Line k="Costing you" v={l == null ? 'Not measured this time' : l > 0.05 ? `About ${l.toFixed(1)} mph of his ceiling (estimate)` : 'Nothing: at or past the 90 mph avg'} />
+                            <Line k="Why" v={mi.why} />
+                          </div>
+                        )}
                       </div>
                     )
                   })}
                   {CHECKS.filter((c) => c.bucket === b.name).map((c) => {
                     const st = c.status(result)
+                    const k = `c:${c.key}`
                     return (
-                      <div key={c.key} className="flex items-center gap-2.5 py-2.5 border-t border-slate-100">
-                        <Icon k={c.key} />
-                        <div className="flex-1 min-w-0">
-                          <div className="text-sm font-extrabold">{c.name}</div>
-                          <div className="text-[11px] font-semibold text-slate-500">{c.def}</div>
-                        </div>
-                        <div className="text-right tabular-nums">
-                          <div className="text-sm font-black">
-                            {c.value(result)} {c.target !== 'Info' && <span className="text-[11px] font-bold text-slate-500">/ {c.target}</span>}
+                      <div key={c.key} className="border-t border-slate-100">
+                        <button type="button" aria-expanded={open === k} onClick={() => tog(k)} className="w-full flex items-center gap-2.5 py-2.5 text-left cursor-pointer">
+                          <Icon k={c.key} />
+                          <div className="flex-1 min-w-0">
+                            <div className="text-sm font-extrabold">{c.name}</div>
+                            <div className="text-[11px] font-semibold text-slate-500">{c.def}</div>
                           </div>
-                          <div className={`text-xs font-black ${st == null ? 'text-slate-400' : st ? 'text-emerald-700' : 'text-orange-700'}`}>{st == null ? 'No mph' : st ? '✓' : '✕'}</div>
-                        </div>
+                          <div className="text-right tabular-nums">
+                            <div className="text-sm font-black">
+                              {c.value(result)} {c.target !== 'Info' && <span className="text-[11px] font-bold text-slate-500">/ {c.target}</span>}
+                            </div>
+                            <div className={`text-xs font-black ${st == null ? 'text-slate-400' : st ? 'text-emerald-700' : 'text-orange-700'}`}>{st == null ? 'No mph' : st ? '✓' : '✕'}</div>
+                          </div>
+                          <ChevronDown className={`w-4 h-4 text-slate-400 shrink-0 transition-transform ${open === k ? 'rotate-180' : ''}`} />
+                        </button>
+                        {open === k && (
+                          <div className="pb-3 pl-[34px]">
+                            <Line k="Measuring" v={c.def} />
+                            <Line k="You" v={c.value(result)} />
+                            <Line k="Goal" v={c.target === 'Info' ? 'For reference' : c.target} />
+                            <Line k="Impact" v="Not in the velo model, so no mph estimate. Use it as a checkpoint." />
+                            <Line k="Why" v={CHECK_INFO[c.key] || c.def} />
+                          </div>
+                        )}
                       </div>
                     )
                   })}
@@ -322,7 +371,7 @@ export default function MechReport({
             {saved ? 'Saved · Plan Sent to Coach ✓' : saving ? 'Saving…' : 'Save & Suggest Plan'}
           </button>
         )}
-        <p className="text-[10px] font-semibold text-slate-500 text-center px-2">You / target · mph = estimated vs. a 90 mph model · rows without mph are checkpoints · {KEY_LEGEND}</p>
+        <p className="text-[10px] font-semibold text-slate-500 text-center px-2">You / 90 mph avg · mph = estimated ceiling vs. a 90 mph model · rows without mph are checkpoints · {KEY_LEGEND}</p>
       </div>
 
       {play && (
@@ -342,7 +391,7 @@ export default function MechReport({
   )
 }
 
-/** Spider chart of estimated scores (100 = elite avg) */
+/** Spider chart of estimated scores (100 = 90 mph avg) */
 export function Spider({ scores }: { scores: Record<string, number> }) {
   const axes: [string, number][] = [
     ['Arm Action', -90],
@@ -367,7 +416,7 @@ export function Spider({ scores }: { scores: Record<string, number> }) {
             <span className="inline-block w-3.5 h-[3px] bg-[#1746b8] align-[3px]" /> You
           </span>
           <span>
-            <span className="inline-block w-3.5 border-t-2 border-dashed border-amber-500 align-[3px]" /> Elite
+            <span className="inline-block w-3.5 border-t-2 border-dashed border-amber-500 align-[3px]" /> 90 mph Avg
           </span>
         </span>
       </div>
@@ -397,7 +446,19 @@ export function Spider({ scores }: { scores: Record<string, number> }) {
           </div>
         ))}
       </div>
-      <div className="text-[10px] font-semibold text-slate-500 text-center mt-1.5">Est. score · 100 = elite avg · higher is better</div>
+      <div className="text-[10px] font-semibold text-slate-500 text-center mt-1.5">Est. score · 100 = 90 mph avg · higher is better</div>
     </section>
   )
 }
+
+/** Label + value line inside an opened row */
+function Line({ k, v }: { k: string; v: React.ReactNode }) {
+  return (
+    <div className="flex gap-3 py-1">
+      <span className="w-[92px] shrink-0 text-[11px] font-black tracking-wider text-slate-500 uppercase pt-px">{k}</span>
+      <span className="flex-1 text-[13px] font-semibold text-slate-800 leading-snug">{v}</span>
+    </div>
+  )
+}
+const perText = (m: { per1: number; unit: string; dir: string }) =>
+  m.unit === ' m/s' ? `${m.per1.toFixed(2)} m/s faster ≈ +1 mph` : m.unit === '%' ? `${m.per1}% of height more ≈ +1 mph` : `${Math.round(m.per1)}° ${m.dir === 'more' ? 'more' : 'closer to the 90 mph avg'} ≈ +1 mph`
