@@ -359,7 +359,7 @@ export type MechResult = {
   height_in: number
   throws: 'R' | 'L'
   metrics: Metrics
-  extras: { pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; stride_dir?: number; pelvis_tilt?: number; forearm?: number; hand_above?: boolean; foot_flat?: boolean; tilt_pkh?: number; tilt_br?: number; knee_fp?: number; missing?: Partial<Record<Bucket, string>>; velo?: number; raw?: Record<string, number | null> }
+  extras: { pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; stride_dir?: number; pelvis_tilt?: number; forearm?: number; hand_above?: boolean; foot_flat?: boolean; tilt_pkh?: number; tilt_br?: number; knee_fp?: number; missing?: Partial<Record<Bucket, string>>; velo?: number; quality?: Quality; raw?: Record<string, number | null> }
   drills: { name: DrillName; score: number }[]
   skeleton?: { side?: SavedClip; front?: SavedClip }
 }
@@ -557,4 +557,76 @@ export const FLAG_INFO: Record<string, { what: string; you: (r: MechResult) => s
     goal: 'Straightens 10° or more (90 mph avg 10°)',
     mph: (r) => mphLost(MK('knee_ext'), r.metrics.knee_ext) ?? null,
   },
+}
+
+// ---- Checks and balances: data quality, phone error, trends ----
+
+/** Smallest change phone video can tell apart from noise (about ±5° on angles) */
+export const MDC: Record<MetricKey, number> = {
+  torso_tilt_fp: 5, side_bend_fp: 5, torso_tilt_mer: 5, side_bend_mer: 5, torso_rot_fp: 8, counter_rot: 8,
+  shoulder_abd_fp: 5, cog_velo: 0.15, cog_pkh: 0.1, stride: 3, knee_ext: 5,
+}
+export type Quality = { grade: 'A' | 'B' | 'C'; notes: string[] }
+
+/** Grade a check: A and B count toward trends, C doesn't */
+export function gradeCheck(metrics: Metrics, c: { side: Clip; front: Clip }, e: { side: Events; front: Events }, slowFixed: boolean): Quality {
+  const notes: string[] = []
+  const measured = METRICS.filter((m) => metrics[m.key] != null).length
+  const offShare = (k: Clip) => (k.frames.length ? k.frames.filter((_, i) => offFrame(k, i)).length / k.frames.length : 1)
+  const off = Math.max(offShare(c.side), offShare(c.front))
+  const frames = Math.min(c.side.frames.length, c.front.frames.length)
+  const F = c.side.frames
+  const order = e.side.pkh < e.side.fp && e.side.fp < e.side.br
+  const pf = order ? F[e.side.fp].t - F[e.side.pkh].t : 0
+  const sane = order && pf >= 0.2 && pf <= 1.3
+  if (measured < METRICS.length) notes.push(`${measured} of ${METRICS.length} measured`)
+  if (off >= 0.1) notes.push(`body out of frame in ${Math.round(off * 100)}% of frames`)
+  if (frames < 60) notes.push(`only ${frames} frames read`)
+  if (!sane) notes.push('leg lift → foot plant timing looks off: check the marks')
+  if (slowFixed) notes.push('Slo-Mo answer was corrected')
+  const grade: Quality['grade'] = measured >= 8 && off < 0.1 && frames >= 60 && sane && !slowFixed ? 'A' : measured >= 6 && off < 0.25 && frames >= 30 && sane ? 'B' : 'C'
+  return { grade, notes }
+}
+
+const median = (xs: number[]) => {
+  const a = xs.filter((x) => isFinite(x)).sort((p, q) => p - q)
+  if (!a.length) return null
+  const m = a.length >> 1
+  return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2
+}
+export type DayPoint = { day: string; n: number; metrics: Metrics; velo: number | null; mph: number }
+/** Saved checks → one point per day (median of that day's A/B pitches) */
+export function dayPoints(rows: { created_at: string; metrics: Metrics; extras: MechResult['extras'] }[]): DayPoint[] {
+  const by = new Map<string, typeof rows>()
+  rows
+    .filter((r) => (r.extras?.quality?.grade ?? 'B') !== 'C')
+    .forEach((r) => {
+      const d = new Date(r.created_at).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' })
+      by.set(d, [...(by.get(d) || []), r])
+    })
+  return [...by.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([day, rs]) => {
+      const metrics: Metrics = {}
+      METRICS.forEach((m) => {
+        const v = median(rs.map((r) => r.metrics?.[m.key]).filter((x): x is number => x != null))
+        if (v != null) metrics[m.key] = v
+      })
+      const velo = median(rs.map((r) => r.extras?.velo).filter((x): x is number => x != null))
+      const mph = bucketResults(metrics).reduce((a, b) => a + (b.measured ? b.mph : 0), 0)
+      return { day, n: rs.length, metrics, velo, mph }
+    })
+}
+/** Real change = beats phone error vs. the first day AND held on the last two days */
+export function trendOf(m: MetricDef, pts: DayPoint[]) {
+  const vals = pts.map((p) => ({ day: p.day, v: p.metrics[m.key] })).filter((x): x is { day: string; v: number } => x.v != null)
+  if (vals.length < 2) return { vals, delta: null as number | null, mph: null as number | null, status: 'wait' as const }
+  const first = vals[0].v
+  const last = vals[vals.length - 1].v
+  const gain = (v: number) => (mphAdded(m, v) ?? 0) - (mphAdded(m, first) ?? 0)
+  const need = MDC[m.key] / m.per1
+  const lastTwo = vals.slice(-2).map((x) => gain(x.v))
+  const status =
+    vals.length >= 3 && lastTwo.every((g) => g >= need) ? ('up' as const) : vals.length >= 3 && lastTwo.every((g) => g <= -need) ? ('down' as const) : Math.abs(gain(last)) >= need ? ('watch' as const) : ('flat' as const)
+  return { vals, delta: last - first, mph: gain(last), status }
 }

@@ -23,6 +23,7 @@ import {
   type Events,
   type MechResult,
   type Metrics,
+  gradeCheck,
 } from '@/lib/mechanics'
 import MechReport, { libraryFor } from './MechReport'
 import MechReplay from './MechReplay'
@@ -62,6 +63,35 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
   const [saved, setSaved] = useState(false)
   const [confirmX, setConfirmX] = useState(false)
   const [velo, setVelo] = useState('')
+  // pitches checked today (3 is a solid read: the report trends use the median)
+  const [todayN, setTodayN] = useState(0)
+  useEffect(() => {
+    const start = new Date()
+    start.setHours(0, 0, 0, 0)
+    createClient()
+      .from('mechanics_checks')
+      .select('id', { count: 'exact', head: true })
+      .eq('athlete_id', athleteId)
+      .gte('created_at', start.toISOString())
+      .then(({ count }) => setTodayN(count || 0))
+  }, [athleteId, saved])
+  /** Same pitcher, next pitch: keep height and throws, start at the upload page */
+  const anotherPitch = () => {
+    setSide(null)
+    setFront(null)
+    cur.current = { side: null, front: null }
+    queue.current = []
+    done.current.clear()
+    setDiags({})
+    setClips(null)
+    setEv(null)
+    setMark(0)
+    setResult(null)
+    setSaved(false)
+    setVelo('')
+    setErr(null)
+    setStep('front')
+  }
   /** X asks first, unless the report is already saved */
   const requestClose = () => (saved ? onClose() : setConfirmX(true))
   /** Back one step; marks go back one moment at a time */
@@ -243,7 +273,9 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     const pk = c.side.frames[e.side.pkh]
     const rl = c.side.frames[e.side.br]
     const ts = side?.timeScale ?? 1
+    let slowFixed = false
     if (pk && rl && ts < 1 && rl.t - pk.t < 0.4 && (rl.t - pk.t) / ts >= 0.4 && (rl.t - pk.t) / ts <= 1.8) {
+      slowFixed = true
       const fix = (k: Clip, l: Loaded | null) => (l && l.timeScale < 1 ? { ...k, frames: k.frames.map((f) => ({ ...f, t: f.t / l.timeScale })) } : k)
       c = { side: fix(c.side, side), front: fix(c.front, front) }
     }
@@ -281,6 +313,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
         tilt_br: so.tilt_br,
         knee_fp: so.knee_fp,
         velo: Number(velo) >= 30 && Number(velo) <= 105 ? Number(velo) : undefined,
+        quality: gradeCheck(metrics, c, e, slowFixed),
         raw: { cog_velo: so.cog_velo ?? null, shoulder_abd_fp: fo.shoulder_abd_fp ?? null, stride: so.stride ?? null, knee_ext: so.knee_ext ?? null, torso_tilt_fp: so.torso_tilt_fp ?? null, side_bend_fp: fo.side_bend_fp ?? null, pkh_br: so.pkh_br ?? null },
         missing: {
           ...(metrics.cog_velo == null && {
@@ -624,7 +657,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
           <CloseX onClick={requestClose} tone="dark" />
         </div>
         {err && <div className="mx-3.5 mt-3 rounded-2xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-sm font-bold text-red-800">{err}</div>}
-        <MechReport result={result} name={athleteName} date={today()} onReplay={() => setStep('replay')} onVelo={saved ? undefined : (mph) => (setVelo(mph ? String(mph) : ''), setResult({ ...result, extras: { ...result.extras, velo: mph } }))} onSave={save} saving={saving} saved={saved} />
+        <MechReport result={result} name={athleteName} date={today()} onReplay={() => setStep('replay')} onVelo={saved ? undefined : (mph) => (setVelo(mph ? String(mph) : ''), setResult({ ...result, extras: { ...result.extras, velo: mph } }))} onAnother={anotherPitch} todayN={todayN} onSave={save} saving={saving} saved={saved} />
         {step === 'replay' && clips && ev && (
           <MechReplay
             clip={clips.side}
@@ -794,10 +827,19 @@ function MarkStep({
     }
   }, [f?.ct, vid, clip.way])
 
-  const setIdx = (n: number) => {
-    remember()
+  const setIdx = (n: number, keep = true) => {
+    if (keep) remember()
     const k = Math.max(0, Math.min(clip.frames.length - 1, n))
     onChange(clips, { ...ev, [m.view]: { ...ev[m.view], [m.ev]: k } })
+  }
+  // Frame ticker: drag across to scrub frame by frame (one undo step per drag)
+  const tick = useRef<HTMLDivElement | null>(null)
+  const scrubbing = useRef(false)
+  const scrubTo = (clientX: number) => {
+    const b = tick.current?.getBoundingClientRect()
+    if (!b) return
+    const n = Math.round(((clientX - b.left) / b.width) * (clip.frames.length - 1))
+    if (n !== idx) setIdx(n, false)
   }
   const toSvg = (e: React.PointerEvent) => {
     const r = svg.current!.getBoundingClientRect()
@@ -908,11 +950,52 @@ function MarkStep({
           Part of the body is out of frame here. Numbers may be off. Re-film {m.view === 'side' ? 'farther back' : 'from farther back, or at 0.5×'}.
         </div>
       )}
+      <div className="mx-3.5 mt-3 rounded-2xl bg-white/10 px-3 pt-2 pb-2.5">
+        <div className="flex justify-between text-[10px] font-extrabold text-slate-400 tabular-nums">
+          <span>Frame {idx + 1} of {clip.frames.length}</span>
+          <span>{f ? `${(f.t - clip.frames[0].t).toFixed(3)} s` : ''}</span>
+        </div>
+        <div
+          ref={tick}
+          role="slider"
+          aria-label="Scrub frames"
+          aria-valuemin={1}
+          aria-valuemax={clip.frames.length}
+          aria-valuenow={idx + 1}
+          tabIndex={0}
+          onKeyDown={(e) => (e.key === 'ArrowLeft' ? setIdx(idx - 1) : e.key === 'ArrowRight' ? setIdx(idx + 1) : null)}
+          onPointerDown={(e) => {
+            ;(e.currentTarget as Element).setPointerCapture?.(e.pointerId)
+            remember()
+            scrubbing.current = true
+            scrubTo(e.clientX)
+          }}
+          onPointerMove={(e) => scrubbing.current && scrubTo(e.clientX)}
+          onPointerUp={() => (scrubbing.current = false)}
+          onPointerCancel={() => (scrubbing.current = false)}
+          className="relative h-12 mt-1 touch-none cursor-ew-resize"
+        >
+          <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 flex justify-between pointer-events-none">
+            {Array.from({ length: 41 }, (_, k) => (
+              <span key={k} className={`w-px bg-white/45 ${k % 5 === 0 ? 'h-6' : 'h-3'}`} />
+            ))}
+          </div>
+          {(['pkh', 'fp', 'br'] as const).map((k) => {
+            const at = ev[m.view][k]
+            return (
+              <span key={k} className={`absolute top-0 -translate-x-1/2 text-[9px] font-black pointer-events-none ${k === m.ev ? 'text-[#ffd447]' : 'text-blue-200'}`} style={{ left: `${(at / Math.max(1, clip.frames.length - 1)) * 100}%` }}>
+                {k.toUpperCase()}
+              </span>
+            )
+          })}
+          <div className="absolute top-1/2 -translate-y-1/2 w-1.5 h-10 -ml-[3px] rounded-full bg-[#ffd447] shadow pointer-events-none" style={{ left: `${(idx / Math.max(1, clip.frames.length - 1)) * 100}%` }} />
+        </div>
+      </div>
       <div className="flex items-center justify-center gap-3 mt-3">
         <button type="button" aria-label="Back one frame" onClick={() => setIdx(idx - 1)} className="w-12 h-12 rounded-xl bg-white/10 flex items-center justify-center cursor-pointer">
           <ChevronLeft className="w-5 h-5" />
         </button>
-        <span className="text-xs font-extrabold text-slate-300 w-28 text-center">Not the right frame? Step it.</span>
+        <span className="text-xs font-extrabold text-slate-300 w-28 text-center">Drag the ticker or step one frame</span>
         <button type="button" aria-label="Undo" disabled={!undoN} onClick={undo} className="h-12 px-3.5 rounded-xl bg-white/10 flex items-center gap-1.5 text-sm font-extrabold cursor-pointer disabled:opacity-35">
           <Undo2 className="w-[18px] h-[18px]" /> Undo
         </button>
