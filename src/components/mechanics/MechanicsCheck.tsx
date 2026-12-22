@@ -6,7 +6,7 @@ import { ChevronLeft, ChevronRight, Lock, Undo2, Upload } from 'lucide-react'
 import { CloseX } from '@/components/ui'
 import { createClient } from '@/lib/supabase'
 import { notifySaved } from '@/lib/feedback'
-import { analyzeClip, loadPose, paintFrame, probeFps, seek, videoFromFile, type Analyzed, type Diagnosis } from '@/lib/pose'
+import { analyzeClip, loadPose, paintMoment, probeFps, videoFromFile, type Analyzed, type Diagnosis } from '@/lib/pose'
 import {
   clipHeightPx,
   clockFix,
@@ -928,7 +928,7 @@ function MarkStep({
     const c = cvs.current
     if (!v || !c || f?.ct == null) return
     let off = false
-    seek(v, f.ct).then(() => !off && paintFrame(v, clip.way, c))
+    paintMoment(f, v, clip.way, c, () => off)
     return () => {
       off = true
     }
@@ -942,7 +942,7 @@ function MarkStep({
     const c = refCvs.current
     if (m.view !== 'front' || !v || !c || refF?.ct == null) return
     let off = false
-    seek(v, refF.ct).then(() => !off && paintFrame(v, clips.side.way, c))
+    paintMoment(refF, v, clips.side.way, c, () => off)
     return () => {
       off = true
     }

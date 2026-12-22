@@ -140,7 +140,8 @@ export const KEEP = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30, 
 /** pinned = a coach moved this dot by hand: never repaired or filtered */
 export type Pt = { x: number; y: number; z?: number; v?: number; pinned?: boolean }
 /** One analyzed frame: t = real seconds from clip start; p = KEEP joints in image px; w = world meters (side clip only) */
-export type Frame = { t: number; ct?: number; p: Pt[]; w?: Pt[] }
+/** shot = the exact picture the tracker read (this phone only, never saved) */
+export type Frame = { t: number; ct?: number; p: Pt[]; w?: Pt[]; shot?: Blob }
 /** clock = how much the times were stretched to undo a wrong Slo-Mo speed (see clockFix) */
 export type Clip = { frames: Frame[]; width: number; height: number; fps: number; way?: string; clock?: number }
 export const ki = (lm: number) => KEEP.indexOf(lm)

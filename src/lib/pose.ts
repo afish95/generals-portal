@@ -202,7 +202,8 @@ export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number
   const og = way.out === cv ? g : way.out.getContext('2d', { willReadFrequently: true }) || g
   let checked = 0
   /** Read one moment of the video; returns the pitcher's frame, if he was found */
-  const readAt = async (t: number, gap: number): Promise<Frame | null> => {
+  const shots: Promise<void>[] = []
+  const readAt = async (t: number, gap: number, keep = true): Promise<Frame | null> => {
     await seek(v, t)
     way.draw()
     tried++
@@ -235,12 +236,29 @@ export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number
       if (!L) return null
       prevHip = { x: (L[23].x + L[24].x) / 2, y: (L[23].y + L[24].y) / 2 }
       const Wl = out.worldLandmarks?.[pick]
-      return {
+      const fr: Frame = {
         t: v.currentTime * opts.timeScale,
         ct: v.currentTime,
         p: KEEP.map((i) => ({ x: L[i].x * OW, y: L[i].y * OH, v: L[i].visibility })),
         w: opts.world && Wl ? KEEP.map((i) => ({ x: Wl[i].x, y: Wl[i].y, z: Wl[i].z })) : undefined,
       }
+      if (keep) {
+        // Keep this exact picture for marking and replay, so the dots and the picture always match
+        shots.push(
+          new Promise<void>((done) =>
+            way.out.toBlob(
+              (b) => {
+                if (b) fr.shot = b
+                done()
+              },
+              'image/jpeg',
+              0.8,
+            ),
+          ),
+        )
+        if (shots.length % 4 === 0) await Promise.all(shots.slice(-4))
+      }
+      return fr
     } catch {
       return null // skip a bad frame
     }
@@ -252,7 +270,7 @@ export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number
   if (D * fileFps > 320) {
     const look: Frame[] = []
     for (let k = 0; k < 40; k++) {
-      const f = await readAt((D * (k + 0.5)) / 40, D / 40)
+      const f = await readAt((D * (k + 0.5)) / 40, D / 40, false)
       if (f) look.push(f)
       opts.onProgress?.(0.15 * ((k + 1) / 40))
     }
@@ -287,6 +305,7 @@ export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number
     if (f && (!frames.length || f.ct! > frames[frames.length - 1].ct!)) frames.push(f)
     opts.onProgress?.(Math.min(1, from + (1 - from) * ((k + 1) / times.length)))
   }
+  await Promise.all(shots)
   const clip: Clip = { frames, width: OW, height: OH, fps: fileFps, way: way.name }
   if (checked && black / checked > 0.6) return { clip, diag: diag('decode', `${black} of ${checked} frames checked came back black`) }
   const found = frames.length / (tried || 1)
@@ -327,6 +346,26 @@ export function seek(v: HTMLVideoElement, t: number) {
     v.currentTime = Math.max(0, Math.min(v.duration || t, t))
     setTimeout(done, 800)
   })
+}
+
+/**
+ * Show one tracked frame in a canvas: the kept picture when there is one, else jump the video there.
+ * (iPhones can hand back an old picture after a jump, which left the replay frozen behind a moving skeleton.)
+ */
+export async function paintMoment(f: { ct?: number; shot?: Blob }, v: HTMLVideoElement, way: string | undefined, out: HTMLCanvasElement, stale: () => boolean) {
+  if (f.shot) {
+    try {
+      const pic = await createImageBitmap(f.shot)
+      if (!stale()) out.getContext('2d')?.drawImage(pic, 0, 0, out.width, out.height)
+      pic.close()
+      return
+    } catch {
+      /* fall through to the video */
+    }
+  }
+  if (f.ct == null) return
+  await seek(v, f.ct)
+  if (!stale()) paintFrame(v, way, out)
 }
 
 /** Paint the video's current frame into a canvas the same way the tracker read it (so dots line up on iPhone) */

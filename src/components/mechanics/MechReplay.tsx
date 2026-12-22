@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCw } from 'lucide-react'
 import { CloseX } from '@/components/ui'
-import { paintFrame, seek } from '@/lib/pose'
+import { paintMoment } from '@/lib/pose'
 import { BUCKETS, KEY_LEGEND, angle, cleanAndFilterClip, clipHeightPx, hipMid, ki, merIndex, rubberPoint, shMid, sides, strideAt, torsoLean, type Clip, type Events } from '@/lib/mechanics'
 import { buildScene, type Scene, type V3 } from '@/lib/mechScene'
 
@@ -235,9 +235,8 @@ export default function MechReplay({
     const k = Math.min(1, 900 / Math.max(C.width, C.height))
     sizeTo(c, Math.round(C.width * k), Math.round(C.height * k))
     let off = false
-    seek(src.video, f.ct).then(() => {
+    paintMoment(f, src.video, C.way, c, () => off).then(() => {
       if (off) return
-      paintFrame(src.video, C.way, c)
       const dpr = window.devicePixelRatio || 1
       const W = o.clientWidth
       const Hh = o.clientHeight
