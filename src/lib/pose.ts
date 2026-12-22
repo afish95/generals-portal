@@ -147,17 +147,79 @@ export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number
   let black = 0
   let prevHip: { x: number; y: number } | null = null
   let ts = 1
+  // Upright (portrait) iPhone videos: some iPhones hand the canvas the frame sideways or stretched,
+  // so the tracker sees nobody. Try each way of drawing on a few frames and keep the one that finds him.
+  // A "swap" way means the phone reported the size sideways, so the picture is turned and the size flipped.
+  type Way = { name: string; out: HTMLCanvasElement; swap: boolean; draw: () => void }
+  const mk = (w: number, h: number) => {
+    const c = document.createElement('canvas')
+    c.width = w
+    c.height = h
+    return c
+  }
+  const turned = (out: HTMLCanvasElement, right: boolean): (() => void) => {
+    const src = mk(out.height, out.width)
+    const sg = src.getContext('2d')
+    const og = out === cv ? g : out.getContext('2d', { willReadFrequently: true })
+    return () => {
+      if (!sg || !og) return
+      sg.drawImage(v, 0, 0, src.width, src.height)
+      og.save()
+      if (right) {
+        og.translate(out.width, 0)
+        og.rotate(Math.PI / 2)
+      } else {
+        og.translate(0, out.height)
+        og.rotate(-Math.PI / 2)
+      }
+      og.drawImage(src, 0, 0)
+      og.restore()
+    }
+  }
+  const flipped = mk(cv.height, cv.width)
+  const ways: Way[] = [
+    { name: 'as-is', out: cv, swap: false, draw: () => g.drawImage(v, 0, 0, cv.width, cv.height) },
+    { name: 'turn-right', out: cv, swap: false, draw: turned(cv, true) },
+    { name: 'turn-left', out: cv, swap: false, draw: turned(cv, false) },
+    { name: 'swap-right', out: flipped, swap: true, draw: turned(flipped, true) },
+    { name: 'swap-left', out: flipped, swap: true, draw: turned(flipped, false) },
+  ]
+  let way = ways[0]
+  if (W !== H) {
+    let best = -1
+    for (const w of ways) {
+      let hit = 0
+      for (const f of [0.2, 0.4, 0.6, 0.8]) {
+        await seek(v, D * f)
+        w.draw()
+        try {
+          if (lm.detectForVideo(w.out, (ts += 200)).landmarks?.length) hit++
+        } catch {
+          /* skip */
+        }
+      }
+      if (hit > best) {
+        best = hit
+        way = w
+      }
+      if (best >= 3) break
+    }
+    ts += 1000
+  }
+  const OW = way.swap ? H : W
+  const OH = way.swap ? W : H
+  const og = way.out === cv ? g : way.out.getContext('2d', { willReadFrequently: true }) || g
   for (let t = 0; t < D; t += step) {
     await seek(v, t)
-    g.drawImage(v, 0, 0, cv.width, cv.height)
+    way.draw()
     tried++
     // all-black frame = the phone didn't decode it
-    const px = g.getImageData(cv.width >> 1, cv.height >> 1, 8, 8).data
+    const px = og.getImageData(way.out.width >> 1, way.out.height >> 1, 8, 8).data
     let sum = 0
     for (let k = 0; k < px.length; k += 4) sum += px[k] + px[k + 1] + px[k + 2]
     if (sum < 8 * 8 * 3 * 4) black++
     try {
-      const out = lm.detectForVideo(cv, (ts += Math.max(1, Math.round(step * 1000))))
+      const out = lm.detectForVideo(way.out, (ts += Math.max(1, Math.round(step * 1000))))
       // Teammates can be in the shot: start with the biggest person, then follow whoever is closest to him
       const all = out.landmarks || []
       let pick = -1
@@ -180,7 +242,7 @@ export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number
         frames.push({
           t: v.currentTime * opts.timeScale,
           ct: v.currentTime,
-          p: KEEP.map((i) => ({ x: L[i].x * W, y: L[i].y * H, v: L[i].visibility })),
+          p: KEEP.map((i) => ({ x: L[i].x * OW, y: L[i].y * OH, v: L[i].visibility })),
           w: opts.world && Wl ? KEEP.map((i) => ({ x: Wl[i].x, y: Wl[i].y, z: Wl[i].z })) : undefined,
         })
       }
@@ -189,14 +251,17 @@ export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number
     }
     opts.onProgress?.(Math.min(1, t / D))
   }
-  const clip: Clip = { frames, width: W, height: H, fps: fileFps }
+  const clip: Clip = { frames, width: OW, height: OH, fps: fileFps }
   if (tried && black / tried > 0.6) return { clip, diag: diag('decode', `${black} of ${tried} frames came back black`) }
   const found = frames.length / (tried || 1)
-  if (frames.length < 10 || found < 0.3) return { clip, diag: diag('nobody', `found in ${Math.round(found * 100)}% of frames`) }
-  const heights = frames.map((f) => (Math.max(...f.p.map((p) => p.y)) - Math.min(...f.p.map((p) => p.y))) / H).sort((a, b) => a - b)
+  if (frames.length < 10 || found < 0.3) return { clip, diag: diag('nobody', `found in ${Math.round(found * 100)}% of frames${W !== H ? ' · tried 5 ways' : ''}`) }
+  const heights = frames.map((f) => (Math.max(...f.p.map((p) => p.y)) - Math.min(...f.p.map((p) => p.y))) / OH).sort((a, b) => a - b)
   const med = heights[heights.length >> 1]
   if (med < 0.18) return { clip, diag: diag('small', `${Math.round(med * 100)}% of screen height`) }
-  const off = frames.filter((f) => f.p.some((p) => p.x < 0 || p.x > W || p.y < 0 || p.y > H)).length / frames.length
+  // a little past the edge is fine (a hand or elbow at the side of the shot)
+  const mx = OW * 0.04
+  const my = OH * 0.04
+  const off = frames.filter((f) => f.p.some((p) => p.x < -mx || p.x > OW + mx || p.y < -my || p.y > OH + my)).length / frames.length
   if (off > 0.4) return { clip, diag: diag('cutoff', `out of frame in ${Math.round(off * 100)}% of frames`) }
   return { clip, diag: diag('ok', `${frames.length} frames read`) }
 }
