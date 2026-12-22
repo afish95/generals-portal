@@ -205,14 +205,25 @@ export function sideMetrics(c: Clip, ev: Events, s: Side, heightIn: number): Sid
   const pxPerIn = Hpx / heightIn
   const kneeFp = angle(fp.p[s.lead.hip], fp.p[s.lead.kn], fp.p[s.lead.an])
   const kneeBr = angle(br.p[s.lead.hip], br.p[s.lead.kn], br.p[s.lead.an])
-  // Max CoG velo ≈ fastest hip-center speed (over ~1/24 s windows) between PKH and FP
+  // Max CoG velo ≈ fastest hip-center speed toward home between PKH and FP.
+  // The hip dots jitter a few pixels frame to frame, so smooth the track (5-frame average)
+  // and measure over ~0.1 s windows instead of single frames.
   const mPerPx = (heightIn * 0.0254) / Hpx
+  const hx = F.map((_, i) => {
+    let sum = 0
+    let n = 0
+    for (let k = Math.max(0, i - 2); k <= Math.min(F.length - 1, i + 2); k++) {
+      sum += hipMid(F[k]).x
+      n++
+    }
+    return sum / n
+  })
   let vmax = 0
   for (let i = ev.pkh; i <= ev.fp; i++) {
     let j = i
-    while (j < ev.fp && F[j].t - F[i].t < 1 / 24) j++
+    while (j < ev.fp && F[j].t - F[i].t < 0.1) j++
     const dt = F[j].t - F[i].t
-    if (dt > 0.02) vmax = Math.max(vmax, (Math.abs(hipMid(F[j]).x - hipMid(F[i]).x) * mPerPx) / dt)
+    if (dt >= 0.06) vmax = Math.max(vmax, (Math.abs(hx[j] - hx[i]) * mPerPx) / dt)
   }
   const h0 = hipMid(F[0])
   return {
@@ -393,6 +404,12 @@ export const FLAGS: Flag[] = [
   { name: 'Front-Leg Leak', bucket: 'Block', on: (r) => r.metrics.knee_ext != null && r.metrics.knee_ext < 0, tread: ['J-Bands'] },
 ]
 export const flagsOn = (r: MechResult) => FLAGS.filter((f) => f.on(r))
+/** How much a flag matters for velo: big (1+ mph, red), small (under 1 mph), or a timing/position checkpoint with no mph */
+export function flagImpact(f: Flag, r: MechResult): { level: 'big' | 'small' | 'check'; mph: number | null } {
+  const mph = FLAG_INFO[f.name]?.mph(r) ?? null
+  if (mph == null) return { level: 'check', mph: null }
+  return { level: mph >= 1 ? 'big' : 'small', mph }
+}
 
 /** Tread's published fixes for the flags in the player's bucket (used where Driveline links no drill) */
 export function treadDrills(r: MechResult, bucket: Bucket | undefined) {

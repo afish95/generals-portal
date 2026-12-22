@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { ChevronDown, ChevronRight, Info, Play, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import VideoEmbed, { VideoThumb } from '@/components/library/VideoEmbed'
-import { BUCKET_INFO, BUCKETS, CHECK_INFO, CHECKS, FLAG_INFO, METRIC_INFO, DRILL_LIBRARY, KEY_LEGEND, LOOK_FOR, METRICS, flagsOn, fmt, fmtElite, mphLost, mphRange, mphShort, summarize, treadDrills, type DrillName, type Importance, type MechResult } from '@/lib/mechanics'
+import { BUCKET_INFO, BUCKETS, CHECK_INFO, CHECKS, FLAG_INFO, METRIC_INFO, DRILL_LIBRARY, KEY_LEGEND, LOOK_FOR, METRICS, flagsOn, fmt, fmtElite, flagImpact, mphLost, mphRange, mphShort, summarize, treadDrills, type DrillName, type Importance, type MechResult } from '@/lib/mechanics'
 
 const IMP: Record<Importance, string> = { High: 'bg-red-100 text-red-700', Med: 'bg-amber-100 text-amber-700', Low: 'bg-slate-200 text-slate-600' }
 /** Drill names as players see them (no source tags) */
@@ -192,15 +192,19 @@ export default function MechReport({
               {flags.map((f) => {
                 const fi = FLAG_INFO[f.name]
                 const k = `flag:${f.name}`
-                const mph = fi?.mph(result)
+                const imp = flagImpact(f, result)
+                const mph = imp.mph
                 return (
                   <div key={f.name}>
                     <button type="button" aria-expanded={open === k} onClick={() => tog(k)} className="w-full flex items-center gap-2 py-2.5 text-left cursor-pointer">
-                      <span className="w-2 h-2 rounded-full bg-red-500 shrink-0" />
-                      <span className="flex-1 text-sm font-extrabold text-red-800">
-                        {f.name} <span className="font-bold text-slate-500">· {f.bucket}</span>
+                      <span className={`w-2 h-2 rounded-full shrink-0 ${imp.level === 'big' ? 'bg-red-500' : imp.level === 'small' ? 'bg-amber-400' : 'bg-slate-300'}`} />
+                      <span className="flex-1 min-w-0">
+                        <span className={`block text-sm font-extrabold ${imp.level === 'big' ? 'text-red-800' : 'text-slate-900'}`}>
+                          {f.name} <span className="font-bold text-slate-500">· {f.bucket}</span>
+                        </span>
+                        <span className="block text-[11px] font-bold text-slate-500">{imp.level === 'big' ? 'Big velo impact' : imp.level === 'small' ? 'Small velo impact' : 'Checkpoint · no mph'}</span>
                       </span>
-                      {mph != null && mph >= 0.25 && <span className="text-sm font-black text-orange-700 tabular-nums">−{mphShort(mph)}</span>}
+                      {mph != null && mph >= 0.25 && <span className={`text-sm font-black tabular-nums ${imp.level === 'big' ? 'text-orange-700' : 'text-slate-600'}`}>−{mphShort(mph)}</span>}
                       <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${open === k ? 'rotate-180' : ''}`} />
                     </button>
                     {open === k && fi && (
