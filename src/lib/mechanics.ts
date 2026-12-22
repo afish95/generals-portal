@@ -433,7 +433,9 @@ export function planWhy(r: MechResult, date: string) {
 
 // ---- Tread / ASMI / Generals checkpoints, shown inside each bucket next to Driveline's graded numbers (no mph) ----
 export type Source = 'Driveline' | 'Tread' | 'ASMI' | 'Generals'
-export type Check = { key: string; bucket: Bucket; name: string; def: string; src: Source; target: string; value: (r: MechResult) => string; status: (r: MechResult) => boolean | null }
+export type Check = { key: string; bucket: Bucket; name: string; def: string; src: Source; target: string; value: (r: MechResult) => string; status: (r: MechResult) => boolean | null; frames?: (r: MechResult) => string | null }
+/** Real seconds → the frame count a coach would count on a clip at that rate (Tread counts tempo at 30 fps). */
+const frameCount = (t: number | undefined, fps: number, goal?: string) => (has(t) ? `${Math.round(t! * fps)} frames at ${fps} fps${goal ? ` · goal ${goal}` : ''}` : null)
 const num = (v: number | undefined, d: number, u: string) => (v == null || !isFinite(v) ? '–' : `${v.toFixed(d)}${u}`)
 const has = (v: number | undefined) => v != null && isFinite(v)
 const yn = (b: boolean | undefined) => (b == null ? '–' : b ? 'Yes' : 'No')
@@ -443,10 +445,10 @@ export const CHECKS: Check[] = [
   { key: 'pelvis_tilt', bucket: 'Posture', name: 'Pelvis Side Tilt · FP', def: 'Belt line vs. level', src: 'Generals', target: 'Level', value: (r) => num(r.extras.pelvis_tilt == null ? undefined : Math.abs(r.extras.pelvis_tilt), 0, '°'), status: (r) => (has(r.extras.pelvis_tilt) ? Math.abs(r.extras.pelvis_tilt!) <= 8 : null) },
   { key: 'hand_above', bucket: 'Arm Action', name: 'Hand Above Elbow · FP', def: 'Forearm up at FP', src: 'Tread', target: 'Yes', value: (r) => yn(r.extras.hand_above), status: (r) => (r.extras.hand_above == null ? null : r.extras.hand_above) },
   { key: 'forearm', bucket: 'Arm Action', name: 'Forearm Angle · FP', def: 'Forearm from vertical (shoulder ER ~45°)', src: 'ASMI', target: '25–65°', value: (r) => num(r.extras.forearm, 0, '°'), status: (r) => (has(r.extras.forearm) ? r.extras.forearm! >= 25 && r.extras.forearm! <= 65 : null) },
-  { key: 'tempo', bucket: 'CoG', name: 'Tempo · PKH → BR', def: 'Peak knee height to ball release, by frame count', src: 'Tread', target: '0.67–0.83 s', value: (r) => num(r.extras.pkh_br, 2, ' s'), status: (r) => (has(r.extras.pkh_br) ? r.extras.pkh_br! <= 0.83 : null) },
+  { key: 'tempo', bucket: 'CoG', name: 'Tempo · PKH → BR', def: 'Peak knee height to ball release', src: 'Tread', target: '0.67–0.83 s', value: (r) => num(r.extras.pkh_br, 2, ' s'), status: (r) => (has(r.extras.pkh_br) ? r.extras.pkh_br! <= 0.83 : null), frames: (r) => frameCount(r.extras.pkh_br, 30, '20–25') },
   { key: 'drift', bucket: 'CoG', name: 'Drift · PKH', def: 'Hips out in front of the rubber at peak knee', src: 'Tread', target: '6–8 in', value: (r) => num(r.extras.hip_drift, 1, ' in'), status: (r) => (has(r.extras.hip_drift) ? r.extras.hip_drift! >= 5 : null) },
-  { key: 'stride_time', bucket: 'CoG', name: 'Stride Time · PKH → FP', def: 'By frame count', src: 'Generals', target: 'Info', value: (r) => num(r.extras.pkh_fp, 2, ' s'), status: () => null },
-  { key: 'fp_br', bucket: 'CoG', name: 'FP → BR Time', def: 'By frame count', src: 'ASMI', target: '~0.15 s', value: (r) => num(r.extras.fp_br, 2, ' s'), status: () => null },
+  { key: 'stride_time', bucket: 'CoG', name: 'Stride Time · PKH → FP', def: 'Peak knee height to foot plant', src: 'Generals', target: 'Info', value: (r) => num(r.extras.pkh_fp, 2, ' s'), status: () => null, frames: (r) => frameCount(r.extras.pkh_fp, 30) },
+  { key: 'fp_br', bucket: 'CoG', name: 'FP → BR Time', def: 'Foot plant to ball release', src: 'ASMI', target: '~0.15 s', value: (r) => num(r.extras.fp_br, 2, ' s'), status: () => null, frames: (r) => frameCount(r.extras.fp_br, 240, '~35') },
   { key: 'hip_drop', bucket: 'CoG', name: 'Hip Drop · PKH → FP', def: 'Hip height change', src: 'Generals', target: 'Info', value: (r) => num(r.extras.hip_drop, 1, ' in'), status: () => null },
   { key: 'knee_fp', bucket: 'Block', name: 'Lead Knee Flexion · FP', def: 'Knee bend when the foot lands', src: 'ASMI', target: '35–54°', value: (r) => num(has(r.extras.knee_fp) ? 180 - r.extras.knee_fp! : undefined, 0, '°'), status: (r) => (has(r.extras.knee_fp) ? 180 - r.extras.knee_fp! >= 30 && 180 - r.extras.knee_fp! <= 60 : null) },
   { key: 'stride_dir', bucket: 'Block', name: 'Stride Direction · FP', def: 'Lead ankle vs. center line', src: 'ASMI', target: '4–14 in closed', value: (r) => (has(r.extras.stride_dir) ? `${Math.abs(r.extras.stride_dir!).toFixed(1)} in ${r.extras.stride_dir! >= 0 ? 'Closed' : 'Open'}` : '–'), status: (r) => (has(r.extras.stride_dir) ? r.extras.stride_dir! >= 2 && r.extras.stride_dir! <= 16 : null) },

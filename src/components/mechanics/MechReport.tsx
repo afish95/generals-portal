@@ -365,6 +365,7 @@ export default function MechReport({
                           <div className="flex-1 min-w-0">
                             <div className="text-sm font-extrabold">{c.name}</div>
                             <div className="text-[11px] font-semibold text-slate-500">{c.def}</div>
+                            {c.frames?.(result) && <div className="text-[11px] font-bold text-[#1746b8] tabular-nums">{c.frames(result)}</div>}
                           </div>
                           <div className="text-right tabular-nums">
                             <div className="text-sm font-black">
@@ -378,6 +379,7 @@ export default function MechReport({
                           <div className="pb-3 pl-[34px]">
                             <Line k="Measuring" v={c.def} />
                             <Line k="You" v={c.value(result)} />
+                            {c.frames?.(result) && <Line k="Frame Count" v={`${c.frames(result)}. Counted from real time between your marks, so Slo-Mo and regular clips count the same.`} />}
                             <Line k="Goal" v={c.target === 'Info' ? 'For reference' : c.target} />
                             <Line k="Impact" v="Not in the velo model, so no mph estimate. Use it as a checkpoint." />
                             <Line k="Why" v={CHECK_INFO[c.key] || c.def} />
