@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCw } from 'lucide-react'
 import { CloseX } from '@/components/ui'
 import { paintFrame, seek } from '@/lib/pose'
-import { BUCKETS, KEY_LEGEND, heightPx, hipMid, ki, sides, type Clip, type Events, type Pt } from '@/lib/mechanics'
+import { BUCKETS, KEY_LEGEND, angle, heightPx, hipMid, ki, shMid, sides, torsoLean, type Clip, type Events, type Frame, type Pt } from '@/lib/mechanics'
 
 type V3 = { x: number; y: number; z: number }
 const COL = Object.fromEntries(BUCKETS.map((b) => [b.name, b.color])) as Record<string, string>
@@ -14,6 +14,43 @@ const PRESETS: { key: string; yaw: number; pitch: number }[] = [
   { key: 'Front', yaw: -Math.PI / 2, pitch: 0.08 },
   { key: 'Top', yaw: 0, pitch: 1.45 },
   { key: 'Free', yaw: -0.65, pitch: 0.3 },
+]
+
+/** Smooth joint tracks over neighboring frames (weights 1..r+1..1) so the figure doesn't jitter. Display only. */
+function smoothFrames(F: Frame[], r: number): Frame[] {
+  if (r < 1 || F.length < 3) return F
+  const avg = (get: (f: Frame) => Pt[] | undefined, i: number, k: number) => {
+    let x = 0
+    let y = 0
+    let zz = 0
+    let w = 0
+    for (let d = -r; d <= r; d++) {
+      const f = F[i + d]
+      const q = f && get(f)?.[k]
+      if (!q) continue
+      const wt = r + 1 - Math.abs(d)
+      x += q.x * wt
+      y += q.y * wt
+      zz += (q.z || 0) * wt
+      w += wt
+    }
+    return { x: x / w, y: y / w, z: zz / w }
+  }
+  return F.map((f, i) => ({
+    ...f,
+    p: f.p.map((q, k) => ({ ...q, ...avg((g) => g.p, i, k) })),
+    w: f.w ? f.w.map((q, k) => ({ ...q, ...avg((g) => g.w, i, k) })) : f.w,
+  }))
+}
+
+type Card = 'tilt' | 'side' | 'knee' | 'stride' | 'elbow' | 'hips'
+const CARDS: { key: Card; name: string; cam: 'side' | 'front'; avg: string }[] = [
+  { key: 'tilt', name: 'Torso Forward Tilt', cam: 'side', avg: 'FP 1° · Layback 25°' },
+  { key: 'side', name: 'Torso Side Bend', cam: 'front', avg: 'FP −2° · Layback 23°' },
+  { key: 'knee', name: 'Front Knee', cam: 'side', avg: 'Straightens 10° FP → BR' },
+  { key: 'stride', name: 'Stride', cam: 'side', avg: '78% of height' },
+  { key: 'elbow', name: 'Elbow Height', cam: 'front', avg: 'FP 84°' },
+  { key: 'hips', name: 'Hip Speed', cam: 'side', avg: 'PKH 0.33 · Max 2.72 m/s' },
 ]
 
 /** 3D replay of the side clip (MediaPipe world joints + hip travel), with a video + skeleton view while the clip is still on this phone. */
@@ -26,6 +63,7 @@ export default function MechReplay({
   heightIn,
   tilts,
   videos,
+  front,
   onClose,
 }: {
   clip: Clip
@@ -35,26 +73,36 @@ export default function MechReplay({
   tilts: { pkh?: number; fp?: number; br?: number }
   /** The real videos (only while the check is open; videos never leave the phone) */
   videos?: { side?: VidSrc; front?: VidSrc }
+  /** The behind clip's skeleton (for side bend and elbow height), saved with every check */
+  front?: { clip: Clip; ev: Events }
   onClose: () => void
 }) {
   const s = sides(throws)
   const F = clip.frames
+  // Smoothed copies for drawing (3D a little more than the video overlay)
+  const F3 = useMemo(() => smoothFrames(F, 3), [F])
+  const F2 = useMemo(() => smoothFrames(F, 1), [F])
+  const fClip = front?.clip || videos?.front?.clip
+  const B2 = useMemo(() => (fClip ? smoothFrames(fClip.frames, 1) : null), [fClip])
+  const [card, setCard] = useState<Card>('tilt')
   const [i, setI] = useState(ev.fp)
   const [mode, setMode] = useState<'3d' | 'side' | 'front'>('3d')
   const vcv = useRef<HTMLCanvasElement | null>(null)
   const src = mode === '3d' ? null : videos?.[mode] || null
   /** Frame of the chosen video that lines up with replay frame i (lined up on foot plant) */
-  const srcIdx = (() => {
-    if (!src) return 0
-    if (mode === 'side') return i
-    const G = src.clip.frames
-    const t = F[i].t - F[ev.fp].t + (G[src.ev.fp]?.t ?? 0)
+  /** Behind-clip frame that lines up with side frame k (matched on foot plant) */
+  const frontAt = (k: number) => {
+    const fc = front || (videos?.front ? { clip: videos.front.clip, ev: videos.front.ev } : null)
+    if (!fc) return 0
+    const G = fc.clip.frames
+    const t = F[k].t - F[ev.fp].t + (G[fc.ev.fp]?.t ?? 0)
     let best = 0
-    G.forEach((g, k) => {
-      if (Math.abs(g.t - t) < Math.abs(G[best].t - t)) best = k
+    G.forEach((g, j) => {
+      if (Math.abs(g.t - t) < Math.abs(G[best].t - t)) best = j
     })
     return best
-  })()
+  }
+  const srcIdx = !src ? 0 : mode === 'side' ? i : frontAt(i)
   const [view, setView] = useState({ yaw: PRESETS[3].yaw, pitch: PRESETS[3].pitch, key: 'Free' })
   const [playing, setPlaying] = useState(false)
   const cv = useRef<HTMLCanvasElement | null>(null)
@@ -68,7 +116,7 @@ export default function MechReplay({
     const m = (heightIn * 0.0254) / H
     const ground = Math.max(f0.p[ki(27)].y, f0.p[ki(28)].y)
     const x0 = Math.min(f0.p[ki(27)].x * dirX, f0.p[ki(28)].x * dirX)
-    return F.map((f) => {
+    return F3.map((f) => {
       const hm = hipMid(f)
       const T = { x: (hm.x * dirX - x0) * m, y: (ground - hm.y) * m }
       const pts: V3[] = f.w && f.w.length
@@ -76,50 +124,189 @@ export default function MechReplay({
         : f.p.map((p: Pt) => ({ x: (p.x * dirX - x0) * m, y: (ground - p.y) * m, z: 0 }))
       return pts
     })
-  }, [F, ev.fp, heightIn, s.lead.an, s.back.an])
+  }, [F, F3, ev.fp, heightIn, s.lead.an, s.back.an])
 
-  // Play at quarter speed
+  // ---- Measurement cards: live values on every frame, drawn on the figure ----
+  const dirX: 1 | -1 = F[ev.fp].p[s.lead.an].x >= F[ev.fp].p[s.back.an].x ? 1 : -1
+  const gloveX: 1 | -1 = throws === 'R' ? -1 : 1 // behind view
+  const H0 = heightPx(F[0]) || 1
+  const mPerPx = (heightIn * 0.0254) / H0
+  const merIdx = (() => {
+    let k = ev.br
+    while (k > ev.fp && F[ev.br].t - F[k].t < 0.03) k--
+    return k
+  })()
+  const val = (c: Card, k: number): number | null => {
+    const f = F2[k]
+    if (!f) return null
+    if (c === 'tilt') return torsoLean(f, dirX)
+    if (c === 'knee') return angle(f.p[s.lead.hip], f.p[s.lead.kn], f.p[s.lead.an])
+    if (c === 'stride') return (Math.abs(f.p[s.lead.an].x - f.p[s.back.an].x) / H0) * 100
+    if (c === 'hips') {
+      const a = Math.max(0, k - 3)
+      const b = Math.min(F2.length - 1, k + 3)
+      const dt = F2[b].t - F2[a].t
+      return dt > 0 ? ((hipMid(F2[b]).x - hipMid(F2[a]).x) * dirX * mPerPx) / dt : null
+    }
+    if (!B2) return null
+    const g = B2[frontAt(k)]
+    if (!g) return null
+    if (c === 'side') return torsoLean(g, gloveX)
+    const sh = g.p[s.arm.sh]
+    const hm = hipMid(g)
+    const sm = shMid(g)
+    return angle({ ...sh, x: sh.x + (hm.x - sm.x), y: sh.y + (hm.y - sm.y) }, sh, g.p[s.arm.el])
+  }
+  const fmtV = (c: Card, v: number | null) => (v == null || !isFinite(v) ? '–' : c === 'stride' ? `${Math.round(v)}%` : c === 'hips' ? `${v.toFixed(2)} m/s` : `${Math.round(v)}°`)
+  const moments: Record<Card, [string, number][]> = {
+    tilt: [['PKH', ev.pkh], ['FP', ev.fp], ['Layback', merIdx], ['BR', ev.br]],
+    side: [['PKH', ev.pkh], ['FP', ev.fp], ['Layback', merIdx], ['BR', ev.br]],
+    knee: [['FP', ev.fp], ['BR', ev.br]],
+    stride: [['FP', ev.fp]],
+    elbow: [['FP', ev.fp], ['BR', ev.br]],
+    hips: [['PKH', ev.pkh], ['FP', ev.fp]],
+  }
+  const cardDef = CARDS.find((c) => c.key === card)!
+  /** Draw the chosen card on a 2D figure (P maps joints to screen points) */
+  const drawCard = (g: CanvasRenderingContext2D, P: (k: number) => P2, v: number | null, scale: number) => {
+    const mid = (a: number, b: number) => ({ x: (P(a).x + P(b).x) / 2, y: (P(a).y + P(b).y) / 2 })
+    const txt = fmtV(card, v)
+    g.lineCap = 'round'
+    if (card === 'tilt' || card === 'side') {
+      const h = mid(ki(23), ki(24))
+      const t = mid(ki(11), ki(12))
+      const len = Math.hypot(t.x - h.x, t.y - h.y)
+      g.setLineDash([6, 6])
+      g.strokeStyle = '#fff'
+      g.lineWidth = 2
+      line(g, h, { x: h.x, y: h.y - len })
+      g.setLineDash([])
+      g.strokeStyle = COL.Posture
+      g.lineWidth = 7 * scale
+      line(g, h, t)
+      label(g, t.x + 8, t.y - 6, txt, COL.Posture, '#0b1020')
+    } else if (card === 'knee') {
+      g.strokeStyle = COL.Block
+      g.lineWidth = 8 * scale
+      line(g, P(s.lead.hip), P(s.lead.kn))
+      line(g, P(s.lead.kn), P(s.lead.an))
+      label(g, P(s.lead.kn).x + 10, P(s.lead.kn).y, txt, COL.Block, '#0b1020')
+    } else if (card === 'stride') {
+      const a = P(s.back.an)
+      const b = P(s.lead.an)
+      g.strokeStyle = COL.Block
+      g.lineWidth = 4 * scale
+      line(g, a, b)
+      dot(g, a, 5, COL.Block)
+      dot(g, b, 5, COL.Block)
+      label(g, (a.x + b.x) / 2 - 18, Math.max(a.y, b.y) + 22, txt, COL.Block, '#0b1020')
+    } else if (card === 'elbow') {
+      const sh = P(s.arm.sh)
+      const h = mid(ki(23), ki(24))
+      const t = mid(ki(11), ki(12))
+      g.setLineDash([6, 6])
+      g.strokeStyle = '#fff'
+      g.lineWidth = 2
+      line(g, sh, { x: sh.x + (h.x - t.x), y: sh.y + (h.y - t.y) })
+      g.setLineDash([])
+      g.strokeStyle = COL['Arm Action']
+      g.lineWidth = 8 * scale
+      line(g, sh, P(s.arm.el))
+      label(g, P(s.arm.el).x + 8, P(s.arm.el).y - 6, txt, COL['Arm Action'], '#0b1020')
+    } else {
+      const h = mid(ki(23), ki(24))
+      dot(g, h, 7, COL.CoG)
+      label(g, h.x + 10, h.y + 4, txt, COL.CoG, '#0b1020')
+    }
+  }
+
+  // Play at quarter speed. With a real video showing, wait for each frame to be painted
+  // before moving on, so the skeleton never runs ahead of the picture.
+  const painted = useRef(-1)
   useEffect(() => {
     if (!playing) return
+    let alive = true
     let raf = 0
-    let last = performance.now()
-    let t = F[i].t
-    const step = (now: number) => {
-      t += ((now - last) / 1000) * 0.25
-      last = now
-      let j = i
-      while (j < F.length - 1 && F[j + 1].t <= t) j++
-      if (j >= F.length - 1) {
-        setI(F.length - 1)
-        setPlaying(false)
-        return
+    if (!src) {
+      let last = performance.now()
+      let t = F[i].t
+      const step = (now: number) => {
+        t += ((now - last) / 1000) * 0.25
+        last = now
+        let j = i
+        while (j < F.length - 1 && F[j + 1].t <= t) j++
+        if (j >= F.length - 1) {
+          setI(F.length - 1)
+          setPlaying(false)
+          return
+        }
+        setI(j)
+        raf = requestAnimationFrame(step)
       }
-      setI(j)
       raf = requestAnimationFrame(step)
+      return () => cancelAnimationFrame(raf)
     }
-    raf = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(raf)
+    ;(async () => {
+      let j = i
+      while (alive && j < F.length - 1) {
+        const t0 = performance.now()
+        j++
+        setI(j)
+        const want = mode === 'side' ? j : frontAt(j)
+        while (alive && painted.current !== want && performance.now() - t0 < 600) await new Promise((r) => setTimeout(r, 8))
+        const wait = (F[j].t - F[j - 1].t) * 4000 - (performance.now() - t0)
+        if (wait > 0) await new Promise((r) => setTimeout(r, wait))
+      }
+      if (alive) setPlaying(false)
+    })()
+    return () => {
+      alive = false
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playing])
 
-  // Video modes: paint the real frame (same way the tracker read it, so the skeleton lines up)
+  // Video modes: paint the real frame, then the skeleton and card on top of that same frame
   useEffect(() => {
     const c = vcv.current
-    const f = src?.clip.frames[srcIdx]
-    if (!src || !c || f?.ct == null) return
-    const k = Math.min(1, 900 / Math.max(src.clip.width, src.clip.height))
-    c.width = Math.round(src.clip.width * k)
-    c.height = Math.round(src.clip.height * k)
+    const o = cv.current
+    const C = src?.clip
+    const f = C?.frames[srcIdx]
+    if (!src || !C || !c || !o || f?.ct == null) return
+    const k = Math.min(1, 900 / Math.max(C.width, C.height))
+    c.width = Math.round(C.width * k)
+    c.height = Math.round(C.height * k)
     let off = false
-    seek(src.video, f.ct).then(() => !off && paintFrame(src.video, src.clip.way, c))
+    seek(src.video, f.ct).then(() => {
+      if (off) return
+      paintFrame(src.video, C.way, c)
+      const dpr = window.devicePixelRatio || 1
+      const W = o.clientWidth
+      const Hh = o.clientHeight
+      o.width = W * dpr
+      o.height = Hh * dpr
+      const g = o.getContext('2d')
+      if (!g) return
+      g.setTransform(dpr, 0, 0, dpr, 0, 0)
+      g.clearRect(0, 0, W, Hh)
+      const sc = Math.min(W / C.width, Hh / C.height)
+      const ox = (W - C.width * sc) / 2
+      const oy = (Hh - C.height * sc) / 2
+      const SF = mode === 'side' ? F2 : B2 || C.frames
+      const fr = SF[srcIdx] || f
+      const Pp = (j: number) => ({ x: ox + fr.p[j].x * sc, y: oy + fr.p[j].y * sc })
+      drawBody(g, Pp, s, 4)
+      if (cardDef.cam === mode) drawCard(g, Pp, val(card, i), 0.8)
+      painted.current = srcIdx
+    })
     return () => {
       off = true
     }
-  }, [src, srcIdx])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [src, srcIdx, card])
 
   useEffect(() => {
     const c = cv.current
-    if (!c) return
+    if (!c || src) return
     const dpr = window.devicePixelRatio || 1
     const W = c.clientWidth
     const Hh = c.clientHeight
@@ -129,16 +316,6 @@ export default function MechReplay({
     if (!g) return
     g.setTransform(dpr, 0, 0, dpr, 0, 0)
     g.clearRect(0, 0, W, Hh)
-    if (src) {
-      // 2D skeleton over the real video frame
-      const C = src.clip
-      const sc = Math.min(W / C.width, Hh / C.height)
-      const ox = (W - C.width * sc) / 2
-      const oy = (Hh - C.height * sc) / 2
-      const P = C.frames[srcIdx].p.map((p) => ({ x: ox + p.x * sc, y: oy + p.y * sc }))
-      drawBody(g, (k) => P[k], s, 4)
-      return
-    }
     const cy = Math.cos(view.yaw)
     const sy = Math.sin(view.yaw)
     const cp = Math.cos(view.pitch)
@@ -184,7 +361,7 @@ export default function MechReplay({
       [ev.fp, 'FP', tilts.fp],
       [ev.br, 'BR', tilts.br],
     ]
-    ghosts.forEach(([k, lab, tv]) => {
+    if (card === 'tilt') ghosts.forEach(([k, lab, tv]) => {
       const w = world[k]
       const h = proj(hip(k))
       const sh = proj({ x: (w[ki(11)].x + w[ki(12)].x) / 2, y: (w[ki(11)].y + w[ki(12)].y) / 2, z: (w[ki(11)].z + w[ki(12)].z) / 2 })
@@ -198,7 +375,9 @@ export default function MechReplay({
     })
     const P = world[i].map(proj)
     drawBody(g, (k) => P[k], s, 6)
-  }, [i, view, mode, world, F, clip.width, clip.height, ev, s, tilts, src, srcIdx])
+    drawCard(g, (k) => P[k], val(card, i), 1)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [i, view, mode, world, F, clip.width, clip.height, ev, s, tilts, src, srcIdx, card])
 
   const onDown = (e: React.PointerEvent) => {
     if (mode !== '3d') return
@@ -286,19 +465,53 @@ export default function MechReplay({
           <span className="px-2.5 py-1.5 rounded-lg bg-white/10 text-xs font-black">¼×</span>
         </div>
       </div>
-      <div className="mx-3.5 mt-3 mb-6 px-3 py-2.5 rounded-xl bg-amber-400/15">
-        <div className="text-[11px] font-black tracking-wider text-amber-200">TORSO FORWARD TILT</div>
-        <div className="grid grid-cols-3 gap-2 mt-1.5">
-          {([['PKH', tilts.pkh, ev.pkh], ['FP', tilts.fp, ev.fp], ['BR', tilts.br, ev.br]] as [string, number | undefined, number][]).map(([lab, v, k]) => (
-            <button key={lab} type="button" onClick={() => jump(k)} className="text-left cursor-pointer">
-              <div className={`text-[11px] font-extrabold ${i === k ? 'text-amber-400' : 'text-slate-300'}`}>{lab}</div>
-              <div className="text-[17px] font-black tabular-nums">
-                {v == null ? '–' : `${Math.round(v)}°`}
-                {lab === 'FP' && <span className="text-[11px] text-orange-300"> / 1°</span>}
-              </div>
-            </button>
-          ))}
+      <div className="mt-3 mb-6">
+        <div className="px-4 text-[11px] font-black tracking-wider text-slate-400">MEASUREMENTS · TAP ONE TO SHOW IT</div>
+        <div className="flex gap-2 overflow-x-auto no-scrollbar px-3.5 pt-2 pb-1 snap-x">
+          {CARDS.map((c) => {
+            const on = c.key === card
+            const need = c.cam === 'front' && !B2
+            return (
+              <button
+                key={c.key}
+                type="button"
+                disabled={need}
+                aria-pressed={on}
+                onClick={() => {
+                  setCard(c.key)
+                  if (mode === '3d') setView(c.cam === 'front' ? { yaw: PRESETS[1].yaw, pitch: PRESETS[1].pitch, key: 'Front' } : { yaw: PRESETS[0].yaw, pitch: PRESETS[0].pitch, key: 'Side' })
+                  else if (videos?.[c.cam]) setMode(c.cam)
+                }}
+                className={`snap-start shrink-0 w-[168px] text-left rounded-2xl p-3 cursor-pointer disabled:opacity-40 ${on ? 'bg-white text-[#0b1020]' : 'bg-white/10'}`}
+              >
+                <div className="text-[13px] font-black leading-tight">{c.name}</div>
+                <div className={`text-[10px] font-bold ${on ? 'text-slate-500' : 'text-slate-400'}`}>
+                  {c.cam === 'side' ? 'Phone #1' : 'Phone #2'} · Now {fmtV(c.key, val(c.key, i))}
+                </div>
+                <div className="grid grid-cols-2 gap-x-2 gap-y-1 mt-2">
+                  {moments[c.key].map(([lab, k]) => (
+                    <span
+                      key={lab}
+                      role="button"
+                      tabIndex={0}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setCard(c.key)
+                        jump(k)
+                      }}
+                      className={`rounded-lg px-1.5 py-1 ${i === k ? 'bg-amber-400 text-[#0b1020]' : on ? 'bg-slate-100' : 'bg-white/10'}`}
+                    >
+                      <span className="block text-[9px] font-black opacity-70">{lab}</span>
+                      <span className="block text-sm font-black tabular-nums">{fmtV(c.key, val(c.key, k))}</span>
+                    </span>
+                  ))}
+                </div>
+                <div className={`text-[10px] font-semibold mt-1.5 ${on ? 'text-slate-500' : 'text-slate-400'}`}>90 mph avg: {c.avg}</div>
+              </button>
+            )
+          })}
         </div>
+        {mode !== '3d' && cardDef.cam !== mode && <div className="px-4 pt-1 text-[11px] font-semibold text-slate-400">{cardDef.name} is measured on Video #{cardDef.cam === 'side' ? 1 : 2}.</div>}
       </div>
     </div>
   )

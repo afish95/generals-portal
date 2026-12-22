@@ -40,6 +40,7 @@ export default function MechViewer({ athleteId, athleteName, initialId, onClose 
 
   const cur = list?.find((c) => c.id === id) || null
   const side = useMemo(() => (cur?.skeleton?.side ? { clip: unpackClip(cur.skeleton.side), ev: cur.skeleton.side.ev } : null), [cur])
+  const back = useMemo(() => (cur?.skeleton?.front ? { clip: unpackClip(cur.skeleton.front), ev: cur.skeleton.front.ev } : undefined), [cur])
 
   return createPortal(
     <div className="fixed inset-0 z-[70] overflow-y-auto overscroll-contain bg-slate-100 text-slate-900">
@@ -64,6 +65,7 @@ export default function MechViewer({ athleteId, athleteName, initialId, onClose 
         <MechReplay
           clip={side.clip}
           ev={side.ev}
+          front={back}
           throws={cur.throws}
           heightIn={cur.height_in}
           tilts={{ pkh: cur.extras.tilt_pkh, fp: cur.metrics.torso_tilt_fp, br: cur.extras.tilt_br }}
