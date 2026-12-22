@@ -31,10 +31,10 @@ export type MetricDef = {
 export const METRICS: MetricDef[] = [
   { key: 'torso_tilt_fp', bucket: 'Posture', name: 'Torso Forward Tilt · FP', def: 'Torso lean toward home from vertical', unit: '°', elite: 1, per1: 8.7, dir: 'near', importance: 'Med', camera: 'side' },
   { key: 'side_bend_fp', bucket: 'Posture', name: 'Torso Side Bend · FP', def: 'Torso lean toward glove side', unit: '°', elite: 2, per1: 12.66, dir: 'near', importance: 'Low', camera: 'front' },
-  { key: 'shoulder_abd_fp', bucket: 'Arm Action', name: 'Shoulder Abduction · FP', def: 'Elbow height vs. shoulder line · Tread 90°', unit: '°', elite: 84, per1: 25.29, dir: 'near', importance: 'Low', camera: 'front' },
+  { key: 'shoulder_abd_fp', bucket: 'Arm Action', name: 'Shoulder Abduction · FP', def: 'Elbow height vs. shoulder line', unit: '°', elite: 84, per1: 25.29, dir: 'near', importance: 'Low', camera: 'front' },
   { key: 'cog_velo', bucket: 'CoG', name: 'Max CoG Velo', def: 'Hip speed into FP', unit: ' m/s', elite: 2.72, per1: 0.35, dir: 'more', importance: 'Med', camera: 'side' },
   { key: 'stride', bucket: 'Block', name: 'Stride Length', def: 'Rubber to lead ankle, % of height', unit: '%', elite: 78, per1: 7, dir: 'more', importance: 'High', camera: 'side' },
-  { key: 'knee_ext', bucket: 'Block', name: 'Lead Knee Extension', def: 'Knee straightening, FP → BR · ASMI 12 ± 9°', unit: '°', elite: 10, per1: 7.15, dir: 'more', importance: 'High', camera: 'side' },
+  { key: 'knee_ext', bucket: 'Block', name: 'Lead Knee Extension', def: 'Knee straightening, FP → BR', unit: '°', elite: 10, per1: 7.15, dir: 'more', importance: 'High', camera: 'side' },
 ]
 
 /** mph lost vs. the elite median (0 when at or better than elite). */
@@ -301,7 +301,7 @@ export type MechResult = {
   height_in: number
   throws: 'R' | 'L'
   metrics: Metrics
-  extras: { pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; stride_dir?: number; pelvis_tilt?: number; forearm?: number; hand_above?: boolean; foot_flat?: boolean; tilt_pkh?: number; tilt_br?: number; knee_fp?: number }
+  extras: { pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; stride_dir?: number; pelvis_tilt?: number; forearm?: number; hand_above?: boolean; foot_flat?: boolean; tilt_pkh?: number; tilt_br?: number; knee_fp?: number; missing?: Partial<Record<Bucket, string>>; raw?: Record<string, number | null> }
   drills: { name: DrillName; score: number }[]
   skeleton?: { side?: SavedClip; front?: SavedClip }
 }
@@ -344,8 +344,8 @@ export function planWhy(r: MechResult, date: string) {
     .sort((a, b) => (b.l || 0) - (a.l || 0))
     .map((x) => `${x.m.name}: ${fmt(x.m, x.v)} vs. elite ${fmtElite(x.m)} (est. −${(x.l || 0).toFixed(1)} mph)`)
   const flags = FLAGS.filter((f) => f.on(r)).map((f) => f.name)
-  const rollIn = r.drills.some((d) => d.name.includes('Roll In')) ? ' Screen hip rotation before roll-ins (Tread: roll-ins don’t fit every hip).' : ''
-  return `From the ${date} Mechanics Check. ${bucket.name} costs about ${bucket.mph.toFixed(1)} mph. ${lines.join('; ')}.${flags.length ? ` Tread flags: ${flags.join(', ')}.` : ''}${rollIn}`
+  const rollIn = r.drills.some((d) => d.name.includes('Roll In')) ? ' Screen hip rotation before roll-ins (they don’t fit every hip).' : ''
+  return `From the ${date} Mechanics Check. ${bucket.name} costs about ${bucket.mph.toFixed(1)} mph. ${lines.join('; ')}.${flags.length ? ` Flags: ${flags.join(', ')}.` : ''}${rollIn}`
 }
 
 // ---- Tread / ASMI / Generals checkpoints, shown inside each bucket next to Driveline's graded numbers (no mph) ----
@@ -395,6 +395,6 @@ export function treadDrills(r: MechResult, bucket: Bucket | undefined) {
 export const LOOK_FOR: [string, string[]][] = [
   ['LEG LIFT', ['Back Hip Load', 'Back Hip Hinge', 'Pelvic Tilt']],
   ['SEPARATION', ['Glove Break', 'Thumb Down', 'Scap Retraction', 'Forearm Pronation', 'Glove Disconnect']],
-  ['FP → BR', ['Layback (Tread ~180°)', 'Lead Hip Pullback', 'Hip-Shoulder Separation (Tread 29–36°)']],
+  ['FP → BR', ['Layback (~180°)', 'Lead Hip Pullback', 'Hip-Shoulder Separation (29–36°)']],
   ['POST-THROW', ['Arm Decel', 'Weight Inside Lead Foot', 'Glove Arm Clears']],
 ]

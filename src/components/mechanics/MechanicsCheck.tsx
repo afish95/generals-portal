@@ -236,17 +236,26 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
 
   function finish(c: { side: Clip; front: Clip }, e: { side: Events; front: Events }) {
     const sd = sides(throws)
+    // A regular video answered as Slo-Mo squeezes time 4–8×: leg lift → release reads under 0.4 s, which no pitcher does.
+    // Undo that so speed and timing come out right.
+    const pk = c.side.frames[e.side.pkh]
+    const rl = c.side.frames[e.side.br]
+    const ts = side?.timeScale ?? 1
+    if (pk && rl && ts < 1 && rl.t - pk.t < 0.4 && (rl.t - pk.t) / ts >= 0.4 && (rl.t - pk.t) / ts <= 1.8) {
+      const fix = (k: Clip, l: Loaded | null) => (l && l.timeScale < 1 ? { ...k, frames: k.frames.map((f) => ({ ...f, t: f.t / l.timeScale })) } : k)
+      c = { side: fix(c.side, side), front: fix(c.front, front) }
+    }
     const so = sideMetrics(c.side, e.side, sd, heightIn)
     const fo = frontMetrics(c.front, e.front, sd, heightIn, throws, 'back')
     const metrics: Metrics = {
       torso_tilt_fp: ok(so.torso_tilt_fp, -40, 60),
       stride: ok(so.stride, 30, 130),
       knee_ext: ok(so.knee_ext, -40, 60),
-      cog_velo: ok(so.cog_velo, 0.5, 5),
+      cog_velo: ok(so.cog_velo, 0.4, 6),
       side_bend_fp: ok(fo.side_bend_fp, -40, 50),
       torso_rot_fp: ok(fo.torso_rot_fp, -70, 90),
       counter_rot: ok(fo.counter_rot, -90, 0),
-      shoulder_abd_fp: ok(fo.shoulder_abd_fp, 30, 150),
+      shoulder_abd_fp: ok(fo.shoulder_abd_fp, 20, 170),
     }
     const r: MechResult = {
       height_in: heightIn,
@@ -266,6 +275,17 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
         tilt_pkh: so.tilt_pkh,
         tilt_br: so.tilt_br,
         knee_fp: so.knee_fp,
+        raw: { cog_velo: so.cog_velo ?? null, shoulder_abd_fp: fo.shoulder_abd_fp ?? null, stride: so.stride ?? null, knee_ext: so.knee_ext ?? null, torso_tilt_fp: so.torso_tilt_fp ?? null, side_bend_fp: fo.side_bend_fp ?? null, pkh_br: so.pkh_br ?? null },
+        missing: {
+          ...(metrics.cog_velo == null && {
+            CoG: so.cog_velo == null ? 'His hips weren’t tracked from leg lift to foot plant in Phone Location #1.' : `Hip speed read ${so.cog_velo.toFixed(1)} m/s, which isn’t possible. Check the leg lift and foot plant marks, and the Slo-Mo answer.`,
+          }),
+          ...(metrics.shoulder_abd_fp == null && {
+            'Arm Action': fo.shoulder_abd_fp == null ? 'His throwing elbow wasn’t found at foot plant in Phone Location #2.' : `Elbow angle read ${Math.round(fo.shoulder_abd_fp)}°, which isn’t possible. Check the foot plant mark in Phone Location #2.`,
+          }),
+          ...(metrics.torso_tilt_fp == null && metrics.side_bend_fp == null && { Posture: 'His shoulders and hips weren’t clear at foot plant.' }),
+          ...(metrics.stride == null && metrics.knee_ext == null && { Block: 'His front leg wasn’t clear at foot plant and release in Phone Location #1.' }),
+        },
       },
       drills: pickDrills(metrics),
       skeleton: { side: packClip(c.side, e.side, true), front: packClip(c.front, e.front, false) },
