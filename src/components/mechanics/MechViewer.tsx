@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase'
 import { unpackClip, type MechResult } from '@/lib/mechanics'
 import MechReport from './MechReport'
 import MechReplay from './MechReplay'
+import MechProgress from './MechProgress'
 
 export type SavedCheck = MechResult & { id: number; created_at: string; bucket: string | null; ceiling_mph: number | null }
 const fmtDate = (s: string) => new Date(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
@@ -59,7 +60,10 @@ export default function MechViewer({ athleteId, athleteName, initialId, onClose 
       ) : !cur ? (
         <div className="m-4 rounded-2xl bg-white p-5 text-sm font-bold text-slate-600">No Mechanics Checks yet.</div>
       ) : (
-        <MechReport result={cur} name={athleteName} date={fmtDate(cur.created_at)} onReplay={side ? () => setReplay(true) : undefined} />
+        <>
+          <MechProgress athleteId={athleteId} />
+          <MechReport result={cur} name={athleteName} date={fmtDate(cur.created_at)} onReplay={side ? () => setReplay(true) : undefined} />
+        </>
       )}
       {replay && cur && side && (
         <MechReplay

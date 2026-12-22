@@ -66,6 +66,8 @@ export default function MechReport({
   date,
   onReplay,
   onVelo,
+  onAnother,
+  todayN,
   onSave,
   saving = false,
   saved = false,
@@ -75,6 +77,10 @@ export default function MechReport({
   date: string
   onReplay?: () => void
   onVelo?: (mph: number | undefined) => void
+  /** after saving: run the next pitch (same pitcher) */
+  onAnother?: () => void
+  /** checks saved today for this pitcher */
+  todayN?: number
   onSave?: () => void
   saving?: boolean
   saved?: boolean
@@ -165,6 +171,17 @@ export default function MechReport({
             </div>
           )
         })()}
+        {result.extras.quality && (
+          <div className="mt-2 flex items-start gap-2.5 rounded-2xl bg-white/12 border border-white/20 px-3.5 py-2.5">
+            <span className={`w-8 h-8 shrink-0 rounded-lg flex items-center justify-center text-base font-black ${result.extras.quality.grade === 'A' ? 'bg-emerald-400 text-emerald-950' : result.extras.quality.grade === 'B' ? 'bg-amber-300 text-amber-950' : 'bg-red-400 text-red-950'}`}>{result.extras.quality.grade}</span>
+            <span className="flex-1 text-xs font-semibold text-blue-100 leading-snug">
+              <span className="block text-sm font-extrabold text-white">
+                Data Quality · {result.extras.quality.grade === 'C' ? 'won’t count toward trends' : 'counts toward trends'}
+              </span>
+              {result.extras.quality.notes.length ? result.extras.quality.notes.join(' · ') : 'Clean read: both videos, all measurements.'}
+            </span>
+          </div>
+        )}
         <div className="mt-3 grid grid-cols-2 gap-1 p-1 rounded-xl bg-white/15">
           {(['simple', 'details'] as const).map((m) => (
             <button key={m} type="button" onClick={() => setMode(m)} className={`h-9 rounded-lg text-sm font-black cursor-pointer ${mode === m ? 'bg-white text-[#1746b8]' : 'text-white'}`}>
@@ -462,6 +479,14 @@ export default function MechReport({
         {onSave && (
           <button type="button" onClick={onSave} disabled={saving || saved} data-saved={saved ? '' : undefined} className={`w-full h-12 rounded-2xl text-white text-[15px] font-extrabold cursor-pointer ${saved ? 'bg-emerald-600' : 'bg-[#1746b8]'} disabled:cursor-default`}>
             {saved ? 'Saved · Plan Sent to Coach ✓' : saving ? 'Saving…' : 'Save & Suggest Plan'}
+          </button>
+        )}
+        {saved && onAnother && (
+          <button type="button" onClick={onAnother} className="w-full rounded-2xl bg-[#0b1c4d] text-white px-4 py-3 text-left cursor-pointer">
+            <span className="block text-[15px] font-extrabold">Check Another Pitch</span>
+            <span className="block text-xs font-semibold text-blue-200">
+              {todayN ? `${todayN} pitch${todayN === 1 ? '' : 'es'} checked today` : 'Same pitcher, next pitch'} · 3 pitches gives a solid read (trends use the median)
+            </span>
           </button>
         )}
         <p className="text-[10px] font-semibold text-slate-500 text-center px-2">You / 90 mph avg · mph rounded to 0.5, good to about ±0.5 each · velo left counts only the 9 measured · rows without mph are checkpoints · {KEY_LEGEND}</p>
