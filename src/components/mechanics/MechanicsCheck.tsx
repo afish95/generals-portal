@@ -300,15 +300,18 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
       return { pkh: near(G[fp].t - (S[e.side.fp].t - S[e.side.pkh].t)), fp, br: near(G[fp].t + (S[e.side.br].t - S[e.side.fp].t)) }
     })()
     const fo = frontMetrics(c.front, eFront, sd, heightIn, throws, 'back')
+    // An impossible elbow at foot plant means the Phone #2 foot plant mark (or the person tracked) is wrong.
+    // Everything else timed from that mark is wrong too, so side bend is left out instead of graded.
+    const frontBad = fo.shoulder_abd_fp != null && (fo.shoulder_abd_fp < 20 || fo.shoulder_abd_fp > 170)
     const metrics: Metrics = {
       torso_tilt_fp: ok(so.torso_tilt_fp, -40, 60),
       stride: ok(so.stride, 30, 130),
       knee_ext: ok(so.knee_ext, -40, 60),
       cog_velo: so.pkh_br != null && so.pkh_br < 0.35 ? undefined : ok(so.cog_velo, 0.4, 4.5),
-      side_bend_fp: ok(fo.side_bend_fp, -40, 50),
+      side_bend_fp: frontBad ? undefined : ok(fo.side_bend_fp, -40, 50),
       torso_tilt_mer: ok(so.torso_tilt_mer, -20, 70),
-      side_bend_mer: ok(fo.side_bend_mer, -30, 70),
-      cog_pkh: so.pkh_br != null && so.pkh_br < 0.35 ? undefined : ok(so.cog_pkh, -1, 2),
+      side_bend_mer: frontBad ? undefined : ok(fo.side_bend_mer, -30, 70),
+      cog_pkh: so.pkh_br != null && so.pkh_br < 0.35 ? undefined : ok(so.cog_pkh, -0.5, 1.2),
       torso_rot_fp: ok(fo.torso_rot_fp, -70, 90),
       counter_rot: ok(fo.counter_rot, -90, 0),
       shoulder_abd_fp: ok(fo.shoulder_abd_fp, 20, 170),
@@ -350,7 +353,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
             CoG: so.pkh_br != null && so.pkh_br < 0.35 ? `Leg lift to release read ${so.pkh_br.toFixed(2)} s, too fast for a real delivery. Check the Slo-Mo answer, and in Photos make sure the slow part covers the whole pitch.` : so.cog_velo == null ? 'His hips weren’t tracked from leg lift to foot plant in Phone Location #1.' : `Hip speed read ${so.cog_velo.toFixed(1)} m/s, which isn’t possible. ${so.pkh_br != null && so.pkh_br < 0.4 ? 'The timing reads too fast: check the Slo-Mo answer.' : 'Check the Peak Knee Height and Foot Plant marks, and that his hips stay in view on Phone Location #1.'}`,
           }),
           ...(metrics.shoulder_abd_fp == null && {
-            'Arm Action': fo.shoulder_abd_fp == null ? 'His throwing elbow wasn’t found at foot plant in Phone Location #2.' : `Elbow angle read ${Math.round(fo.shoulder_abd_fp)}°, which isn’t possible. Check the foot plant mark in Phone Location #2.`,
+            'Arm Action': fo.shoulder_abd_fp == null ? 'His throwing elbow wasn’t found at foot plant in Phone Location #2.' : `Elbow angle read ${Math.round(fo.shoulder_abd_fp)}°, which isn’t possible. Check the foot plant mark in Phone Location #2. Side bend was left out too, since it’s timed from the same mark.`,
           }),
           ...(metrics.torso_tilt_fp == null && metrics.side_bend_fp == null && { Posture: 'His shoulders and hips weren’t clear at foot plant.' }),
           ...(metrics.stride == null && metrics.knee_ext == null && { Block: 'His front leg wasn’t clear at foot plant and release in Phone Location #1.' }),

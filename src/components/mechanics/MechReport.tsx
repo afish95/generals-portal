@@ -203,7 +203,7 @@ export default function MechReport({
       </div>
 
       <div className="px-3.5 pt-3.5 space-y-3">
-        <Spider scores={Object.fromEntries(buckets.filter((b) => b.measured).map((b) => [b.name, b.score]))} />
+        <Spider scores={Object.fromEntries(buckets.filter((b) => b.measured).map((b) => [b.name, b.score]))} measured={METRICS.filter((m) => result.metrics[m.key] != null).length} />
         {buckets.some((b) => !b.measured) && (
           <section className="bg-white rounded-2xl px-3.5 py-3 space-y-1.5">
             <div className="text-[11px] font-black tracking-wider text-slate-600">NOT MEASURED THIS TIME</div>
@@ -508,7 +508,7 @@ export default function MechReport({
 }
 
 /** Spider chart of estimated scores (100 = 90 mph avg) */
-export function Spider({ scores }: { scores: Record<string, number> }) {
+export function Spider({ scores, measured }: { scores: Record<string, number>; measured?: number }) {
   const axes: [string, number][] = [
     ['Arm Action', -90],
     ['Block', 0],
@@ -562,7 +562,7 @@ export function Spider({ scores }: { scores: Record<string, number> }) {
           </div>
         ))}
       </div>
-      <div className="text-[10px] font-semibold text-slate-500 text-center mt-1.5">100 = 90 mph avg · over 100 = better than the 90 mph avg · based on the 9 measured</div>
+      <div className="text-[10px] font-semibold text-slate-500 text-center mt-1.5">100 = 90 mph avg · over 100 = better than the 90 mph avg · based on {measured ?? 9} of 9 measured</div>
     </section>
   )
 }
