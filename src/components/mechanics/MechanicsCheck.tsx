@@ -38,6 +38,20 @@ const MARKS: { view: 'side' | 'front'; ev: keyof Events; label: string; full: st
   { view: 'side', ev: 'br', label: 'BR', full: 'Ball Release', cam: 'Phone Location #1' },
   { view: 'front', ev: 'fp', label: 'FP', full: 'Foot Plant · Behind', cam: 'Phone Location #2' },
 ]
+// Phone #2: lined up on peak knee height (easy to see from behind), then foot plant and release
+// come from Phone #1's timing. From behind the front foot is often hidden, so this beats marking it by eye.
+function syncFront(c: { side: Clip; front: Clip }, e: { side: Events; front: Events }): Events {
+  const G = c.front.frames
+  const S = c.side.frames
+  const pk = e.front.pkh
+  if (!G[pk] || !S[e.side.pkh] || !S[e.side.fp] || !S[e.side.br]) return e.front
+  const near = (t: number) => G.reduce((b, g, k) => (Math.abs(g.t - t) < Math.abs(G[b].t - t) ? k : b), 0)
+  return { pkh: pk, fp: near(G[pk].t + (S[e.side.fp].t - S[e.side.pkh].t)), br: near(G[pk].t + (S[e.side.br].t - S[e.side.pkh].t)) }
+}
+// Real deliveries: foot plant → release about 0.12–0.18 s, leg lift → release about 0.6–0.9 s
+const FP_BR_MIN = 0.11
+const PKH_BR_MIN = 0.5
+type Warn = { text: string; mark: number }
 const today = () => new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 const ok = (v: number | undefined, lo: number, hi: number) => (v != null && isFinite(v) && v >= lo && v <= hi ? v : undefined)
 
@@ -54,6 +68,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
   const [opening, setOpening] = useState(false)
   const [diags, setDiags] = useState<{ side?: Diagnosis; front?: Diagnosis }>({})
   const done = useRef(new Map<string, Analyzed>())
+  const frontTouched = useRef(false)
   const [progress, setProgress] = useState({ label: '', p: 0 })
   const [clips, setClips] = useState<{ side: Clip; front: Clip } | null>(null)
   const [ev, setEv] = useState<{ side: Events; front: Events } | null>(null)
@@ -270,9 +285,34 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     }
     const sd = sides(throws)
     setClips({ side: sa.clip, front: fa.clip })
-    setEv({ side: findEvents(sa.clip, sd, 'side'), front: findEvents(fa.clip, sd, 'front') })
+    const auto = { side: findEvents(sa.clip, sd, 'side'), front: findEvents(fa.clip, sd, 'front') }
+    frontTouched.current = false
+    setEv({ ...auto, front: syncFront({ side: sa.clip, front: fa.clip }, auto) })
     setMark(0)
     setStep('mark')
+  }
+
+  // Leg lift → release and foot plant → release in real seconds (same Slo-Mo fix as finish)
+  function timing(c: { side: Clip; front: Clip }, e: { side: Events; front: Events }) {
+    const S = c.side.frames
+    const pk = S[e.side.pkh]
+    const fp = S[e.side.fp]
+    const br = S[e.side.br]
+    if (!pk || !fp || !br) return null
+    const ts = side?.timeScale ?? 1
+    const d = br.t - pk.t
+    const k = ts < 1 && d < 0.4 && d / ts >= 0.4 && d / ts <= 1.8 ? 1 / ts : 1
+    return { pkh_br: d * k, fp_br: (br.t - fp.t) * k }
+  }
+  // Instant check before Read Videos: catch impossible readings while the marks can still be fixed
+  function quickCheck(c: { side: Clip; front: Clip }, e: { side: Events; front: Events }): Warn[] {
+    const w: Warn[] = []
+    const t = timing(c, e)
+    if (t && t.fp_br < FP_BR_MIN) w.push({ text: `Foot Plant → Ball Release reads ${t.fp_br.toFixed(2)} s. Most pitchers are about 0.15 s. Check the FP and BR marks, then the Slo-Mo answer.`, mark: 2 })
+    if (t && t.pkh_br < PKH_BR_MIN) w.push({ text: `Leg lift → release reads ${t.pkh_br.toFixed(2)} s. Normal is 0.67–0.83 s. Check the PKH mark, then the Slo-Mo answer.`, mark: 0 })
+    const el = frontMetrics(c.front, e.front, sides(throws), heightIn, throws, 'back').shoulder_abd_fp
+    if (el != null && (el < 20 || el > 170)) w.push({ text: `Elbow at foot plant reads ${Math.round(el)}° from behind, which isn’t possible. Move Foot Plant · Behind to the frame where his front foot lands.`, mark: 3 })
+    return w
   }
 
   function finish(c: { side: Clip; front: Clip }, e: { side: Events; front: Events }) {
@@ -302,16 +342,18 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     const fo = frontMetrics(c.front, eFront, sd, heightIn, throws, 'back')
     // An impossible elbow at foot plant means the Phone #2 foot plant mark (or the person tracked) is wrong.
     // Everything else timed from that mark is wrong too, so side bend is left out instead of graded.
+    // Timing faster than any real delivery squeezes time and doubles every speed: leave speeds out
+    const timingBad = (so.fp_br != null && so.fp_br < FP_BR_MIN) || (so.pkh_br != null && so.pkh_br < PKH_BR_MIN)
     const frontBad = fo.shoulder_abd_fp != null && (fo.shoulder_abd_fp < 20 || fo.shoulder_abd_fp > 170)
     const metrics: Metrics = {
       torso_tilt_fp: ok(so.torso_tilt_fp, -40, 60),
       stride: ok(so.stride, 30, 130),
       knee_ext: ok(so.knee_ext, -40, 60),
-      cog_velo: so.pkh_br != null && so.pkh_br < 0.35 ? undefined : ok(so.cog_velo, 0.4, 4.5),
+      cog_velo: timingBad ? undefined : ok(so.cog_velo, 0.4, 4.5),
       side_bend_fp: frontBad ? undefined : ok(fo.side_bend_fp, -40, 50),
       torso_tilt_mer: ok(so.torso_tilt_mer, -20, 70),
       side_bend_mer: frontBad ? undefined : ok(fo.side_bend_mer, -30, 70),
-      cog_pkh: so.pkh_br != null && so.pkh_br < 0.35 ? undefined : ok(so.cog_pkh, -0.5, 1.2),
+      cog_pkh: timingBad ? undefined : ok(so.cog_pkh, -0.5, 1.2),
       torso_rot_fp: ok(fo.torso_rot_fp, -70, 90),
       counter_rot: ok(fo.counter_rot, -90, 0),
       shoulder_abd_fp: ok(fo.shoulder_abd_fp, 20, 170),
@@ -350,7 +392,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
         raw: { cog_velo: so.cog_velo ?? null, shoulder_abd_fp: fo.shoulder_abd_fp ?? null, stride: so.stride ?? null, knee_ext: so.knee_ext ?? null, torso_tilt_fp: so.torso_tilt_fp ?? null, side_bend_fp: fo.side_bend_fp ?? null, pkh_br: so.pkh_br ?? null },
         missing: {
           ...(metrics.cog_velo == null && {
-            CoG: so.pkh_br != null && so.pkh_br < 0.35 ? `Leg lift to release read ${so.pkh_br.toFixed(2)} s, too fast for a real delivery. Check the Slo-Mo answer, and in Photos make sure the slow part covers the whole pitch.` : so.cog_velo == null ? 'His hips weren’t tracked from leg lift to foot plant in Phone Location #1.' : `Hip speed read ${so.cog_velo.toFixed(1)} m/s, which isn’t possible. ${so.pkh_br != null && so.pkh_br < 0.4 ? 'The timing reads too fast: check the Slo-Mo answer.' : 'Check the Peak Knee Height and Foot Plant marks, and that his hips stay in view on Phone Location #1.'}`,
+            CoG: timingBad ? `Timing read too fast for a real delivery (leg lift → release ${so.pkh_br?.toFixed(2) ?? '–'} s, foot plant → release ${so.fp_br?.toFixed(2) ?? '–'} s), so hip speed was left out. Check the Slo-Mo answer and the PKH, FP and BR marks, and in Photos make sure the slow part covers the whole pitch.` : so.cog_velo == null ? 'His hips weren’t tracked from leg lift to foot plant in Phone Location #1.' : `Hip speed read ${so.cog_velo.toFixed(1)} m/s, which isn’t possible. ${so.pkh_br != null && so.pkh_br < 0.4 ? 'The timing reads too fast: check the Slo-Mo answer.' : 'Check the Peak Knee Height and Foot Plant marks, and that his hips stay in view on Phone Location #1.'}`,
           }),
           ...(metrics.shoulder_abd_fp == null && {
             'Arm Action': fo.shoulder_abd_fp == null ? 'His throwing elbow wasn’t found at foot plant in Phone Location #2.' : `Elbow angle read ${Math.round(fo.shoulder_abd_fp)}°, which isn’t possible. Check the foot plant mark in Phone Location #2. Side bend was left out too, since it’s timed from the same mark.`,
@@ -531,6 +573,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
               <Row title="Hold" value="Upright, chest high" />
               <Row title="Zoom" value="1× · 0.5× if cut off" />
             </Group>
+            <Foot>His front foot should be visible when it lands. If his body hides it, take one more step to the side.</Foot>
             <Foot>Filming through a fence is fine. Example: leg lift{throws === 'L' ? ', righty shown' : ''}.</Foot>
             <Foot>Slo-Mo tip: in Photos, tap Edit and drag the slow part of the timeline to cover the whole pitch, leg lift through release. Sped-up ends throw off the timing.</Foot>
           </>
@@ -674,9 +717,13 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
         loaded={{ side, front }}
         throws={throws}
         header={header('', 'Mark Video', true)}
+        warns={mark === MARKS.length - 1 ? quickCheck(clips, ev) : []}
         onChange={(c, e) => {
+          let n = e
+          if (e.front !== ev.front || c.front !== clips.front) frontTouched.current = true
+          else if (!frontTouched.current && e.side !== ev.side) n = { ...e, front: syncFront(c, e) }
           setClips(c)
-          setEv(e)
+          setEv(n)
         }}
         onNext={() => (mark < MARKS.length - 1 ? setMark(mark + 1) : finish(clips, ev))}
         onJump={setMark}
@@ -762,6 +809,7 @@ function MarkStep({
   loaded,
   throws,
   header,
+  warns,
   onChange,
   onNext,
   onJump,
@@ -772,6 +820,7 @@ function MarkStep({
   loaded: { side: Loaded; front: Loaded }
   throws: 'R' | 'L'
   header: React.ReactNode
+  warns: Warn[]
   onChange: (c: { side: Clip; front: Clip }, e: { side: Events; front: Events }) => void
   onNext: () => void
   onJump: (k: number) => void
@@ -860,6 +909,20 @@ function MarkStep({
       off = true
     }
   }, [f?.ct, vid, clip.way])
+
+  // Phone #2: show Phone #1's foot plant beside it, so both marks are the same moment
+  const refCvs = useRef<HTMLCanvasElement | null>(null)
+  const refF = clips.side.frames[ev.side.fp]
+  useEffect(() => {
+    const v = loaded.side.video
+    const c = refCvs.current
+    if (m.view !== 'front' || !v || !c || refF?.ct == null) return
+    let off = false
+    seek(v, refF.ct).then(() => !off && paintFrame(v, clips.side.way, c))
+    return () => {
+      off = true
+    }
+  }, [m.view, refF?.ct, loaded.side.video, clips.side.way])
 
   const setIdx = (n: number, keep = true) => {
     if (keep) remember()
@@ -963,6 +1026,12 @@ function MarkStep({
         <div className="absolute left-3 top-3 px-2.5 py-1 rounded-full bg-black/60 text-xs font-black pointer-events-none">
           {m.full} ({m.label}) · {m.cam}
         </div>
+        {m.view === 'front' && (
+          <div className="absolute right-2 top-2 w-[34%] rounded-lg overflow-hidden border-2 border-[#ffd447] bg-black pointer-events-none">
+            <canvas ref={refCvs} width={Math.round(clips.side.width * Math.min(1, 360 / Math.max(clips.side.width, clips.side.height)))} height={Math.round(clips.side.height * Math.min(1, 360 / Math.max(clips.side.width, clips.side.height)))} className="block w-full h-auto" aria-label="Phone Location #1 at foot plant" />
+            <div className="px-1.5 py-0.5 text-[9px] font-black text-[#1a1a1a] bg-[#ffd447]">#1 Foot Plant</div>
+          </div>
+        )}
         {z.s > 1.01 && (
           <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => setZ({ s: 1, x: 0, y: 0 })} className="absolute left-3 bottom-3 h-9 px-3 rounded-full bg-black/70 text-xs font-black cursor-pointer">
             Reset Zoom
@@ -1037,9 +1106,23 @@ function MarkStep({
           <ChevronRight className="w-5 h-5" />
         </button>
       </div>
+      {m.view === 'front' && (
+        <div className="mx-3.5 mt-3 rounded-xl bg-white/10 px-3 py-2 text-xs font-bold text-slate-200">
+          Set for you from Phone Location #1's timing. Only change it if his front foot clearly isn't landing here. Match the small picture.
+        </div>
+      )}
+      {warns.length > 0 && (
+        <div className="mx-3.5 mt-3 space-y-2">
+          {warns.map((w, k) => (
+            <button key={k} type="button" onClick={() => onJump(w.mark)} className="w-full text-left rounded-xl bg-amber-400/15 border border-amber-300/50 px-3 py-2 text-xs font-extrabold text-amber-100 cursor-pointer">
+              {w.text} <span className="text-[#ffd447]">Go to {MARKS[w.mark].label} ›</span>
+            </button>
+          ))}
+        </div>
+      )}
       <div className="mt-auto p-3.5 flex gap-2" style={{ paddingBottom: 'max(14px, env(safe-area-inset-bottom))' }}>
-        <button type="button" onClick={onNext} className="flex-1 h-12 rounded-2xl bg-[#1746b8] text-[15px] font-extrabold cursor-pointer">
-          Looks Right ✓
+        <button type="button" onClick={onNext} className={`flex-1 h-12 rounded-2xl text-[15px] font-extrabold cursor-pointer ${warns.length ? 'bg-white/15' : 'bg-[#1746b8]'}`}>
+          {warns.length ? 'Read Videos Anyway' : 'Looks Right ✓'}
         </button>
       </div>
     </div>
