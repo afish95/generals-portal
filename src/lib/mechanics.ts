@@ -82,25 +82,22 @@ export function bucketResults(vals: Metrics): BucketResult[] {
   })
 }
 
-/**
- * mph lost with early faults counting more than late ones (Coach): load 2×, stride ~1.3×, foot plant 1×, layback ~0.7×,
- * release 0.5×. Only used to set the order; what players see stays plain mph.
- */
-export const earlyWeight = (t: number) => 2 - 1.5 * t
-const WHEN_AT: Partial<Record<MetricKey, number>> = { cog_pkh: 0, cog_velo: 0.45, stride: 0.45, torso_tilt_fp: 0.65, side_bend_fp: 0.65, shoulder_abd_fp: 0.65, torso_tilt_mer: 0.85, side_bend_mer: 0.85, knee_ext: 1 }
-const weighted = (b: Bucket, vals: Metrics) => METRICS.filter((m) => m.bucket === b).reduce((a, m) => a + (mphLost(m, vals[m.key]) ?? 0) * earlyWeight(WHEN_AT[m.key] ?? 0.65), 0)
-/**
- * Areas in the order to work on them: most top-end velo lost first (early faults count more), then the lowest 100+
- * score, then velo rank. Within 0.25 counts as a tie (phone video is good to about ±0.5 mph).
- */
-export function focusOrder(rs: BucketResult[], vals: Metrics): BucketResult[] {
-  const w = new Map(rs.map((r) => [r.name, weighted(r.name, vals)]))
-  return rs
-    .filter((r) => r.measured > 0 && r.mph > 0)
-    .sort((a, b) => {
-      const d = w.get(b.name)! - w.get(a.name)!
-      return Math.abs(d) > 0.25 ? d : a.score !== b.score ? a.score - b.score : a.velo - b.velo
-    })
+/** Leaks this close (mph) are a tie: phone video can't separate them */
+export const NEAR_TIE = 0.25
+/** Tie-breaker, the usual teaching order when several things are off: arm action, center of mass, trunk, lower half */
+const TEACH_ORDER: Bucket[] = ['Arm Action', 'CoG', 'Posture', 'Block']
+export const bucketRank = (b: Bucket) => TEACH_ORDER.indexOf(b)
+/** Areas in the order to work on them: most velo lost first, nothing weighted; near ties go by TEACH_ORDER. */
+export function focusOrder(rs: BucketResult[]): BucketResult[] {
+  const left = rs.filter((r) => r.measured > 0 && r.mph > 0)
+  const out: BucketResult[] = []
+  while (left.length) {
+    const top = Math.max(...left.map((r) => r.mph))
+    const next = left.filter((r) => top - r.mph <= NEAR_TIE).sort((a, b) => bucketRank(a.name) - bucketRank(b.name))[0]
+    out.push(next)
+    left.splice(left.indexOf(next), 1)
+  }
+  return out
 }
 
 // ---- Pose geometry (MediaPipe landmark indexes) ----
@@ -782,7 +779,7 @@ export function unpackClip(s: SavedClip): Clip {
 }
 export function summarize(r: MechResult) {
   const buckets = bucketResults(r.metrics)
-  const bucket = focusOrder(buckets, r.metrics)[0] ?? null
+  const bucket = focusOrder(buckets)[0] ?? null
   return { buckets, bucket, ceiling: bucket ? bucket.mph : 0 }
 }
 /** The "why" text for the coach's draft plan goal */
@@ -877,8 +874,8 @@ export const METRIC_INFO: Record<MetricKey, { how: string; why: string; rank?: n
   side_bend_fp: { rank: 19, how: 'Torso lean vs. straight up at foot plant, from Phone Location #2. Plus = toward the glove side, minus = toward the arm side. 90 mph pitchers are nearly straight, a hair toward the arm side.', why: 'A big lean to the glove side at foot plant usually means the torso is already tipping over instead of staying stacked for the turn.' },
   torso_rot_fp: { how: 'How open the shoulders look at foot plant (2D estimate).', why: 'Turning the chest toward home before the foot lands spends rotation early.' },
   counter_rot: { how: 'How far the back turns toward the hitter before foot plant (2D estimate).', why: 'Coiling stores turn that the torso can use later.' },
-  torso_tilt_mer: { rank: 6, how: 'Angle of the hips-to-shoulders line vs. straight up, about 0.03 s before release (when the arm is laid back), from Phone Location #1. Positive = leaning toward home.', why: 'Fast throwers get their chest out over the front leg late in the delivery. Tilting forward at layback lets the torso add speed to the arm instead of staying upright.' },
-  side_bend_mer: { rank: 8, how: 'Torso lean to the glove side about 0.03 s before release, from Phone Location #2.', why: 'Late side bend lifts the throwing shoulder as the chest turns over the front leg. 90 mph pitchers are around 23°. It should come from the turn, not from leaning on purpose: forced side bend adds arm stress.' },
+  torso_tilt_mer: { rank: 6, how: 'Angle of the hips-to-shoulders line vs. straight up, about 0.03 s before release (when the arm is laid back), from Phone Location #1. Positive = leaning toward home.', why: 'Between landing and layback, the front leg braces, the chest turns and the arm lays back. Forward tilt here is a result of that turn, not something to lean into. Train what comes before it.' },
+  side_bend_mer: { rank: 8, how: 'Torso lean to the glove side about 0.03 s before release, from Phone Location #2.', why: 'Side bend goes with arm slot and comes from the turn. 90 mph pitchers average around 23°. It’s a result, so don’t lean on purpose: extra side bend is tied to more arm stress.' },
   shoulder_abd_fp: { rank: 17, how: 'Angle between the torso line and the throwing upper arm at foot plant, from Phone Location #2. About 90° = elbow level with the shoulders.', why: 'An elbow near shoulder height at foot plant keeps the arm on time. Too low (arm drag) makes the arm late; too high strains the shoulder.' },
   cog_pkh: { rank: 12, how: 'Speed of the mid-hip point toward home right at peak knee height, from Phone Location #1, sized by his height.', why: '90 mph pitchers are already moving toward home at the top of the leg lift instead of pausing. Stopping at the top throws away momentum.' },
   cog_velo: { rank: 13, how: 'Fastest the mid-hip point moves toward home between leg lift and foot plant, from Phone Location #1, sized by his height.', why: 'More speed down the mound is more energy for the front leg to turn into arm speed.' },

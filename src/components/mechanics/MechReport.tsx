@@ -117,7 +117,7 @@ export default function MechReport({
           </div>
         </div>
         {(() => {
-          const next = focusOrder(buckets, result.metrics).filter((b) => b.mph >= 0.25 && b.name !== bucket?.name)
+          const next = focusOrder(buckets).filter((b) => b.mph >= 0.25 && b.name !== bucket?.name)
           return next.length ? (
             <div className="mt-1.5 px-1 text-[11px] font-bold text-blue-100">
               Then: {next.map((b) => `${b.name} −${mphShort(b.mph)} (${b.score})`).join(' · ')}
@@ -434,7 +434,7 @@ export default function MechReport({
             {drillsOpen && <DrillPlan fixes={fixes} lib={lib} bucket={bucket?.name} onClose={() => setDrillsOpen(false)} />}
           </>
         ) : (
-          <div className="rounded-2xl border-[1.5px] border-dashed border-slate-300 bg-white px-3.5 py-3 text-sm font-extrabold text-slate-600">Nothing big to fix. Coach will set your next focus.</div>
+          <div className="rounded-2xl border-[1.5px] border-dashed border-slate-300 bg-white px-3.5 py-3 text-sm font-extrabold text-slate-600">No big velo leak on video. Strength and power may be your next step. Ask your coach.</div>
         )}
 
         {onSave && (
@@ -529,7 +529,7 @@ function Line({ k, v }: { k: string; v: React.ReactNode }) {
 const perText = (m: { per1: number; unit: string; dir: string }) =>
   m.unit === ' m/s' ? `${m.per1.toFixed(2)} m/s faster ≈ +1 mph` : m.unit === '%' ? `${m.per1}% of height more ≈ +1 mph` : `${Math.round(m.per1)}° ${m.dir === 'more' ? 'more' : 'closer to the 90 mph avg'} ≈ +1 mph`
 
-/** Recommended drills: what to fix, in order, with a 3-step progression for each (goal, how, cues, when to move on) */
+/** Recommended drills: what to fix, in order, with a short progression for each (goal, how, cues, when to move on) */
 function DrillPlan({ fixes, lib, bucket, onClose }: { fixes: Fix[]; lib: Map<DrillKey, Lib>; bucket?: string; onClose: () => void }) {
   const [fix, setFix] = useState(0)
   // one drill open at a time, so only one video loads
@@ -559,7 +559,7 @@ function DrillPlan({ fixes, lib, bucket, onClose }: { fixes: Fix[]; lib: Map<Dri
                 }}
                 className={`shrink-0 px-3 h-9 rounded-full text-[13px] font-bold cursor-pointer ${i === fix ? 'bg-[#1746b8] text-white' : 'bg-white text-slate-700'}`}
               >
-                {i + 1}. {x.phase === 'Foot Plant' ? (x.id === 'arm' ? 'Arm' : 'Landing') : x.phase}
+                {i + 1}. {({ arm: 'Arm', load: 'Load', stride: 'Stride', plant: 'Landing', turn: 'Turn', block: 'Front Leg' } as Record<string, string>)[x.id]}
               </button>
             ))}
           </div>
@@ -574,7 +574,7 @@ function DrillPlan({ fixes, lib, bucket, onClose }: { fixes: Fix[]; lib: Map<Dri
               ))}
             </ul>
             <p className="text-[15px] text-slate-600 leading-relaxed mt-2">{f.why}</p>
-            {fix === 0 && bucket && bucket !== f.bucket && <p className="text-sm text-slate-600 mt-2">{bucket} costs you the most velo right now, but this comes earlier in your delivery and sets it up.</p>}
+            {fix === 0 && bucket && bucket !== f.bucket && <p className="text-sm text-slate-600 mt-2">{bucket} has the most velo left on paper, but part of that is a result you can’t train directly. Start here.</p>}
             {f.note && <p className="text-sm font-semibold text-amber-900 bg-amber-50 rounded-xl px-3 py-2 mt-3">{f.note}</p>}
           </section>
           {f.steps.map((st, i) => {
