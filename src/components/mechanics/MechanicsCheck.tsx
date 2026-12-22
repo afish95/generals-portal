@@ -280,7 +280,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
         raw: { cog_velo: so.cog_velo ?? null, shoulder_abd_fp: fo.shoulder_abd_fp ?? null, stride: so.stride ?? null, knee_ext: so.knee_ext ?? null, torso_tilt_fp: so.torso_tilt_fp ?? null, side_bend_fp: fo.side_bend_fp ?? null, pkh_br: so.pkh_br ?? null },
         missing: {
           ...(metrics.cog_velo == null && {
-            CoG: so.cog_velo == null ? 'His hips weren’t tracked from leg lift to foot plant in Phone Location #1.' : `Hip speed read ${so.cog_velo.toFixed(1)} m/s, which isn’t possible. Check the leg lift and foot plant marks, and the Slo-Mo answer.`,
+            CoG: so.cog_velo == null ? 'His hips weren’t tracked from leg lift to foot plant in Phone Location #1.' : `Hip speed read ${so.cog_velo.toFixed(1)} m/s, which isn’t possible. ${so.pkh_br != null && so.pkh_br < 0.4 ? 'The timing reads too fast: check the Slo-Mo answer.' : 'Check the Peak Knee Height and Foot Plant marks, and that his hips stay in view on Phone Location #1.'}`,
           }),
           ...(metrics.shoulder_abd_fp == null && {
             'Arm Action': fo.shoulder_abd_fp == null ? 'His throwing elbow wasn’t found at foot plant in Phone Location #2.' : `Elbow angle read ${Math.round(fo.shoulder_abd_fp)}°, which isn’t possible. Check the foot plant mark in Phone Location #2.`,
