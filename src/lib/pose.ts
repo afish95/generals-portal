@@ -1,5 +1,5 @@
 // On-device pose detection for Mechanics Check (Google MediaPipe Pose, loaded from a CDN; free, runs on the phone).
-import { KEEP, type Clip, type Frame } from '@/lib/mechanics'
+import { KEEP, findEvents, sides, type Clip, type Frame } from '@/lib/mechanics'
 
 const VER = '0.10.14'
 const BUNDLE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}/vision_bundle.mjs`
@@ -117,7 +117,7 @@ const diag = (code: Diagnosis['code'], stats?: string): Diagnosis => (code === '
  * Steps through the clip frame by frame (seek → draw → detect). Works on iPhone without playing the video.
  * timeScale turns clip seconds into real seconds (1 for true Slo-Mo files; e.g. 30/240 for a clip already slowed 8×).
  */
-export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number; fps: number; world: boolean; onProgress?: (p: number) => void }): Promise<Analyzed> {
+export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number; fps: number; world: boolean; throws?: 'R' | 'L'; onProgress?: (p: number) => void }): Promise<Analyzed> {
   const W = v.videoWidth
   const H = v.videoHeight
   const empty: Clip = { frames: [], width: W, height: H, fps: 0 }
@@ -162,22 +162,9 @@ export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number
     return c
   }
   const turned = (out: HTMLCanvasElement, right: boolean): (() => void) => {
-    const src = mk(out.height, out.width)
-    const sg = src.getContext('2d')
     const og = out === cv ? g : out.getContext('2d', { willReadFrequently: true })
     return () => {
-      if (!sg || !og) return
-      sg.drawImage(v, 0, 0, src.width, src.height)
-      og.save()
-      if (right) {
-        og.translate(out.width, 0)
-        og.rotate(Math.PI / 2)
-      } else {
-        og.translate(0, out.height)
-        og.rotate(-Math.PI / 2)
-      }
-      og.drawImage(src, 0, 0)
-      og.restore()
+      if (og) drawTurned(og, v, out, right)
     }
   }
   const flipped = mk(cv.height, cv.width)
@@ -213,17 +200,22 @@ export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number
   const OW = way.swap ? H : W
   const OH = way.swap ? W : H
   const og = way.out === cv ? g : way.out.getContext('2d', { willReadFrequently: true }) || g
-  for (let t = 0; t < D; t += step) {
+  let checked = 0
+  /** Read one moment of the video; returns the pitcher's frame, if he was found */
+  const readAt = async (t: number, gap: number): Promise<Frame | null> => {
     await seek(v, t)
     way.draw()
     tried++
-    // all-black frame = the phone didn't decode it
-    const px = og.getImageData(way.out.width >> 1, way.out.height >> 1, 8, 8).data
-    let sum = 0
-    for (let k = 0; k < px.length; k += 4) sum += px[k] + px[k + 1] + px[k + 2]
-    if (sum < 8 * 8 * 3 * 4) black++
+    // all-black frame = the phone didn't decode it. Reading pixels back is slow, so only spot-check.
+    if (tried <= 4 || tried % 30 === 0) {
+      checked++
+      const px = og.getImageData(way.out.width >> 1, way.out.height >> 1, 8, 8).data
+      let sum = 0
+      for (let k = 0; k < px.length; k += 4) sum += px[k] + px[k + 1] + px[k + 2]
+      if (sum < 8 * 8 * 3 * 4) black++
+    }
     try {
-      const out = lm.detectForVideo(way.out, tick(step * 1000))
+      const out = lm.detectForVideo(way.out, tick(gap * 1000))
       // Teammates can be in the shot: start with the biggest person, then follow whoever is closest to him
       const all = out.landmarks || []
       let pick = -1
@@ -240,23 +232,63 @@ export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number
         }
       })
       const L = pick >= 0 ? all[pick] : undefined
-      if (L) {
-        prevHip = { x: (L[23].x + L[24].x) / 2, y: (L[23].y + L[24].y) / 2 }
-        const Wl = out.worldLandmarks?.[pick]
-        frames.push({
-          t: v.currentTime * opts.timeScale,
-          ct: v.currentTime,
-          p: KEEP.map((i) => ({ x: L[i].x * OW, y: L[i].y * OH, v: L[i].visibility })),
-          w: opts.world && Wl ? KEEP.map((i) => ({ x: Wl[i].x, y: Wl[i].y, z: Wl[i].z })) : undefined,
-        })
+      if (!L) return null
+      prevHip = { x: (L[23].x + L[24].x) / 2, y: (L[23].y + L[24].y) / 2 }
+      const Wl = out.worldLandmarks?.[pick]
+      return {
+        t: v.currentTime * opts.timeScale,
+        ct: v.currentTime,
+        p: KEEP.map((i) => ({ x: L[i].x * OW, y: L[i].y * OH, v: L[i].visibility })),
+        w: opts.world && Wl ? KEEP.map((i) => ({ x: Wl[i].x, y: Wl[i].y, z: Wl[i].z })) : undefined,
       }
     } catch {
-      /* skip a bad frame */
+      return null // skip a bad frame
     }
-    opts.onProgress?.(Math.min(1, t / D))
+  }
+  // Long clips can't have every frame read. First a quick look (40 frames) to find the delivery, then every frame
+  // inside it and a light sampling of the rest.
+  let times: number[] = []
+  let from = 0
+  if (D * fileFps > 320) {
+    const look: Frame[] = []
+    for (let k = 0; k < 40; k++) {
+      const f = await readAt((D * (k + 0.5)) / 40, D / 40)
+      if (f) look.push(f)
+      opts.onProgress?.(0.15 * ((k + 1) / 40))
+    }
+    from = 0.15
+    prevHip = null
+    if (look.length >= 20) {
+      const e = findEvents({ frames: look, width: OW, height: OH, fps: 0 }, sides(opts.throws || 'R'), 'side')
+      const pk = look[e.pkh].ct!
+      const br = look[e.br].ct!
+      const s = opts.timeScale
+      // generous on both ends (and enough for a clip that plays only half as slow as answered)
+      const a = Math.max(0, pk - 0.5 / s)
+      const b = Math.min(D, Math.max(br + 0.25 / s, pk + 1.1 / s))
+      if (br > pk && b - a < D * 0.85) {
+        const fine = Math.max(1 / fileFps, (b - a) / 280)
+        const rest = Math.max(fine, (D - (b - a)) / 40)
+        for (let t = 0; t < a; t += rest) times.push(t)
+        for (let t = a; t < b; t += fine) times.push(t)
+        for (let t = b; t < D; t += rest) times.push(t)
+      }
+    }
+    tick(5000)
+  }
+  if (!times.length) for (let t = 0; t < D; t += step) times.push(t)
+  times = times.filter((t, k) => k === 0 || t - times[k - 1] > 1e-4)
+  tried = 0
+  black = 0
+  checked = 0
+  for (let k = 0; k < times.length; k++) {
+    const f = await readAt(times[k], k ? times[k] - times[k - 1] : step)
+    // a phone can hand back the same moment twice: keep times moving forward
+    if (f && (!frames.length || f.ct! > frames[frames.length - 1].ct!)) frames.push(f)
+    opts.onProgress?.(Math.min(1, from + (1 - from) * ((k + 1) / times.length)))
   }
   const clip: Clip = { frames, width: OW, height: OH, fps: fileFps, way: way.name }
-  if (tried && black / tried > 0.6) return { clip, diag: diag('decode', `${black} of ${tried} frames came back black`) }
+  if (checked && black / checked > 0.6) return { clip, diag: diag('decode', `${black} of ${checked} frames checked came back black`) }
   const found = frames.length / (tried || 1)
   if (frames.length < 10 || found < 0.3) return { clip, diag: diag('nobody', `found in ${Math.round(found * 100)}% of frames${W !== H ? ' · tried 5 ways' : ''}`) }
   const heights = frames.map((f) => (Math.max(...f.p.map((p) => p.y)) - Math.min(...f.p.map((p) => p.y))) / OH).sort((a, b) => a - b)
@@ -268,6 +300,20 @@ export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number
   const off = frames.filter((f) => f.p.some((p) => p.x < -mx || p.x > OW + mx || p.y < -my || p.y > OH + my)).length / frames.length
   if (off > 0.4) return { clip, diag: diag('cutoff', `out of frame in ${Math.round(off * 100)}% of frames`) }
   return { clip, diag: diag('ok', `${frames.length} frames read`) }
+}
+
+/** Draw the video turned a quarter turn, straight onto the canvas (no copy in between: cheaper on iPhone) */
+function drawTurned(g: CanvasRenderingContext2D, v: HTMLVideoElement, out: HTMLCanvasElement, right: boolean) {
+  g.save()
+  if (right) {
+    g.translate(out.width, 0)
+    g.rotate(Math.PI / 2)
+  } else {
+    g.translate(0, out.height)
+    g.rotate(-Math.PI / 2)
+  }
+  g.drawImage(v, 0, 0, out.height, out.width)
+  g.restore()
 }
 
 /** Draw a frame of the clip at a given time (for the marking screen) */
@@ -291,20 +337,5 @@ export function paintFrame(v: HTMLVideoElement, way: string | undefined, out: HT
     g.drawImage(v, 0, 0, out.width, out.height)
     return
   }
-  const src = document.createElement('canvas')
-  src.width = out.height
-  src.height = out.width
-  const sg = src.getContext('2d')
-  if (!sg) return
-  sg.drawImage(v, 0, 0, src.width, src.height)
-  g.save()
-  if (way.endsWith('right')) {
-    g.translate(out.width, 0)
-    g.rotate(Math.PI / 2)
-  } else {
-    g.translate(0, out.height)
-    g.rotate(-Math.PI / 2)
-  }
-  g.drawImage(src, 0, 0)
-  g.restore()
+  drawTurned(g, v, out, way.endsWith('right'))
 }

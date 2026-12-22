@@ -8,7 +8,15 @@ import { createClient } from '@/lib/supabase'
 import { notifySaved } from '@/lib/feedback'
 import { analyzeClip, loadPose, paintFrame, probeFps, seek, videoFromFile, type Analyzed, type Diagnosis } from '@/lib/pose'
 import {
-  findEvents,
+  clipHeightPx,
+  clockFix,
+  FP_BR_MIN,
+  PKH_BR_MIN,
+  nearestFrame,
+  prepareClips,
+  shiftEvents,
+  stretchClock,
+  torsoLean,
   frontMetrics,
   offFrame,
   ki,
@@ -38,19 +46,6 @@ const MARKS: { view: 'side' | 'front'; ev: keyof Events; label: string; full: st
   { view: 'side', ev: 'br', label: 'BR', full: 'Ball Release', cam: 'Phone Location #1' },
   { view: 'front', ev: 'fp', label: 'FP', full: 'Foot Plant · Behind', cam: 'Phone Location #2' },
 ]
-// Phone #2: lined up on peak knee height (easy to see from behind), then foot plant and release
-// come from Phone #1's timing. From behind the front foot is often hidden, so this beats marking it by eye.
-function syncFront(c: { side: Clip; front: Clip }, e: { side: Events; front: Events }): Events {
-  const G = c.front.frames
-  const S = c.side.frames
-  const pk = e.front.pkh
-  if (!G[pk] || !S[e.side.pkh] || !S[e.side.fp] || !S[e.side.br]) return e.front
-  const near = (t: number) => G.reduce((b, g, k) => (Math.abs(g.t - t) < Math.abs(G[b].t - t) ? k : b), 0)
-  return { pkh: pk, fp: near(G[pk].t + (S[e.side.fp].t - S[e.side.pkh].t)), br: near(G[pk].t + (S[e.side.br].t - S[e.side.pkh].t)) }
-}
-// Real deliveries: foot plant → release about 0.12–0.18 s, leg lift → release about 0.6–0.9 s
-const FP_BR_MIN = 0.11
-const PKH_BR_MIN = 0.5
 type Warn = { text: string; mark: number }
 const today = () => new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 const ok = (v: number | undefined, lo: number, hi: number) => (v != null && isFinite(v) && v >= lo && v <= hi ? v : undefined)
@@ -69,6 +64,8 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
   const [diags, setDiags] = useState<{ side?: Diagnosis; front?: Diagnosis }>({})
   const done = useRef(new Map<string, Analyzed>())
   const frontTouched = useRef(false)
+  /** seconds from Phone #1's clock to Phone #2's */
+  const offset = useRef(0)
   const [progress, setProgress] = useState({ label: '', p: 0 })
   const [clips, setClips] = useState<{ side: Clip; front: Clip } | null>(null)
   const [ev, setEv] = useState<{ side: Events; front: Events } | null>(null)
@@ -99,8 +96,16 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
       .gte('created_at', start.toISOString())
       .then(({ count }) => setTodayN(count || 0))
   }, [athleteId, saved])
+  /** Let go of a video right away: iPhones run out of video players if old ones pile up */
+  const drop = (l: Loaded | null) => {
+    if (!l) return
+    done.current.delete(l.url)
+    l.video.remove()
+    URL.revokeObjectURL(l.url)
+  }
   /** Same pitcher, next pitch: keep height and throws, start at the upload page */
   const anotherPitch = () => {
+    ;[cur.current.side, cur.current.front].forEach(drop)
     setSide(null)
     setFront(null)
     cur.current = { side: null, front: null }
@@ -170,6 +175,10 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
   // both clips the same shape: we can't tell which is which, so wait for Read Videos (and a chance to Swap)
   const hold = useRef(false)
   const place = (view: 'side' | 'front', l: Loaded) => {
+    const old = cur.current[view]
+    const other = cur.current[view === 'side' ? 'front' : 'side']
+    // (the Slo-Mo answer re-places the same video, so only drop one that's truly replaced)
+    if (old && old.video !== l.video && old.video !== other?.video) drop(old)
     cur.current = { ...cur.current, [view]: l }
     if (view === 'side') setSide(l)
     else setFront(l)
@@ -272,7 +281,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     const read = async (l: Loaded, world: boolean, label: string, base: number) => {
       const hit = done.current.get(l.url)
       if (hit) return hit
-      const r = await analyzeClip(l.video, { timeScale: l.timeScale, fps: l.fps, world, onProgress: (p) => setProgress({ label, p: base + p / 2 }) })
+      const r = await analyzeClip(l.video, { timeScale: l.timeScale, fps: l.fps, world, throws, onProgress: (p) => setProgress({ label, p: base + p / 2 }) })
       if (r.diag.ok) done.current.set(l.url, r)
       return r
     }
@@ -283,15 +292,18 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
       setStep('fix')
       return
     }
-    const sd = sides(throws)
-    setClips({ side: sa.clip, front: fa.clip })
-    const auto = { side: findEvents(sa.clip, sd, 'side'), front: findEvents(fa.clip, sd, 'front') }
+    // Settle the clock, clean the tracks, find the moments and line up the two phones
+    const r = prepareClips({ side: sa.clip, front: fa.clip }, sides(throws), { side: s.timeScale, front: f.timeScale })
     frontTouched.current = false
-    setEv({ ...auto, front: syncFront({ side: sa.clip, front: fa.clip }, auto) })
+    offset.current = r.offset
+    setClips(r.clips)
+    setEv(r.ev)
     setMark(0)
     setStep('mark')
   }
 
+  /** How slowed-down the side clip still counts as, after any clock fix already applied */
+  const slowness = (k: Clip) => (side?.timeScale ?? 1) * (k.clock || 1)
   // Leg lift → release and foot plant → release in real seconds (same Slo-Mo fix as finish)
   function timing(c: { side: Clip; front: Clip }, e: { side: Events; front: Events }) {
     const S = c.side.frames
@@ -299,10 +311,8 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     const fp = S[e.side.fp]
     const br = S[e.side.br]
     if (!pk || !fp || !br) return null
-    const ts = side?.timeScale ?? 1
-    const d = br.t - pk.t
-    const k = ts < 1 && d < 0.4 && d / ts >= 0.4 && d / ts <= 1.8 ? 1 / ts : 1
-    return { pkh_br: d * k, fp_br: (br.t - fp.t) * k }
+    const k = clockFix(S, e.side, slowness(c.side))
+    return { pkh_br: (br.t - pk.t) * k, pkh_fp: (fp.t - pk.t) * k, fp_br: (br.t - fp.t) * k }
   }
   // Instant check before Read Videos: catch impossible readings while the marks can still be fixed
   function quickCheck(c: { side: Clip; front: Clip }, e: { side: Events; front: Events }): Warn[] {
@@ -310,6 +320,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     const t = timing(c, e)
     if (t && t.fp_br < FP_BR_MIN) w.push({ text: `Foot Plant → Ball Release reads ${t.fp_br.toFixed(2)} s. Most pitchers are about 0.15 s. Check the FP and BR marks, then the Slo-Mo answer.`, mark: 2 })
     if (t && t.pkh_br < PKH_BR_MIN) w.push({ text: `Leg lift → release reads ${t.pkh_br.toFixed(2)} s. Normal is 0.67–0.83 s. Check the PKH mark, then the Slo-Mo answer.`, mark: 0 })
+    if (t && !w.length && slowness(c.side) < 1 && t.pkh_fp / Math.max(0.01, t.fp_br) < 1.8) w.push({ text: 'Leg lift → foot plant reads too short next to foot plant → release. The slow part of the video probably starts after leg lift. In Photos, tap Edit and drag it to cover the whole pitch.', mark: 0 })
     const el = frontMetrics(c.front, e.front, sides(throws), heightIn, throws, 'back').shoulder_abd_fp
     if (el != null && (el < 20 || el > 170)) w.push({ text: `Elbow at foot plant reads ${Math.round(el)}° from behind, which isn’t possible. Move Foot Plant · Behind to the frame where his front foot lands.`, mark: 3 })
     return w
@@ -317,17 +328,15 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
 
   function finish(c: { side: Clip; front: Clip }, e: { side: Events; front: Events }) {
     const sd = sides(throws)
-    // A regular video answered as Slo-Mo squeezes time 4–8×: leg lift → release reads under 0.4 s, which no pitcher does.
-    // Undo that so speed and timing come out right.
-    const pk = c.side.frames[e.side.pkh]
-    const rl = c.side.frames[e.side.br]
-    const ts = side?.timeScale ?? 1
-    let slowFixed = false
-    if (pk && rl && ts < 1 && rl.t - pk.t < 0.4 && (rl.t - pk.t) / ts >= 0.4 && (rl.t - pk.t) / ts <= 1.8) {
-      slowFixed = true
-      const fix = (k: Clip, l: Loaded | null) => (l && l.timeScale < 1 ? { ...k, frames: k.frames.map((f) => ({ ...f, t: f.t / l.timeScale })) } : k)
-      c = { side: fix(c.side, side), front: fix(c.front, front) }
+    // The clip can play faster than the Slo-Mo answer says (see clockFix): undo it so speed and timing come out right
+    const k = clockFix(c.side.frames, e.side, slowness(c.side))
+    if (k !== 1) {
+      const both = Math.abs((front?.timeScale ?? 1) - (side?.timeScale ?? 1)) < 0.01
+      c = { side: stretchClock(c.side, k), front: both ? stretchClock(c.front, k) : c.front }
+      offset.current *= k
+      setClips(c)
     }
+    const slowFixed = (c.side.clock || 1) !== 1
     const so = sideMetrics(c.side, e.side, sd, heightIn)
     // Only foot plant is marked on Phone #2. Release and layback there come from Phone #1's timing
     // (same delivery, lined up on foot plant), not from guessing the fastest wrist from behind.
@@ -336,10 +345,19 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
       const S = c.side.frames
       const fp = e.front.fp
       if (!G[fp] || !S[e.side.fp] || !S[e.side.br] || !S[e.side.pkh]) return e.front
-      const near = (t: number) => G.reduce((b, g, k) => (Math.abs(g.t - t) < Math.abs(G[b].t - t) ? k : b), 0)
-      return { pkh: near(G[fp].t - (S[e.side.fp].t - S[e.side.pkh].t)), fp, br: near(G[fp].t + (S[e.side.br].t - S[e.side.fp].t)) }
+      const at = (n: number) => nearestFrame(G, G[fp].t + S[n].t - S[e.side.fp].t)
+      return { pkh: at(e.side.pkh), fp, br: at(e.side.br) }
     })()
-    const fo = frontMetrics(c.front, eFront, sd, heightIn, throws, 'back')
+    // His forward lean at the same moment, from Phone #1 (leaning toward home makes him look shorter from behind)
+    const tiltAt = (n: number) => {
+      const S = c.side.frames
+      const G = c.front.frames
+      const g = G[n]
+      if (!g || !G[eFront.fp] || !S[e.side.fp]) return 0
+      const v = torsoLean(S[nearestFrame(S, S[e.side.fp].t + g.t - G[eFront.fp].t)], so.dirX)
+      return isFinite(v) ? v : 0
+    }
+    const fo = frontMetrics(c.front, eFront, sd, heightIn, throws, 'back', tiltAt)
     // An impossible elbow at foot plant means the Phone #2 foot plant mark (or the person tracked) is wrong.
     // Everything else timed from that mark is wrong too, so side bend is left out instead of graded.
     // Timing faster than any real delivery squeezes time and doubles every speed: leave speeds out
@@ -387,7 +405,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
         tilt_br: so.tilt_br,
         knee_fp: so.knee_fp,
         velo: Number(velo) >= 30 && Number(velo) <= 105 ? Number(velo) : undefined,
-        quality: gradeCheck(metrics, c, e, slowFixed),
+        quality: gradeCheck(metrics, c, { side: e.side, front: eFront }, slowFixed),
         cal: Object.keys(calUsed).length ? calUsed : undefined,
         raw: { cog_velo: so.cog_velo ?? null, shoulder_abd_fp: fo.shoulder_abd_fp ?? null, stride: so.stride ?? null, knee_ext: so.knee_ext ?? null, torso_tilt_fp: so.torso_tilt_fp ?? null, side_bend_fp: fo.side_bend_fp ?? null, pkh_br: so.pkh_br ?? null },
         missing: {
@@ -402,8 +420,10 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
         },
       },
       drills: pickDrills(metrics),
-      skeleton: { side: packClip(c.side, e.side, true), front: packClip(c.front, e.front, false) },
+      skeleton: { side: packClip(c.side, e.side, true), front: packClip(c.front, eFront, false) },
     }
+    // replay shows the same synced moments the report used
+    setEv({ side: e.side, front: eFront })
     setResult(r)
     setStep('report')
   }
@@ -716,12 +736,13 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
         mark={mark}
         loaded={{ side, front }}
         throws={throws}
+        heightIn={heightIn}
         header={header('', 'Mark Video', true)}
         warns={mark === MARKS.length - 1 ? quickCheck(clips, ev) : []}
         onChange={(c, e) => {
           let n = e
           if (e.front !== ev.front || c.front !== clips.front) frontTouched.current = true
-          else if (!frontTouched.current && e.side !== ev.side) n = { ...e, front: syncFront(c, e) }
+          else if (!frontTouched.current && e.side !== ev.side) n = { ...e, front: shiftEvents(c.side, c.front, e.side, offset.current) }
           setClips(c)
           setEv(n)
         }}
@@ -808,6 +829,7 @@ function MarkStep({
   mark,
   loaded,
   throws,
+  heightIn,
   header,
   warns,
   onChange,
@@ -819,6 +841,7 @@ function MarkStep({
   mark: number
   loaded: { side: Loaded; front: Loaded }
   throws: 'R' | 'L'
+  heightIn: number
   header: React.ReactNode
   warns: Warn[]
   onChange: (c: { side: Clip; front: Clip }, e: { side: Events; front: Events }) => void
@@ -844,6 +867,7 @@ function MarkStep({
     if (h) onChange(h.clips, h.ev)
   }
   const dragK = useRef<number | null>(null)
+  const mPerPx = useRef(0)
   const s = sides(throws)
 
   // The real footage, faded behind the dots: painted from the same video the tracker read
@@ -945,10 +969,25 @@ function MarkStep({
   const move = (e: React.PointerEvent) => {
     if (dragK.current == null) return
     const q = toSvg(e)
+    const j = dragK.current
     const frames = clip.frames.slice()
-    const p = frames[idx].p.slice()
-    p[dragK.current] = { ...p[dragK.current], x: q.x, y: q.y }
-    frames[idx] = { ...frames[idx], p }
+    const dx = q.x - frames[idx].p[j].x
+    const dy = q.y - frames[idx].p[j].y
+    // Neighboring frames ease along with it, so a fix isn't a one-frame jump. Dots already placed by hand stay put.
+    for (let d = -7; d <= 7; d++) {
+      const f0 = frames[idx + d]
+      if (!f0 || (d && f0.p[j].pinned)) continue
+      const wt = Math.exp(-(d * d) / 18)
+      const p = f0.p.slice()
+      p[j] = { ...p[j], x: p[j].x + dx * wt, y: p[j].y + dy * wt, ...(d === 0 && { pinned: true }) }
+      let w = f0.w
+      if (w?.[j]) {
+        // same move in the 3D figure (its x and y run the same way as the picture)
+        w = w.slice()
+        w[j] = { ...w[j], x: w[j].x + dx * mPerPx.current * wt, y: w[j].y + dy * mPerPx.current * wt }
+      }
+      frames[idx + d] = { ...f0, p, w }
+    }
     onChange({ ...clips, [m.view]: { ...clip, frames } }, ev)
   }
   const joints = [s.lead.hip, s.lead.kn, s.lead.an, s.back.kn, s.back.an, ki(11), ki(12), ki(23), ki(24), s.arm.el, s.arm.wr, ki(0)]
@@ -1017,6 +1056,7 @@ function MarkStep({
                 e.stopPropagation()
                 ;(e.target as Element).setPointerCapture?.(e.pointerId)
                 remember()
+                mPerPx.current = (heightIn * 0.0254) / clipHeightPx(clip, ev[m.view].pkh)
                 dragK.current = k
               }}
             />
