@@ -263,7 +263,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
       <div className="text-[15px] text-[#3c3c43]/60 px-4 pb-3.5">{sub}</div>
     </>
   )
-  const side = throws === 'R' ? '3B' : '1B'
+  const chestSide = throws === 'R' ? '3B' : '1B'
   if (step === 'setup')
     body = (
       <div className="min-h-full flex flex-col bg-[#f2f2f7] text-black">
@@ -302,7 +302,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
             <MoundMap throws={throws} />
           </div>
         </Group>
-        <Foot>Drawn to scale. {throws === 'R' ? 'Righty' : 'Lefty'}: Phone Location #1 goes on the {side} side.</Foot>
+        <Foot>Drawn to scale. {throws === 'R' ? 'Righty' : 'Lefty'}: Phone Location #1 goes on the {chestSide} side.</Foot>
         <Group label="How It Works">
           <Row n={1} title="Film one pitch from each spot" sub="Slo-mo if your phone has it" />
           <Row n={2} title="Upload both videos" sub="The app finds the body" />
@@ -323,7 +323,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     body = (
       <div className="min-h-full flex flex-col bg-[#f2f2f7] text-black">
         {isSide
-          ? iosTop('Phone Location #1 of 2', 'Chest Side', `The side his chest faces at set · ${throws === 'R' ? 'Righty' : 'Lefty'}: ${side} side`)
+          ? iosTop('Phone Location #1 of 2', 'Chest Side', `The side his chest faces at set · ${throws === 'R' ? 'Righty' : 'Lefty'}: ${chestSide} side`)
           : iosTop('Phone Location #2 of 2', 'Behind', 'You see his side, looking at home')}
         {isSide ? (
           <>
@@ -354,7 +354,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
             </div>
             <Group label="Phone">
               <Row title="Distance" value="5 ft behind the rubber" />
-              <Row title="Spot" value={`One step to the ${side} side`} />
+              <Row title="Spot" value={`One step to the ${chestSide} side`} />
               <Row title="Hold" value="Upright, chest high" />
               <Row title="Zoom" value="1× · 0.5× if cut off" />
             </Group>
