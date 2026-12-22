@@ -632,6 +632,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
             throws={throws}
             heightIn={heightIn}
             tilts={{ pkh: result.extras.tilt_pkh, fp: result.metrics.torso_tilt_fp, br: result.extras.tilt_br }}
+            front={{ clip: clips.front, ev: ev.front }}
             videos={{ side: side ? { video: side.video, clip: clips.side, ev: ev.side } : undefined, front: front ? { video: front.video, clip: clips.front, ev: ev.front } : undefined }}
             onClose={() => setStep('report')}
           />
