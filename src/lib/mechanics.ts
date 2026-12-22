@@ -394,6 +394,19 @@ export function findEvents(c: Clip, s: Side, view: 'side' | 'front'): Events {
   const top = Math.max(...lift.slice(0, end))
   let pkh = Math.max(0, lift.findIndex((v) => v >= lo + (top - lo) * 0.85))
   for (let i = pkh; i < end && lift[i] >= lo + (top - lo) * 0.7; i++) if (lift[i] > lift[pkh]) pkh = i
+  // From the side, use the knee's true top: measured against the hips it reads late, because the hips start to sink
+  // first. He can hold the top for a while, so take the middle of the hold.
+  if (view === 'side') {
+    const y = (i: number) => F[i].p[s.lead.kn].y
+    let a = pkh
+    for (let i = Math.max(0, pkh - 1); i >= 0 && F[pkh].t - F[i].t <= 0.3; i--) if (y(i) < y(a)) a = i
+    const flat = y(a) + 0.004 * clipHeightPx(c)
+    let l = a
+    let r = a
+    while (l > 0 && y(l - 1) <= flat) l--
+    while (r < n - 1 && y(r + 1) <= flat) r++
+    pkh = Math.round((l + r) / 2)
+  }
   // FP = after PKH, the lead foot has covered the stride AND stopped (under 22% of its fastest stride speed).
   // Speed comes first: with the phone off to the side, the foot can look lower in mid-stride than where it lands.
   const an = speedOf(F, s.lead.an)
@@ -426,6 +439,22 @@ export function findEvents(c: Clip, s: Side, view: 'side' | 'front'): Events {
         break
       }
   }
+  // That's when the foot stops traveling, but it can still be coming down. Landed = ankle, heel and toe have all
+  // settled where they stay (heel strike to flat foot is about 0.03 s).
+  if (view === 'side') {
+    const parts = [s.lead.an, s.lead.heel, s.lead.toe]
+    const H0 = clipHeightPx(c, pkh)
+    const stay = F.map((_, i) => i).filter((i) => F[i].t >= F[fp].t + 0.06 && F[i].t <= F[fp].t + 0.16)
+    if (stay.length >= 3) {
+      const at = parts.map((k) => ({ x: pctl(stay.map((i) => F[i].p[k].x), 0.5), y: pctl(stay.map((i) => F[i].p[k].y), 0.5) }))
+      const down = (i: number) => parts.every((k, j) => Math.abs(F[i].p[k].y - at[j].y) < 0.012 * H0 && Math.abs(F[i].p[k].x - at[j].x) < 0.04 * H0)
+      for (let i = fp; i < n && F[i].t <= F[fp].t + 0.12; i++)
+        if (down(i)) {
+          fp = i
+          break
+        }
+    }
+  }
   // BR = after FP, throwing wrist fastest; from the side, once the hand is level with or past the shoulder
   const dirX = F[fp].p[s.lead.an].x >= F[fp].p[s.back.an].x ? 1 : -1
   const H = clipHeightPx(c, pkh)
@@ -444,15 +473,32 @@ export function findEvents(c: Clip, s: Side, view: 'side' | 'front'): Events {
   return { pkh, fp, br }
 }
 
+/** Heights above the hips in trunk lengths: these read the same from the side and from behind */
+function heightCurves(c: Clip, s: Side): { v: number[]; w: number }[] {
+  const F = c.frames
+  // trunk length right around each frame (he shrinks as he strides away from Phone #2)
+  const raw = F.map((f) => dist(shMid(f), hipMid(f)))
+  const H = clipHeightPx(c)
+  const trunk = raw.map((_, i) => Math.max(0.1 * H, pctl(raw.slice(Math.max(0, i - 8), i + 9), 0.7)))
+  const arm = s.arm
+  const glove = arm.wr === ki(16) ? { el: ki(13), wr: ki(15) } : { el: ki(14), wr: ki(16) }
+  const curve = (k: number) => F.map((f, i) => (hipMid(f).y - f.p[k].y) / trunk[i])
+  return [
+    { v: curve(arm.wr), w: 2 },
+    { v: curve(arm.el), w: 1 },
+    { v: curve(glove.wr), w: 1 },
+    { v: curve(s.lead.kn), w: 1 },
+  ]
+}
 /**
- * Line up Phone #2 with Phone #1. Slides the whole knee-lift curve (up, peak, down) along Phone #2 until it matches,
- * which is steadier than matching one peak frame. Returns seconds to add to a Phone #1 time to get the Phone #2 time;
- * it's the same all through the clip, so moving a mark later never needs it worked out again.
+ * Line up Phone #2 with Phone #1: slide the arm and knee height curves along Phone #2 until they match best, from leg
+ * lift through release. One curve isn't enough: his front leg is hidden from behind once he strides.
+ * Returns seconds to add to a Phone #1 time to get the Phone #2 time; it's the same all through the clip.
  */
 export function phoneOffset(side: Clip, front: Clip, s: Side, eSide: Events, eFront: Events): number {
   const S = side.frames
   const G = front.frames
-  if (!S[eSide.pkh] || !S[eSide.fp] || !G[eFront.pkh]) return 0
+  if (!S[eSide.pkh] || !S[eSide.fp] || !S[eSide.br] || !G[eFront.pkh]) return 0
   const at = (F: Frame[], v: number[], t: number) => {
     let a = 0
     let b = F.length - 1
@@ -463,37 +509,45 @@ export function phoneOffset(side: Clip, front: Clip, s: Side, eSide: Events, eFr
     }
     return v[a] + (v[b] - v[a]) * Math.max(0, Math.min(1, (t - F[a].t) / (F[b].t - F[a].t || 1)))
   }
-  const ls = liftCurve(side, s)
-  const lg = liftCurve(front, s)
-  const t0 = Math.max(S[0].t, S[eSide.pkh].t - 0.45)
-  const t1 = S[eSide.fp].t
+  const A = heightCurves(side, s)
+  const B = heightCurves(front, s)
+  const t0 = Math.max(S[0].t, S[eSide.pkh].t - 0.3)
+  const t1 = Math.min(S[S.length - 1].t, S[eSide.br].t + 0.08)
   const ts: number[] = []
   for (let t = t0; t <= t1; t += 0.01) ts.push(t)
-  const a = ts.map((t) => at(S, ls, t))
-  const mean = (x: number[]) => x.reduce((p, q) => p + q, 0) / (x.length || 1)
-  const corr = (x: number[], y: number[]) => {
-    const mx = mean(x)
-    const my = mean(y)
-    let xy = 0
-    let xx = 0
-    let yy = 0
-    for (let i = 0; i < x.length; i++) {
-      xy += (x[i] - mx) * (y[i] - my)
-      xx += (x[i] - mx) ** 2
-      yy += (y[i] - my) ** 2
-    }
-    return xx && yy ? xy / Math.sqrt(xx * yy) : 0
-  }
   let off = G[eFront.pkh].t - S[eSide.pkh].t
-  let best = 0.85 // not a clear match: fall back to lining up the two peaks
-  if (ts.length >= 20 && ts.length < 400)
-    for (let d = G[0].t - t0; d <= G[G.length - 1].t - t1; d += 0.01) {
-      const r = corr(a, ts.map((t) => at(G, lg, t + d)))
-      if (r > best) {
-        best = r
-        off = d
-      }
+  if (ts.length < 20 || ts.length > 400) return off
+  const a = A.map((q) => ts.map((t) => at(S, q.v, t)))
+  const miss = (d: number) => {
+    // the clips may not cover the same stretch: score only the part both saw
+    const use = ts.map((t, i) => i).filter((i) => ts[i] + d >= G[0].t && ts[i] + d <= G[G.length - 1].t)
+    if (use.length < ts.length * 0.75) return Infinity
+    let sum = 0
+    let w = 0
+    A.forEach((q, k) => {
+      const e = use.map((i) => a[k][i] - at(G, B[k].v, ts[i] + d))
+      // the two phones sit at different heights, so allow each curve a steady shift; cap the effect of a lost dot
+      const shift = pctl(e, 0.5)
+      sum += (q.w * e.reduce((m, x) => m + Math.min(0.5, Math.abs(x - shift)), 0)) / use.length
+      w += q.w
+    })
+    return sum / w
+  }
+  let low = Infinity
+  for (let d = G[0].t - t0 - (t1 - t0) * 0.25; d <= G[G.length - 1].t - t1 + (t1 - t0) * 0.25; d += 0.01) {
+    const m = miss(d)
+    if (m < low) {
+      low = m
+      off = d
     }
+  }
+  for (let d = off - 0.01; d <= off + 0.01; d += 0.002) {
+    const m = miss(d)
+    if (m < low) {
+      low = m
+      off = d
+    }
+  }
   return off
 }
 export const nearestFrame = (F: Frame[], t: number) => F.reduce((b, g, k) => (Math.abs(g.t - t) < Math.abs(F[b].t - t) ? k : b), 0)
@@ -537,6 +591,12 @@ export function prepareClips(raw: { side: Clip; front: Clip }, s: Side, scale: {
   return { clips: { side: got.side, front }, offset, ev: { side: got.ev, front: shiftEvents(got.side, front, got.ev, offset) } }
 }
 
+/** An angle at a moment: the average over the frames right around it (±0.0125 s), so one jittery frame can't set it */
+export function steady(F: Frame[], i: number, fn: (f: Frame) => number): number {
+  const v = F.filter((f, k) => Math.abs(k - i) <= 4 && Math.abs(f.t - F[i].t) <= 0.0125).map(fn).filter((x) => isFinite(x))
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : fn(F[i])
+}
+
 export type SideOut = { torso_tilt_mer?: number; cog_pkh?: number; stride?: number; knee_ext?: number; torso_tilt_fp?: number; cog_velo?: number; tilt_pkh?: number; tilt_br?: number; knee_fp?: number; pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; dirX: 1 | -1 }
 export function sideMetrics(c: Clip, ev: Events, s: Side, heightIn: number): SideOut {
   const F = c.frames
@@ -547,8 +607,10 @@ export function sideMetrics(c: Clip, ev: Events, s: Side, heightIn: number): Sid
   const Hpx = clipHeightPx(c, ev.pkh)
   const rubber = rubberPoint(F, ev, s)
   const pxPerIn = Hpx / heightIn
-  const kneeFp = angle(fp.p[s.lead.hip], fp.p[s.lead.kn], fp.p[s.lead.an])
-  const kneeBr = angle(br.p[s.lead.hip], br.p[s.lead.kn], br.p[s.lead.an])
+  const knee = (f: Frame) => angle(f.p[s.lead.hip], f.p[s.lead.kn], f.p[s.lead.an])
+  const kneeFp = steady(F, ev.fp, knee)
+  const kneeBr = steady(F, ev.br, knee)
+  const tilt = (i: number) => steady(F, i, (f) => torsoLean(f, dirX))
   // Max CoG velo ≈ fastest hip-center speed toward home between PKH and FP.
   // The hip dots jitter a few pixels frame to frame, so smooth the track (5-frame average)
   // and measure over ~0.1 s windows instead of single frames.
@@ -579,7 +641,6 @@ export function sideMetrics(c: Clip, ev: Events, s: Side, heightIn: number): Sid
   }
   speeds.sort((a, b) => a - b)
   const vmax = speeds.length ? speeds[Math.min(speeds.length - 1, Math.floor(speeds.length * 0.9))] : 0
-  const mer = F[merIndex(F, ev)]
   // Hip speed toward home right at peak knee height (±0.05 s, smoothed track)
   let pa = ev.pkh
   let pb = ev.pkh
@@ -590,14 +651,14 @@ export function sideMetrics(c: Clip, ev: Events, s: Side, heightIn: number): Sid
   const h0 = hipMid(F[0])
   return {
     dirX,
-    torso_tilt_mer: torsoLean(mer, dirX),
+    torso_tilt_mer: tilt(merIndex(F, ev)),
     cog_pkh: cogPkh,
     stride: strideAt(fp, rubber, s, Hpx),
     knee_fp: kneeFp,
     knee_ext: kneeBr - kneeFp,
-    torso_tilt_fp: torsoLean(fp, dirX),
-    tilt_pkh: torsoLean(pkh, dirX),
-    tilt_br: torsoLean(br, dirX),
+    torso_tilt_fp: tilt(ev.fp),
+    tilt_pkh: tilt(ev.pkh),
+    tilt_br: tilt(ev.br),
     cog_velo: vmax || undefined,
     pkh_br: br.t - pkh.t,
     pkh_fp: fp.t - pkh.t,
@@ -638,19 +699,21 @@ export function frontMetrics(c: Clip, ev: Events, s: Side, heightIn: number, thr
   const rot = (f: Frame) => deg(Math.asin(Math.max(-1, Math.min(1, (across(f) * (view === 'front' ? 1 : -1)) / (trunk(f) * wide || 1)))))
   let peak = 0
   for (let i = 0; i <= ev.fp; i++) peak = Math.min(peak, rot(F[i]))
-  const sh = fp.p[s.arm.sh]
   const el = fp.p[s.arm.el]
   const wr = fp.p[s.arm.wr]
-  const hip = hipMid(fp)
-  const shm = shMid(fp)
-  const abd = angle({ x: sh.x + (hip.x - shm.x), y: sh.y + (hip.y - shm.y) }, sh, el)
+  const abd = steady(F, ev.fp, (f) => {
+    const sh = f.p[s.arm.sh]
+    const hip = hipMid(f)
+    const shm = shMid(f)
+    return angle({ x: sh.x + (hip.x - shm.x), y: sh.y + (hip.y - shm.y) }, sh, f.p[s.arm.el])
+  })
   const lh = fp.p[s.lead.heel]
   const lt = fp.p[s.lead.toe]
   const ppi = pxPerInAt(ev.fp)
   const mk = merIndex(F, ev)
   return {
-    side_bend_fp: lean(fp),
-    side_bend_mer: lean(F[mk]),
+    side_bend_fp: steady(F, ev.fp, lean),
+    side_bend_mer: steady(F, mk, lean),
     torso_rot_fp: rot(fp),
     counter_rot: peak < 0 ? peak : undefined,
     shoulder_abd_fp: abd,

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCw } from 'lucide-react'
 import { CloseX } from '@/components/ui'
 import { paintMoment } from '@/lib/pose'
-import { BUCKETS, KEY_LEGEND, angle, cleanAndFilterClip, clipHeightPx, hipMid, ki, merIndex, rubberPoint, shMid, sides, strideAt, torsoLean, type Clip, type Events } from '@/lib/mechanics'
+import { BUCKETS, KEY_LEGEND, angle, cleanAndFilterClip, clipHeightPx, hipMid, ki, merIndex, rubberPoint, shMid, sides, steady, strideAt, torsoLean, type Clip, type Events } from '@/lib/mechanics'
 import { buildScene, type Scene, type V3 } from '@/lib/mechScene'
 
 const COL = Object.fromEntries(BUCKETS.map((b) => [b.name, b.color])) as Record<string, string>
@@ -99,8 +99,8 @@ export default function MechReplay({
   const val = (c: Card, k: number): number | null => {
     const f = F2[k]
     if (!f) return null
-    if (c === 'tilt') return torsoLean(f, dirX)
-    if (c === 'knee') return angle(f.p[s.lead.hip], f.p[s.lead.kn], f.p[s.lead.an])
+    if (c === 'tilt') return steady(F2, k, (q) => torsoLean(q, dirX))
+    if (c === 'knee') return steady(F2, k, (q) => angle(q.p[s.lead.hip], q.p[s.lead.kn], q.p[s.lead.an]))
     if (c === 'stride') return strideAt(f, rubber, s, H0)
     if (c === 'hips') {
       const a = Math.max(0, k - 3)
@@ -109,13 +109,15 @@ export default function MechReplay({
       return dt > 0 ? ((hipMid(F2[b]).x - hipMid(F2[a]).x) * dirX * mPerPx) / dt : null
     }
     if (!B2) return null
-    const g = B2[frontAt(k)]
-    if (!g) return null
-    if (c === 'side') return torsoLean(g, gloveX)
-    const sh = g.p[s.arm.sh]
-    const hm = hipMid(g)
-    const sm = shMid(g)
-    return angle({ ...sh, x: sh.x + (hm.x - sm.x), y: sh.y + (hm.y - sm.y) }, sh, g.p[s.arm.el])
+    const gi = frontAt(k)
+    if (!B2[gi]) return null
+    if (c === 'side') return steady(B2, gi, (q) => torsoLean(q, gloveX))
+    return steady(B2, gi, (q) => {
+      const sh = q.p[s.arm.sh]
+      const hm = hipMid(q)
+      const sm = shMid(q)
+      return angle({ ...sh, x: sh.x + (hm.x - sm.x), y: sh.y + (hm.y - sm.y) }, sh, q.p[s.arm.el])
+    })
   }
   const fmtV = (c: Card, v: number | null) => (v == null || !isFinite(v) ? '–' : c === 'stride' ? `${Math.round(v)}%` : c === 'hips' ? `${v.toFixed(2)} m/s` : `${Math.round(v)}°`)
   const moments: Record<Card, [string, number][]> = {
@@ -276,7 +278,8 @@ export default function MechReplay({
     const sy = Math.sin(view.yaw)
     const cp = Math.cos(view.pitch)
     const sp = Math.sin(view.pitch)
-    const scale = Math.min(W, Hh) / 2.6
+    // wide enough for leg lift through landing without cutting him off
+    const scale = Math.min(W / 3.4, Hh / 2.8)
     // Slight perspective: nearer parts draw a little bigger
     const D = 5.5
     const proj = (p: V3): P3 => {

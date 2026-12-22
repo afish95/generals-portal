@@ -295,7 +295,9 @@ export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number
     tick(5000)
   }
   if (!times.length) for (let t = 0; t < D; t += step) times.push(t)
-  times = times.filter((t, k) => k === 0 || t - times[k - 1] > 1e-4)
+  // Aim at the middle of each frame. A time right on the edge between two frames rounds down to the one before,
+  // which read about a third of frames twice and skipped as many.
+  times = [...new Set(times.map((t) => Math.floor(t * fileFps + 1e-3)))].map((k) => (k + 0.5) / fileFps).filter((t) => t < D)
   tried = 0
   black = 0
   checked = 0
