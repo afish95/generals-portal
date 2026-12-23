@@ -219,7 +219,7 @@ function Row({ r, page }: { r: Report['cats'][number]['tests'][number]; page: bo
   const cls = r.s?.class_rank != null && r.s.class_n > 1 ? `${rankText(r.s.class_rank, r.s.class_n)} in class` : ''
   if (page)
     return (
-      <div className={`${COLS} items-center h-[26px] border-b border-slate-200`}>
+      <div className={`${COLS} items-center h-[25px] border-b border-slate-200`}>
         <div className="leading-[1.1]">
           <div className="text-[12px] font-extrabold">{plainName(r.test)}</div>
           <div className="text-[9.5px] font-semibold text-slate-500">{r.form_only ? 'Form checked' : 'Tested'} {day(r.tested_on)}</div>

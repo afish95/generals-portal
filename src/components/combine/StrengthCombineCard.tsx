@@ -6,13 +6,15 @@ import { createPortal } from 'react-dom'
 import { createClient } from '@/lib/supabase'
 import { localDate } from '@/lib/training'
 import { CloseX } from '@/components/ui'
-import { SCORED, TEST, TESTS, CATS, bestRows, buildReport, prettyDay, type Raw, type Score, type TestKey } from '@/lib/combine'
+import { SCORED, TEST, TESTS, CATS, bestRows, buildReport, prettyDay, thirdOf, type Raw, type Score, type TestKey } from '@/lib/combine'
 import { ReportCard, span } from './CombineReport'
 import StrengthBoard, { type BoardRow } from './StrengthBoard'
 import ScoreEntry from './ScoreEntry'
 import type { Lines } from './useTrendLines'
 import { COMBINE_COLS, applyScore, loadBoard, loadResults, loadScores, useSafeReads, writeScore, type Combine } from './useCombine'
 
+/** Same colors as the rankings: green = top third of the program, clear = middle, red = bottom */
+const TILE = { top: 'bg-emerald-600', middle: 'bg-white/10', bottom: 'bg-red-600' } as const
 type Tab = 'enter' | 'report' | 'board'
 const TABS: { key: Tab; label: string }[] = [
   { key: 'enter', label: 'Enter' },
@@ -83,12 +85,12 @@ export default function StrengthCombineCard({ athleteId, name, grad, position, d
       </div>
       <div className="mt-3 grid grid-cols-3 gap-2">
         {rep.cats.map((c) => (
-          <div key={c.key} className="rounded-2xl bg-white/10 px-3 py-2">
+          <div key={c.key} className={`rounded-2xl px-3 py-2 ${TILE[thirdOf(c.s) ?? 'middle']}`}>
             <div className="flex items-baseline justify-between gap-1">
-              <span className="text-[11px] font-extrabold text-blue-100">{c.name}</span>
+              <span className="text-[11px] font-extrabold text-white">{c.name}</span>
               <span className="text-base font-black tabular-nums">{c.score ?? '–'}</span>
             </div>
-            <div className="mt-1 h-1 rounded-full bg-white/15 overflow-hidden"><div className="h-full rounded-full bg-white" style={{ width: `${c.score ?? 0}%` }} /></div>
+            <div className="mt-1 h-1 rounded-full bg-white/25 overflow-hidden"><div className="h-full rounded-full bg-white" style={{ width: `${c.score ?? 0}%` }} /></div>
           </div>
         ))}
       </div>
