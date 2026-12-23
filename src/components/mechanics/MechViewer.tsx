@@ -27,7 +27,7 @@ export default function MechViewer({ athleteId, athleteName, initialId, onClose 
       .eq('athlete_id', athleteId)
       .gte('created_at', MECH_SINCE)
       .order('created_at', { ascending: false })
-      .limit(20)
+      .limit(60)
       .then(({ data }) => {
         if (off) return
         const rows = (data as SavedCheck[]) || []
