@@ -68,7 +68,7 @@ function make(): { rows: Raw[]; lines: Map<string, Lines> } {
     const late = k % 17 === 5 // joined after the fall combine
     const noSpeed = k % 15 === 7 // sore hamstring: skipped running
     const partial = k % 29 === 11 // only got through size and power
-    const learning = y === 2030 && k % 4 === 0 // new lifter: form only on the big lifts
+    const learning = y === 2030 && k % 4 === 0 // new lifter: hasn't tested the big lifts yet
     const self = k % 4 === 1 // logs his own on his phone
     const at = (scale: number, w: number): Partial<Record<TestKey, number>> => ({
       vertical: to((24 + jump * 3.1) * scale, 0.5),
@@ -76,7 +76,7 @@ function make(): { rows: Raw[]; lines: Map<string, Lines> } {
       lateral: to((66 + jump * 5.5 + n() * 1.5) * scale, 1),
       shotput: to((35 + lift * 4 + (w - 160) * 0.06 + n()) * scale, 0.5),
       trapbar: to((1.62 + lift * 0.27) * w * scale, 5),
-      squat: to((1.28 + lift * 0.22) * w * scale, 5),
+      lunge: to((0.82 + lift * 0.16) * w * scale, 5),
       dbbench: to((0.33 + lift * 0.055) * w * scale, 5),
       dbrow: to((0.41 + lift * 0.06) * w * scale, 5),
       chinups: Math.max(0, to((12 + lift * 16) * scale, 5)),
@@ -84,15 +84,15 @@ function make(): { rows: Raw[]; lines: Map<string, Lines> } {
       run60: to((7.38 - run * 0.27) / (1 + (scale - 1) * 0.4), 0.01),
       steal: to((3.68 - run * 0.13 + n() * 0.04) / (1 + (scale - 1) * 0.4), 0.01),
     })
-    const add = (combine_id: number, test: TestKey, value: number | null, tested_on: string, form_only = false) => rows.push({ combine_id, athlete_id: p.id, test, value, form_only, tested_on, entered_by: self ? p.id : 'coach' })
+    const add = (combine_id: number, test: TestKey, value: number | null, tested_on: string) => rows.push({ combine_id, athlete_id: p.id, test, value, form_only: false, tested_on, entered_by: self ? p.id : 'coach' })
     const log = (id: number, v: Partial<Record<TestKey, number>>, days: { power: string; lifts: [string, string]; speed: string }, only?: (t: TestKey) => boolean) => {
       for (const [t, value] of Object.entries(v) as [TestKey, number][]) {
         if (only && !only(t)) continue
         const power = ['vertical', 'broad', 'lateral', 'shotput'].includes(t)
         const speed = ['run30', 'run60', 'steal'].includes(t)
         if ((speed && noSpeed) || (partial && !power)) continue
-        if (learning && (t === 'trapbar' || t === 'squat')) add(id, t, null, days.lifts[0], true)
-        else add(id, t, value, power ? days.power : speed ? days.speed : days.lifts[t === 'trapbar' || t === 'dbbench' ? 0 : 1])
+        if (learning && (t === 'trapbar' || t === 'lunge')) continue
+        add(id, t, value, power ? days.power : speed ? days.speed : days.lifts[t === 'trapbar' || t === 'dbbench' ? 0 : 1])
       }
     }
     const w0 = Math.round(lb - lb * grow * 0.9)
@@ -156,7 +156,7 @@ export function sampleScores(all: Raw[], combineId: number): Score[] {
   for (const r of rows) {
     if (r.test === 'height' || r.test === 'weight') continue
     const size = sizeAt(r, r.test === 'broad' ? 'height' : 'weight')
-    if (['trapbar', 'squat', 'dbbench', 'dbrow', 'broad'].includes(r.test)) put(r.test, r.athlete_id, size ? r.value / size : null)
+    if (['trapbar', 'lunge', 'dbbench', 'dbrow', 'broad'].includes(r.test)) put(r.test, r.athlete_id, size ? r.value / size : null)
     else if (r.test === 'chinups') put(r.test, r.athlete_id, size ? (r.value + size) / size : null)
     else put(r.test, r.athlete_id, SPEED.includes(r.test) ? -r.value : r.value)
     if (r.test === 'vertical' && size) put('watts', r.athlete_id, 60.7 * r.value * 2.54 + (45.3 * size) / 2.20462 - 2055)

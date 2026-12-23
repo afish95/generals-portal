@@ -1,7 +1,7 @@
 /** Strength Combine: the tests and the report. Scores are worked out in the database (combine_scores) so players never download anyone else's numbers. */
 import { ordinal } from './rank'
 
-export type TestKey = 'height' | 'weight' | 'shotput' | 'vertical' | 'broad' | 'lateral' | 'trapbar' | 'squat' | 'dbbench' | 'dbrow' | 'chinups' | 'run30' | 'run60' | 'steal'
+export type TestKey = 'height' | 'weight' | 'shotput' | 'vertical' | 'broad' | 'lateral' | 'trapbar' | 'lunge' | 'dbbench' | 'dbrow' | 'chinups' | 'run30' | 'run60' | 'steal'
 export type Cat = 'power' | 'lifts' | 'speed'
 export type Test = { key: TestKey; name: string; short: string; cat: Cat | 'body'; unit: string; min: number; max: number; lower?: boolean; lift?: boolean; how: string; why: string }
 
@@ -13,7 +13,7 @@ export const TESTS: Test[] = [
   { key: 'broad', name: 'Broad Jump', short: 'Broad', cat: 'power', unit: 'in', min: 30, max: 140, how: 'Both feet, stick the landing. Measure to the back heel. Best of 3.', why: 'Leg power going forward, the direction you move off the mound and out of the box.' },
   { key: 'lateral', name: 'Lateral Jump', short: 'Lateral', cat: 'power', unit: 'in', min: 25, max: 130, how: 'Push off one leg and stick it. Measure from the inside of the push-off foot to the outside of that same foot. Better side, best of 3.', why: 'One-leg push sideways, like the back leg in a delivery or swing.' },
   { key: 'trapbar', name: 'Trap Bar Deadlift 3RM', short: 'Trap Bar', cat: 'lifts', unit: 'lb', min: 45, max: 700, lift: true, how: 'Heaviest weight for 3 clean reps. Stop when form breaks.', why: 'Total lower-body strength.' },
-  { key: 'squat', name: 'Back Squat 3RM', short: 'Squat', cat: 'lifts', unit: 'lb', min: 45, max: 700, lift: true, how: 'Heaviest weight for 3 clean reps, thighs level with the floor. Use a spotter.', why: 'Leg strength to load and brace.' },
+  { key: 'lunge', name: 'Reverse Lunge 3RM', short: 'Lunge', cat: 'lifts', unit: 'lb', min: 20, max: 500, lift: true, how: 'Barbell. Heaviest total weight for 3 clean reps on each leg, back knee just above the floor. Log the weaker side. Use a spotter.', why: 'One-leg strength and balance, like landing on your front leg in a delivery or swing.' },
   { key: 'dbbench', name: 'DB Bench 3RM', short: 'DB Bench', cat: 'lifts', unit: 'lb', min: 5, max: 180, lift: true, how: 'Heaviest pair for 3 clean reps. Log one dumbbell.', why: 'Upper-body pushing strength.' },
   { key: 'dbrow', name: 'DB Row 3RM', short: 'DB Row', cat: 'lifts', unit: 'lb', min: 5, max: 220, lift: true, how: 'Heaviest dumbbell for 3 clean reps, no jerking. Log the weaker side.', why: 'Upper-back strength, which helps slow the arm down.' },
   { key: 'chinups', name: 'Chin-Ups 3RM', short: 'Chin-Ups', cat: 'lifts', unit: 'lb', min: 0, max: 250, lift: true, how: 'Most added weight for 3 clean reps from a dead hang. Log only the weight you add: 0 = body weight.', why: 'Pulling strength for your size. Body weight plus added weight counts.' },
@@ -21,6 +21,8 @@ export const TESTS: Test[] = [
   { key: 'run60', name: '60 Yard', short: '60 Yd', cat: 'speed', unit: 's', min: 5.8, max: 14, lower: true, how: 'Standing start, full rest between runs. Best of 2.', why: 'Top speed, and the number recruiters ask for.' },
   { key: 'steal', name: 'Steal Time', short: 'Steal', cat: 'speed', unit: 's', min: 2.6, max: 7, lower: true, how: '10 ft lead, clock starts on first move, stops at second. Best of 2.', why: 'Game speed: read, jump and run.' },
 ]
+/** The name without "3RM", for the report */
+export const plainName = (key: TestKey) => TEST[key].name.replace(' 3RM', '')
 export const TEST = Object.fromEntries(TESTS.map((t) => [t.key, t])) as Record<TestKey, Test>
 export const CATS: { key: Cat; name: string; weight: number }[] = [
   { key: 'power', name: 'Power', weight: 40 },
@@ -30,7 +32,7 @@ export const CATS: { key: Cat; name: string; weight: number }[] = [
 export type Raw = { combine_id: number; athlete_id: string; test: TestKey; value: number | null; form_only: boolean; tested_on: string; entered_by?: string | null }
 export type Best = Raw & { first_value: number | null; first_on: string | null; /** what gets scored: lifts per pound of body weight, broad jump per inch of height */ rel: number | null; /** his body weight or height for that test */ size: number | null; /** estimated peak power on that jump */ watts: number | null }
 /** Tests scored against body size, and which size */
-export const SIZED: Partial<Record<TestKey, 'weight' | 'height'>> = { trapbar: 'weight', squat: 'weight', dbbench: 'weight', dbrow: 'weight', chinups: 'weight', broad: 'height' }
+export const SIZED: Partial<Record<TestKey, 'weight' | 'height'>> = { trapbar: 'weight', lunge: 'weight', dbbench: 'weight', dbrow: 'weight', chinups: 'weight', broad: 'height' }
 /** One line from combine_scores: key is a test, a category or 'total'. Score is null until 5 players have done it. */
 export type Score = { athlete_id: string; key: string; score: number | null; team_rank: number; team_n: number; class_rank: number | null; class_n: number }
 

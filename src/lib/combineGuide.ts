@@ -12,12 +12,12 @@ export const GUIDES: Partial<Record<TestKey, Guide>> = {
     go: ['Pull the slack out of the bar', 'Press the floor away', 'Drive your hips through and stand tall', 'Lower it under control'],
     avoid: ['Back rounding', 'Loose armpits', 'Jerking the bar off the floor', 'Knees caving in'],
   },
-  squat: {
-    video: yt('0Bsyd3UW5Ag'),
-    think: ['Bend the bar over your back', 'Knees out'],
-    setup: ['Safety bars set, spotter ready', 'Squeeze your shoulder blades to make a shelf for the bar', 'Screw your feet into the ground', 'Big breath, belly tight'],
-    go: ['Keep your upper back tight the whole rep', 'Knees out on the way down', 'Thighs level with the floor', 'Knees out on the way up'],
-    avoid: ['Loose upper back', 'Knees caving in', 'Heels lifting', 'Losing your brace at the bottom'],
+  lunge: {
+    video: yt('GGpRkBUbHxo'),
+    think: ['Hips and feet forward', 'Float the back knee'],
+    setup: ['Safety bars set, spotter ready', 'Everyone holds the bar the same way', 'Hips and feet pointing straight ahead', 'Big breath, belly tight'],
+    go: ['Step straight back', 'Lower until your back knee floats just above the floor', 'Drive through your front foot to stand', '3 reps on each leg, log the weaker side'],
+    avoid: ['Bouncing the back knee off the floor', 'Front knee caving in', 'Hips or feet turning', 'Losing your brace'],
   },
   dbbench: {
     video: yt('ubth0rGYhKQ'),

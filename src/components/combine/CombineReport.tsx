@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { ChevronDown, Printer } from 'lucide-react'
 import { CloseX } from '@/components/ui'
-import { POWER_TIERS, SCORED, SIZED, TEST, WATTS_PER_INCH, buildReport, fmtHeight, fmtValue, gainOf, rankText, third, thirdOf, type Best, type Report, type Score, type TestKey, type Third } from '@/lib/combine'
+import { POWER_TIERS, SCORED, SIZED, TEST, WATTS_PER_INCH, buildReport, plainName, fmtHeight, fmtValue, gainOf, rankText, third, thirdOf, type Best, type Report, type Score, type TestKey, type Third } from '@/lib/combine'
 import HowScoresWork from './HowScoresWork'
 import { ordinal } from '@/lib/rank'
 import { localDate } from '@/lib/training'
@@ -68,14 +68,14 @@ export function ReportCard({ page = false, ...p }: ReportProps & { page?: boolea
 
   return (
     <div className={page ? 'relative flex flex-col h-full gap-[7px] text-slate-900' : 'space-y-3 text-slate-900'}>
-      <header className={`relative overflow-hidden ${page ? 'border-b-4 border-[#0b1c4d] pb-2' : wrap}`}>
+      <header className={`relative overflow-hidden ${page ? 'border-b-4 border-[#1746b8] pb-2' : wrap}`}>
         <div className={`relative ${page ? 'flex items-end gap-4' : ''}`}>
           <div className={`flex-1 min-w-0 flex items-center ${page ? 'gap-4' : 'flex-row-reverse gap-3'}`}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/icons/g-primary.png" alt="Generals logo" className={`shrink-0 w-auto ${page ? 'h-[92px]' : 'h-[72px]'}`} />
           <div className="flex-1 min-w-0">
             <div className="text-[12px] font-black text-[#1746b8]">Generals Baseball</div>
-            <h2 className={`pc-head leading-none ${page ? 'text-[38px]' : 'text-[32px]'} text-[#0b1c4d]`}>{p.name}</h2>
+            <h2 className={`pc-head leading-none ${page ? `whitespace-nowrap ${p.name.length > 21 ? 'text-[24px]' : p.name.length > 15 ? 'text-[30px]' : 'text-[38px]'}` : 'text-[32px]'} text-[#0b1c4d]`}>{p.name}</h2>
             <div className="mt-1 text-[13px] font-bold text-slate-700">{size}</div>
             <div className="text-[12px] font-semibold text-slate-600">{tested.length ? <>Top third in <b className="text-slate-900">{top} of {tested.length}</b> tests, bottom third in <b className="text-slate-900">{low}</b></> : 'Rankings start once 5 players have done a test'}</div>
           </div>
@@ -93,22 +93,22 @@ export function ReportCard({ page = false, ...p }: ReportProps & { page?: boolea
       </header>
 
       <div className={`grid gap-2 ${page ? 'grid-cols-3' : 'grid-cols-1'}`}>
-        <Callout tone="border-emerald-600 bg-emerald-50 text-emerald-800" label="Your Best Test" big={first ? TEST[first.test].name : '–'} sub={standing(first)} />
-        <Callout tone="border-[#0b1c4d] bg-blue-50 text-[#0b1c4d]" label="Biggest Gain" big={big ? TEST[big.r.test].name : '–'} sub={big ? `${fmtValue(big.r.test, big.from)} → ${fmtValue(big.r.test, big.r.value!)} (${big.g.text}) ${big.since}` : 'Retest to see your gains'} />
-        <Callout tone="border-red-600 bg-red-50 text-red-700" label="Needs Improvement" big={worst ? TEST[worst.test].name : '–'} sub={standing(worst)} />
+        <Callout tone="border-emerald-600 bg-emerald-50 text-emerald-800" label="Your Best Test" big={first ? plainName(first.test) : '–'} sub={standing(first)} />
+        <Callout tone="border-[#1746b8] bg-blue-50 text-[#0b1c4d]" label="Biggest Gain" big={big ? plainName(big.r.test) : '–'} sub={big ? `${fmtValue(big.r.test, big.from)} → ${fmtValue(big.r.test, big.r.value!)} (${big.g.text}) ${big.since}` : 'Retest to see your gains'} />
+        <Callout tone="border-red-600 bg-red-50 text-red-700" label="Needs Improvement" big={worst ? plainName(worst.test) : '–'} sub={standing(worst)} />
       </div>
 
       <section className={wrap}>
         <Head title="Where You Stand" sub="your best on each test vs. the team" page={page} />
         <div className={page ? 'mt-0.5' : 'mt-1.5'}><ScoreKey /></div>
         {rep.cats.map((c) => (
-          <div key={c.key} className={page ? 'mt-px' : 'mt-3'}>
-            <div className={`border-b-2 border-slate-200 ${page ? `${COLS} items-baseline leading-[1.25]` : 'flex items-baseline gap-2 pb-0.5'}`}>
-              <h4 className="text-[13px] font-black text-[#0b1c4d]">{c.name}</h4>
+          <div key={c.key} className={page ? 'mt-px' : 'mt-5'}>
+            <div className={`border-b-2 border-slate-200 ${page ? `${COLS} items-baseline leading-[1.25]` : 'flex items-baseline gap-2 pb-1.5'}`}>
+              <h4 className={`pc-head leading-none text-[#1746b8] ${page ? 'text-[19px]' : 'text-[28px]'}`}>{c.name}</h4>
               <span className="text-[11px] font-bold text-slate-500">{c.weight}% of score</span>
               {page && <Zones />}
               {page && <span />}
-              <span className={`ml-auto text-[15px] font-black tabular-nums ${c.s && c.score != null ? INK[thirdOf(c.s)!] : 'text-slate-400'}`}>{c.score ?? '–'}</span>
+              <span className={`ml-auto font-black tabular-nums ${page ? 'text-[17px] leading-none' : 'text-[24px] leading-none'} ${c.s && c.score != null ? INK[thirdOf(c.s)!] : 'text-slate-400'}`}>{c.score ?? '–'}</span>
             </div>
             {c.tests.length ? c.tests.map((r) => <Row key={r.test} r={r} page={page} />) : <p className="py-1.5 text-[12px] font-semibold text-slate-500">Not Tested</p>}
           </div>
@@ -124,7 +124,7 @@ export function ReportCard({ page = false, ...p }: ReportProps & { page?: boolea
               <ul className="divide-y divide-slate-100">
                 {[...gains].sort((a, b) => b.g.pct - a.g.pct).slice(0, page ? 5 : 12).map(({ r, from, g }) => (
                   <li key={r.test} className={`flex items-center gap-2 text-[12px] ${page ? 'py-[3px]' : 'py-1.5'}`}>
-                    <span className="flex-1 min-w-0 truncate font-extrabold">{TEST[r.test].name}</span>
+                    <span className="flex-1 min-w-0 truncate font-extrabold">{plainName(r.test)}</span>
                     <span className="tabular-nums text-slate-600">{fmtValue(r.test, from).replace(/ .*/, '')} → <b className="text-slate-900">{fmtValue(r.test, r.value!)}</b></span>
                     <span className={`shrink-0 min-w-[5.2rem] text-center px-1.5 rounded-full text-[11px] font-extrabold ${g.d > 0 ? 'bg-emerald-100 text-emerald-800' : g.d < 0 ? 'bg-red-50 text-red-700' : 'bg-slate-100 text-slate-600'}`}>{g.d === 0 ? 'Same' : g.text}</span>
                   </li>
@@ -144,7 +144,7 @@ export function ReportCard({ page = false, ...p }: ReportProps & { page?: boolea
       </section>
 
       {page ? (
-        <section className="h-[50px] shrink-0 rounded-xl border-2 border-[#0b1c4d] px-3 py-1.5 text-[12px] font-black text-[#0b1c4d]">My Goals / Coach Notes</section>
+        <section className="h-[50px] shrink-0 rounded-xl border-2 border-[#1746b8] px-3 py-1.5 text-[12px] font-black text-[#0b1c4d]">My Goals / Coach Notes</section>
       ) : (
         <>
         <HowScoresWork />
@@ -164,7 +164,7 @@ const Head = ({ title, sub, page }: { title: string; sub: string; page: boolean 
   </div>
 )
 const RankBox = ({ label, big, sub, dark }: { label: string; big: string; sub: string; dark?: boolean }) => (
-  <div className={`rounded-xl border-2 border-[#0b1c4d] px-1 py-1.5 text-center ${dark ? 'bg-[#0b1c4d] text-white' : 'bg-white text-[#0b1c4d]'}`}>
+  <div className={`rounded-xl border-2 border-[#1746b8] px-1 py-1.5 text-center ${dark ? 'bg-gradient-to-b from-[#1746b8] to-[#0b1c4d] text-white' : 'bg-white text-[#0b1c4d]'}`}>
     <div className="text-[10px] font-extrabold whitespace-nowrap">{label}</div>
     <div className="pc-head text-[27px] leading-none mt-0.5 tabular-nums">{big}</div>
     <div className={`text-[10px] font-semibold mt-0.5 ${dark ? 'text-blue-100' : 'text-slate-600'}`}>{sub}</div>
@@ -221,7 +221,7 @@ function Row({ r, page }: { r: Report['cats'][number]['tests'][number]; page: bo
     return (
       <div className={`${COLS} items-center h-[26px] border-b border-slate-200`}>
         <div className="leading-[1.1]">
-          <div className="text-[12px] font-extrabold">{t.name}</div>
+          <div className="text-[12px] font-extrabold">{plainName(r.test)}</div>
           <div className="text-[9.5px] font-semibold text-slate-500">{r.form_only ? 'Form checked' : 'Tested'} {day(r.tested_on)}</div>
         </div>
         <div className="flex items-baseline gap-1.5 whitespace-nowrap"><span className="pc-head text-[16px] tabular-nums" style={{ textTransform: 'none' }}>{r.value != null ? fmtValue(r.test, r.value) : 'Form'}</span>{rel && <span className="text-[10px] font-extrabold text-[#1746b8]">{rel}</span>}</div>
@@ -243,7 +243,7 @@ function Row({ r, page }: { r: Report['cats'][number]['tests'][number]; page: bo
     <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="block w-full py-2.5 text-left border-b border-slate-100 last:border-0 cursor-pointer">
       <span className="flex items-start gap-2">
         <span className="flex-1 min-w-0">
-          <span className="block text-[13px] font-extrabold">{t.name}</span>
+          <span className="block text-[13px] font-extrabold">{plainName(r.test)}</span>
           <span className="block text-[11px] font-semibold text-slate-500">{r.form_only ? 'Form checked' : 'Tested'} {day(r.tested_on)}</span>
         </span>
         <span className="text-right">

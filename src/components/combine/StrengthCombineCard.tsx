@@ -136,7 +136,7 @@ function Sheet({ demoBoard, combine, name, tab, setTab, live, today, mine, best,
                 <span className="flex-1 text-sm font-extrabold">Day You Tested</span>
                 <input type="date" value={day} min={combine.starts_on} max={today} onChange={(e) => e.target.value >= combine.starts_on && e.target.value <= today && setDay(e.target.value)} className="gen-field h-10 px-3 rounded-xl border border-slate-300 text-base font-bold" />
               </label>
-              <p className="text-xs font-semibold text-slate-500 mt-2">Log only clean reps with a partner or coach watching. New to a lift? Tap Form instead of going heavy. Tap a test for its video and cues, and the i for your 3RM warm-up. Skip anything that hurts and tell a coach.</p>
+              <p className="text-xs font-semibold text-slate-500 mt-2">Log only clean reps with a partner or coach watching. New to a lift? Learn it with a coach before you test it. Tap a test for its video and cues, and the i for your 3RM warm-up. Skip anything that hurts and tell a coach.</p>
             </section>
             {!(['height', 'weight'] as const).every((k) => best.some((r) => r.test === k)) && <p className="rounded-2xl bg-blue-50 px-4 py-3 text-xs font-bold text-[#113694]">Log your height and weight first. Lifts are scored by body weight and the broad jump by height.</p>}
             {groups.map((g) => (
@@ -147,7 +147,7 @@ function Sheet({ demoBoard, combine, name, tab, setTab, live, today, mine, best,
                     const row = mine.find((r) => r.test === t.key && r.tested_on === day)
                     return (
                       <li key={`${t.key}-${day}`}>
-                        <ScoreEntry guide bodyWeight={best.find((r) => r.test === 'weight')?.value} title={t.name} test={t.key} row={row} best={best.find((r) => r.test === t.key)} last={last.get(t.key)} locked={!!row?.entered_by && row.entered_by !== athleteId} onSave={(v, f) => save(t.key, day, v, f)} />
+                        <ScoreEntry guide bodyWeight={best.find((r) => r.test === 'weight')?.value} title={t.name} test={t.key} row={row} best={best.find((r) => r.test === t.key)} last={last.get(t.key)} locked={!!row?.entered_by && row.entered_by !== athleteId} onSave={(v) => save(t.key, day, v, false)} />
                         
                       </li>
                     )
