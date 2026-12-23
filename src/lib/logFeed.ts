@@ -3,7 +3,7 @@ import { localDate, round1 } from '@/lib/training'
 import { STAT_EXERCISES } from '@/lib/trainingMetrics'
 import { MECH_SINCE, mphShort, type MechResult } from '@/lib/mechanics'
 import { focusOf, needsRefilm } from '@/lib/mechPlan'
-import { TEST, type TestKey } from '@/lib/combine'
+import { TEST, fmtValue, type TestKey } from '@/lib/combine'
 
 /**
  * Everything a player logs, in one list: drills and stats (velo, bat speed…), bullpens, Mechanics Checks, Strength Combine
@@ -13,6 +13,7 @@ export type Opens =
   | { kind: 'pen'; id: number }
   | { kind: 'mech'; id: number }
   | { kind: 'stat'; exerciseId: number; day: string }
+  | { kind: 'combine'; rows: [string, string][] }
   | { kind: 'link'; href: string }
 export type LogRow = { key: string; athlete: string; day: string; at: string; title: string; line: string; pr?: boolean; /** change from his last time, for tracked stats */ delta?: number | null; lower?: boolean; digits?: number; opens?: Opens }
 export type LogKind = 'stat' | 'pen' | 'mech' | 'combine' | 'rapsodo'
@@ -149,7 +150,7 @@ export async function loadLogs({ athleteId, since, only }: { athleteId?: string;
 
   for (const [k, g] of group((c.data as Comb[]) || [], (x) => `${x.athlete_id}|${x.tested_on}`)) {
     const names = [...new Set(g.map((x) => TEST[x.test as TestKey]?.name || x.test))]
-    out.push({ key: `c${k}`, athlete: g[0].athlete_id, day: g[0].tested_on, at: noon(g[0].tested_on), title: 'Strength Combine', line: names.join(', ') })
+    out.push({ key: `c${k}`, athlete: g[0].athlete_id, day: g[0].tested_on, at: noon(g[0].tested_on), title: 'Strength Combine', line: names.join(', '), opens: { kind: 'combine', rows: g.map((x) => [TEST[x.test as TestKey]?.name || x.test, TEST[x.test as TestKey] ? fmtValue(x.test as TestKey, Number(x.value)) : String(x.value)]) } })
   }
 
   for (const [d, ps] of group((r.data as Rap[]) || [], (x) => x.session_date)) {

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { ClipboardList } from 'lucide-react'
+import { ChevronRight, ClipboardList } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { timeAgo } from '@/lib/training'
 import { CUP_CLASSES } from '@/lib/points'
@@ -75,10 +75,10 @@ export default function TeamLogFeed() {
                       <div className="text-xs font-semibold text-slate-500 truncate">
                         {r.line}
                         {r.pr && <span className="ml-1.5 text-[9px] font-black px-1.5 py-0.5 rounded bg-amber-400 text-white align-middle">PR</span>}
-                        {(r.opens?.kind === 'pen' || r.opens?.kind === 'mech') && <span className="ml-1.5 text-[#1746b8] font-extrabold">Report ›</span>}
                       </div>
                     </div>
                     <span className="text-[10px] font-bold text-slate-400 shrink-0">{timeAgo(r.at)}</span>
+                    {r.opens && <ChevronRight className="-ml-1.5 w-4 h-4 shrink-0 text-slate-300" />}
                   </div>
                 </li>
               )

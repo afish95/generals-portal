@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { CloseX } from '@/components/ui'
 import BullpenReportSheet from '@/components/bullpen/BullpenReportSheet'
@@ -16,7 +16,40 @@ export default function LogOpener({ row, name, onClose }: { row: LogRow; name?: 
   if (o?.kind === 'pen') return createPortal(<BullpenReportSheet sessionId={o.id} onClose={onClose} />, document.body)
   if (o?.kind === 'mech') return <MechOpener athleteId={row.athlete} id={o.id} name={name} onClose={onClose} />
   if (o?.kind === 'stat') return createPortal(<StatSheet row={row} exerciseId={o.exerciseId} day={o.day} name={name} onClose={onClose} />, document.body)
+  if (o?.kind === 'combine')
+    return createPortal(
+      <Sheet row={row} day={row.day} name={name} onClose={onClose}>
+        <ul className="divide-y divide-slate-100">
+          {o.rows.map(([test, value]) => (
+            <li key={test} className="flex items-center justify-between py-2 text-sm">
+              <span className="font-semibold text-slate-600">{test}</span>
+              <span className="font-black tabular-nums">{value}</span>
+            </li>
+          ))}
+        </ul>
+      </Sheet>,
+      document.body,
+    )
   return null
+}
+
+function Sheet({ row, day, name, onClose, children }: { row: LogRow; day: string; name?: string; onClose: () => void; children: ReactNode }) {
+  const page = useRef<HTMLDivElement>(null)
+  usePageLock(page, { hideApp: false })
+  return (
+    <div ref={page} className="gen-page gen-dim-in fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/40" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label={row.title} onClick={(e) => e.stopPropagation()} className="gen-wipe-up w-full max-w-md max-h-[85dvh] overflow-y-auto overscroll-contain bg-white text-slate-900 rounded-t-3xl sm:rounded-3xl p-5 pb-[calc(env(safe-area-inset-bottom)+20px)] space-y-4">
+        <div className="flex items-start gap-2">
+          <div className="flex-1 min-w-0">
+            <h2 className="text-lg font-black leading-tight">{row.title}</h2>
+            <p className="text-xs font-semibold text-slate-600 mt-0.5">{[name, prettyDate(day)].filter(Boolean).join(' · ')}</p>
+          </div>
+          <CloseX onClick={onClose} />
+        </div>
+        {children}
+      </div>
+    </div>
+  )
 }
 
 function MechOpener({ athleteId, id, name, onClose }: { athleteId: string; id: number; name?: string; onClose: () => void }) {
@@ -29,8 +62,6 @@ function MechOpener({ athleteId, id, name, onClose }: { athleteId: string; id: n
 }
 
 function StatSheet({ row, exerciseId, day, name, onClose }: { row: LogRow; exerciseId: number; day: string; name?: string; onClose: () => void }) {
-  const page = useRef<HTMLDivElement>(null)
-  usePageLock(page, { hideApp: false })
   const [data, setData] = useState<{ sets: SetLog[]; tracking: string; unit: string | null } | null>(null)
   useEffect(() => {
     let off = false
@@ -51,15 +82,7 @@ function StatSheet({ row, exerciseId, day, name, onClose }: { row: LogRow; exerc
   const today = (data?.sets || []).filter((x) => dayOf(x.logged_at) === day).reverse()
   const days = [...new Set((data?.sets || []).map((x) => dayOf(x.logged_at)))]
   return (
-    <div ref={page} className="gen-page gen-dim-in fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/40" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label={row.title} onClick={(e) => e.stopPropagation()} className="gen-wipe-up w-full max-w-md max-h-[85dvh] overflow-y-auto overscroll-contain bg-white text-slate-900 rounded-t-3xl sm:rounded-3xl p-5 pb-[calc(env(safe-area-inset-bottom)+20px)] space-y-4">
-        <div className="flex items-start gap-2">
-          <div className="flex-1 min-w-0">
-            <h2 className="text-lg font-black leading-tight">{row.title}</h2>
-            <p className="text-xs font-semibold text-slate-600 mt-0.5">{[name, prettyDate(day)].filter(Boolean).join(' · ')}</p>
-          </div>
-          <CloseX onClick={onClose} />
-        </div>
+    <Sheet row={row} day={day} name={name} onClose={onClose}>
         {!data ? (
           <div className="h-24 rounded-2xl bg-slate-50 animate-pulse" />
         ) : (
@@ -93,7 +116,6 @@ function StatSheet({ row, exerciseId, day, name, onClose }: { row: LogRow; exerc
             )}
           </>
         )}
-      </div>
-    </div>
+    </Sheet>
   )
 }
