@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, Info, Play, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import VideoEmbed, { VideoThumb } from '@/components/library/VideoEmbed'
-import { BUCKET_INFO, BUCKETS, CHECK_INFO, CHECKS, FLAG_INFO, METRIC_INFO, KEY_LEGEND, LOOK_FOR, METRICS, flagsOn, fmt, fmtElite, flagImpact, mphLost, mphRange, mphShort, summarize, focusOrder, isFastball, type Importance, type MechResult } from '@/lib/mechanics'
+import { BUCKET_INFO, BUCKETS, CHECK_INFO, CHECKS, FLAG_INFO, METRIC_INFO, KEY_LEGEND, LOOK_FOR, METRICS, flagsOn, fmt, fmtElite, flagImpact, mphLost, mphLoss, mphRange, mphShort, summarize, focusOrder, isFastball, type Importance, type MechResult } from '@/lib/mechanics'
 import { DRILL_CARDS, buildPlan, type DrillCard, type DrillKey, type Fix } from '@/lib/mechPlan'
 
 const IMP: Record<Importance, string> = { High: 'bg-red-100 text-red-700', Med: 'bg-amber-100 text-amber-700', Low: 'bg-slate-200 text-slate-600' }
@@ -120,7 +120,7 @@ export default function MechReport({
           </div>
           <div className="text-right">
             <div className="text-[10px] font-extrabold tracking-wider text-slate-500">VELO LEFT · MEASURED</div>
-            <div className="text-xl font-black text-orange-700 tabular-nums">{bucket ? `−${mphShort(bucket.mph)}` : '0.0'} <span className="text-xs">mph</span></div>
+            <div className="text-xl font-black text-orange-700 tabular-nums">{mphLoss(bucket?.mph ?? 0)} <span className="text-xs">mph</span></div>
           </div>
         </div>
         {(() => {
@@ -183,9 +183,9 @@ export default function MechReport({
                   />
                 </label>
               ) : (
-                <div className="text-sm font-extrabold">All measured areas: −{mphShort(total)} mph</div>
+                <div className="text-sm font-extrabold">All measured areas: {mphLoss(total)} mph</div>
               )}
-              {v && fb ? <div className="mt-1.5 text-[11px] font-semibold text-blue-100">If the 9 measured mechanics reach the 90 mph avg (all areas −{mphShort(total)} mph). Not a lab ceiling.</div> : null}
+              {v && fb ? <div className="mt-1.5 text-[11px] font-semibold text-blue-100">If the 9 measured mechanics reach the 90 mph avg (all areas {mphLoss(total)} mph). Not a lab ceiling.</div> : null}
             </div>
           )
         })()}
@@ -281,7 +281,7 @@ export default function MechReport({
                     <div className="absolute right-1/2 top-0 bottom-0 rounded-l-full" style={{ width: `${Math.min(50, (b.mph / 3) * 50)}%`, background: bucket?.name === b.name ? '#f97316' : '#fdba74' }} />
                     <div className="absolute left-1/2 -top-1 w-0.5 h-5 bg-slate-900" />
                   </div>
-                  <span className="w-11 text-right text-sm font-black text-orange-700 tabular-nums">{b.measured ? `−${mphShort(b.mph)}` : '–'}</span>
+                  <span className={`w-11 text-right text-sm font-black tabular-nums ${b.measured && b.mph < 0.25 ? 'text-emerald-700' : 'text-orange-700'}`}>{b.measured ? mphLoss(b.mph) : '–'}</span>
                 </div>
               ))}
             </section>

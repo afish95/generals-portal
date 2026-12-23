@@ -705,6 +705,8 @@ export const fmt = (m: MetricDef, v: number | null | undefined) => (v == null ||
 export const mph5 = (x: number) => Math.round(x * 2) / 2
 /** Short: "1.5" (rounded); 0 when under 0.25 */
 export const mphShort = (x: number) => mph5(x).toFixed(1)
+/** Velo lost, for display: "−1.5", or "0.0" when it rounds to nothing */
+export const mphLoss = (x: number) => (mph5(x) > 0 ? `−${mphShort(x)}` : '0.0')
 /** Range for the open rows: "about 1–1.5 mph" */
 export const mphRange = (x: number) => {
   if (x < 0.25) return 'under 0.5 mph'

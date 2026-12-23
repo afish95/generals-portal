@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase'
-import { METRICS, MDC, dayPoints, fmt, fmtElite, mphShort, trendOf, type MechResult, type Metrics } from '@/lib/mechanics'
+import { METRICS, MDC, dayPoints, fmt, fmtElite, mphLoss, mphShort, trendOf, type MechResult, type Metrics } from '@/lib/mechanics'
 
 type Row = { created_at: string; metrics: Metrics; extras: MechResult['extras'] }
 const short = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
@@ -49,7 +49,7 @@ export default function MechProgress({ athleteId }: { athleteId: string }) {
             <div className="rounded-xl bg-slate-50 px-3 py-2">
               <div className="text-[10px] font-black text-slate-500">VELO LEFT · MEASURED</div>
               <div className="text-lg font-black tabular-nums">
-                −{mphShort(first.mph)} → −{mphShort(last.mph)}
+                {mphLoss(first.mph)} → {mphLoss(last.mph)}
               </div>
               <div className={`text-[11px] font-extrabold ${first.mph - last.mph >= 0.5 ? 'text-emerald-700' : first.mph - last.mph <= -0.5 ? 'text-red-700' : 'text-slate-500'}`}>
                 {first.mph - last.mph >= 0.5 ? `▲ ${mphShort(first.mph - last.mph)} mph won back` : first.mph - last.mph <= -0.5 ? `▼ ${mphShort(last.mph - first.mph)} mph lost` : 'About the same'}
