@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, Info, Play, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import VideoEmbed, { VideoThumb } from '@/components/library/VideoEmbed'
-import { BUCKET_INFO, BUCKETS, CHECK_INFO, CHECKS, FLAG_INFO, METRIC_INFO, KEY_LEGEND, LOOK_FOR, METRICS, flagsOn, fmt, fmtElite, flagImpact, mphLost, mphRange, mphShort, summarize, focusOrder, type Importance, type MechResult } from '@/lib/mechanics'
+import { BUCKET_INFO, BUCKETS, CHECK_INFO, CHECKS, FLAG_INFO, METRIC_INFO, KEY_LEGEND, LOOK_FOR, METRICS, flagsOn, fmt, fmtElite, flagImpact, mphLost, mphRange, mphShort, summarize, focusOrder, isFastball, type Importance, type MechResult } from '@/lib/mechanics'
 import { DRILL_CARDS, buildPlan, type DrillCard, type DrillKey, type Fix } from '@/lib/mechPlan'
 
 const IMP: Record<Importance, string> = { High: 'bg-red-100 text-red-700', Med: 'bg-amber-100 text-amber-700', Low: 'bg-slate-200 text-slate-600' }
@@ -105,7 +105,15 @@ export default function MechReport({
     <div className="pb-6">
       <div className="bg-[#1746b8] text-white px-4 pt-2 pb-4">
         <div className="text-[11px] font-extrabold tracking-wider text-blue-200 uppercase">Report Card · {date}</div>
-        <div className="text-xl font-black">{name}</div>
+        <div className="flex items-center gap-2">
+          <div className="text-xl font-black min-w-0 truncate">{name}</div>
+          {result.extras.pitch_type && (
+            <span className="shrink-0 px-2 py-0.5 rounded-full bg-white/20 text-xs font-black tabular-nums">
+              {result.extras.pitch_type}
+              {result.extras.velo ? ` · ${result.extras.velo.toFixed(1).replace('.0', '')} mph` : ''}
+            </span>
+          )}
+        </div>
         <div className="mt-3 flex items-center gap-3 rounded-2xl bg-white text-slate-900 px-4 py-3">
           <div className="flex-1">
             <div className="text-[10px] font-extrabold tracking-wider text-slate-500">FOCUS · BIGGEST VELO LIMIT</div>
@@ -127,6 +135,7 @@ export default function MechReport({
         {(() => {
           const total = buckets.filter((b) => b.measured).reduce((a, b) => a + b.mph, 0)
           const v = result.extras.velo
+          const fb = isFastball(result.extras)
           return (
             <div className="mt-2 rounded-2xl bg-white/12 border border-white/20 px-4 py-3">
               {v ? (
@@ -137,13 +146,19 @@ export default function MechReport({
                       {v.toFixed(1).replace('.0', '')} <span className="text-xs">mph</span>
                     </div>
                   </div>
-                  <span className="pb-1.5 text-blue-200 font-black">→</span>
-                  <div className="flex-1">
-                    <div className="text-[10px] font-extrabold tracking-wider text-blue-200">CEILING · MEASURED</div>
-                    <div className="text-2xl font-black tabular-nums">
-                      ~{(Math.round((v + total) * 2) / 2).toFixed(1).replace('.0', '')} <span className="text-xs">mph</span>
-                    </div>
-                  </div>
+                  {fb ? (
+                    <>
+                      <span className="pb-1.5 text-blue-200 font-black">→</span>
+                      <div className="flex-1">
+                        <div className="text-[10px] font-extrabold tracking-wider text-blue-200">CEILING · MEASURED</div>
+                        <div className="text-2xl font-black tabular-nums">
+                          ~{(Math.round((v + total) * 2) / 2).toFixed(1).replace('.0', '')} <span className="text-xs">mph</span>
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="flex-1 pb-1 text-[11px] font-semibold text-blue-100">The velo ceiling is for fastballs. Check a fastball to see it.</div>
+                  )}
                   {onVelo && (
                     <button type="button" onClick={() => onVelo(undefined)} className="pb-1 text-xs font-extrabold text-blue-200 underline cursor-pointer">
                       Edit
@@ -171,7 +186,7 @@ export default function MechReport({
               ) : (
                 <div className="text-sm font-extrabold">All measured areas: −{mphShort(total)} mph</div>
               )}
-              {v ? <div className="mt-1.5 text-[11px] font-semibold text-blue-100">If the 9 measured mechanics reach the 90 mph avg (all areas −{mphShort(total)} mph). Not a lab ceiling.</div> : null}
+              {v && fb ? <div className="mt-1.5 text-[11px] font-semibold text-blue-100">If the 9 measured mechanics reach the 90 mph avg (all areas −{mphShort(total)} mph). Not a lab ceiling.</div> : null}
             </div>
           )
         })()}

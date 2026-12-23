@@ -36,11 +36,11 @@ export function MoundMap({ throws }: { throws: 'R' | 'L' }) {
   const rx = 180
   const ry = 70
   const land = { x: rx, y: ry + 5.5 * S }
-  const p1 = { x: rx - 10 * S, y: land.y }
+  const p1 = { x: rx - 13 * S, y: ry + 3 * S }
   const p2 = { x: rx - S, y: ry - 5 * S }
   const flip = throws === 'L'
   return (
-    <svg viewBox="0 0 358 250" className="w-full block" role="img" aria-label={`Top view drawn to scale. Phone Location 1 on the ${flip ? '1B' : '3B'} side, 10 feet from the landing spot. Phone Location 2, 5 feet behind the rubber.`}>
+    <svg viewBox="0 0 358 250" className="w-full block" role="img" aria-label={`Top view drawn to scale. Phone Location 1 on the ${flip ? '1B' : '3B'} side, 13 feet from the line to home and 3 feet in front of the rubber. Phone Location 2, 5 feet behind the rubber.`}>
       <rect width="358" height="250" fill="#5f9e57" />
       <g transform={flip ? 'translate(360 0) scale(-1 1)' : undefined}>
         <circle cx={rx} cy={ry + 1.5 * S} r={9 * S} fill="#9a4f2c" />
@@ -48,7 +48,7 @@ export function MoundMap({ throws }: { throws: 'R' | 'L' }) {
         <path d={`M${rx} ${ry + 6} L${rx} 222`} stroke="#fff" strokeOpacity=".7" strokeWidth="1.5" strokeDasharray="4 5" />
         <path d={`M${rx - 5} 214 L${rx} 222 L${rx + 5} 214`} stroke="#fff" strokeWidth="1.8" fill="none" />
         <circle cx={land.x} cy={land.y} r="4" fill="none" stroke="#fff" strokeWidth="2" />
-        <path d={`M${p1.x + 10} ${p1.y} L${land.x - 8} ${land.y}`} stroke="#fff" strokeWidth="1.5" />
+        <path d={`M${p1.x + 14} ${p1.y} L${rx - 3} ${p1.y}`} stroke="#fff" strokeWidth="1.5" />
         <path d={`M${p2.x} ${p2.y + 14} L${p2.x} ${ry - 4}`} stroke="#fff" strokeWidth="1.5" />
         <rect x={p1.x - 13} y={p1.y - 8} width="26" height="16" rx="3.5" fill="#fff" stroke="#1c1c1e" strokeWidth="2" />
         <rect x={p2.x - 8} y={p2.y - 13} width="16" height="26" rx="3.5" fill="#fff" stroke="#1c1c1e" strokeWidth="2" />
@@ -59,8 +59,8 @@ export function MoundMap({ throws }: { throws: 'R' | 'L' }) {
           <g fontWeight={600} fill="#fff">
             <Mark x={X(p1.x)} y={p1.y + 28} n={1} r={9} />
             <Mark x={X(p2.x)} y={p2.y - 24} n={2} r={9} />
-            <text x={(X(p1.x) + X(land.x)) / 2} y={land.y - 7} textAnchor="middle" fontSize="11">
-              10 ft
+            <text x={(X(p1.x) + X(rx)) / 2} y={p1.y - 6} textAnchor="middle" fontSize="11">
+              13 ft
             </text>
             <text x={X(p2.x) + (flip ? -7 : 7)} y={(p2.y + ry) / 2 + 7} textAnchor={flip ? 'end' : 'start'} fontSize="11">
               5 ft
@@ -68,7 +68,10 @@ export function MoundMap({ throws }: { throws: 'R' | 'L' }) {
             <text x={X(rx) + (flip ? -16 : 16)} y={ry + 4} textAnchor={flip ? 'end' : 'start'} fontSize="11">
               Rubber
             </text>
-            <text x={X(land.x) + (flip ? -10 : 10)} y={land.y + 4} textAnchor={flip ? 'end' : 'start'} fontSize="11">
+            <text x={X(rx) + (flip ? -10 : 10)} y={p1.y + 3} textAnchor={flip ? 'end' : 'start'} fontSize="11">
+              3 ft
+            </text>
+            <text x={X(land.x) + (flip ? -10 : 10)} y={land.y + 7} textAnchor={flip ? 'end' : 'start'} fontSize="11">
               Landing
             </text>
             <text x={X(rx)} y="240" textAnchor="middle" fontSize="11">

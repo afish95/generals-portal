@@ -62,6 +62,7 @@ export default function MechViewer({ athleteId, athleteName, initialId, onClose 
           {(list || []).map((c) => (
             <button key={c.id} type="button" onClick={() => setId(c.id)} className={`shrink-0 px-3 h-8 rounded-full text-xs font-black cursor-pointer ${c.id === id ? 'bg-white text-[#1746b8]' : 'bg-white/15'}`}>
               {fmtDate(c.created_at)}
+              {c.extras?.pitch_type ? ` · ${c.extras.pitch_type}` : ''}
             </button>
           ))}
         </div>
