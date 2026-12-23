@@ -7,7 +7,7 @@ import { POWER_TIERS, SCORED, SIZED, TEST, WATTS_PER_INCH, buildReport, fmtHeigh
 import HowScoresWork from './HowScoresWork'
 import { ordinal } from '@/lib/rank'
 import { localDate } from '@/lib/training'
-import { useTrendLines, type Pt } from './useTrendLines'
+import { useTrendLines, type Lines, type Pt } from './useTrendLines'
 
 /** Green = top third of the program, no color = middle third, red = bottom third */
 const BAR: Record<Third, string> = { top: 'bg-emerald-600', middle: 'bg-slate-400', bottom: 'bg-red-600' }
@@ -29,7 +29,7 @@ function ScoreKey() {
   )
 }
 
-export type ReportProps = { athleteId: string; combineId: number; name: string; grad: number | null; position: string | null; title: string; dates: string; best: Best[]; scores: Score[]; /** his best on each test in earlier combines */ last?: Map<string, number> }
+export type ReportProps = { athleteId: string; combineId: number; name: string; grad: number | null; position: string | null; title: string; dates: string; best: Best[]; scores: Score[]; /** his best on each test in earlier combines */ last?: Map<string, number>; /** sample players bring their own velo and weight history */ lines?: Lines }
 
 /** The report in a pop-up (coaches) */
 export default function CombineReport({ onClose, ...p }: ReportProps & { onClose: () => void }) {
@@ -46,7 +46,8 @@ export default function CombineReport({ onClose, ...p }: ReportProps & { onClose
 /** The combine report card. `page` = one printed letter page; otherwise the same sections stacked for a phone. */
 export function ReportCard({ page = false, ...p }: ReportProps & { page?: boolean }) {
   const rep = buildReport(p.best, p.scores)
-  const lines = useTrendLines(p.athleteId, p.position, localDate())
+  const logged = useTrendLines(p.lines ? null : p.athleteId, p.position, localDate())
+  const lines = p.lines ?? logged
   const val = (k: TestKey) => p.best.find((r) => r.test === k)?.value ?? null
   const tested = rep.ranked
   const top = tested.filter((t) => third(t.s!.team_rank, t.s!.team_n) === 'top').length
