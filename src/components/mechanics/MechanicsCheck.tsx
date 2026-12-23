@@ -23,6 +23,8 @@ import {
   packClip,
   planWhy,
   sideMetrics,
+  PITCH_TYPES,
+  type PitchType,
   sides,
   summarize,
   type Clip,
@@ -74,6 +76,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
   const [saved, setSaved] = useState(false)
   const [confirmX, setConfirmX] = useState(false)
   const [velo, setVelo] = useState('')
+  const [pitch, setPitch] = useState<PitchType>('FB')
   const [cal, setCal] = useState<Partial<Record<keyof Metrics, number>>>({})
   useEffect(() => {
     createClient()
@@ -117,6 +120,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     setResult(null)
     setSaved(false)
     setVelo('')
+    setPitch('FB')
     setErr(null)
     setStep('front')
   }
@@ -404,6 +408,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
         tilt_br: so.tilt_br,
         knee_fp: so.knee_fp,
         velo: Number(velo) >= 30 && Number(velo) <= 105 ? Number(velo) : undefined,
+        pitch_type: pitch,
         quality: gradeCheck(metrics, c, { side: e.side, front: eFront }, slowFixed),
         cal: Object.keys(calUsed).length ? calUsed : undefined,
         raw: { cog_velo: so.cog_velo ?? null, shoulder_abd_fp: fo.shoulder_abd_fp ?? null, stride: so.stride ?? null, knee_ext: so.knee_ext ?? null, torso_tilt_fp: so.torso_tilt_fp ?? null, side_bend_fp: fo.side_bend_fp ?? null, pkh_br: so.pkh_br ?? null },
@@ -571,10 +576,10 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
               <Row n={4} title="Phone at hip height, level" />
             </Group>
             <Group label="Phone">
-              <Row title="Distance" value="10 ft from landing spot" />
-              <Row title="Spot" value="Square to the landing spot" />
-              <Row title="Hold" value="Sideways" />
-              <Row title="Zoom" value="1× · 0.5× if he doesn’t fit" />
+              <Row title="Distance" value="13 ft from the mound’s center line" />
+              <Row title="Spot" value="3 ft toward home from the rubber" />
+              <Row title="Hold" value="Sideways, hip high (about 3.5 ft)" />
+              <Row title="Zoom" value="1× · 0.5× only if space is tight" />
             </Group>
             <Foot>Keep teammates out of the shot. Use a tripod or lean the phone on something so it doesn't move. Example: set faded over foot plant{throws === 'L' ? ', righty shown' : ''}.</Foot>
           </>
@@ -625,6 +630,16 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
                   className="w-24 h-10 rounded-lg bg-[#f2f2f7] text-[17px] font-semibold text-center"
                 />
               </label>
+              <div className="flex items-center gap-3 bg-white rounded-xl px-4 py-2 mb-2">
+                <span className="flex-1 text-base">Pitch type</span>
+                <div role="radiogroup" aria-label="Pitch type" className="flex w-[196px] p-0.5 rounded-[9px] bg-[#e3e3e8]">
+                  {PITCH_TYPES.map(([k, name]) => (
+                    <button key={k} type="button" role="radio" aria-checked={pitch === k} aria-label={name} onClick={() => setPitch(k)} className={`flex-1 h-9 rounded-[7px] text-[13px] font-semibold cursor-pointer ${pitch === k ? 'bg-white shadow-sm' : ''}`}>
+                      {k}
+                    </button>
+                  ))}
+                </div>
+              </div>
               {(side || front) && (
                 <div className="bg-white rounded-xl overflow-hidden divide-y divide-[#d1d1d6]/70 [&>*]:ml-4 mb-2">
                   {(['side', 'front'] as const).map((k) => {

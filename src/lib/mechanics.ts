@@ -719,13 +719,19 @@ export const KEY_LEGEND = 'FP = foot plant · BR = ball release · PKH = peak kn
 // ---- A finished check (what's shown on the report and saved) ----
 /** Saved skeleton: per frame [t, x0, y0, x1, y1, …] with x/y as 0–1 of the frame; world [x,y,z,…] in meters (side only) */
 export type SavedClip = { w: number; h: number; ev: Events; f: number[][]; world?: number[][] }
+/** Which pitch was filmed. Older checks have none and count as fastballs. */
+export type PitchType = 'FB' | 'SL' | 'CB' | 'CH'
+export const PITCH_TYPES: [PitchType, string][] = [['FB', 'Fastball'], ['SL', 'Slider'], ['CB', 'Curveball'], ['CH', 'Changeup']]
+/** Velo trends and the ceiling are about fastball velo, so a slower pitch must not read as lost velo */
+export const isFastball = (x: { pitch_type?: PitchType } | null | undefined) => (x?.pitch_type ?? 'FB') === 'FB'
+
 export type MechResult = {
   id?: number
   created_at?: string
   height_in: number
   throws: 'R' | 'L'
   metrics: Metrics
-  extras: { pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; stride_dir?: number; pelvis_tilt?: number; forearm?: number; hand_above?: boolean; foot_flat?: boolean; tilt_pkh?: number; tilt_br?: number; knee_fp?: number; missing?: Partial<Record<Bucket, string>>; velo?: number; quality?: Quality; cal?: Partial<Record<MetricKey, number>>; raw?: Record<string, number | null> }
+  extras: { pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; stride_dir?: number; pelvis_tilt?: number; forearm?: number; hand_above?: boolean; foot_flat?: boolean; tilt_pkh?: number; tilt_br?: number; knee_fp?: number; missing?: Partial<Record<Bucket, string>>; velo?: number; pitch_type?: PitchType; quality?: Quality; cal?: Partial<Record<MetricKey, number>>; raw?: Record<string, number | null> }
   /** names picked when it was saved; the report rebuilds the full plan from the numbers (mechPlan.ts) */
   drills: { name: string; score: number }[]
   skeleton?: { side?: SavedClip; front?: SavedClip }
@@ -994,7 +1000,7 @@ export function dayPoints(rows: { created_at: string; metrics: Metrics; extras: 
         const v = median(rs.map((r) => r.metrics?.[m.key]).filter((x): x is number => x != null))
         if (v != null) metrics[m.key] = v
       })
-      const velo = median(rs.map((r) => r.extras?.velo).filter((x): x is number => x != null))
+      const velo = median(rs.filter((r) => isFastball(r.extras)).map((r) => r.extras?.velo).filter((x): x is number => x != null))
       const mph = bucketResults(metrics).reduce((a, b) => a + (b.measured ? b.mph : 0), 0)
       return { day, n: rs.length, metrics, velo, mph }
     })
