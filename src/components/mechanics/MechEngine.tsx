@@ -19,7 +19,7 @@ const NEED_STYLE: Record<NeedKind, string> = {
 const LAB: Record<string, Partial<Record<MetricKey, number>>> = {
   'cooper yudhishthu': { stride: 81, knee_ext: 16, torso_tilt_mer: 29, side_bend_mer: 17, cog_velo: 3.05, cog_pkh: 0.26 },
   'jake fisher': { stride: 82, knee_ext: 5, torso_tilt_mer: 25, side_bend_mer: 25, cog_velo: 3.07, cog_pkh: 0.37 },
-  'jinki tomita': { stride: 86, knee_ext: 26, side_bend_mer: 20, torso_tilt_fp: -5, cog_pkh: 0 },
+  'jinki tomita': { stride: 87, knee_ext: 26, side_bend_mer: 20, torso_tilt_fp: -5, torso_tilt_mer: 35, cog_velo: 3.32, cog_pkh: 0 },
 }
 const CAL_KEYS: MetricKey[] = ['stride', 'knee_ext', 'torso_tilt_fp', 'torso_tilt_mer', 'cog_velo', 'cog_pkh']
 

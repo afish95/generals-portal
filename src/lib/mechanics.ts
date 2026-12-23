@@ -34,8 +34,8 @@ export const METRICS: MetricDef[] = [
   { key: 'torso_tilt_fp', bucket: 'Posture', name: 'Torso Forward Tilt · FP', def: 'Torso lean toward home from vertical', unit: '°', elite: 1, per1: 8.7, dir: 'near', importance: 'Med', camera: 'side' },
   { key: 'torso_tilt_mer', bucket: 'Posture', name: 'Torso Forward Tilt · Layback', def: 'Torso lean toward home just before release', unit: '°', elite: 25, per1: 6.82, dir: 'more', importance: 'Med', camera: 'side' },
   { key: 'shoulder_abd_fp', bucket: 'Arm Action', name: 'Shoulder Abduction · FP', def: 'Elbow height vs. shoulder line', unit: '°', elite: 84, per1: 25.29, dir: 'near', importance: 'Low', camera: 'front' },
-  { key: 'cog_velo', bucket: 'CoG', name: 'Max CoG Velo', def: 'Hip speed into FP', unit: ' m/s', elite: 2.72, per1: 0.35, dir: 'more', importance: 'Med', camera: 'side' },
-  { key: 'cog_pkh', bucket: 'CoG', name: 'CoG Velo · PKH', def: 'Hip speed toward home at peak knee height', unit: ' m/s', elite: 0.33, per1: 0.16, dir: 'more', importance: 'Med', camera: 'side' },
+  { key: 'cog_velo', bucket: 'CoG', name: 'Max CoG Velo', def: 'Whole-body speed into FP', unit: ' m/s', elite: 2.72, per1: 0.35, dir: 'more', importance: 'Med', camera: 'side' },
+  { key: 'cog_pkh', bucket: 'CoG', name: 'CoG Velo · PKH', def: 'Whole-body speed toward home at peak knee height', unit: ' m/s', elite: 0.33, per1: 0.16, dir: 'more', importance: 'Med', camera: 'side' },
   { key: 'stride', bucket: 'Block', name: 'Stride Length', def: 'Rubber to lead ankle, % of height', unit: '%', elite: 78, per1: 7, dir: 'more', importance: 'High', camera: 'side' },
   { key: 'knee_ext', bucket: 'Block', name: 'Lead Knee Extension', def: 'Knee straightening, FP → BR', unit: '°', elite: 10, per1: 7.15, dir: 'more', importance: 'High', camera: 'side' },
 ]
@@ -155,6 +155,37 @@ const pctl = (xs: number[], q: number) => {
   return a.length ? a[Math.min(a.length - 1, Math.max(0, Math.round(q * (a.length - 1))))] : NaN
 }
 const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y)
+
+/** Leg + trunk length as a share of standing height, the way the tracker draws it from the side (3 pitchers vs. the motion lab, Aug 2025 clips) */
+const SEG_SHARE = 0.748
+/** Leg + trunk length in px, 85th percentile through leg lift. Doesn't shrink when he starts in a crouch. */
+function segsPx(c: Clip, pkhIdx: number) {
+  return pctl(
+    c.frames.slice(0, Math.max(3, pkhIdx) + 1).map((f) => {
+      const leg = (h: number, k: number, a: number) => dist(f.p[ki(h)], f.p[ki(k)]) + dist(f.p[ki(k)], f.p[ki(a)])
+      return Math.max(leg(23, 25, 27), leg(24, 26, 28)) + dist(shMid(f), hipMid(f))
+    }),
+    0.85,
+  )
+}
+/** Height in px used to size measurements: standing height, or leg + trunk length when he never stands tall in the clip */
+export function bodySizePx(c: Clip, pkhIdx: number) {
+  const seg = segsPx(c, pkhIdx) / SEG_SHARE
+  return Math.max(clipHeightPx(c, pkhIdx), isFinite(seg) ? seg : 0)
+}
+/**
+ * Center of mass, left to right, in px: each body part weighted by its share of body mass (Dempster/Winter).
+ * The lab measures this, not the hips; hips alone read 0.5 to 0.9 m/s slow on all three lab pitchers.
+ */
+export function comX(f: Frame) {
+  const x = (k: number) => f.p[ki(k)].x
+  const m = (a: number, b: number) => (x(a) + x(b)) / 2
+  const hip = m(23, 24)
+  const sh = m(11, 12)
+  const el = m(13, 14)
+  const kn = m(25, 26)
+  return 0.497 * (0.5 * hip + 0.5 * sh) + 0.081 * x(0) + 0.056 * (0.564 * sh + 0.436 * el) + 0.044 * (0.4 * el + 0.6 * m(15, 16)) + 0.2 * (0.567 * hip + 0.433 * kn) + 0.122 * (0.4 * kn + 0.6 * m(27, 28))
+}
 
 /**
  * Standing height in px from the whole windup, not one frame: 85th percentile of nose-to-ankle height up to leg lift.
@@ -329,8 +360,10 @@ export function rubberPoint(F: Frame[], ev: Events, s: Side): { x: number; y: nu
   const use = win.length ? win : [F[ev.pkh]]
   return { x: pctl(use.map((f) => f.p[s.back.an].x), 0.5), y: pctl(use.map((f) => f.p[s.back.an].y), 0.5) }
 }
-/** Stride so far in a frame, % of height: rubber to lead ankle, straight line (follows the mound's slope) */
-export const strideAt = (f: Frame, rubber: { x: number; y: number }, s: Side, Hpx: number) => (Math.hypot(f.p[s.lead.an].x - rubber.x, f.p[s.lead.an].y - rubber.y) / Hpx) * 100
+/** Our rubber-to-ankle distance reads this much longer than the lab's stride (3 pitchers: 9.0, 7.1, 6.3 points) */
+const STRIDE_LAB = 7.5
+/** Stride so far in a frame, % of height, on the lab's scale: rubber to lead ankle, straight line (follows the mound's slope) */
+export const strideAt = (f: Frame, rubber: { x: number; y: number }, s: Side, Hpx: number) => Math.max(0, (Math.hypot(f.p[s.lead.an].x - rubber.x, f.p[s.lead.an].y - rubber.y) / Hpx) * 100 - STRIDE_LAB)
 
 /** Speed of a joint in px/s at each frame, over the frames on either side */
 const speedOf = (F: Frame[], k: number) =>
@@ -571,44 +604,44 @@ export function sideMetrics(c: Clip, ev: Events, s: Side, heightIn: number): Sid
   const br = F[ev.br]
   const pkh = F[ev.pkh]
   const dirX: 1 | -1 = fp.p[s.lead.an].x >= fp.p[s.back.an].x ? 1 : -1
-  const Hpx = clipHeightPx(c, ev.pkh)
+  const Hpx = bodySizePx(c, ev.pkh)
   const rubber = rubberPoint(F, ev, s)
   const pxPerIn = Hpx / heightIn
   const knee = (f: Frame) => angle(f.p[s.lead.hip], f.p[s.lead.kn], f.p[s.lead.an])
   const kneeFp = steady(F, ev.fp, knee)
   const kneeBr = steady(F, ev.br, knee)
   const tilt = (i: number) => steady(F, i, (f) => torsoLean(f, dirX))
-  // Max CoG velo ≈ fastest hip-center speed toward home between PKH and FP.
-  // The hip dots jitter a few pixels frame to frame, so smooth the track (5-frame average)
-  // and measure over ~0.1 s windows instead of single frames.
+  // Max CoG velo = fastest center-of-mass speed toward home between PKH and FP.
+  // The dots jitter a few pixels frame to frame, so smooth the track (5-frame average)
+  // and measure over ~0.05 s windows instead of single frames (0.1 s flattens the peak).
   const mPerPx = (heightIn * 0.0254) / Hpx
   const hx = F.map((_, i) => {
     let sum = 0
     let n = 0
     for (let k = Math.max(0, i - 2); k <= Math.min(F.length - 1, i + 2); k++) {
-      sum += hipMid(F[k]).x
+      sum += comX(F[k])
       n++
     }
     return sum / n
   })
   // A sudden hip jump (tracker slipping to someone else for a frame) isn't real speed: skip windows that contain one,
-  // and take the 90th percentile of the windows instead of the single fastest.
+  // and take the 95th percentile of the windows instead of the single fastest.
   const jumpPx = Hpx * 0.06
   const jump = F.map((_, i) => (i > 0 ? Math.abs(hipMid(F[i]).x - hipMid(F[i - 1]).x) > jumpPx : false))
   const speeds: number[] = []
   for (let i = ev.pkh; i <= ev.fp; i++) {
     let j = i
     let bad = false
-    while (j < ev.fp && F[j].t - F[i].t < 0.1) {
+    while (j < ev.fp && F[j].t - F[i].t < 0.05) {
       j++
       if (jump[j]) bad = true
     }
     const dt = F[j].t - F[i].t
-    if (dt >= 0.06 && !bad) speeds.push((Math.abs(hx[j] - hx[i]) * mPerPx) / dt)
+    if (dt >= 0.045 && !bad) speeds.push((Math.abs(hx[j] - hx[i]) * mPerPx) / dt)
   }
   speeds.sort((a, b) => a - b)
-  const vmax = speeds.length ? speeds[Math.min(speeds.length - 1, Math.floor(speeds.length * 0.9))] : 0
-  // Hip speed toward home right at peak knee height (±0.05 s, smoothed track)
+  const vmax = speeds.length ? speeds[Math.min(speeds.length - 1, Math.floor(speeds.length * 0.95))] : 0
+  // Center-of-mass speed toward home right at peak knee height (±0.05 s, smoothed track)
   let pa = ev.pkh
   let pb = ev.pkh
   while (pa > 0 && F[ev.pkh].t - F[pa].t < 0.05) pa--
@@ -869,7 +902,7 @@ export const BUCKET_INFO: Record<Bucket, { what: string; why: string; weight: st
   CoG: {
     what: 'How fast the body moves down the mound from leg lift to foot plant (center of gravity speed), and how quickly it gets there.',
     why: 'Momentum built down the mound is energy the front leg turns into arm speed. 90 mph pitchers are already moving at the top of the leg lift instead of pausing, and get from leg lift to release in about 0.67–0.83 seconds.',
-    weight: '#4 of the 5 areas for velo. How hard the body stops at foot plant is high importance but needs a lab. The app measures top hip speed and hip speed at peak knee height (both medium).',
+    weight: '#4 of the 5 areas for velo. How hard the body stops at foot plant is high importance but needs a lab. The app measures top body speed and body speed at peak knee height (both medium).',
   },
   Block: {
     what: 'How the front leg lands and firms up: stride length (rubber to front ankle, as a % of height) and how much the front knee straightens from foot plant to release.',
@@ -887,8 +920,8 @@ export const METRIC_INFO: Record<MetricKey, { how: string; why: string; rank?: n
   torso_tilt_mer: { rank: 6, how: 'Angle of the hips-to-shoulders line vs. straight up, about 0.03 s before release (when the arm is laid back), from Phone Location #1. Positive = leaning toward home.', why: 'Between landing and layback, the front leg braces, the chest turns and the arm lays back. Forward tilt here is a result of that turn, not something to lean into. Train what comes before it.' },
   side_bend_mer: { rank: 8, how: 'Torso lean to the glove side about 0.03 s before release, from Phone Location #2.', why: 'Side bend goes with arm slot and comes from the turn. 90 mph pitchers average around 23°. It’s a result, so don’t lean on purpose: extra side bend is tied to more arm stress.' },
   shoulder_abd_fp: { rank: 17, how: 'Angle between the torso line and the throwing upper arm at foot plant, from Phone Location #2. About 90° = elbow level with the shoulders.', why: 'An elbow near shoulder height at foot plant keeps the arm on time. Too low (arm drag) makes the arm late; too high strains the shoulder.' },
-  cog_pkh: { rank: 12, how: 'Speed of the mid-hip point toward home right at peak knee height, from Phone Location #1, sized by his height.', why: '90 mph pitchers are already moving toward home at the top of the leg lift instead of pausing. Stopping at the top throws away momentum.' },
-  cog_velo: { rank: 13, how: 'Fastest the mid-hip point moves toward home between leg lift and foot plant, from Phone Location #1, sized by his height.', why: 'More speed down the mound is more energy for the front leg to turn into arm speed.' },
+  cog_pkh: { rank: 12, how: 'Speed of the whole body (every part weighted by its share of body weight) toward home right at peak knee height, from Phone Location #1, sized by his height.', why: '90 mph pitchers are already moving toward home at the top of the leg lift instead of pausing. Stopping at the top throws away momentum.' },
+  cog_velo: { rank: 13, how: 'Fastest the whole body (every part weighted by its share of body weight) moves toward home between leg lift and foot plant, from Phone Location #1, sized by his height.', why: 'More speed down the mound is more energy for the front leg to turn into arm speed.' },
   stride: { rank: 5, how: 'Distance from the back ankle at the rubber to the front ankle at foot plant, as a % of his height, from Phone Location #1.', why: 'A longer stride gives the body more distance to build speed and puts the release closer to home. It’s the most accurate measurement on phone video.' },
   knee_ext: { rank: 9, how: 'Front-knee angle at release minus the angle at foot plant, from Phone Location #1. Positive = the knee straightened; negative = it kept bending.', why: 'A front knee that firms up and straightens stops the lower body so the torso and arm whip over it. A knee that keeps bending leaks that energy.' },
 }

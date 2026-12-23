@@ -73,7 +73,7 @@ export default function MechProgress({ athleteId }: { athleteId: string }) {
               return (
                 <div key={m.key} className="flex items-center gap-2.5 py-2">
                   <div className="flex-1 min-w-0">
-                    <div className="text-[13px] font-extrabold truncate">{m.name}</div>
+                    <div className="text-[13px] font-extrabold leading-tight">{m.name}</div>
                     <span className={`inline-block mt-0.5 px-1.5 py-px rounded-md text-[10px] font-black ${st.cls}`}>{st.label}</span>
                   </div>
                   <svg viewBox="0 0 60 24" className="w-16 h-6 shrink-0" aria-hidden="true">
@@ -94,7 +94,7 @@ export default function MechProgress({ athleteId }: { athleteId: string }) {
             })}
           </div>
           <p className="mt-1.5 text-[10px] font-semibold text-slate-500">
-            {short(first.day)} → {short(last.day)} · Real gain/drop = beats phone error (±{MDC.stride}% stride, ±{MDC.knee_ext}° angles, ±{MDC.cog_velo} m/s hips) on the last 2 days · dashed = 90 mph avg
+            {short(first.day)} → {short(last.day)} · Real gain/drop = beats phone error (±{MDC.stride}% stride, ±{MDC.knee_ext}° angles, ±{MDC.cog_velo} m/s body speed) on the last 2 days · dashed = 90 mph avg
           </p>
         </>
       )}

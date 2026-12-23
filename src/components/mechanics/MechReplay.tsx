@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCw } from 'lucide-react'
 import { CloseX } from '@/components/ui'
 import { paintMoment } from '@/lib/pose'
-import { BUCKETS, KEY_LEGEND, angle, cleanAndFilterClip, clipHeightPx, hipMid, ki, merIndex, rubberPoint, shMid, sides, steady, strideAt, torsoLean, type Clip, type Events } from '@/lib/mechanics'
+import { BUCKETS, KEY_LEGEND, angle, bodySizePx, cleanAndFilterClip, comX, hipMid, ki, merIndex, rubberPoint, shMid, sides, steady, strideAt, torsoLean, type Clip, type Events } from '@/lib/mechanics'
 import { buildScene, type Scene, type V3 } from '@/lib/mechScene'
 
 const COL = Object.fromEntries(BUCKETS.map((b) => [b.name, b.color])) as Record<string, string>
@@ -23,7 +23,7 @@ const CARDS: { key: Card; name: string; cam: 'side' | 'front'; avg: string }[] =
   { key: 'knee', name: 'Front Knee', cam: 'side', avg: 'Straightens 10° FP → BR' },
   { key: 'stride', name: 'Stride', cam: 'side', avg: '78% of height' },
   { key: 'elbow', name: 'Elbow Height', cam: 'front', avg: 'FP 84°' },
-  { key: 'hips', name: 'Hip Speed', cam: 'side', avg: 'PKH 0.33 · Max 2.72 m/s' },
+  { key: 'hips', name: 'Body Speed', cam: 'side', avg: 'PKH 0.33 · Max 2.72 m/s' },
 ]
 
 /** 3D replay of the side clip (MediaPipe world joints + hip travel), with a video + skeleton view while the clip is still on this phone. */
@@ -94,7 +94,7 @@ export default function MechReplay({
   // ---- Measurement cards: live values on every frame, drawn on the figure ----
   const dirX: 1 | -1 = F[ev.fp].p[s.lead.an].x >= F[ev.fp].p[s.back.an].x ? 1 : -1
   const gloveX: 1 | -1 = throws === 'R' ? -1 : 1 // behind view
-  const H0 = clipHeightPx(clip, ev.pkh)
+  const H0 = bodySizePx(clip, ev.pkh)
   const mPerPx = (heightIn * 0.0254) / H0
   const rubber = rubberPoint(F, ev, s)
   const merIdx = merIndex(F, ev)
@@ -108,7 +108,7 @@ export default function MechReplay({
       const a = Math.max(0, k - 3)
       const b = Math.min(F2.length - 1, k + 3)
       const dt = F2[b].t - F2[a].t
-      return dt > 0 ? ((hipMid(F2[b]).x - hipMid(F2[a]).x) * dirX * mPerPx) / dt : null
+      return dt > 0 ? ((comX(F2[b]) - comX(F2[a])) * dirX * mPerPx) / dt : null
     }
     if (!B2) return null
     const gi = frontAt(k)
@@ -404,7 +404,6 @@ export default function MechReplay({
       <div className="relative mx-3.5 rounded-2xl overflow-hidden bg-slate-900" style={{ height: 'min(56vh, 440px)' }}>
         {src && <canvas ref={vcv} className="absolute inset-0 w-full h-full object-contain" aria-hidden="true" />}
         {src && <div className="absolute right-3 top-3 px-2.5 py-1 rounded-full bg-black/60 text-[11px] font-extrabold">{mode === 'side' ? 'Phone Location #1 · Chest Side' : 'Phone Location #2 · Behind'}</div>}
-        {!videos?.side && !videos?.front && mode === '3d' && <div className="absolute left-3 bottom-14 text-[10px] font-semibold text-slate-400">Videos stay on the phone that filmed them, so saved reports replay the skeleton only.</div>}
         <canvas ref={cv} className="absolute inset-0 w-full h-full touch-none" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={() => (drag.current = null)} onPointerCancel={() => (drag.current = null)} />
         <div className="absolute left-3 top-3 px-2.5 py-1 rounded-full bg-black/60 text-xs font-black">{i === ev.pkh ? 'PKH' : i === ev.fp ? 'FP' : i === ev.br ? 'BR' : `${(F[i].t - F[0].t).toFixed(2)} s`}</div>
         {mode === '3d' && (
@@ -422,6 +421,7 @@ export default function MechReplay({
           </>
         )}
       </div>
+      {!videos?.side && !videos?.front && mode === '3d' && <div className="mx-4 mt-2 text-[11px] font-semibold text-slate-400">Videos stay on the phone that filmed them, so saved reports replay the skeleton only.</div>}
       <div className="mx-3.5 mt-3.5">
         <div className="relative h-9">
           <input type="range" min={0} max={F.length - 1} value={i} onChange={(e) => jump(Number(e.target.value))} aria-label="Frame" className="absolute inset-x-0 top-3 w-full accent-white" />
