@@ -1,6 +1,7 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useRef } from 'react'
+import { usePageLock } from '@/lib/usePageLock'
 import { createPortal } from 'react-dom'
 import { ChevronDown, Info, PlayCircle } from 'lucide-react'
 import { CloseX } from '@/components/ui'
@@ -53,6 +54,8 @@ export function WarmupInfo({ test, best, bodyWeight }: { test: TestKey; /** his 
 }
 
 function WarmupSheet({ test, best, bodyWeight, onClose }: { test: TestKey; best?: number | null; bodyWeight?: number | null; onClose: () => void }) {
+  const page = useRef<HTMLDivElement>(null)
+  usePageLock(page, { hideApp: false })
   const chin = test === 'chinups'
   const [est, setEst] = useState(best != null && (best > 0 || chin) ? String(best) : '')
   const [bw, setBw] = useState(bodyWeight ? String(bodyWeight) : '')
@@ -68,7 +71,7 @@ function WarmupSheet({ test, best, bodyWeight, onClose }: { test: TestKey; best?
     return add > 0 ? `+${add} lb` : 'Body weight'
   }
   return (
-    <div className="gen-dim-in fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-black/40" onClick={onClose}>
+    <div ref={page} className="gen-page gen-dim-in fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-black/40" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label={`Warm up for ${TEST[test].name}`} className="gen-wipe-up w-full max-w-md max-h-[92dvh] overflow-y-auto overscroll-contain bg-white text-slate-900 rounded-t-3xl sm:rounded-3xl p-5 pb-[calc(env(safe-area-inset-bottom)+20px)] space-y-3" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start gap-2">
           <div className="flex-1 min-w-0">

@@ -350,6 +350,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     // Size the spacer so the page starts right where the header ends on screen. Measuring the header's own height
     // double-counted the iPhone status bar area on some phones (the page already starts below it there), which left a big gap.
     const measure = () => {
+      if (document.body.style.position === 'fixed') return // pinned under a full-screen page
       const sp = spacerRef.current
       const bottom = el.getBoundingClientRect().bottom
       if (!sp) return setHeadH(el.offsetHeight)

@@ -428,8 +428,8 @@ export default function MechReplay({
   }
 
   return (
-    <div className="fixed inset-0 z-[75] bg-[#0b1020] text-white flex flex-col overflow-y-auto">
-      <div className="flex items-center px-4 pt-4 pb-2.5" style={{ paddingTop: 'max(16px, env(safe-area-inset-top))' }}>
+    <div className="gen-page fixed inset-0 z-[75] bg-[#0b1020] text-white flex flex-col overflow-y-auto">
+      <div className="sticky top-0 z-30 bg-[#0b1020] flex items-center px-4 pt-4 pb-2.5" style={{ paddingTop: 'max(16px, env(safe-area-inset-top))' }}>
         <div className="flex-1">
           <div className="text-[11px] font-extrabold tracking-wider text-blue-300">MECHANICS CHECK</div>
           <div className="text-2xl font-black">Replay</div>
