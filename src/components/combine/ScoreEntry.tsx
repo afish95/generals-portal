@@ -33,7 +33,7 @@ export default function ScoreEntry({ info, title, sub, test, row, best, last, lo
   return (
     <div className="py-2 flex items-center gap-2">
       <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-0.5 text-sm font-extrabold text-slate-900"><span className="min-w-0 truncate">{title}</span>{info}</div>
+        <div className="flex items-center gap-0.5 text-sm font-extrabold text-slate-900"><span className="min-w-0 leading-tight">{title}</span>{info}</div>
         <div className={`text-[11px] font-semibold ${msg ? 'text-red-600' : 'text-slate-500'}`} role={msg ? 'alert' : undefined}>
           {msg ?? ([locked && 'Entered by a coach', confirm && 'Player entered', older].filter(Boolean).join(' · ') || sub)}
         </div>
