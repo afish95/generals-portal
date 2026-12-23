@@ -264,7 +264,7 @@ function Station({ test, setTest, players, byKey, onDay, last, save }: { test: T
   )
 }
 
-const COL = { power: 'Power', lifts: 'Lifts', speed: 'Speed' }
+const COL = { power: 'Power', lifts: 'Strength', speed: 'Speed' }
 function Results({ players, bestOf, scoresOf, onOpen }: { players: CPlayer[]; bestOf: (id: string) => Best[]; scoresOf: (id: string) => Score[]; onOpen: (id: string) => void }) {
   const rows = players
     .map((p) => {
@@ -281,7 +281,7 @@ function Results({ players, bestOf, scoresOf, onOpen }: { players: CPlayer[]; be
       <div className="flex items-end gap-1 pb-1.5 border-b border-slate-100 text-[10px] font-extrabold text-slate-500">
         <span className="w-6">#</span>
         <span className="flex-1">Player</span>
-        {CATS.map((c) => <span key={c.key} className="w-11 text-center">{COL[c.key]}<br />{c.weight}%</span>)}
+        {CATS.map((c) => <span key={c.key} className="w-12 text-center">{COL[c.key]}<br />{c.weight}%</span>)}
         <span className="w-11 text-right">Score</span>
       </div>
       {!rows.length && <p className="text-xs font-semibold text-slate-500 py-3">No scores yet. A test starts scoring once 5 players have done it.</p>}
@@ -295,7 +295,7 @@ function Results({ players, bestOf, scoresOf, onOpen }: { players: CPlayer[]; be
                 <span className="block text-[11px] font-semibold text-slate-500">{[p.grad_year, `${rep.done}/${SCORED} tests`].filter(Boolean).join(' · ')}</span>
                 {check.length > 0 && <span className="block text-[11px] font-bold text-[#1746b8]">Double-check: {check.map((t) => `${TEST[t.test].short} ${fmtValue(t.test, t.value as number)}`).join(', ')}</span>}
               </span>
-              {rep.cats.map((c) => <span key={c.key} className={`w-11 text-center text-sm font-extrabold tabular-nums ${c.score == null ? 'text-slate-300' : scoreInk(c.score)}`}>{c.score ?? '–'}</span>)}
+              {rep.cats.map((c) => <span key={c.key} className={`w-12 text-center text-sm font-extrabold tabular-nums ${c.score == null ? 'text-slate-300' : scoreInk(c.score)}`}>{c.score ?? '–'}</span>)}
               <span className={`w-11 text-right text-xl font-black tabular-nums ${rep.score == null ? 'text-slate-300' : scoreInk(rep.score)}`}>{rep.score ?? '–'}</span>
             </button>
           </li>

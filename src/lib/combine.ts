@@ -24,7 +24,7 @@ export const TESTS: Test[] = [
 export const TEST = Object.fromEntries(TESTS.map((t) => [t.key, t])) as Record<TestKey, Test>
 export const CATS: { key: Cat; name: string; weight: number }[] = [
   { key: 'power', name: 'Power', weight: 40 },
-  { key: 'lifts', name: 'Lifts', weight: 40 },
+  { key: 'lifts', name: 'Strength', weight: 40 },
   { key: 'speed', name: 'Speed', weight: 20 },
 ]
 export type Raw = { combine_id: number; athlete_id: string; test: TestKey; value: number | null; form_only: boolean; tested_on: string; entered_by?: string | null }
