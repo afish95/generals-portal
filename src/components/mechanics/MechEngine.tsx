@@ -21,7 +21,7 @@ const LAB: Record<string, Partial<Record<MetricKey, number>>> = {
   'jake fisher': { stride: 82, knee_ext: 5, torso_tilt_mer: 25, side_bend_mer: 25, cog_velo: 3.07, cog_pkh: 0.37 },
   'jinki tomita': { stride: 86, knee_ext: 26, side_bend_mer: 20, torso_tilt_fp: -5, cog_pkh: 0 },
 }
-const CAL_KEYS: MetricKey[] = ['stride', 'knee_ext', 'torso_tilt_fp', 'torso_tilt_mer', 'side_bend_mer', 'cog_velo', 'cog_pkh']
+const CAL_KEYS: MetricKey[] = ['stride', 'knee_ext', 'torso_tilt_fp', 'torso_tilt_mer', 'cog_velo', 'cog_pkh']
 
 /**
  * Coach view of the development engine: who needs you (retest due, real drop, C-quality, velo flat, stuck, new flag),

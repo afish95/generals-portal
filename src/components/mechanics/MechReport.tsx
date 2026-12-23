@@ -185,7 +185,7 @@ export default function MechReport({
               ) : (
                 <div className="text-sm font-extrabold">All measured areas: {mphLoss(total)} mph</div>
               )}
-              {v && fb ? <div className="mt-1.5 text-[11px] font-semibold text-blue-100">If the 9 measured mechanics reach the 90 mph avg (all areas {mphLoss(total)} mph). Not a lab ceiling.</div> : null}
+              {v && fb ? <div className="mt-1.5 text-[11px] font-semibold text-blue-100">If the {METRICS.length} graded mechanics reach the 90 mph avg (all areas {mphLoss(total)} mph). Not a lab ceiling.</div> : null}
             </div>
           )
         })()}
@@ -464,7 +464,7 @@ export default function MechReport({
             </span>
           </button>
         )}
-        <p className="text-[10px] font-semibold text-slate-500 text-center px-2">You / 90 mph avg · mph rounded to 0.5, good to about ±0.5 each · velo left counts only the 9 measured · rows without mph are checkpoints · {KEY_LEGEND}</p>
+        <p className="text-[10px] font-semibold text-slate-500 text-center px-2">You / 90 mph avg · mph rounded to 0.5, good to about ±0.5 each · velo left counts only the {METRICS.length} graded · rows without mph are checkpoints · {KEY_LEGEND}</p>
       </div>
 
     </div>
@@ -490,7 +490,7 @@ export function Spider({ scores, measured }: { scores: Record<string, number>; m
   return (
     <section className="bg-white rounded-2xl px-3.5 py-3">
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-black tracking-wider text-slate-600">MECHANICS SCORE · 9 OF 20 MEASURED</span>
+        <span className="text-[11px] font-black tracking-wider text-slate-600">MECHANICS SCORE · {METRICS.length} OF 20 GRADED</span>
         <span className="flex gap-2.5 text-[11px] font-extrabold text-slate-600">
           <span>
             <span className="inline-block w-3.5 h-[3px] bg-[#1746b8] align-[3px]" /> You
@@ -526,7 +526,7 @@ export function Spider({ scores, measured }: { scores: Record<string, number>; m
           </div>
         ))}
       </div>
-      <div className="text-[10px] font-semibold text-slate-500 text-center mt-1.5">100 = 90 mph avg · over 100 = better than the 90 mph avg · based on {measured ?? 9} of 9 measured</div>
+      <div className="text-[10px] font-semibold text-slate-500 text-center mt-1.5">100 = 90 mph avg · over 100 = better than the 90 mph avg · based on {measured ?? METRICS.length} of {METRICS.length} graded</div>
     </section>
   )
 }

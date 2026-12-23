@@ -435,7 +435,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
           ...(metrics.shoulder_abd_fp == null && {
             'Arm Action': fo.shoulder_abd_fp == null ? 'His throwing elbow wasn’t found at foot plant in Phone Location #2.' : `Elbow angle read ${Math.round(fo.shoulder_abd_fp)}°, which isn’t possible. Check the foot plant mark in Phone Location #2. Side bend was left out too, since it’s timed from the same mark.`,
           }),
-          ...(metrics.torso_tilt_fp == null && metrics.side_bend_fp == null && { Posture: 'His shoulders and hips weren’t clear at foot plant.' }),
+          ...(metrics.torso_tilt_fp == null && metrics.torso_tilt_mer == null && { Posture: 'His shoulders and hips weren’t clear at foot plant.' }),
           ...(metrics.stride == null && metrics.knee_ext == null && { Block: 'His front leg wasn’t clear at foot plant and release in Phone Location #1.' }),
         },
       },
