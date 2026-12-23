@@ -2,13 +2,13 @@
 
 import { CloseX } from '@/components/ui'
 import { useMemo, useState } from 'react'
-import { Copy as CopyIcon, EyeOff, Archive, ArchiveRestore, ChevronDown, ChevronRight, Folder as FolderIcon, FolderInput, FolderPlus, Inbox, Layers, Move, Pencil, PlayCircle, Plus, Search, Trash2 } from 'lucide-react'
+import { Copy as CopyIcon, EyeOff, Archive, ArchiveRestore, ChevronDown, ChevronRight, Folder as FolderIcon, FolderInput, FolderPlus, Inbox, Layers, Move, Pencil, PlayCircle, Plus, Search, Trash2, VideoOff } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { inputClass } from '@/components/ui'
 import { folderPath, subtree, type Folder, type FolderKind } from '@/lib/library'
 import ActionSheet from './ActionSheet'
 
-export type TreeItem = { id: number; name: string; folder_id: number | null; is_active: boolean; sub: string; video?: boolean; tags?: string[] }
+export type TreeItem = { id: number; name: string; folder_id: number | null; is_active: boolean; sub: string; video?: boolean; tags?: string[]; /** a drill (not a scored test like Mound Velo) with no video */ needsVideo?: boolean; /** progressions using it */ used?: number }
 
 /** Folder colors coaches can pick (stored by key in library_folders.color) */
 export const FOLDER_COLORS: { key: string; label: string; text: string; bg: string }[] = [
@@ -55,6 +55,8 @@ export default function LibraryTree({
   const [archived, setArchived] = useState(false)
   const [tagSel, setTagSel] = useState<Set<string>>(new Set())
   const [allTags, setAllTags] = useState(false)
+  /** only drills with no video, most used first */
+  const [noVideo, setNoVideo] = useState(false)
   const [sort, setSort] = useState<'folder' | 'name' | 'recent'>('folder')
   const [open, setOpen] = useState<Set<number>>(new Set())
   const [folderMenu, setFolderMenu] = useState<Folder | null>(null)
@@ -153,7 +155,7 @@ export default function LibraryTree({
       className={`flex items-center gap-2 pr-1 hover:bg-slate-50 ${it.is_active ? '' : 'opacity-60'}`}
       style={{ paddingLeft: 12 + depth * 18 }}
     >
-      <button type="button" onClick={() => onOpen(it.id, false)} className="flex-1 min-w-0 flex items-center gap-2.5 py-1.5 text-left cursor-pointer">
+      <button type="button" onClick={() => onOpen(it.id, noVideo)} className="flex-1 min-w-0 flex items-center gap-2.5 py-1.5 text-left cursor-pointer">
         {kind === 'drill' ? (
           <PlayCircle className={`w-5 h-5 shrink-0 ${it.video ? 'text-[#1746b8]' : 'text-slate-200'}`} aria-label={it.video ? 'Has video' : 'No video'} />
         ) : (
@@ -161,9 +163,10 @@ export default function LibraryTree({
         )}
         <div className="min-w-0">
           <div className="text-sm font-bold text-slate-900 truncate">{it.name}</div>
-          <div className="text-[11px] font-semibold text-slate-400 truncate">{[showPath ? folderPath(folders, it.folder_id) || 'Unfiled' : null, it.sub].filter(Boolean).join(' · ')}</div>
+          <div className="text-[11px] font-semibold text-slate-400 truncate">{[showPath ? folderPath(folders, it.folder_id) || 'Unfiled' : null, noVideo ? (it.used ? `In ${it.used} progression${it.used === 1 ? '' : 's'}` : 'Not in a progression') : it.sub].filter(Boolean).join(' · ')}</div>
         </div>
       </button>
+      {it.needsVideo && (noVideo ? <span className="shrink-0 text-xs font-extrabold text-[#1746b8]">Add</span> : <span className="shrink-0 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-300 text-[10px] font-extrabold text-amber-900 whitespace-nowrap">No Video</span>)}
       <ChevronRight className="w-4 h-4 text-slate-300 shrink-0" aria-hidden="true" />
       <button type="button" onClick={() => setItemMenu(it)} aria-label={`${it.name} options`} className="gen-hit w-9 h-9 shrink-0 rounded-full text-slate-400 hover:bg-slate-100 flex items-center justify-center cursor-pointer text-lg font-black leading-none">
         ⋮
@@ -228,14 +231,16 @@ export default function LibraryTree({
     for (const it of items) if (it.is_active) for (const t of it.tags || []) m.set(t, (m.get(t) || 0) + 1)
     return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
   }, [items])
-  const flat = !!q || tagSel.size > 0 || sort !== 'folder'
+  const missing = active.filter((x) => x.needsVideo).length
+  const flat = !!q || tagSel.size > 0 || sort !== 'folder' || noVideo
   const results = flat
     ? (archived ? archivedList : active)
         .filter((x) => !q || x.name.toLowerCase().includes(q) || x.sub.toLowerCase().includes(q))
         .filter((x) => [...tagSel].every((t) => (x.tags || []).includes(t)))
-        .sort((a, b) => (sort === 'recent' ? b.id - a.id : sort === 'folder' ? (folderPath(folders, a.folder_id) || '~').localeCompare(folderPath(folders, b.folder_id) || '~') || a.name.localeCompare(b.name) : a.name.localeCompare(b.name)))
+        .filter((x) => !noVideo || x.needsVideo)
+        .sort((a, b) => (noVideo && sort === 'folder' ? (b.used || 0) - (a.used || 0) || a.name.localeCompare(b.name) : sort === 'recent' ? b.id - a.id : sort === 'folder' ? (folderPath(folders, a.folder_id) || '~').localeCompare(folderPath(folders, b.folder_id) || '~') || a.name.localeCompare(b.name) : a.name.localeCompare(b.name)))
     : []
-  const clearFilters = () => (setQuery(''), setTagSel(new Set()), setSort('folder'))
+  const clearFilters = () => (setQuery(''), setTagSel(new Set()), setSort('folder'), setNoVideo(false))
 
   const iconBtn = (on = false) => `w-11 h-11 shrink-0 rounded-xl border flex items-center justify-center cursor-pointer ${on ? 'bg-[#1746b8] border-[#1746b8] text-white' : 'bg-white border-slate-200 text-slate-600'}`
   return (
@@ -262,7 +267,12 @@ export default function LibraryTree({
       {tagCounts.length > 0 && (
         <div className="flex items-start gap-2">
           <div className={`flex-1 min-w-0 flex gap-1.5 ${allTags ? 'flex-wrap' : 'overflow-x-auto'} pb-0.5`}>
-            <button type="button" onClick={() => setTagSel(new Set())} className={`shrink-0 min-h-9 px-3 rounded-full text-xs font-extrabold border cursor-pointer ${tagSel.size === 0 ? 'bg-[#1746b8] border-[#1746b8] text-white' : 'bg-white border-slate-200 text-slate-600'}`}>All</button>
+            {kind === 'drill' && (missing > 0 || noVideo) && (
+              <button type="button" aria-pressed={noVideo} onClick={() => setNoVideo(!noVideo)} className={`shrink-0 min-h-9 px-3 rounded-full text-xs font-extrabold border flex items-center gap-1.5 cursor-pointer ${noVideo ? 'bg-amber-500 border-amber-500 text-slate-950' : 'bg-amber-50 border-amber-300 text-amber-900'}`}>
+                <VideoOff className="w-3.5 h-3.5" aria-hidden="true" /> No Video <span className="tabular-nums">{missing}</span>
+              </button>
+            )}
+            <button type="button" onClick={() => (setTagSel(new Set()), setNoVideo(false))} className={`shrink-0 min-h-9 px-3 rounded-full text-xs font-extrabold border cursor-pointer ${tagSel.size === 0 && !noVideo ? 'bg-[#1746b8] border-[#1746b8] text-white' : 'bg-white border-slate-200 text-slate-600'}`}>All</button>
             {(allTags ? tagCounts : tagCounts.slice(0, 14)).map(([t, n]) => {
               const on = tagSel.has(t)
               return (
