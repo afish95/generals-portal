@@ -14,9 +14,9 @@ export const TESTS: Test[] = [
   { key: 'lateral', name: 'Lateral Jump', short: 'Lateral', cat: 'power', unit: 'in', min: 25, max: 130, how: 'Push off one leg and stick it. Measure from the inside of the push-off foot to the outside of that same foot. Better side, best of 3.', why: 'One-leg push sideways, like the back leg in a delivery or swing.' },
   { key: 'trapbar', name: 'Trap Bar Deadlift 3RM', short: 'Trap Bar', cat: 'lifts', unit: 'lb', min: 45, max: 700, lift: true, how: 'Heaviest weight for 3 clean reps. Stop when form breaks.', why: 'Total lower-body strength.' },
   { key: 'squat', name: 'Back Squat 3RM', short: 'Squat', cat: 'lifts', unit: 'lb', min: 45, max: 700, lift: true, how: 'Heaviest weight for 3 clean reps, thighs level with the floor. Use a spotter.', why: 'Leg strength to load and brace.' },
-  { key: 'dbbench', name: 'Dumbbell Bench 3RM', short: 'DB Bench', cat: 'lifts', unit: 'lb', min: 5, max: 180, lift: true, how: 'Heaviest pair for 3 clean reps. Log one dumbbell.', why: 'Upper-body pushing strength.' },
-  { key: 'dbrow', name: 'Dumbbell Row 3RM', short: 'DB Row', cat: 'lifts', unit: 'lb', min: 5, max: 220, lift: true, how: 'Heaviest dumbbell for 3 clean reps, no jerking. Log the weaker side.', why: 'Upper-back strength, which helps slow the arm down.' },
-  { key: 'chinups', name: 'Chin-Ups', short: 'Chin-Ups', cat: 'lifts', unit: 'reps', min: 0, max: 60, how: 'Body weight, all the way down each rep, no kicking.', why: 'Pulling strength for your size.' },
+  { key: 'dbbench', name: 'DB Bench 3RM', short: 'DB Bench', cat: 'lifts', unit: 'lb', min: 5, max: 180, lift: true, how: 'Heaviest pair for 3 clean reps. Log one dumbbell.', why: 'Upper-body pushing strength.' },
+  { key: 'dbrow', name: 'DB Row 3RM', short: 'DB Row', cat: 'lifts', unit: 'lb', min: 5, max: 220, lift: true, how: 'Heaviest dumbbell for 3 clean reps, no jerking. Log the weaker side.', why: 'Upper-back strength, which helps slow the arm down.' },
+  { key: 'chinups', name: 'Chin-Ups 3RM', short: 'Chin-Ups', cat: 'lifts', unit: 'lb', min: 0, max: 250, lift: true, how: 'Most added weight for 3 clean reps from a dead hang. Log only the weight you add: 0 = body weight.', why: 'Pulling strength for your size. Body weight plus added weight counts.' },
   { key: 'run30', name: '30 Yard', short: '30 Yd', cat: 'speed', unit: 's', min: 2.8, max: 8, lower: true, how: 'Home to first distance, from a standing start. Best of 2.', why: 'First-step quickness and acceleration.' },
   { key: 'run60', name: '60 Yard', short: '60 Yd', cat: 'speed', unit: 's', min: 5.8, max: 14, lower: true, how: 'Standing start, full rest between runs. Best of 2.', why: 'Top speed, and the number recruiters ask for.' },
   { key: 'steal', name: 'Steal Time', short: 'Steal', cat: 'speed', unit: 's', min: 2.6, max: 7, lower: true, how: '10 ft lead, clock starts on first move, stops at second. Best of 2.', why: 'Game speed: read, jump and run.' },
@@ -28,9 +28,9 @@ export const CATS: { key: Cat; name: string; weight: number }[] = [
   { key: 'speed', name: 'Speed', weight: 20 },
 ]
 export type Raw = { combine_id: number; athlete_id: string; test: TestKey; value: number | null; form_only: boolean; tested_on: string; entered_by?: string | null }
-export type Best = Raw & { first_value: number | null; first_on: string | null; /** what gets scored: lifts per pound of body weight, broad jump per inch of height */ rel: number | null; /** estimated peak power on that jump */ watts: number | null }
+export type Best = Raw & { first_value: number | null; first_on: string | null; /** what gets scored: lifts per pound of body weight, broad jump per inch of height */ rel: number | null; /** his body weight or height for that test */ size: number | null; /** estimated peak power on that jump */ watts: number | null }
 /** Tests scored against body size, and which size */
-export const SIZED: Partial<Record<TestKey, 'weight' | 'height'>> = { trapbar: 'weight', squat: 'weight', dbbench: 'weight', dbrow: 'weight', broad: 'height' }
+export const SIZED: Partial<Record<TestKey, 'weight' | 'height'>> = { trapbar: 'weight', squat: 'weight', dbbench: 'weight', dbrow: 'weight', chinups: 'weight', broad: 'height' }
 /** One line from combine_scores: key is a test, a category or 'total'. Score is null until 5 players have done it. */
 export type Score = { athlete_id: string; key: string; score: number | null; team_rank: number; team_n: number; class_rank: number | null; class_n: number }
 export type Day = { date: string; tests: TestKey[]; note?: string }
@@ -51,13 +51,14 @@ export const WATTS_PER_INCH = 60.7 * 2.54
 export const fmtHeight = (inches: number) => `${Math.floor(inches / 12)}'${+(inches % 12).toFixed(1)}"`
 export function fmtValue(key: TestKey, v: number) {
   if (key === 'height') return fmtHeight(v)
+  if (key === 'chinups') return v === 0 ? 'BW' : `+${+v.toFixed(1)} lb`
   const t = TEST[key]
   return t.cat === 'speed' ? `${v.toFixed(2)} s` : `${+v.toFixed(1)} ${t.unit}`
 }
 
 /** Read what a coach typed. Height takes 70, 5-10, 5'10 or 5 10. */
 export function parseEntry(key: TestKey, text: string): { value: number } | { error: string } {
-  const s = text.trim()
+  const s = text.trim().replace(key === 'chinups' ? /^\+/ : /^(?!)/, '')
   const ft = key === 'height' ? s.match(/^(\d)\s*(?:['’\-\s]|ft)\s*(\d{1,2}(?:\.\d+)?)\s*(?:"|”|in)?$/) : null
   if (ft && Number(ft[2]) >= 12) return { error: 'Check inches' }
   const v = ft ? Number(ft[1]) * 12 + Number(ft[2]) : /^\d*\.?\d+$|^\d+\.$/.test(s) ? Number(s) : NaN
@@ -76,9 +77,11 @@ export function bestRows(rows: Raw[]): Best[] {
     const s = (m.get(`${athlete}:${test}`) || []).filter((r) => r.value != null).sort((a, b) => a.tested_on.localeCompare(b.tested_on))
     return (s.filter((r) => r.tested_on <= day).pop() ?? s[0])?.value ?? null
   }
+  const sizeOf = (r: Raw) => (SIZED[r.test] ? sizeOn(r.athlete_id, SIZED[r.test]!, r.tested_on) : null)
   const relOf = (r: Raw) => {
-    const size = SIZED[r.test] && sizeOn(r.athlete_id, SIZED[r.test]!, r.tested_on)
-    return size && r.value != null ? r.value / size : null
+    const size = sizeOf(r)
+    // chin-ups move his body weight too
+    return size && r.value != null ? (r.value + (r.test === 'chinups' ? size : 0)) / size : null
   }
   const wattsOf = (r: Raw) => {
     const w = r.test === 'vertical' ? sizeOn(r.athlete_id, 'weight', r.tested_on) : null
@@ -87,13 +90,13 @@ export function bestRows(rows: Raw[]): Best[] {
   return [...m.values()].map((list) => {
     const byDay = [...list].sort((a, b) => a.tested_on.localeCompare(b.tested_on))
     const scored = byDay.filter((r) => !r.form_only && r.value != null)
-    if (!scored.length) return { ...byDay[byDay.length - 1], first_value: null, first_on: null, rel: null, watts: null }
+    if (!scored.length) return { ...byDay[byDay.length - 1], first_value: null, first_on: null, rel: null, size: null, watts: null }
     const t = TEST[scored[0].test]
     const best = t.cat === 'body' ? scored[scored.length - 1] : scored.reduce((a, b) => {
             const [x, y] = [relOf(a) ?? (a.value as number), relOf(b) ?? (b.value as number)]
             return (t.lower ? y < x : y > x) ? b : a
           })
-    return { ...best, first_value: scored[0].value, first_on: scored[0].tested_on, rel: relOf(best), watts: t.key === 'vertical' ? scored.map(wattsOf).reduce<number | null>((a, w) => (w != null && (a == null || w > a) ? w : a), null) : null }
+    return { ...best, first_value: scored[0].value, first_on: scored[0].tested_on, rel: relOf(best), size: sizeOf(best), watts: t.key === 'vertical' ? scored.map(wattsOf).reduce<number | null>((a, w) => (w != null && (a == null || w > a) ? w : a), null) : null }
   })
 }
 
@@ -155,8 +158,9 @@ export type Third = 'top' | 'middle' | 'bottom'
 export const third = (rank: number, n: number): Third => (rank * 3 <= n ? 'top' : rank * 3 <= n * 2 ? 'middle' : 'bottom')
 export const thirdOf = (s: Score | null | undefined): Third | null => (s?.score == null ? null : third(s.team_rank, s.team_n))
 /** Improvement from the first test, positive = better. Percent makes pounds, inches and seconds comparable. */
-export function gainOf(test: TestKey, from: number, to: number) {
+export function gainOf(test: TestKey, from: number, to: number, bodyWeight?: number | null) {
+  const base = test === 'chinups' ? from + (bodyWeight ?? 160) : from
   const d = +(TEST[test].lower ? from - to : to - from).toFixed(2)
   const unit = TEST[test].unit
-  return { d, pct: from ? (100 * d) / from : 0, text: TEST[test].lower ? `${Math.abs(d)} s ${d >= 0 ? 'faster' : 'slower'}` : `${d > 0 ? '+' : ''}${d} ${unit}` }
+  return { d, pct: base ? (100 * d) / base : 0, text: TEST[test].lower ? `${Math.abs(d)} s ${d >= 0 ? 'faster' : 'slower'}` : `${d > 0 ? '+' : ''}${d} ${unit}` }
 }

@@ -148,7 +148,7 @@ function Sheet({ combine, name, tab, setTab, live, today, mine, best, last, athl
                     const row = mine.find((r) => r.test === t.key && r.tested_on === day)
                     return (
                       <li key={`${t.key}-${day}`}>
-                        <ScoreEntry guide title={t.name} test={t.key} row={row} best={best.find((r) => r.test === t.key)} last={last.get(t.key)} locked={!!row?.entered_by && row.entered_by !== athleteId} onSave={(v, f) => save(t.key, day, v, f)} />
+                        <ScoreEntry guide bodyWeight={best.find((r) => r.test === 'weight')?.value} title={t.name} test={t.key} row={row} best={best.find((r) => r.test === t.key)} last={last.get(t.key)} locked={!!row?.entered_by && row.entered_by !== athleteId} onSave={(v, f) => save(t.key, day, v, f)} />
                         
                       </li>
                     )

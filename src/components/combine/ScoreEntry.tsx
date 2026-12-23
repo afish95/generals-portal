@@ -6,7 +6,7 @@ import { TEST, fmtValue, parseEntry, type Best, type Raw, type TestKey } from '@
 import { GuideBody, TestTitle, WarmupInfo } from './TestGuide'
 
 /** One score box. Saves on leaving the box or tapping return, which jumps to the next one. Used by players (one line per test) and coaches (one line per player). */
-export default function ScoreEntry({ guide, title, sub, test, row, best, last, locked, confirm, onSave }: { /** the title is the test itself: tap it for the video and cues */ guide?: boolean; title: string; sub?: string | null; test: TestKey; /** the score on the chosen day */ row?: Raw; best?: Best; last?: number; /** a coach entered it, so the player can't change it */ locked?: boolean; /** coaches: confirm a score the player typed */ confirm?: () => Promise<string | null>; onSave: (v: number | null, form: boolean) => Promise<string | null> }) {
+export default function ScoreEntry({ guide, bodyWeight, title, sub, test, row, best, last, locked, confirm, onSave }: { /** the title is the test itself: tap it for the video and cues */ guide?: boolean; /** for the chin-up warm-up */ bodyWeight?: number | null; title: string; sub?: string | null; test: TestKey; /** the score on the chosen day */ row?: Raw; best?: Best; last?: number; /** a coach entered it, so the player can't change it */ locked?: boolean; /** coaches: confirm a score the player typed */ confirm?: () => Promise<string | null>; onSave: (v: number | null, form: boolean) => Promise<string | null> }) {
   const t = TEST[test]
   const shown = row?.value == null ? '' : test === 'height' ? `${Math.floor(row.value / 12)}-${+(row.value % 12).toFixed(1)}` : String(row.value)
   const [open, setOpen] = useState(false)
@@ -36,9 +36,9 @@ export default function ScoreEntry({ guide, title, sub, test, row, best, last, l
     <>
     <div className="py-2 flex items-center gap-2">
       <div className="flex-1 min-w-0">
-        {guide ? <div className="flex items-center gap-0.5"><TestTitle test={test} open={open} onToggle={() => setOpen((o) => !o)} /><WarmupInfo test={test} best={best?.value} /></div> : <div className="text-sm font-extrabold text-slate-900 truncate">{title}</div>}
+        {guide ? <div className="flex items-center gap-0.5"><TestTitle test={test} open={open} onToggle={() => setOpen((o) => !o)} /><WarmupInfo test={test} best={best?.value} bodyWeight={bodyWeight} /></div> : <div className="text-sm font-extrabold text-slate-900 truncate">{title}</div>}
         <div className={`text-[11px] font-semibold ${msg ? 'text-red-600' : 'text-slate-500'}`} role={msg ? 'alert' : undefined}>
-          {msg ?? ([locked && 'Entered by a coach', confirm && 'Player entered', older].filter(Boolean).join(' · ') || sub)}
+          {msg ?? ([locked && 'Entered by a coach', confirm && 'Player entered', older].filter(Boolean).join(' · ') || sub || (test === 'chinups' ? 'Added weight. 0 = body weight' : null))}
         </div>
       </div>
       {confirm ? (
@@ -54,8 +54,8 @@ export default function ScoreEntry({ guide, title, sub, test, row, best, last, l
           aria-label={`${title} ${t.name}`}
           value={text ?? shown}
           readOnly={locked}
-          placeholder={test === 'height' ? '5-10' : t.unit}
-          inputMode={test === 'height' ? 'text' : test === 'chinups' ? 'numeric' : 'decimal'}
+          placeholder={test === 'height' ? '5-10' : test === 'chinups' ? '+ lb' : t.unit}
+          inputMode={test === 'height' ? 'text' : 'decimal'}
           autoComplete="off"
           onChange={(e) => setText(e.target.value)}
           onBlur={commit}

@@ -36,7 +36,7 @@ export const GUIDES: Partial<Record<TestKey, Guide>> = {
   chinups: {
     video: yt('lMj_T0buO_c'),
     think: ['Dead hang every rep', 'Pull with your lats'],
-    setup: ['Palms facing you, hands shoulder width', 'Squeeze the bar', 'Start from a dead hang', 'Ribs down'],
+    setup: ['Hang the weight from a belt, or hold a DB between your feet', 'Palms facing you, hands shoulder width', 'Squeeze the bar, dead hang', 'Ribs down'],
     go: ['Start the pull with your lats', 'Shoulders away from your ears', 'Chin over the bar, legs still', 'Back to a dead hang'],
     avoid: ['Swinging or kicking', 'Ribs flaring', 'Shrugging', 'Skipping the dead hang'],
   },

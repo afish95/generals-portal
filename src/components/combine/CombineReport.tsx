@@ -57,7 +57,7 @@ export function ReportCard({ page = false, ...p }: ReportProps & { page?: boolea
     .flatMap((r) => {
       const retest = r.first_on != null && r.first_on !== r.tested_on
       const from = retest ? r.first_value : p.last?.get(r.test)
-      return r.value != null && from != null ? [{ r, from, since: retest ? `since ${day(r.first_on!)}` : 'since last combine', g: gainOf(r.test, from, r.value) }] : []
+      return r.value != null && from != null ? [{ r, from, since: retest ? `since ${day(r.first_on!)}` : 'since last combine', g: gainOf(r.test, from, r.value, r.size) }] : []
     })
   const big = gains.filter((x) => x.g.d > 0).sort((a, b) => b.g.pct - a.g.pct)[0]
   const [first, worst] = [tested[0], tested.length > 1 ? tested[tested.length - 1] : undefined]

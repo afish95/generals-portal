@@ -16,7 +16,7 @@ export default function HowScoresWork() {
         <span className="rounded-md py-1.5 bg-red-600">Bottom Third</span>
       </div>
       <p className="mt-3 text-[13px] font-semibold leading-relaxed text-blue-50">
-        Your best result on each test counts. Lifts are divided by body weight, and the broad jump by height. Each one is compared to the program average and spread (z-score), then put on a 0–100 scale. Sprints are reversed, so faster = higher.
+        Your best result on each test counts. Lifts are divided by body weight, and the broad jump by height. Chin-ups count body weight plus what you add. Each one is compared to the program average and spread (z-score), then put on a 0–100 scale. Sprints are reversed, so faster = higher.
       </p>
       <div className="mt-3 grid grid-cols-3 gap-1.5 text-center">
         {CATS.map((c) => (
