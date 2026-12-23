@@ -55,6 +55,11 @@ const ok = (v: number | undefined, lo: number, hi: number) => (v != null && isFi
 /** Training Tools → Mechanics Check: two Slo-Mo uploads → auto dots → Driveline-graded report card. */
 export default function MechanicsCheck({ athleteId, athleteName, onClose, onSaved }: { athleteId: string; athleteName: string; onClose: () => void; onSaved?: () => void }) {
   const [step, setStep] = useState<Step>('setup')
+  // every step opens at the top, not wherever the last one was scrolled to
+  const page = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    if (page.current) page.current.scrollTop = 0
+  }, [step])
   const [ft, setFt] = useState(6)
   const [inch, setInch] = useState(0)
   const [throws, setThrows] = useState<'R' | 'L'>('R')
@@ -430,7 +435,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
           ...(metrics.shoulder_abd_fp == null && {
             'Arm Action': fo.shoulder_abd_fp == null ? 'His throwing elbow wasn’t found at foot plant in Phone Location #2.' : `Elbow angle read ${Math.round(fo.shoulder_abd_fp)}°, which isn’t possible. Check the foot plant mark in Phone Location #2. Side bend was left out too, since it’s timed from the same mark.`,
           }),
-          ...(metrics.torso_tilt_fp == null && metrics.side_bend_fp == null && { Posture: 'His shoulders and hips weren’t clear at foot plant.' }),
+          ...(metrics.torso_tilt_fp == null && metrics.torso_tilt_mer == null && { Posture: 'His shoulders and hips weren’t clear at foot plant.' }),
           ...(metrics.stride == null && metrics.knee_ext == null && { Block: 'His front leg wasn’t clear at foot plant and release in Phone Location #1.' }),
         },
       },
@@ -793,7 +798,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     )
 
   return createPortal(
-    <div className="fixed inset-0 z-[70] overflow-y-auto overscroll-contain bg-slate-100">
+    <div ref={page} className="fixed inset-0 z-[70] overflow-y-auto overscroll-contain bg-slate-100">
       {body}
       {confirmX && (
         <div className="fixed inset-0 z-[95] bg-black/50 flex items-center justify-center p-8" role="alertdialog" aria-modal="true" aria-labelledby="mech-x-title">
@@ -1007,7 +1012,7 @@ function MarkStep({
     }
     onChange({ ...clips, [m.view]: { ...clip, frames } }, ev)
   }
-  const joints = [s.lead.hip, s.lead.kn, s.lead.an, s.back.kn, s.back.an, ki(11), ki(12), ki(23), ki(24), s.arm.el, s.arm.wr, ki(0)]
+  const joints = [s.lead.kn, s.lead.an, s.back.kn, s.back.an, ki(11), ki(12), ki(23), ki(24), s.arm.el, s.arm.wr, ki(0)]
   const P = (k: number) => f.p[k]
   const segs: [number, number, string][] = [
     [ki(11), ki(12), '#fbbf24'],
@@ -1081,7 +1086,7 @@ function MarkStep({
         </svg>
         </div>
         <div className="absolute left-3 top-3 px-2.5 py-1 rounded-full bg-black/60 text-xs font-black pointer-events-none">
-          {m.full} ({m.label}) · {m.cam}
+          {m.view === 'front' ? m.full : `${m.full} (${m.label}) · ${m.cam}`}
         </div>
         {m.view === 'front' && (
           <div className="absolute right-2 top-2 w-[34%] rounded-lg overflow-hidden border-2 border-[#ffd447] bg-black pointer-events-none">
@@ -1143,7 +1148,7 @@ function MarkStep({
           {(['pkh', 'fp', 'br'] as const).map((k) => {
             const at = ev[m.view][k]
             return (
-              <span key={k} className={`absolute top-0 -translate-x-1/2 text-[9px] font-black pointer-events-none ${k === m.ev ? 'text-[#ffd447]' : 'text-blue-200'}`} style={{ left: `${(at / Math.max(1, clip.frames.length - 1)) * 100}%` }}>
+              <span key={k} className={`absolute top-0 ${k === 'fp' ? '-translate-x-full pr-0.5' : k === 'br' ? 'pl-0.5' : '-translate-x-1/2'} text-[9px] font-black pointer-events-none ${k === m.ev ? 'text-[#ffd447]' : 'text-blue-200'}`} style={{ left: `${(at / Math.max(1, clip.frames.length - 1)) * 100}%` }}>
                 {k.toUpperCase()}
               </span>
             )

@@ -27,12 +27,12 @@ export type MetricDef = {
   importance: Importance
   camera: 'side' | 'front'
 }
+/** Side bend isn't here on purpose (Coach, Dec 22 2026): the same pitch read 5 to 18 degrees at layback, so it's shown as a
+ * checkpoint (CHECKS) and never counts toward velo, scores, the ceiling or a plan. */
 /** Graded by Driveline (mph). Torso Rotation and Counter Rot are flags only: a phone can't measure turning reliably (Tread doc, Dec 21). */
 export const METRICS: MetricDef[] = [
   { key: 'torso_tilt_fp', bucket: 'Posture', name: 'Torso Forward Tilt · FP', def: 'Torso lean toward home from vertical', unit: '°', elite: 1, per1: 8.7, dir: 'near', importance: 'Med', camera: 'side' },
-  { key: 'side_bend_fp', bucket: 'Posture', name: 'Torso Side Bend · FP', def: 'Torso lean: + toward glove side, − toward arm side', unit: '°', elite: -2, per1: 12.66, dir: 'near', importance: 'Low', camera: 'front' },
   { key: 'torso_tilt_mer', bucket: 'Posture', name: 'Torso Forward Tilt · Layback', def: 'Torso lean toward home just before release', unit: '°', elite: 25, per1: 6.82, dir: 'more', importance: 'Med', camera: 'side' },
-  { key: 'side_bend_mer', bucket: 'Posture', name: 'Torso Side Bend · Layback', def: 'Torso lean to the glove side just before release', unit: '°', elite: 23, per1: 5.62, dir: 'more', importance: 'Med', camera: 'front' },
   { key: 'shoulder_abd_fp', bucket: 'Arm Action', name: 'Shoulder Abduction · FP', def: 'Elbow height vs. shoulder line', unit: '°', elite: 84, per1: 25.29, dir: 'near', importance: 'Low', camera: 'front' },
   { key: 'cog_velo', bucket: 'CoG', name: 'Max CoG Velo', def: 'Hip speed into FP', unit: ' m/s', elite: 2.72, per1: 0.35, dir: 'more', importance: 'Med', camera: 'side' },
   { key: 'cog_pkh', bucket: 'CoG', name: 'CoG Velo · PKH', def: 'Hip speed toward home at peak knee height', unit: ' m/s', elite: 0.33, per1: 0.16, dir: 'more', importance: 'Med', camera: 'side' },
@@ -705,6 +705,8 @@ export const fmt = (m: MetricDef, v: number | null | undefined) => (v == null ||
 export const mph5 = (x: number) => Math.round(x * 2) / 2
 /** Short: "1.5" (rounded); 0 when under 0.25 */
 export const mphShort = (x: number) => mph5(x).toFixed(1)
+/** Velo lost, for display: "−1.5", or "0.0" when it rounds to nothing */
+export const mphLoss = (x: number) => (mph5(x) > 0 ? `−${mphShort(x)}` : '0.0')
 /** Range for the open rows: "about 1–1.5 mph" */
 export const mphRange = (x: number) => {
   if (x < 0.25) return 'under 0.5 mph'
@@ -807,9 +809,12 @@ export type Check = { key: string; bucket: Bucket; name: string; def: string; sr
 /** Real seconds → the frame count a coach would count on a clip at that rate (Tread counts tempo at 30 fps). */
 const frameCount = (t: number | undefined, fps: number, goal?: string) => (has(t) ? `${Math.round(t! * fps)} frames at ${fps} fps${goal ? ` · goal ${goal}` : ''}` : null)
 const num = (v: number | undefined, d: number, u: string) => (v == null || !isFinite(v) ? '–' : `${v.toFixed(d)}${u}`)
+const leanText = (v: number | undefined) => (v == null || !isFinite(v) ? '–' : Math.round(v) === 0 ? '0°' : `${Math.abs(Math.round(v))}° ${v > 0 ? 'Glove Side' : 'Arm Side'}`)
 const has = (v: number | undefined) => v != null && isFinite(v)
 const yn = (b: boolean | undefined) => (b == null ? '–' : b ? 'Yes' : 'No')
 export const CHECKS: Check[] = [
+  { key: 'side_bend_fp', bucket: 'Posture', name: 'Torso Side Bend · FP', def: 'Torso lean at foot plant', src: 'Driveline', target: 'Info', value: (r) => leanText(r.metrics.side_bend_fp), status: () => null },
+  { key: 'side_bend_mer', bucket: 'Posture', name: 'Torso Side Bend · Layback', def: 'Torso lean just before release', src: 'Driveline', target: 'Info', value: (r) => leanText(r.metrics.side_bend_mer), status: () => null },
   { key: 'coil', bucket: 'Posture', name: 'Torso Counter Rot (Coil)', def: 'Back turned toward the hitter before FP (2D estimate)', src: 'Driveline', target: 'Shown', value: (r) => (has(r.metrics.counter_rot) ? (r.metrics.counter_rot! <= -30 ? 'Shown' : 'Little') : 'None'), status: (r) => (r.metrics.counter_rot == null ? false : r.metrics.counter_rot <= -30) },
   { key: 'pelvis_tilt', bucket: 'Posture', name: 'Pelvis Side Tilt · FP', def: 'Belt line vs. level', src: 'Generals', target: 'Level', value: (r) => num(r.extras.pelvis_tilt == null ? undefined : Math.abs(r.extras.pelvis_tilt), 0, '°'), status: (r) => (has(r.extras.pelvis_tilt) ? Math.abs(r.extras.pelvis_tilt!) <= 8 : null) },
   { key: 'hand_above', bucket: 'Arm Action', name: 'Hand Above Elbow · FP', def: 'Forearm up at FP', src: 'Tread', target: 'Yes', value: (r) => yn(r.extras.hand_above), status: (r) => (r.extras.hand_above == null ? null : r.extras.hand_above) },
@@ -854,7 +859,7 @@ export const BUCKET_INFO: Record<Bucket, { what: string; why: string; weight: st
   Posture: {
     what: 'How the torso is set and moves: forward tilt, lean to the glove side, and turn, at foot plant and at release.',
     why: 'The torso links the legs to the arm. Staying closed and fairly upright at foot plant, then tilting forward and to the glove side late, lets the energy from the legs reach the arm instead of leaking out early.',
-    weight: '#1 of the 5 areas for velo. Hip-shoulder separation is its biggest lever (high importance). The app measures tilt and side bend at foot plant (medium and low) and at layback, just before release (both medium).',
+    weight: '#1 of the 5 areas for velo. Hip-shoulder separation is its biggest lever (high importance). The app grades forward tilt at foot plant and at layback, just before release (both medium).',
   },
   'Arm Action': {
     what: 'Where the throwing arm is at foot plant (elbow height vs. the shoulder line) and how fast it whips through release.',
@@ -890,6 +895,8 @@ export const METRIC_INFO: Record<MetricKey, { how: string; why: string; rank?: n
 
 /** Tap-to-open detail for each checkpoint (no mph in the velo model) */
 export const CHECK_INFO: Record<string, string> = {
+  side_bend_fp: 'Most hard throwers are close to straight up and down here. Phone video can’t read this closely enough to put mph on it.',
+  side_bend_mer: 'Side bend goes with arm slot and comes from the turn, so don’t lean on purpose. Phone video can’t read this closely enough to put mph on it.',
   coil: 'Shows whether the back turns toward the hitter before foot plant. A little coil stores turn the torso can use.',
   pelvis_tilt: 'A belt line that tips a lot at foot plant often means the front hip collapsed or he landed on a heel.',
   hand_above: 'The throwing hand above the elbow at foot plant means the arm is up and on time.',
@@ -964,7 +971,7 @@ export function gradeCheck(metrics: Metrics, c: { side: Clip; front: Clip }, e: 
   if (frames < 60) notes.push(`only ${frames} frames read`)
   if (!sane) notes.push('leg lift → foot plant timing looks off: check the marks')
   if (slowFixed) notes.push('Slo-Mo speed was corrected from his timing')
-  const grade: Quality['grade'] = measured >= 8 && off < 0.1 && frames >= 60 && sane && !slowFixed ? 'A' : measured >= 6 && off < 0.25 && frames >= 30 && sane ? 'B' : 'C'
+  const grade: Quality['grade'] = measured >= METRICS.length - 1 && off < 0.1 && frames >= 60 && sane && !slowFixed ? 'A' : measured >= METRICS.length - 3 && off < 0.25 && frames >= 30 && sane ? 'B' : 'C'
   return { grade, notes }
 }
 

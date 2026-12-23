@@ -202,7 +202,6 @@ const GROUPS: GroupDef[] = [
     why: 'If the chest leans or turns before the front foot lands, that movement is used up before it can help the arm.',
     next: 'Chest up and shoulders level when the front foot lands.',
     find: (r) => [
-      ...graded(r, 'side_bend_fp', 'high', ['roll_in', 'step_back', 'drop_step', 'walking']),
       ...graded(r, 'torso_tilt_fp', 'high', ['step_back', 'foot_up_rocker', 'janitor', 'walking']),
     ],
   },
@@ -234,8 +233,8 @@ export const REAL_LEAK = 0.5
 
 /**
  * What to work on, biggest velo leak first. Nothing is weighted. Within NEAR_TIE mph, the usual teaching order breaks
- * the tie: arm action, center of mass, trunk, lower half. Side bend at layback stays in the score but never leads a
- * plan: it's a result, and no lab report ties a drill to it.
+ * the tie: arm action, center of mass, trunk, lower half. Side bend never counts (Coach, Dec 22 2026):
+ * phone video can't read it closely enough.
  */
 export function buildPlan(r: MechResult): Fix[] {
   const left = GROUPS.map((g) => {

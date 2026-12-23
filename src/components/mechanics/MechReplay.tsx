@@ -68,6 +68,8 @@ export default function MechReplay({
     const fc = front || (videos?.front ? { clip: videos.front.clip, ev: videos.front.ev } : null)
     if (!fc) return 0
     const G = fc.clip.frames
+    // layback: the same frame the report measured, so both show the same number
+    if (k === merIndex(F, ev)) return merIndex(G, fc.ev)
     const t = F[k].t - F[ev.fp].t + (G[fc.ev.fp]?.t ?? 0)
     let best = 0
     G.forEach((g, j) => {
@@ -424,7 +426,7 @@ export default function MechReplay({
         <div className="relative h-9">
           <input type="range" min={0} max={F.length - 1} value={i} onChange={(e) => jump(Number(e.target.value))} aria-label="Frame" className="absolute inset-x-0 top-3 w-full accent-white" />
           {([['PKH', ev.pkh], ['FP', ev.fp], ['BR', ev.br]] as [string, number][]).map(([lab, k]) => (
-            <button key={lab} type="button" onClick={() => jump(k)} className="absolute -top-0.5 -translate-x-1/2 text-[10px] font-black text-blue-200 cursor-pointer" style={{ left: pos(k) }}>
+            <button key={lab} type="button" onClick={() => jump(k)} className={`absolute -top-0.5 ${lab === 'FP' ? '-translate-x-full pr-0.5' : lab === 'BR' ? 'pl-0.5' : '-translate-x-1/2'} text-[10px] font-black text-blue-200 cursor-pointer`} style={{ left: pos(k) }}>
               {lab}
             </button>
           ))}
