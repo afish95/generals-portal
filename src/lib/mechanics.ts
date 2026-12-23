@@ -84,27 +84,32 @@ export function mphAdded(m: MetricDef, v: number | null | undefined) {
 }
 
 export type Metrics = Partial<Record<MetricKey, number>>
-export type BucketResult = { name: Bucket; mph: number; score: number; velo: number; ae: number; measured: number }
+/** mph to the nearest 0.1. Rows, areas and the ceiling all add up these rounded numbers, so what's shown always adds up. */
+export const mph1 = (x: number) => Math.round(x * 10) / 10
+/** mph = velo lost in this area. gain = mph above the 90 mph avg: already in his velo, so it never goes in the ceiling. */
+export type BucketResult = { name: Bucket; mph: number; gain: number; score: number; velo: number; ae: number; measured: number }
 
 export function bucketResults(vals: Metrics): BucketResult[] {
   return BUCKETS.map((b) => {
     const ms = METRICS.filter((m) => m.bucket === b.name)
     let mph = 0
     let added = 0
+    let gain = 0
     let measured = 0
     ms.forEach((m) => {
       const l = mphLost(m, vals[m.key])
       const a = mphAdded(m, vals[m.key])
       if (l != null && a != null) {
-        mph += l
+        mph += mph1(l)
+        gain += mph1(Math.max(0, a))
         added += a
         measured++
       }
     })
-    mph = Math.round(mph * 10) / 10
+    mph = mph1(mph)
     // Driveline-style score: 100 + points per mph × mph added, so beating the median scores over 100 (e.g. 117)
     const score = Math.round(Math.max(50, Math.min(150, 100 + b.ptsPerMph * added)))
-    return { name: b.name, mph, score, velo: b.velo, ae: b.ae, measured }
+    return { name: b.name, mph, gain: mph1(gain), score, velo: b.velo, ae: b.ae, measured }
   })
 }
 
@@ -800,19 +805,12 @@ export function offFrame(c: Clip, i: number) {
 }
 
 export const fmt = (m: MetricDef, v: number | null | undefined) => (v == null || !isFinite(v) ? '–' : m.unit === ' m/s' ? `${v.toFixed(2)} m/s` : `${Math.round(v)}${m.unit}`)
-/** mph rounded to the nearest 0.5: phone video is good to about ±0.5 mph per measurement */
-export const mph5 = (x: number) => Math.round(x * 2) / 2
-/** Short: "1.5" (rounded); 0 when under 0.25 */
-export const mphShort = (x: number) => mph5(x).toFixed(1)
+/** Short: "1.2" (nearest 0.1, Coach's call; phone video is still only good to about ±0.5 mph per measurement) */
+export const mphShort = (x: number) => mph1(x).toFixed(1)
 /** Velo lost, for display: "−1.5", or "0.0" when it rounds to nothing */
-export const mphLoss = (x: number) => (mph5(x) > 0 ? `−${mphShort(x)}` : '0.0')
-/** Range for the open rows: "about 1–1.5 mph" */
-export const mphRange = (x: number) => {
-  if (x < 0.25) return 'under 0.5 mph'
-  const lo = Math.max(0, mph5(x) - 0.5)
-  const hi = mph5(x) + 0.5
-  return `about ${lo === 0 ? '0' : lo.toFixed(1).replace('.0', '')}–${hi.toFixed(1).replace('.0', '')} mph`
-}
+export const mphLoss = (x: number) => (mph1(x) > 0 ? `−${mphShort(x)}` : '0.0')
+/** For the open rows: "about 1.2 mph" */
+export const mphRange = (x: number) => (x < 0.05 ? 'under 0.1 mph' : `about ${mphShort(x)} mph`)
 export const fmtElite = (m: MetricDef) => (m.unit === ' m/s' ? `${m.elite.toFixed(2)}` : `${m.elite}${m.unit}`)
 
 export const KEY_LEGEND = 'FP = foot plant · BR = ball release · PKH = peak knee height'
@@ -895,7 +893,7 @@ export function planWhy(r: MechResult, date: string) {
   if (!bucket) return ''
   const lines = METRICS.filter((m) => m.bucket === bucket.name)
     .map((m) => ({ m, v: r.metrics[m.key], l: mphLost(m, r.metrics[m.key]) }))
-    .filter((x) => x.l != null && x.l > 0)
+    .filter((x) => x.l != null && x.l >= 0.05)
     .sort((a, b) => (b.l || 0) - (a.l || 0))
     .map((x) => `${x.m.name}: ${fmt(x.m, x.v)} vs. 90 mph avg ${fmtElite(x.m)} (est. ${mphRange(x.l || 0)})`)
   const flags = FLAGS.filter((f) => f.on(r)).map((f) => f.name)

@@ -41,7 +41,7 @@ export async function POST(req: Request) {
   // a coach saving it doesn't need the alert, unless it's their own hidden test player
   if (!ath?.visible_only_to) ids = ids.filter((x) => x !== u.user.id)
   const velo = (chk.extras as { velo?: number } | null)?.velo
-  const left = Math.round(Number(chk.ceiling_mph || 0) * 2) / 2
+  const left = Math.round(Number(chk.ceiling_mph || 0) * 10) / 10
   const title = `Mechanics Check: ${ath?.full_name || 'A player'}`
   const body = chk.bucket ? `Focus ${chk.bucket} · ${left.toFixed(1)} mph left${velo ? ` · threw ${velo}` : ''}` : `On track${velo ? ` · threw ${velo}` : ''}`
   const r = await notifyPeople(admin, ids, { title, body, url: '/stats', tag: `mech-${chk.id}`, kind: 'mechanics' })
