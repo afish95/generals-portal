@@ -132,6 +132,7 @@ function Sheet({ combine, name, tab, setTab, live, today, mine, best, last, athl
               </label>
               <p className="text-xs font-semibold text-slate-500 mt-2">Log only clean reps with a partner or coach watching. New to a lift? Tap Form instead of going heavy. Tap a test for its video and cues, and the i for your 3RM warm-up. Skip anything that hurts and tell a coach.</p>
             </section>
+            {!(['height', 'weight'] as const).every((k) => best.some((r) => r.test === k)) && <p className="rounded-2xl bg-blue-50 px-4 py-3 text-xs font-bold text-[#113694]">Log your height and weight first. Lifts are scored by body weight and the broad jump by height.</p>}
             {groups.map((g) => (
               <section key={g.key} className={`bg-white rounded-3xl border px-4 py-3 shadow-xs ${g.key === 'due' ? 'border-[#1746b8]' : 'border-slate-200/90'}`}>
                 <h3 className={`text-sm font-black ${g.key === 'due' ? 'text-[#1746b8]' : ''}`}>{g.name}</h3>

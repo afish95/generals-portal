@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { CloseX } from '@/components/ui'
-import { SCORED, TEST, buildReport, fmtValue, peakWatts, rankText, type Best, type Score, type TestKey } from '@/lib/combine'
+import { POWER_TIERS, SCORED, SIZED, TEST, WATTS_PER_INCH, buildReport, fmtValue, rankText, type Best, type Score, type TestKey } from '@/lib/combine'
 
 const bar = (p: number) => (p >= 80 ? 'bg-emerald-500' : p >= 50 ? 'bg-[#1746b8]' : 'bg-amber-500')
 export const scoreInk = (p: number) => (p >= 80 ? 'text-emerald-600' : p >= 50 ? 'text-[#1746b8]' : 'text-amber-600')
@@ -42,12 +42,6 @@ export function ReportBody({ name, title, dates, best, scores, last, close }: Pr
   const val = (k: string) => best.find((r) => r.test === k)?.value ?? null
   const height = val('height')
   const weight = val('weight')
-  const extra = (k: TestKey, v: number): string | null => {
-    if (k === 'vertical' && weight) return `Peak Power ${peakWatts(v, weight).toLocaleString()} W (estimate)`
-    if (k === 'broad' && height) return `${(v / height).toFixed(2)}x Height`
-    if (TEST[k].lift && weight) return `${(v / weight).toFixed(2)}x Body Weight${k === 'dbbench' || k === 'dbrow' ? ' (one dumbbell)' : ''}`
-    return null
-  }
   return (
     <div className="space-y-3">
         <div className="rounded-3xl bg-gradient-to-br from-[#1746b8] to-[#0b1c4d] text-white p-5">
@@ -81,6 +75,7 @@ export function ReportBody({ name, title, dates, best, scores, last, close }: Pr
           </p>
         </div>
           <ScoreKey />
+          <PeakPower watts={rep.watts} rank={rep.power} jumped={best.some((r) => r.test === 'vertical' && r.value != null)} />
           {rep.focus && (
             <section className="rounded-3xl border border-amber-200 bg-amber-50 p-4">
               <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-700">Biggest Room to Grow</div>
@@ -111,7 +106,10 @@ export function ReportBody({ name, title, dates, best, scores, last, close }: Pr
                         <div className="flex items-center gap-2">
                           <span className="flex-1 min-w-0 text-[13px] font-extrabold text-slate-800">{t.name}</span>
                           {d != null && d !== 0 && <span className={`text-[11px] font-extrabold tabular-nums ${better ? 'text-emerald-600' : 'text-red-500'}`}>{better ? '▲' : '▼'} {Math.abs(d)}</span>}
-                          <span className="text-sm font-black text-slate-900 tabular-nums">{r.value != null ? fmtValue(k, r.value) : 'Form Only'}</span>
+                          <span className="text-right text-sm font-black text-slate-900 tabular-nums">
+                            {r.value != null ? fmtValue(k, r.value) : 'Form Only'}
+                            {r.rel != null && <span className="block text-[11px] font-extrabold text-[#1746b8]">{r.rel.toFixed(2)}x {SIZED[k] === 'weight' ? 'Body Weight' : 'Height'}</span>}
+                          </span>
                           <ChevronDown className={`w-4 h-4 text-slate-300 transition-transform ${on ? 'rotate-180' : ''}`} />
                         </div>
                         {sc != null && (
@@ -123,12 +121,12 @@ export function ReportBody({ name, title, dates, best, scores, last, close }: Pr
                           </div>
                         )}
                         <div className="mt-1 text-[11px] font-semibold text-slate-500">
-                          {r.form_only ? 'Working on form. Not scored.' : sc == null || !r.s ? 'Scores once 5 players have tested.' : `${rankText(r.s.team_rank, r.s.team_n)} on the team${r.s.class_rank != null && r.s.class_n > 1 ? ` · ${rankText(r.s.class_rank, r.s.class_n)} in class` : ''}`}
+                          {r.form_only ? 'Working on form. Not scored.' : SIZED[k] && r.rel == null ? `Add your ${SIZED[k] === 'weight' ? 'body weight' : 'height'} to score this.` : sc == null || !r.s ? 'Scores once 5 players have tested.' : `${rankText(r.s.team_rank, r.s.team_n)} on the team${r.s.class_rank != null && r.s.class_n > 1 ? ` · ${rankText(r.s.class_rank, r.s.class_n)} in class` : ''}`}
                         </div>
                       </button>
                       {on && (
                         <div className="pb-3 space-y-1 text-xs font-semibold text-slate-600">
-                          {r.value != null && extra(k, r.value) && <p className="font-extrabold text-slate-800">{extra(k, r.value)}</p>}
+                          {SIZED[k] && r.rel != null && <p className="font-extrabold text-slate-800">{SIZED[k] === 'weight' ? `Scored pound for pound: ${r.rel.toFixed(2)} lb lifted per pound of body weight.` : `Scored for height: ${r.rel.toFixed(2)} times your height.`}</p>}
                           <p>
                             {r.form_only ? 'Form checked' : 'Tested'} {day(r.tested_on)}
                             {was != null && `. ${retest ? `First test ${day(r.first_on as string)}` : 'Last combine'}: ${fmtValue(k, was)}`}
@@ -143,5 +141,49 @@ export function ReportBody({ name, title, dates, best, scores, last, close }: Pr
             </section>
           ))}
     </div>
+  )
+}
+
+/** Always on the report: estimated jump power, and what pitchers with that much power throw. */
+function PeakPower({ watts, rank, jumped }: { watts: number | null; rank: Score | null; jumped: boolean }) {
+  const at = watts == null ? -1 : POWER_TIERS.filter((t) => watts >= t.from).length - 1
+  const next = POWER_TIERS[at + 1]
+  const inches = watts != null && next ? Math.ceil(((next.from - watts) / WATTS_PER_INCH) * 2) / 2 : null
+  return (
+    <section className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs">
+      <div className="flex items-end justify-between gap-3">
+        <div>
+          <h3 className="text-sm font-black text-slate-900">Peak Power</h3>
+          <div className="text-3xl font-black text-[#1746b8] leading-none mt-1 tabular-nums">{watts == null ? '–' : watts.toLocaleString()}{watts != null && <span className="text-base"> W</span>}</div>
+        </div>
+        {watts != null && (
+          <div className="text-right">
+            <div className="text-[11px] font-extrabold text-slate-500">Avg Fastball at This Power</div>
+            <div className="text-xl font-black text-slate-900 tabular-nums">{POWER_TIERS[at].mph} mph</div>
+          </div>
+        )}
+      </div>
+      {watts == null ? (
+        <p className="mt-2 text-xs font-semibold text-slate-600">{jumped ? 'Add your body weight to see your power.' : 'Log your vertical jump and body weight to see your power.'}</p>
+      ) : (
+        <>
+          <p className="mt-1.5 text-xs font-semibold text-slate-500">Estimated from your vertical and body weight.{rank?.score != null ? ` ${rankText(rank.team_rank, rank.team_n)} on the team.` : ''}</p>
+          <div className="mt-3 flex text-[11px] font-extrabold text-slate-500"><span className="w-24">Watts</span><span>Average Fastball</span></div>
+          <ul className="mt-1 space-y-1.5">
+            {POWER_TIERS.map((t, i) => (
+              <li key={t.label} className={`flex items-center gap-2 text-xs font-extrabold tabular-nums ${i === at ? 'text-[#1746b8]' : 'text-slate-500'}`}>
+                <span className="w-[5.5rem] shrink-0">{t.label}</span>
+                <span className="flex-1 h-2.5 rounded-full bg-slate-100 overflow-hidden"><span className={`block h-full rounded-full ${i === at ? 'bg-[#1746b8]' : 'bg-slate-300'}`} style={{ width: `${t.mph}%` }} /></span>
+                <span className="w-9 text-right">{t.mph}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-xs font-semibold text-slate-700">
+            {next && inches != null && inches <= 6 ? `About ${inches} more ${inches === 1 ? 'inch' : 'inches'} on your vertical gets you to ${next.from.toLocaleString()}\u00a0W. ` : ''}
+            In a group of 57 pitchers, every extra 1,000&nbsp;W went with about 4.7 mph more. It&apos;s a trend, not a promise, and it matters less once you throw 84 or harder.
+          </p>
+        </>
+      )}
+    </section>
   )
 }
