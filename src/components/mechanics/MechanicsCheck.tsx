@@ -403,6 +403,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
         forearm: ok(fo.forearm, 0, 180),
         hand_above: fo.hand_above,
         foot_flat: fo.foot_flat,
+        hand_speed: timingBad ? undefined : so.hand_speed,
         tilt_pkh: so.tilt_pkh,
         tilt_br: so.tilt_br,
         knee_fp: so.knee_fp,
