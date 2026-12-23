@@ -21,6 +21,8 @@ const LAB: Record<string, Partial<Record<MetricKey, number>>> = {
   'jake fisher': { stride: 82, knee_ext: 5, torso_tilt_mer: 25, side_bend_mer: 25, cog_velo: 3.07, cog_pkh: 0.37 },
   'jinki tomita': { stride: 87, knee_ext: 26, side_bend_mer: 20, torso_tilt_fp: -5, torso_tilt_mer: 35, cog_velo: 3.32, cog_pkh: 0 },
 }
+/** Stride and body speed moved to the lab's scale here (PR #255). Older checks would correct for errors that are already fixed. */
+const LAB_SCALE_SINCE = '2026-12-23T04:52:00'
 const CAL_KEYS: MetricKey[] = ['stride', 'knee_ext', 'torso_tilt_fp', 'torso_tilt_mer', 'cog_velo', 'cog_pkh']
 
 /**
@@ -136,7 +138,7 @@ function Calibrate({ rows }: { rows: MRow[] }) {
   }, [])
   // phone values without any calibration already applied
   const entries = people.map((p) => {
-    const mine = rows.filter((r) => r.athlete_id === p.id)
+    const mine = rows.filter((r) => r.athlete_id === p.id && r.created_at >= LAB_SCALE_SINCE)
     const raw = mine.map((r) => {
       const m: Metrics = { ...r.metrics }
       Object.entries(r.extras?.cal || {}).forEach(([k, o]) => {
