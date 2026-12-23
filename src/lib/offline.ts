@@ -34,7 +34,7 @@ type Cached = { k: string; ts: number; status: number; headers: Record<string, s
 export type OfflineState = { online: boolean; pending: number; failed: number; syncing: boolean; justSynced: boolean; slow?: boolean }
 
 /** Tables whose writes may be queued offline (all have natural unique keys or are safe to replay). */
-const QUEUE_TABLES = new Set(['plan_checks', 'habit_logs', 'daily_checkins', 'body_weights', 'set_logs', 'attendance', 'class_attendance', 'coach_rsvps', 'dismissals', 'workout_swaps'])
+const QUEUE_TABLES = new Set(['plan_checks', 'habit_logs', 'daily_checkins', 'body_weights', 'set_logs', 'attendance', 'class_attendance', 'coach_rsvps', 'dismissals', 'workout_swaps', 'combine_results'])
 /** Write RPCs that may be queued (each takes a p_key so a replay is saved once). */
 const QUEUE_RPCS = new Set(['log_stat', 'save_bullpen'])
 const KEEP_HEADERS = ['content-type', 'prefer', 'accept', 'apikey', 'x-client-info', 'content-profile', 'accept-profile']

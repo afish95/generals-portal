@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { Award, ChevronLeft, Crosshair, Radar, Target, TrendingUp, Trophy } from 'lucide-react'
+import { Award, ChevronLeft, Crosshair, Dumbbell, Radar, Target, TrendingUp, Trophy } from 'lucide-react'
 import PositionLeaderboard from '@/components/stats/PositionLeaderboard'
 import TrainingPercentiles from '@/components/training/TrainingPercentiles'
 import TeamArsenal from '@/components/arsenal/TeamArsenal'
@@ -11,12 +11,13 @@ import PrWall from './training/PrWall'
 import ProgramTrends from './training/ProgramTrends'
 import CoachTools from './training/CoachTools'
 import CoachMech from './training/CoachMech'
+import CoachCombine from '@/components/combine/CoachCombine'
 import { findPrs, useMarks } from './training/marks'
 import { useCohorts } from './training/useCohorts'
 
-type Tile = 'mech' | 'arsenals' | 'leaders' | 'prs' | 'pct' | 'trends' | 'tools'
+type Tile = 'mech' | 'combine' | 'arsenals' | 'leaders' | 'prs' | 'pct' | 'trends' | 'tools'
 const TILE_KEY = 'generals.trainingTile'
-const TITLES: Record<Tile, string> = { mech: 'Mechanics Check', arsenals: 'Pitching Arsenals', leaders: 'Leaderboards', prs: 'PR Wall', pct: 'Percentile Charts', trends: 'Program Trends', tools: 'Training Tools' }
+const TITLES: Record<Tile, string> = { mech: 'Mechanics Check', combine: 'Strength Combine', arsenals: 'Pitching Arsenals', leaders: 'Leaderboards', prs: 'PR Wall', pct: 'Percentile Charts', trends: 'Program Trends', tools: 'Training Tools' }
 
 /** Stats → Training for coaches: a tile home, each tile opening one training view */
 export default function CoachTrainingStats({ myId }: { myId: string }) {
@@ -61,6 +62,7 @@ export default function CoachTrainingStats({ myId }: { myId: string }) {
       {tile === 'trends' && <ProgramTrends />}
       {tile === 'tools' && <CoachTools initialPlayer={linkPlayer} />}
       {tile === 'mech' && <CoachMech />}
+      {tile === 'combine' && <CoachCombine />}
     </div>
   )
 }
@@ -110,6 +112,14 @@ function TileHome({ open }: { open: (t: Tile) => void }) {
             <div className="text-[11px] font-extrabold text-blue-200 mt-0.5">Run a check · reports · team buckets</div>
           </div>
           <ChevronLeft className="w-5 h-5 rotate-180" />
+        </button>
+        <button type="button" onClick={() => open('combine')} className={`${card} col-span-2 flex items-center gap-3.5`}>
+          <div className="w-11 h-11 rounded-2xl bg-blue-50 flex items-center justify-center shrink-0"><Dumbbell className="w-6 h-6 text-[#1746b8]" /></div>
+          <div className="flex-1 min-w-0">
+            <div className="text-base font-black text-slate-900">Strength Combine</div>
+            <div className={sub}>Players log it. 0–100 scores vs the team</div>
+          </div>
+          <ChevronLeft className="w-5 h-5 rotate-180 text-slate-300" />
         </button>
         <Small
           t="arsenals"
