@@ -49,7 +49,8 @@ export default function CombinePrintPage() {
   if (!data) return <p className="p-8 text-sm font-bold text-slate-500">Loading…</p>
   return (
     <div className="min-h-screen bg-slate-200 print:bg-white py-6 print:py-0 overflow-x-auto">
-      <style>{`@page { size: letter; margin: 0.35in; } @media print { html, body { background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; } }`}</style>
+      {/* Windows swaps in a much wider font for extra-heavy text, which pushes things off the page. Bold is enough on paper. */}
+      <style>{`article .font-black:not(.pc-head), article .font-extrabold:not(.pc-head), article b { font-weight: 700; } @page { size: letter; margin: 0.35in; } @media print { html, body { background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; } }`}</style>
       <div className="max-w-[8.5in] mx-auto mb-4 px-4 flex gap-2 print:hidden">
         <button type="button" onClick={() => window.print()} className="flex-1 py-3 rounded-2xl bg-[#1746b8] text-white text-sm font-extrabold cursor-pointer">Print / Save as PDF</button>
         <button type="button" onClick={() => history.back()} className="px-5 py-3 rounded-2xl bg-white text-slate-700 text-sm font-extrabold border border-slate-300 cursor-pointer">Back</button>
