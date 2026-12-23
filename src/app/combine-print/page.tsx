@@ -15,6 +15,17 @@ export default function CombinePrintPage() {
     const [cid, id] = [Number(q.get('combine')), q.get('athlete')]
     const load = async () => {
       if (!cid || !id) return setError('Nothing to print.')
+      if (cid < 0) {
+        // the sample combine isn't in the database
+        const s = await import('@/lib/combineSample')
+        const [c, prev] = [s.SAMPLE_COMBINES.find((x) => x.id === cid), s.SAMPLE_COMBINES.find((x) => x.id === cid - 1)]
+        const p = s.SAMPLE_PLAYERS.find((x) => x.id === id)
+        if (!c || !p) return setError('Report not found.')
+        const mine = s.sampleRows().filter((r) => r.athlete_id === id)
+        const last = new Map(prev ? bestRows(mine.filter((r) => r.combine_id === prev.id)).filter((r) => r.value != null).map((r) => [r.test as string, r.value as number]) : [])
+        document.title = `${p.full_name} - ${c.name}`
+        return setData({ athleteId: id, combineId: cid, name: p.full_name, grad: p.grad_year, position: p.position_group, title: c.name, dates: span(c.starts_on, c.ends_on), best: bestRows(mine.filter((r) => r.combine_id === cid)), scores: s.sampleScores(s.sampleRows(), cid).filter((x) => x.athlete_id === id), last, lines: s.sampleLines(id) })
+      }
       const sb = createClient()
       const [who, combines, rows, scores] = await Promise.all([
         sb.from('profiles').select('full_name, grad_year, position_group').eq('id', id).maybeSingle(),

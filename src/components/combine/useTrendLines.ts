@@ -10,9 +10,10 @@ export type Lines = { velo: { label: string; pts: Pt[] }; weight: Pt[] }
 const thin = (pts: Pt[], n = 6) => (pts.length <= n ? pts : Array.from({ length: n }, (_, i) => pts[Math.round((i * (pts.length - 1)) / (n - 1))]))
 
 /** Velo and body weight history for the report. Pitchers get mound velo, everyone else exit velo (whichever they have logged). */
-export function useTrendLines(athleteId: string, position: string | null | undefined, until: string): Lines | null {
+export function useTrendLines(athleteId: string | null, position: string | null | undefined, until: string): Lines | null {
   const [lines, setLines] = useState<Lines | null>(null)
   useEffect(() => {
+    if (!athleteId) return
     let live = true
     const sb = createClient()
     const year = `${Number(until.slice(0, 4)) - 1}${until.slice(4)}`

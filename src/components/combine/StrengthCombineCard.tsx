@@ -10,6 +10,7 @@ import { SCORED, TEST, TESTS, CATS, bestRows, buildReport, prettyDay, type Raw, 
 import { ReportCard, span } from './CombineReport'
 import StrengthBoard, { type BoardRow } from './StrengthBoard'
 import ScoreEntry from './ScoreEntry'
+import type { Lines } from './useTrendLines'
 import { COMBINE_COLS, applyScore, loadBoard, loadResults, loadScores, useSafeReads, writeScore, type Combine } from './useCombine'
 
 type Tab = 'enter' | 'report' | 'board'
@@ -20,14 +21,21 @@ const TABS: { key: Tab; label: string }[] = [
 ]
 
 /** Training → Overview (players): log his own combine tests and see his 0-100 Strength Score. Hidden until a coach opens a combine. */
-export default function StrengthCombineCard({ athleteId, name, grad, position }: { athleteId: string; name: string; grad: number | null; position: string | null }) {
-  const [list, setList] = useState<Combine[]>([])
-  const [all, setAll] = useState<Raw[]>([])
-  const [scores, setScores] = useState<Score[]>([])
+export type Demo = { combines: Combine[]; rows: Raw[]; scores: Score[]; board: BoardRow[]; lines?: Lines; save: (t: TestKey, day: string, v: number | null, form: boolean) => Promise<string | null> }
+export default function StrengthCombineCard({ athleteId, name, grad, position, demo }: { athleteId: string; name: string; grad: number | null; position: string | null; /** the sample combine: made-up data, nothing loaded or saved */ demo?: Demo }) {
+  const [listDb, setList] = useState<Combine[]>([])
+  const [allDb, setAll] = useState<Raw[]>([])
+  const [scoresDb, setScores] = useState<Score[]>([])
+  const list = demo?.combines ?? listDb
+  const all = demo?.rows ?? allDb
+  const scores = demo?.scores ?? scoresDb
   const [open, setOpen] = useState<Tab | null>(null)
   const { track, read } = useSafeReads()
-  const today = localDate()
+  // the sample is finished, so show it as it looked on its last day
+  const today = demo ? demo.combines[0]?.ends_on ?? localDate() : localDate()
+  const isDemo = !!demo
   const load = useCallback(async () => {
+    if (isDemo) return
     const got = await read(async () => {
       const { data } = await createClient().from('combines').select(COMBINE_COLS).not('shared_at', 'is', null).order('starts_on', { ascending: false }).order('id', { ascending: false })
       const combines = (data as Combine[]) || []
@@ -37,7 +45,7 @@ export default function StrengthCombineCard({ athleteId, name, grad, position }:
     setList(got.combines)
     if (got.r) setAll(got.r)
     setScores(got.s)
-  }, [athleteId, read])
+  }, [athleteId, read, isDemo])
   useEffect(() => {
     load()
   }, [load])
@@ -55,7 +63,7 @@ export default function StrengthCombineCard({ athleteId, name, grad, position }:
   const rep = buildReport(best, scores)
   const live = today >= combine.starts_on && today <= combine.ends_on
   const save = (test: TestKey, day: string, value: number | null, form: boolean) =>
-    track(
+    demo ? demo.save(test, day, value, form) : track(
       writeScore(combine.id, athleteId, test, day, value, form).then((e) => {
         if (!e) setAll((a) => applyScore(a, { combine_id: combine.id, athlete_id: athleteId, test, value, form_only: form, tested_on: day, entered_by: athleteId }))
         return e
@@ -89,16 +97,17 @@ export default function StrengthCombineCard({ athleteId, name, grad, position }:
         <button type="button" onClick={() => setOpen(live ? 'enter' : 'report')} className="flex-1 h-11 rounded-2xl bg-white text-[#1746b8] text-sm font-black cursor-pointer">{live ? 'Enter Scores' : 'My Report'}</button>
         {live && <button type="button" onClick={() => setOpen('report')} className="flex-1 h-11 rounded-2xl border-[1.5px] border-white/50 text-white text-sm font-extrabold cursor-pointer">My Report</button>}
       </div>
-      {open && <Sheet combine={combine} name={name} tab={open} setTab={(t) => { setOpen(t); load() }} live={live} today={today} mine={mine} athleteId={athleteId} save={save} onClose={() => { setOpen(null); load() }} report={<ReportCard athleteId={athleteId} combineId={combine.id} grad={grad} position={position} name={name} title={combine.name} dates={span(combine.starts_on, combine.ends_on)} best={best} scores={scores} last={last} />} best={best} last={last} />}
+      {open && <Sheet combine={combine} name={name} tab={open} setTab={(t) => { setOpen(t); load() }} live={live} today={today} mine={mine} athleteId={athleteId} save={save} onClose={() => { setOpen(null); load() }} report={<ReportCard athleteId={athleteId} combineId={combine.id} grad={grad} position={position} name={name} title={combine.name} dates={span(combine.starts_on, combine.ends_on)} best={best} scores={scores} last={last} lines={demo?.lines} />} demoBoard={demo?.board} best={best} last={last} />}
     </section>
   )
 }
 
-function Sheet({ combine, name, tab, setTab, live, today, mine, best, last, athleteId, save, report, onClose }: { combine: Combine; name: string; tab: Tab; setTab: (t: Tab) => void; live: boolean; today: string; mine: Raw[]; best: ReturnType<typeof bestRows>; last: Map<string, number>; athleteId: string; save: (t: TestKey, day: string, v: number | null, form: boolean) => Promise<string | null>; report: React.ReactNode; onClose: () => void }) {
+function Sheet({ demoBoard, combine, name, tab, setTab, live, today, mine, best, last, athleteId, save, report, onClose }: { demoBoard?: BoardRow[]; combine: Combine; name: string; tab: Tab; setTab: (t: Tab) => void; live: boolean; today: string; mine: Raw[]; best: ReturnType<typeof bestRows>; last: Map<string, number>; athleteId: string; save: (t: TestKey, day: string, v: number | null, form: boolean) => Promise<string | null>; report: React.ReactNode; onClose: () => void }) {
   const [day, setDay] = useState(today)
-  const [board, setBoard] = useState<BoardRow[] | null>(null)
+  const [boardDb, setBoard] = useState<BoardRow[] | null>(null)
+  const board = demoBoard ?? boardDb
   useEffect(() => {
-    if (tab === 'board') loadBoard(combine.id).then(setBoard)
+    if (tab === 'board' && combine.id > 0) loadBoard(combine.id).then(setBoard)
   }, [tab, combine.id])
   const groups = [
     ...[{ key: 'body', name: 'Size' }, ...CATS].map((g) => ({ key: g.key, name: g.name, tests: TESTS.filter((t) => t.cat === g.key) })),
