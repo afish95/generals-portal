@@ -2,11 +2,11 @@
 
 import { useCallback, useRef } from 'react'
 import { createClient } from '@/lib/supabase'
-import type { Day, Raw, Score, TestKey } from '@/lib/combine'
+import type { Raw, Score, TestKey } from '@/lib/combine'
 import type { BoardRow } from './StrengthBoard'
 
-export type Combine = { id: number; name: string; starts_on: string; ends_on: string; shared_at: string | null; all_names: boolean; schedule: Day[] }
-export const COMBINE_COLS = 'id, name, starts_on, ends_on, shared_at, all_names, schedule'
+export type Combine = { id: number; name: string; starts_on: string; ends_on: string; shared_at: string | null; all_names: boolean }
+export const COMBINE_COLS = 'id, name, starts_on, ends_on, shared_at, all_names'
 export const keyOf = (a: string, t: string) => `${a}:${t}`
 
 /** Saved scores: one player's, or everyone's (the database hands back 1,000 rows at a time) */

@@ -1,4 +1,4 @@
-/** Strength Combine: the tests, the January schedule and the report. Scores are worked out in the database (combine_scores) so players never download anyone else's numbers. */
+/** Strength Combine: the tests and the report. Scores are worked out in the database (combine_scores) so players never download anyone else's numbers. */
 import { ordinal } from './rank'
 
 export type TestKey = 'height' | 'weight' | 'shotput' | 'vertical' | 'broad' | 'lateral' | 'trapbar' | 'squat' | 'dbbench' | 'dbrow' | 'chinups' | 'run30' | 'run60' | 'steal'
@@ -33,7 +33,6 @@ export type Best = Raw & { first_value: number | null; first_on: string | null; 
 export const SIZED: Partial<Record<TestKey, 'weight' | 'height'>> = { trapbar: 'weight', squat: 'weight', dbbench: 'weight', dbrow: 'weight', chinups: 'weight', broad: 'height' }
 /** One line from combine_scores: key is a test, a category or 'total'. Score is null until 5 players have done it. */
 export type Score = { athlete_id: string; key: string; score: number | null; team_rank: number; team_n: number; class_rank: number | null; class_n: number }
-export type Day = { date: string; tests: TestKey[]; note?: string }
 
 /** Estimated peak power in watts from jump height, arms allowed (Sayers equation). */
 export const peakWatts = (jumpIn: number, weightLb: number) => Math.round(60.7 * jumpIn * 2.54 + 45.3 * (weightLb / 2.20462) - 2055)
@@ -118,39 +117,6 @@ export function buildReport(best: Best[], scores: Score[]): Report {
   return { cats, total: by.get('total') ?? null, score: by.get('total')?.score ?? null, ranked, missing: cats.filter((c) => c.score == null).map((c) => c.name), done: best.filter((r) => TEST[r.test].cat !== 'body').length, watts: best.find((r) => r.test === 'vertical')?.watts ?? null, power: by.get('watts') ?? null }
 }
 
-/** The order tests go in: fresh and easy first, trap bar and squat a week apart, sprints away from heavy legs, room to retest at the end. */
-const PLAN: Omit<Day, 'date'>[] = [
-  { tests: ['height', 'weight'], note: 'Practice every lift light. Learn the test setups.' },
-  { tests: ['vertical', 'broad'], note: 'Right after the warm-up, before you lift.' },
-  { tests: [], note: 'Practice trap bar and squat form.' },
-  { tests: ['shotput', 'lateral'] },
-  { tests: ['dbbench', 'chinups'] },
-  { tests: ['trapbar'], note: 'Only heavy leg lift this week.' },
-  { tests: ['run30', 'run60'], note: 'Full warm-up. Rest 5 minutes between runs.' },
-  { tests: ['dbrow'] },
-  { tests: ['squat'], note: 'Use a spotter.' },
-  { tests: ['steal'], note: 'Plus make-ups.' },
-  { tests: [], note: 'Make-ups.' },
-  { tests: ['weight'], note: 'Weigh in again. Make-ups and lift retests. One heavy leg lift, not both.' },
-  { tests: [], note: 'Make-ups and jump, throw and sprint retests.' },
-]
-/** January 2027 works around the Survivor Challenge (Jan 7 and 9) and the no-school day (Jan 26) */
-const JAN_NOTES: Record<string, string> = {
-  '2027-01-07': 'No testing. Survivor Challenge Day 1.',
-  '2027-01-10': 'Day after the Survivor Challenge. If your legs are heavy, do these next time.',
-  '2027-01-26': 'No school, no Team Lift. Make-ups on your own.',
-}
-/** Every Sunday, Tuesday and Thursday from the first day to the last, with the tests laid out in order. */
-export function draftSchedule(from: string, to: string): Day[] {
-  const out: Day[] = []
-  for (const d = new Date(`${from}T12:00:00Z`), end = new Date(`${to}T12:00:00Z`); d <= end && out.length < 60; d.setUTCDate(d.getUTCDate() + 1)) {
-    if (![0, 2, 4].includes(d.getUTCDay())) continue
-    const date = d.toISOString().slice(0, 10)
-    const p = PLAN[out.length] ?? { tests: [], note: 'Make-ups and retests.' }
-    out.push({ date, ...p, tests: [...p.tests], ...(from === '2027-01-03' && JAN_NOTES[date] ? { note: JAN_NOTES[date] } : {}) })
-  }
-  return out
-}
 export const prettyDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
 
 /** Where a rank sits: top, middle or bottom third */

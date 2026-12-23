@@ -9,16 +9,14 @@ import { CloseX } from '@/components/ui'
 import { SCORED, TEST, TESTS, CATS, bestRows, buildReport, prettyDay, type Raw, type Score, type TestKey } from '@/lib/combine'
 import { ReportCard, span } from './CombineReport'
 import StrengthBoard, { type BoardRow } from './StrengthBoard'
-import ScheduleList from './ScheduleList'
 import ScoreEntry from './ScoreEntry'
 import { COMBINE_COLS, applyScore, loadBoard, loadResults, loadScores, useSafeReads, writeScore, type Combine } from './useCombine'
 
-type Tab = 'enter' | 'report' | 'board' | 'schedule'
+type Tab = 'enter' | 'report' | 'board'
 const TABS: { key: Tab; label: string }[] = [
   { key: 'enter', label: 'Enter' },
   { key: 'report', label: 'My Report' },
   { key: 'board', label: 'Rankings' },
-  { key: 'schedule', label: 'Schedule' },
 ]
 
 /** Training → Overview (players): log his own combine tests and see his 0-100 Strength Score. Hidden until a coach opens a combine. */
@@ -55,7 +53,6 @@ export default function StrengthCombineCard({ athleteId, name, grad, position }:
   if (!combine) return null
 
   const rep = buildReport(best, scores)
-  const next = combine.schedule.find((d) => d.date >= today && (d.tests.length || d.note))
   const live = today >= combine.starts_on && today <= combine.ends_on
   const save = (test: TestKey, day: string, value: number | null, form: boolean) =>
     track(
@@ -87,13 +84,9 @@ export default function StrengthCombineCard({ athleteId, name, grad, position }:
           </div>
         ))}
       </div>
-      {next && (
-        <p className="mt-3 text-xs font-bold text-blue-50">
-          {next.date === today ? 'Today' : prettyDay(next.date)}: {next.tests.length ? next.tests.map((t) => TEST[t]?.name).join(', ') : next.note}
-        </p>
-      )}
+      {today < combine.starts_on && <p className="mt-3 text-xs font-bold text-blue-50">Opens {prettyDay(combine.starts_on)}</p>}
       <div className="mt-3 flex gap-2">
-        <button type="button" onClick={() => setOpen(live ? 'enter' : today < combine.starts_on ? 'schedule' : 'report')} className="flex-1 h-11 rounded-2xl bg-white text-[#1746b8] text-sm font-black cursor-pointer">{live ? 'Enter Scores' : today < combine.starts_on ? 'See Schedule' : 'My Report'}</button>
+        <button type="button" onClick={() => setOpen(live ? 'enter' : 'report')} className="flex-1 h-11 rounded-2xl bg-white text-[#1746b8] text-sm font-black cursor-pointer">{live ? 'Enter Scores' : 'My Report'}</button>
         {live && <button type="button" onClick={() => setOpen('report')} className="flex-1 h-11 rounded-2xl border-[1.5px] border-white/50 text-white text-sm font-extrabold cursor-pointer">My Report</button>}
       </div>
       {open && <Sheet combine={combine} name={name} tab={open} setTab={(t) => { setOpen(t); load() }} live={live} today={today} mine={mine} athleteId={athleteId} save={save} onClose={() => { setOpen(null); load() }} report={<ReportCard athleteId={athleteId} combineId={combine.id} grad={grad} position={position} name={name} title={combine.name} dates={span(combine.starts_on, combine.ends_on)} best={best} scores={scores} last={last} />} best={best} last={last} />}
@@ -107,10 +100,8 @@ function Sheet({ combine, name, tab, setTab, live, today, mine, best, last, athl
   useEffect(() => {
     if (tab === 'board') loadBoard(combine.id).then(setBoard)
   }, [tab, combine.id])
-  const due = combine.schedule.find((d) => d.date === day)?.tests ?? []
   const groups = [
-    ...(due.length ? [{ key: 'due', name: day === today ? "Today's Tests" : `Tests for ${prettyDay(day)}`, tests: TESTS.filter((t) => due.includes(t.key)) }] : []),
-    ...[{ key: 'body', name: 'Size' }, ...CATS].map((g) => ({ key: g.key, name: g.name, tests: TESTS.filter((t) => t.cat === g.key && !due.includes(t.key)) })),
+    ...[{ key: 'body', name: 'Size' }, ...CATS].map((g) => ({ key: g.key, name: g.name, tests: TESTS.filter((t) => t.cat === g.key) })),
   ].filter((g) => g.tests.length)
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label={`${name} ${combine.name}`} className="fixed inset-0 z-[70] overflow-y-auto overscroll-contain bg-slate-100 text-slate-900">
@@ -128,7 +119,6 @@ function Sheet({ combine, name, tab, setTab, live, today, mine, best, last, athl
         </div>
         {tab === 'report' && report}
         {tab === 'board' && (board ? <StrengthBoard title="Strength Rankings" sub={`${span(combine.starts_on, combine.ends_on)} · ${board.length} players`} rows={board} /> : <div className="h-64 rounded-3xl bg-white animate-pulse" />)}
-        {tab === 'schedule' && <section className="bg-white rounded-3xl border border-slate-200/90 px-4 py-2 shadow-xs"><ScheduleList days={combine.schedule} today={today} /></section>}
         {tab === 'enter' && !live && <p className="bg-white rounded-3xl border border-slate-200/90 p-5 text-sm font-bold text-slate-600">{today < combine.starts_on ? `Opens ${prettyDay(combine.starts_on)}.` : 'This combine is finished.'}</p>}
         {tab === 'enter' && live && (
           <div className="space-y-3">
@@ -141,8 +131,8 @@ function Sheet({ combine, name, tab, setTab, live, today, mine, best, last, athl
             </section>
             {!(['height', 'weight'] as const).every((k) => best.some((r) => r.test === k)) && <p className="rounded-2xl bg-blue-50 px-4 py-3 text-xs font-bold text-[#113694]">Log your height and weight first. Lifts are scored by body weight and the broad jump by height.</p>}
             {groups.map((g) => (
-              <section key={g.key} className={`bg-white rounded-3xl border px-4 py-3 shadow-xs ${g.key === 'due' ? 'border-[#1746b8]' : 'border-slate-200/90'}`}>
-                <h3 className={`text-sm font-black ${g.key === 'due' ? 'text-[#1746b8]' : ''}`}>{g.name}</h3>
+              <section key={g.key} className="bg-white rounded-3xl border border-slate-200/90 px-4 py-3 shadow-xs">
+                <h3 className="text-sm font-black">{g.name}</h3>
                 <ul className="divide-y divide-slate-100">
                   {g.tests.map((t) => {
                     const row = mine.find((r) => r.test === t.key && r.tested_on === day)

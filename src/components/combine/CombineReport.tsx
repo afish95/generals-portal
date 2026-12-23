@@ -191,7 +191,7 @@ const Empty = ({ children }: { children: React.ReactNode }) => <p className="py-
 const COLS = 'grid grid-cols-[148px_160px_1fr_24px_178px] gap-2.5'
 /** What each part of the 0-100 bar means */
 const Zones = () => (
-  <span className="flex justify-between text-[10px] font-black leading-none" aria-hidden="true">
+  <span className="flex justify-between text-[10px] font-black leading-none opacity-70" aria-hidden="true">
     <span className="flex-1 text-left text-red-600">POOR</span>
     <span className="flex-1 text-center text-slate-600">AVG</span>
     <span className="flex-1 text-right text-emerald-700">ELITE</span>

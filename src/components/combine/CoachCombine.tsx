@@ -7,13 +7,12 @@ import { addDays, localDate } from '@/lib/training'
 import { useCohorts, type CPlayer } from '@/components/stats/training/useCohorts'
 import StrengthBoard, { type BoardRow } from './StrengthBoard'
 import CombineReport, { span } from './CombineReport'
-import ScheduleList from './ScheduleList'
 import ScoreEntry from './ScoreEntry'
 import { GuideBody, TestTitle, WarmupInfo } from './TestGuide'
 import { COMBINE_COLS, applyScore, keyOf, loadResults, loadScores, useSafeReads, writeScore, type Combine } from './useCombine'
-import { CATS, SCORED, TEST, TESTS, bestRows, buildReport, draftSchedule, fmtValue, prettyDay, thirdOf, type Best, type Day, type Raw, type Score, type TestKey } from '@/lib/combine'
+import { CATS, SCORED, TEST, TESTS, bestRows, buildReport, fmtValue, thirdOf, type Best, type Raw, type Score, type TestKey } from '@/lib/combine'
 
-/** Stats → Training → Strength Combine (coaches): open a combine, see the 0-100 rankings, enter or confirm scores, change the schedule */
+/** Stats → Training → Strength Combine (coaches): open a combine, see the 0-100 rankings, enter or confirm scores */
 export default function CoachCombine() {
   const { players } = useCohorts()
   const [list, setList] = useState<Combine[] | null>(null)
@@ -49,7 +48,7 @@ export default function CoachCombine() {
     <div className="space-y-3">
       <StartCard
         onStart={async (name, from, to) => {
-          const { data, error } = await createClient().from('combines').insert({ name, starts_on: from, ends_on: to, shared_at: new Date().toISOString(), schedule: draftSchedule(from, to) }).select('id').single()
+          const { data, error } = await createClient().from('combines').insert({ name, starts_on: from, ends_on: to, shared_at: new Date().toISOString() }).select('id').single()
           if (error) return error.message
           await load()
           setOpenId((data as { id: number }).id)
@@ -81,15 +80,15 @@ export default function CoachCombine() {
 
 function StartCard({ onStart }: { onStart: (name: string, from: string, to: string) => Promise<string | null> }) {
   const [name, setName] = useState('Strength Combine')
-  const [from, setFrom] = useState(localDate() < '2027-01-03' ? '2027-01-03' : localDate())
-  const [to, setTo] = useState(localDate() < '2027-01-03' ? '2027-01-31' : addDays(localDate(), 28))
+  const [from, setFrom] = useState(localDate())
+  const [to, setTo] = useState(addDays(localDate(), 56))
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   return (
     <section className="rounded-3xl bg-gradient-to-br from-[#1746b8] to-[#0b1c4d] text-white p-4 shadow-xs space-y-3">
       <div>
         <div className="text-lg font-black">New Combine</div>
-        <p className="text-xs font-semibold text-blue-100 mt-0.5">{TESTS.length - 2} tests across your Sunday, Tuesday and Thursday lifts. Players log their own. Best score counts.</p>
+        <p className="text-xs font-semibold text-blue-100 mt-0.5">{TESTS.length - 2} tests over as many days as you need. Players log their own. Best score counts. Starting it opens it to players.</p>
       </div>
       <input aria-label="Combine name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} className="w-full h-11 px-3 rounded-xl bg-white text-slate-900 text-base font-bold" />
       <div className="grid grid-cols-2 gap-2">
@@ -118,7 +117,7 @@ function StartCard({ onStart }: { onStart: (name: string, from: string, to: stri
 }
 
 function Session({ combine, older, players, all, setAll, track, read, reload, onBack, onGone }: { combine: Combine; older: Combine[]; players: CPlayer[]; all: Raw[]; setAll: React.Dispatch<React.SetStateAction<Raw[]>>; track: ReturnType<typeof useSafeReads>['track']; read: ReturnType<typeof useSafeReads>['read']; reload: () => Promise<void>; onBack: () => void; onGone: () => void }) {
-  const [tab, setTab] = useState<'results' | 'enter' | 'schedule'>('results')
+  const [tab, setTab] = useState<'results' | 'enter'>('results')
   const [scores, setScores] = useState<Score[]>([])
   const loadS = useCallback(async () => setScores(await read(() => loadScores(combine.id))), [read, combine.id])
   useEffect(() => {
@@ -163,6 +162,12 @@ function Session({ combine, older, players, all, setAll, track, read, reload, on
     setErr(error?.message ?? null)
     if (!error) await reload()
   }
+  const moveEnd = async (d: string) => {
+    if (!d || d < combine.starts_on || d === combine.ends_on) return
+    const { error } = await createClient().from('combines').update({ ends_on: d }).eq('id', combine.id)
+    setErr(error?.message ?? null)
+    if (!error) await reload()
+  }
   const showNames = async () => {
     const on = !combine.all_names
     if (!window.confirm(on ? 'Show every name on the rankings players see, including players under 50?' : 'Hide the names of players under 50 from their teammates?')) return
@@ -188,17 +193,17 @@ function Session({ combine, older, players, all, setAll, track, read, reload, on
             <div className="text-[11px] font-semibold text-slate-500">{span(combine.starts_on, combine.ends_on)} · {combine.shared_at ? 'Open to Players' : 'Coaches Only'}</div>
           </div>
         </div>
-        <div data-still className="grid grid-cols-3 p-1 rounded-2xl bg-slate-100">
-          {(['results', 'enter', 'schedule'] as const).map((m) => (
+        <div data-still className="grid grid-cols-2 p-1 rounded-2xl bg-slate-100">
+          {(['results', 'enter'] as const).map((m) => (
             <button key={m} type="button" onClick={() => { setTab(m); reload(); loadS() }} className={`py-2 rounded-xl text-xs font-extrabold cursor-pointer ${tab === m ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-500'}`}>
-              {m === 'enter' ? 'Enter Scores' : m === 'results' ? 'Rankings' : 'Schedule'}
+              {m === 'enter' ? 'Enter Scores' : 'Rankings'}
             </button>
           ))}
         </div>
-        {tab !== 'schedule' && <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
+        <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
           <button type="button" onClick={() => setYear(null)} className={chip(year == null)}>All</button>
           {years.map((y) => <button key={y} type="button" onClick={() => setYear(y)} className={chip(year === y)}>{y}</button>)}
-        </div>}
+        </div>
         {tab === 'enter' && (
           <label className="flex items-center gap-2">
             <span className="flex-1 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Scores From</span>
@@ -210,8 +215,6 @@ function Session({ combine, older, players, all, setAll, track, read, reload, on
 
       {tab === 'enter' ? (
         <Station key={day} test={test} setTest={(t) => { setTest(t); reload() }} players={shown} byKey={byKey} onDay={onDay} last={last} save={save} />
-      ) : tab === 'schedule' ? (
-        <ScheduleEditor combine={combine} onSaved={reload} />
       ) : (
         <>
           <Results year={year} players={shown.filter((p) => !practice.has(p.id) || rows.some((r) => r.athlete_id === p.id))} bestOf={bestOf} scoresOf={scoresOf} onOpen={setPick} />
@@ -219,6 +222,10 @@ function Session({ combine, older, players, all, setAll, track, read, reload, on
               {combine.shared_at ? 'Hide from Players' : 'Open to Players'}
           </button>
           <button type="button" onClick={showNames} className="w-full h-11 rounded-2xl text-sm font-extrabold cursor-pointer bg-white border border-slate-300 text-slate-700">{combine.all_names ? 'Hide Names Under 50 from Players' : 'Show Players Every Name'}</button>
+          <label className="h-11 px-4 rounded-2xl bg-white border border-slate-300 flex items-center gap-2 text-sm font-extrabold text-slate-700">
+            <span className="flex-1">Last Day to Log</span>
+            <input type="date" value={combine.ends_on} min={combine.starts_on} onChange={(e) => moveEnd(e.target.value)} className="gen-field h-8 px-2 rounded-lg border border-slate-300 text-base font-bold" />
+          </label>
           <button type="button" onClick={remove} className="w-full py-2 text-xs font-extrabold text-red-600 flex items-center justify-center gap-1.5 cursor-pointer"><Trash2 className="w-4 h-4" /> Delete Combine</button>
         </>
       )}
@@ -306,68 +313,4 @@ function Results({ year, players, bestOf, scoresOf, onOpen }: { year: number | n
     .map((x) => x.row)
   const n = rows.filter((r) => r.total != null).length
   return <StrengthBoard title="Strength Rankings" sub={`${year ? `Class of ${year}` : 'Whole program'} · ${n} ranked`} rows={rows} onOpen={onOpen} />
-}
-
-/** Move tests between lift days, change notes, or run the combine longer */
-function ScheduleEditor({ combine, onSaved }: { combine: Combine; onSaved: () => Promise<void> }) {
-  const [edit, setEdit] = useState(false)
-  const [days, setDays] = useState<Day[]>(combine.schedule)
-  const [end, setEnd] = useState(combine.ends_on)
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState<string | null>(null)
-  const missing = TESTS.filter((t) => !days.some((d) => d.tests.includes(t.key)))
-  const patch = (i: number, p: Partial<Day>) => setDays((x) => x.map((d, j) => (j === i ? { ...d, ...p } : d)))
-  if (!edit)
-    return (
-      <section className="bg-white rounded-3xl border border-slate-200/90 px-4 py-3 shadow-xs">
-        <ScheduleList days={combine.schedule} today={localDate()} />
-        <button type="button" onClick={() => { setDays(combine.schedule); setEnd(combine.ends_on); setEdit(true) }} className="mt-2 w-full h-11 rounded-2xl bg-white border border-slate-300 text-slate-700 text-sm font-extrabold cursor-pointer">Edit Schedule</button>
-      </section>
-    )
-  return (
-    <div className="space-y-3">
-      <section className="bg-white rounded-3xl border border-slate-200/90 px-4 py-3 shadow-xs">
-        <label className="flex items-center gap-2">
-          <span className="flex-1 text-sm font-extrabold text-slate-900">Last Day</span>
-          <input type="date" value={end} min={combine.starts_on} onChange={(e) => e.target.value && setEnd(e.target.value)} className="gen-field h-10 px-3 rounded-xl border border-slate-300 text-base font-bold" />
-        </label>
-      </section>
-      {days.map((d, i) => (
-        <section key={i} className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs space-y-2.5">
-          <div className="flex items-center gap-2">
-            <span className="flex-1 text-sm font-black text-slate-900">{prettyDay(d.date)}</span>
-            <input aria-label="Day" type="date" value={d.date} min={combine.starts_on} max={end} onChange={(e) => e.target.value && patch(i, { date: e.target.value })} className="gen-field h-9 px-2 rounded-xl border border-slate-300 text-base font-bold" />
-            <button type="button" aria-label={`Remove ${prettyDay(d.date)}`} onClick={() => setDays((x) => x.filter((_, j) => j !== i))} className="gen-hit w-8 h-8 rounded-lg text-slate-400 flex items-center justify-center cursor-pointer"><Trash2 className="w-4 h-4" /></button>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {TESTS.map((t) => {
-              const on = d.tests.includes(t.key)
-              return <button key={t.key} type="button" aria-pressed={on} onClick={() => patch(i, { tests: on ? d.tests.filter((x) => x !== t.key) : [...d.tests, t.key] })} className={`px-2.5 py-1.5 rounded-full text-xs font-extrabold cursor-pointer ${on ? 'bg-[#1746b8] text-white' : 'bg-slate-100 text-slate-600'}`}>{t.short}</button>
-            })}
-          </div>
-          <input aria-label="Note" value={d.note ?? ''} maxLength={140} placeholder="Note" onChange={(e) => patch(i, { note: e.target.value })} className="gen-field w-full h-10 px-3 rounded-xl border border-slate-300 text-base" />
-        </section>
-      ))}
-      <button type="button" onClick={() => setDays((x) => [...x, { date: end, tests: [], note: '' }])} className="w-full h-11 rounded-2xl bg-white border border-slate-300 text-slate-700 text-sm font-extrabold cursor-pointer">Add a Day</button>
-      {missing.length > 0 && <p className="text-xs font-bold text-amber-700">Not on the schedule: {missing.map((t) => t.short).join(', ')}</p>}
-      {err && <p className="text-xs font-bold text-red-600">{err}</p>}
-      <button
-        type="button"
-        disabled={busy}
-        onClick={async () => {
-          setBusy(true)
-          const { error } = await createClient().from('combines').update({ ends_on: end, schedule: [...days].sort((a, b) => a.date.localeCompare(b.date)) }).eq('id', combine.id)
-          setErr(error?.message ?? null)
-          if (!error) {
-            await onSaved()
-            setEdit(false)
-          }
-          setBusy(false)
-        }}
-        className="w-full h-11 rounded-2xl bg-[#1746b8] text-white text-sm font-black cursor-pointer disabled:opacity-60"
-      >
-        {busy ? 'Saving…' : 'Save Schedule'}
-      </button>
-    </div>
-  )
 }
