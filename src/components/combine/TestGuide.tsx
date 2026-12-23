@@ -29,6 +29,10 @@ export function GuideBody({ test, how = true }: { test: TestKey; how?: boolean }
   return (
     <div className="pt-1 pb-3 space-y-3">
       {g.video && <VideoEmbed url={g.video} title={t.name} />}
+      <div className="rounded-2xl bg-blue-50 px-3.5 py-2.5">
+        <div className="text-[11px] font-extrabold text-[#1746b8]">Think</div>
+        {g.think.map((x) => <div key={x} className="text-[15px] font-black text-[#113694] leading-snug">{x}</div>)}
+      </div>
       {how && <p className="text-xs font-semibold text-slate-600">{t.how}</p>}
       <Cues title="Set Up" items={g.setup} />
       <Cues title="Do It" items={g.go} />

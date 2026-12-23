@@ -1,75 +1,87 @@
 import type { TestKey } from './combine'
 
-/** What the (i) button shows for each test: a demo video, then short cues. Plain words, one idea per line. */
-export type Guide = { video?: string; setup: string[]; go: string[]; avoid: string[] }
+/** What opens under each test: a demo video, one or two cues to think about, then short checks. Lift, row, pull-up, bench and landing cues follow the coach's strength course notes (project doc claude/lift-cues-database.md). */
+export type Guide = { video?: string; think: string[]; setup: string[]; go: string[]; avoid: string[] }
 const yt = (id: string) => `https://www.youtube.com/watch?v=${id}`
 
 export const GUIDES: Partial<Record<TestKey, Guide>> = {
   trapbar: {
     video: yt('ExCsIo12A_A'),
-    setup: ['Stand in the middle of the bar, feet hip width', 'Grab the center of the handles', 'Hips back, chest up, back flat', 'Big breath, belly tight'],
-    go: ['Pull the slack out of the bar first', 'Push the floor away', 'Hips and chest rise together', 'Stand tall, then lower it under control'],
-    avoid: ['Back rounding', 'Hips shooting up first', 'Knees caving in', 'Jerking the bar off the floor'],
+    think: ['Hide your armpits', 'Press the floor away'],
+    setup: ['Stand in the middle of the bar, feet shoulder width', 'Hips back first, then down to the handles', 'Back flat, squeeze your armpits shut', 'Big breath, belly tight'],
+    go: ['Pull the slack out of the bar', 'Press the floor away', 'Drive your hips through and stand tall', 'Lower it under control'],
+    avoid: ['Back rounding', 'Loose armpits', 'Jerking the bar off the floor', 'Knees caving in'],
   },
   squat: {
     video: yt('0Bsyd3UW5Ag'),
-    setup: ['Safety bars set, spotter ready', 'Bar on your upper back, not your neck', 'Feet shoulder width, toes out a little', 'Big breath, belly tight'],
-    go: ['Sit down and back', 'Knees follow your toes', 'Thighs level with the floor', 'Push through your whole foot, chest up'],
-    avoid: ['Heels lifting', 'Knees caving in', 'Chest dropping', 'Cutting reps short'],
+    think: ['Bend the bar over your back', 'Knees out'],
+    setup: ['Safety bars set, spotter ready', 'Squeeze your shoulder blades to make a shelf for the bar', 'Screw your feet into the ground', 'Big breath, belly tight'],
+    go: ['Keep your upper back tight the whole rep', 'Knees out on the way down', 'Thighs level with the floor', 'Knees out on the way up'],
+    avoid: ['Loose upper back', 'Knees caving in', 'Heels lifting', 'Losing your brace at the bottom'],
   },
   dbbench: {
     video: yt('ubth0rGYhKQ'),
-    setup: ['Feet flat, hips and head on the bench', 'Squeeze your shoulder blades back and down', 'Start with the dumbbells over your shoulders', 'Have a partner spot your wrists'],
-    go: ['Lower slow, elbows halfway between your ribs and shoulders', 'Dumbbells come down beside your chest', 'Forearms stay straight up and down', 'Press both up together'],
-    avoid: ['Elbows flared straight out', 'Bouncing at the bottom', 'Hips coming off the bench', 'Dropping dumbbells to the side'],
+    think: ['Elbows under knuckles', 'Control down, drive up'],
+    setup: ['Feet planted', 'Whole body tight', 'Knuckles stacked straight over your elbows', 'Have a partner spot your wrists'],
+    go: ['Lower it slow and controlled', 'Elbows about 45 degrees from your sides', 'Forearms stay straight up and down', 'Drive straight up'],
+    avoid: ['Elbows flaring out', 'Feet moving', 'Dumbbells drifting', 'Bouncing at the bottom'],
   },
   dbrow: {
     video: yt('Y0yKE6HVEiA'),
-    setup: ['One hand on the bench, feet planted', 'Back flat, hips and shoulders level', 'Let your arm hang long', 'Belly tight'],
-    go: ['Pull your elbow to your back pocket', 'Pause at the top', 'Lower all the way under control', 'Test both sides, log the weaker one'],
-    avoid: ['Twisting to lift it', 'Jerking from the bottom', 'Shrugging to your ear', 'Back rounding'],
+    think: ['Hinge and stay tight', 'Pull to the top'],
+    setup: ['Feet shoulder width, free hand on the bench', 'Hips back, back flat', 'Belly tight', 'Let your arm and shoulder reach long'],
+    go: ['Pull all the way to the top', 'Squeeze your shoulder blade back', 'Reach long again at the bottom', 'Test both sides, log the weaker one'],
+    avoid: ['Back rounding', 'Squatting instead of hinging', 'Twisting to lift it', 'Jerking from the bottom'],
   },
   chinups: {
     video: yt('lMj_T0buO_c'),
-    setup: ['Palms facing you, hands shoulder width', 'Start from a full hang', 'Ribs down, legs still'],
-    go: ['Drive your elbows down', 'Chin over the bar', 'Lower until your arms are straight', 'Every rep looks the same'],
-    avoid: ['Kicking or swinging', 'Half reps', 'Reaching with your chin', 'Dropping fast at the bottom'],
+    think: ['Dead hang every rep', 'Pull with your lats'],
+    setup: ['Palms facing you, hands shoulder width', 'Squeeze the bar', 'Start from a dead hang', 'Ribs down'],
+    go: ['Start the pull with your lats', 'Shoulders away from your ears', 'Chin over the bar, legs still', 'Back to a dead hang'],
+    avoid: ['Swinging or kicking', 'Ribs flaring', 'Shrugging', 'Skipping the dead hang'],
   },
   shotput: {
     video: yt('4c-Fu9s71Kg'),
+    think: ['Hips first, then chest'],
     setup: ['Stand sideways, ball at your chest', 'Back elbow up behind the ball', 'Clear the landing area'],
     go: ['Load your back hip', 'Hips go first, then your chest', 'Push the ball up and out', 'Finish through the ball'],
     avoid: ['All arm', 'Throwing it like a baseball', 'Turning hips and chest together', 'Throwing it flat'],
   },
   vertical: {
     video: yt('pu5dYtr1gFE'),
+    think: ['Push the floor away'],
     setup: ['Feet hip width', 'Measure your standing reach first', 'No step into it'],
-    go: ['Dip fast, arms back', 'Swing your arms up hard', 'Push through the floor', 'Land soft on both feet'],
+    go: ['Dip fast, arms back', 'Swing your arms up hard', 'Push through the floor', 'Land quiet on both feet'],
     avoid: ['Pausing at the bottom', 'Squatting too deep', 'Knees caving on the landing'],
   },
   broad: {
     video: yt('50AsIqD0C0c'),
+    think: ['Jump out, then slam on the brakes'],
     setup: ['Toes behind the line', 'Feet hip width', 'Arms up to start'],
-    go: ['Swing arms back, hips back', 'Jump out and a little up', 'Bring your knees through', 'Land on both feet and hold it'],
-    avoid: ['Stepping into it', 'Falling back', 'Landing stiff'],
+    go: ['Swing arms back, hips back', 'Jump out and a little up', 'Bring your knees through', 'Land quiet on both feet and stop'],
+    avoid: ['Stepping into it', 'Loud landing', 'Extra steps', 'Knees way past your toes'],
   },
   lateral: {
     video: yt('e2WreUSXvbU'),
+    think: ['Push the ground away', 'Slam on the brakes'],
     setup: ['Stand on one leg, inside of that foot on the line', 'Hips back, chest over your knee'],
-    go: ['Swing your arms with you', 'Push the ground away sideways', 'Land soft and hold it', 'Do both legs, log the better one'],
-    avoid: ['Extra hops on the landing', 'Knee caving in', 'Jumping up instead of out'],
+    go: ['Swing your arms with you', 'Push the ground away sideways', 'Land quiet and stop', 'Do both legs, log the better one'],
+    avoid: ['Extra hops or steps', 'Arms flying around', 'Knee caving in', 'Jumping up instead of out'],
   },
   run30: {
+    think: ['Push for the first 5 steps'],
     setup: ['Full warm-up first', 'Strong foot forward, lean in', 'Same timer and same start for everyone'],
     go: ['Push hard for the first 5 steps', 'Big arm swing', 'Run through the line'],
     avoid: ['Popping straight up', 'Slowing before the line'],
   },
   run60: {
+    think: ['Push, then rise tall'],
     setup: ['Full warm-up, then 2 or 3 build-up runs', 'Strong foot forward, lean in', 'Same timer and same start for everyone'],
     go: ['Push hard, then rise tall slowly', 'Loose face, loose hands', 'Run 5 yards past the line'],
     avoid: ['Going cold', 'Tight shoulders', 'Leaning at the line too early'],
   },
   steal: {
+    think: ['Crossover and go'],
     setup: ['10 ft lead', 'Athletic stance, weight even', 'Clock starts on your first move'],
     go: ['Crossover step at the base', 'Stay low for 3 steps', 'Run through the bag. Slide only if a coach says so'],
     avoid: ['Standing up first', 'False step back', 'Leaning before you go'],
