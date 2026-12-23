@@ -492,7 +492,11 @@ export function findEvents(c: Clip, s: Side, view: 'side' | 'front'): Events {
   }
   const inWin = (i: number) => F[i].t - F[fp].t >= 0.08 && F[i].t - F[fp].t <= 0.25
   const past = (i: number) => view !== 'side' || (F[i].p[s.arm.wr].x - F[i].p[s.arm.sh].x) * dirX >= -0.02 * H
-  let br = best((i) => inWin(i) && past(i))
+  // The ball leaves while the hand is still above the shoulder. Without this, a blurred arm (the tracker jumps to the
+  // glove arm for a frame or two) smears the path and marks release late. Sidearm and below fall through to the next line.
+  const above = (i: number) => view !== 'side' || F[i].p[s.arm.sh].y - F[i].p[s.arm.wr].y > 0
+  let br = best((i) => inWin(i) && past(i) && above(i))
+  if (br < 0) br = best((i) => inWin(i) && past(i))
   if (br < 0) br = best(inWin)
   if (br < 0) br = best(() => true)
   if (br < 0) br = Math.min(n - 1, fp + 1)
@@ -674,7 +678,7 @@ export function sideMetrics(c: Clip, ev: Events, s: Side, heightIn: number): Sid
   while (pb < F.length - 1 && F[pb].t - F[ev.pkh].t < 0.05) pb++
   const pdt = F[pb].t - F[pa].t
   const cogPkh = pdt > 0.03 ? ((hx[pb] - hx[pa]) * dirX * mPerPx) / pdt : undefined
-  // Peak hand speed: the wrist's fastest ~1/60 s from foot plant to just after release (side view, so an estimate)
+  // Peak hand speed: the wrist's fastest ~1/60 s from foot plant to just after release (side view, so an estimate). Under 18 m/s means the arm was lost in the blur.
   let hand = 0
   for (let i = ev.fp; i < F.length && F[i].t <= br.t + 0.03; i++) {
     let j = i
@@ -684,7 +688,7 @@ export function sideMetrics(c: Clip, ev: Events, s: Side, heightIn: number): Sid
   }
   return {
     dirX,
-    hand_speed: hand >= 10 && hand <= 40 ? hand : undefined,
+    hand_speed: hand >= 18 && hand <= 40 ? hand : undefined,
     torso_tilt_mer: tilt(merIndex(F, ev)),
     cog_pkh: cogPkh,
     stride: strideAt(fp, rubber, s, Hpx),
@@ -703,7 +707,7 @@ export function sideMetrics(c: Clip, ev: Events, s: Side, heightIn: number): Sid
   }
 }
 
-export type FrontOut = { side_bend_fp?: number; side_bend_mer?: number; torso_rot_fp?: number; counter_rot?: number; shoulder_abd_fp?: number; stride_dir?: number; pelvis_tilt?: number; forearm?: number; hand_above?: boolean; foot_flat?: boolean }
+export type FrontOut = { arm_slot?: number; side_bend_fp?: number; side_bend_mer?: number; torso_rot_fp?: number; counter_rot?: number; shoulder_abd_fp?: number; stride_dir?: number; pelvis_tilt?: number; forearm?: number; hand_above?: boolean; foot_flat?: boolean }
 /**
  * Camera 2: behind the pitcher (default; ~5 ft behind the rubber) or in front of him.
  * Distances use the body's size in the same frame, because a close camera sees the pitcher shrink as he strides away.
@@ -747,6 +751,7 @@ export function frontMetrics(c: Clip, ev: Events, s: Side, heightIn: number, thr
   const ppi = pxPerInAt(ev.fp)
   const mk = merIndex(F, ev)
   return {
+    arm_slot: armSlotAt(c, ev, s, throws, view)?.deg,
     side_bend_fp: steady(F, ev.fp, lean),
     side_bend_mer: steady(F, mk, lean),
     torso_rot_fp: rot(fp),
@@ -759,6 +764,32 @@ export function frontMetrics(c: Clip, ev: Events, s: Side, heightIn: number, thr
     foot_flat: Math.abs(lh.y - lt.y) < ppi * 1.5,
   }
 }
+
+/**
+ * Arm slot from behind: angle of the line from throwing shoulder to hand at release. 0° = sidearm, 90° = straight up.
+ * Read where the arm first gets to full length near release, not on the release mark: one or two frames early, the
+ * forearm is still behind his head and the angle is meaningless.
+ */
+export function armSlotAt(c: Clip, ev: Events, s: Side, throws: 'R' | 'L', view: 'back' | 'front' = 'back'): { deg: number; i: number } | null {
+  const F = c.frames
+  if (!F[ev.br]) return null
+  const armX = (throws === 'R') === (view === 'back') ? 1 : -1
+  const dx = (i: number) => (F[i].p[s.arm.wr].x - F[i].p[s.arm.sh].x) * armX
+  const dy = (i: number) => F[i].p[s.arm.sh].y - F[i].p[s.arm.wr].y
+  const reach = (i: number) => Math.hypot(dx(i), dy(i))
+  const t0 = F[ev.br].t
+  const near = F.map((_, i) => i).filter((i) => F[i].t >= t0 - 0.035 && F[i].t <= t0 + 0.06 && dx(i) > 0)
+  if (near.length < 3) return null
+  const full = Math.max(...near.map(reach))
+  const i = near.find((k) => reach(k) >= 0.92 * full)
+  if (i == null) return null
+  const v = [i, i + 1, i + 2].filter((k) => k < F.length && dx(k) > 0).map((k) => deg(Math.atan2(dy(k), dx(k)))).sort((a, b) => a - b)
+  const d = v[v.length >> 1]
+  // frames that disagree mean the arm wasn't tracked: say nothing instead of guessing
+  return v.length === 3 && v[2] - v[0] <= 15 && d > -40 && d < 85 ? { deg: d, i } : null
+}
+/** Common name for an arm angle. Cutoffs are ours: there's no official set. */
+export const slotName = (d: number) => (d >= 60 ? 'Overhand' : d >= 45 ? 'High 3/4' : d >= 25 ? '3/4' : d >= 10 ? 'Low 3/4' : d >= -10 ? 'Sidearm' : 'Submarine')
 
 /** Joints that left the frame (or nearly) in this frame */
 export function offFrame(c: Clip, i: number) {
@@ -801,7 +832,7 @@ export type MechResult = {
   height_in: number
   throws: 'R' | 'L'
   metrics: Metrics
-  extras: { hand_speed?: number; pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; stride_dir?: number; pelvis_tilt?: number; forearm?: number; hand_above?: boolean; foot_flat?: boolean; tilt_pkh?: number; tilt_br?: number; knee_fp?: number; missing?: Partial<Record<Bucket, string>>; velo?: number; pitch_type?: PitchType; quality?: Quality; raw?: Record<string, number | null> }
+  extras: { arm_slot?: number; hand_speed?: number; pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; stride_dir?: number; pelvis_tilt?: number; forearm?: number; hand_above?: boolean; foot_flat?: boolean; tilt_pkh?: number; tilt_br?: number; knee_fp?: number; missing?: Partial<Record<Bucket, string>>; velo?: number; pitch_type?: PitchType; quality?: Quality; raw?: Record<string, number | null> }
   /** names picked when it was saved; the report rebuilds the full plan from the numbers (mechPlan.ts) */
   drills: { name: string; score: number }[]
   skeleton?: { side?: SavedClip; front?: SavedClip }
@@ -887,6 +918,7 @@ export const CHECKS: Check[] = [
   { key: 'pelvis_tilt', bucket: 'Posture', name: 'Pelvis Side Tilt · FP', def: 'Belt line vs. level', src: 'Generals', target: 'Level', value: (r) => num(r.extras.pelvis_tilt == null ? undefined : Math.abs(r.extras.pelvis_tilt), 0, '°'), status: (r) => (has(r.extras.pelvis_tilt) ? Math.abs(r.extras.pelvis_tilt!) <= 8 : null) },
   { key: 'hand_above', bucket: 'Arm Action', name: 'Hand Above Elbow · FP', def: 'Forearm up at FP', src: 'Tread', target: 'Yes', value: (r) => yn(r.extras.hand_above), status: (r) => (r.extras.hand_above == null ? null : r.extras.hand_above) },
   { key: 'forearm', bucket: 'Arm Action', name: 'Forearm Angle · FP', def: 'Forearm from vertical (shoulder ER ~45°)', src: 'ASMI', target: '25–65°', value: (r) => num(r.extras.forearm, 0, '°'), status: (r) => (has(r.extras.forearm) ? r.extras.forearm! >= 25 && r.extras.forearm! <= 65 : null) },
+  { key: 'arm_slot', bucket: 'Arm Action', name: 'Arm Slot · BR', def: 'Shoulder to hand at release (0° = sidearm)', src: 'Generals', target: 'Info', value: (r) => (has(r.extras.arm_slot) ? `${Math.round(r.extras.arm_slot!)}° ${slotName(r.extras.arm_slot!)}` : '–'), status: () => null },
   { key: 'hand_speed', bucket: 'Arm Action', name: 'Peak Hand Speed', def: 'Fastest wrist speed near release (side-view estimate)', src: 'Generals', target: 'Info', value: (r) => num(r.extras.hand_speed, 0, ' m/s'), status: () => null },
   { key: 'tempo', bucket: 'CoG', name: 'Tempo · PKH → BR', def: 'Peak knee height to ball release', src: 'Tread', target: '0.67–0.83 s', value: (r) => num(r.extras.pkh_br, 2, ' s'), status: (r) => (has(r.extras.pkh_br) ? Math.round(r.extras.pkh_br! * 30) <= 25 : null), frames: (r) => frameCount(r.extras.pkh_br, 30, '20–25') },
   { key: 'drift', bucket: 'CoG', name: 'Drift · PKH', def: 'Hips out in front of the rubber at peak knee', src: 'Tread', target: '6–8 in', value: (r) => num(r.extras.hip_drift, 1, ' in'), status: (r) => (has(r.extras.hip_drift) ? r.extras.hip_drift! >= 5 : null) },
@@ -964,6 +996,7 @@ export const METRIC_INFO: Record<MetricKey, { how: string; why: string; rank?: n
 
 /** Tap-to-open detail for each checkpoint (no mph in the velo model) */
 export const CHECK_INFO: Record<string, string> = {
+  arm_slot: 'No slot is best for velo, so there’s no mph on it. Watch it for change: a slot that drops late in an outing, or differs between pitch types, is worth a look. Measured from behind, from his real shoulder, so it won’t match a slot estimated from ball-tracking data exactly.',
   hand_speed: 'The hand is the last link before the ball, so everything upstream shows up here. Read from one side view, repeat reads of the same pitch vary by about 2 m/s, so compare a pitcher only to himself.',
   side_bend_fp: 'Most hard throwers are close to straight up and down here. Phone video can’t read this closely enough to put mph on it.',
   side_bend_mer: 'Side bend goes with arm slot and comes from the turn, so don’t lean on purpose. Phone video can’t read this closely enough to put mph on it.',
