@@ -6,7 +6,7 @@ import { TEST, fmtValue, parseEntry, type Best, type Raw, type TestKey } from '@
 import { GuideBody, TestTitle, WarmupInfo } from './TestGuide'
 
 /** One score box. Saves on leaving the box or tapping return, which jumps to the next one. Used by players (one line per test) and coaches (one line per player). */
-export default function ScoreEntry({ guide, bodyWeight, title, sub, test, row, best, last, locked, confirm, onSave }: { /** the title is the test itself: tap it for the video and cues */ guide?: boolean; /** for the chin-up warm-up */ bodyWeight?: number | null; title: string; sub?: string | null; test: TestKey; /** the score on the chosen day */ row?: Raw; best?: Best; last?: number; /** a coach entered it, so the player can't change it */ locked?: boolean; /** coaches: confirm a score the player typed */ confirm?: () => Promise<string | null>; onSave: (v: number | null, form: boolean) => Promise<string | null> }) {
+export default function ScoreEntry({ guide, bodyWeight, title, sub, test, row, best, last, locked, confirm, onSave }: { /** the title is the test itself: tap it for the video and cues */ guide?: boolean; /** for the chin-up warm-up */ bodyWeight?: number | null; title: string; sub?: string | null; test: TestKey; /** the score on the chosen day */ row?: Raw; best?: Best; last?: number; /** a coach entered it, so the player can't change it */ locked?: boolean; /** coaches: confirm a score the player typed */ confirm?: () => Promise<string | null>; onSave: (v: number | null) => Promise<string | null> }) {
   const t = TEST[test]
   const shown = row?.value == null ? '' : test === 'height' ? `${Math.floor(row.value / 12)}-${+(row.value % 12).toFixed(1)}` : String(row.value)
   const [open, setOpen] = useState(false)
@@ -25,10 +25,10 @@ export default function ScoreEntry({ guide, bodyWeight, title, sub, test, row, b
       setText(null)
       return setMsg(null)
     }
-    if (!text.trim()) return void run(onSave(null, false))
+    if (!text.trim()) return void run(onSave(null))
     const r = parseEntry(test, text)
     if ('error' in r) return setMsg(r.error)
-    run(onSave(r.value, false))
+    run(onSave(r.value))
   }
   const older = best?.value != null && best.tested_on !== row?.tested_on ? `${t.cat === 'body' ? 'Last' : 'Best'} ${fmtValue(test, best.value)}` : last != null ? `Last Combine ${fmtValue(test, last)}` : null
   const saved = row?.value != null && text == null
@@ -43,11 +43,7 @@ export default function ScoreEntry({ guide, bodyWeight, title, sub, test, row, b
       </div>
       {confirm ? (
         <button type="button" disabled={busy} onClick={() => run(confirm())} className="h-10 px-2.5 rounded-xl bg-blue-50 text-[#1746b8] text-[11px] font-extrabold cursor-pointer">Confirm</button>
-      ) : (
-        t.lift && !locked && (
-          <button type="button" disabled={busy} aria-pressed={!!row?.form_only} onClick={() => run(onSave(null, !row?.form_only))} className={`h-10 px-2.5 rounded-xl text-[11px] font-extrabold cursor-pointer ${row?.form_only ? 'bg-[#1746b8] text-white' : 'bg-slate-100 text-slate-500'}`}>Form</button>
-        )
-      )}
+      ) : null}
       <div className="relative w-24 shrink-0">
         <input
           data-entry

@@ -364,14 +364,14 @@ function Station({ test, setTest, players, byKey, onDay, last, save }: { test: T
         </div>
         <p className="text-xs font-semibold text-slate-500 mt-0.5">{t.how}</p>
         {guide === test && <GuideBody test={test} how={false} />}
-        {t.lift && <p className="text-xs font-semibold text-slate-500 mt-1">New lifters: tap Form instead of testing heavy. Skip any lift that hurts. Confirm locks a score the player typed.</p>}
+        {t.lift && <p className="text-xs font-semibold text-slate-500 mt-1">New lifters learn the lift before they test it. Skip any lift that hurts. Confirm locks a score the player typed.</p>}
         <ul className="mt-1.5 divide-y divide-slate-100">
           {players.map((p) => {
             const k = keyOf(p.id, test)
             const row = onDay.get(k)
             return (
               <li key={k}>
-                <ScoreEntry title={p.full_name} sub={p.grad_year ? String(p.grad_year) : null} test={test} row={row} best={byKey.get(k)} last={last.get(k)} confirm={row && row.entered_by === p.id ? () => save(p.id, test, row.value, row.form_only) : undefined} onSave={(v, f) => save(p.id, test, v, f)} />
+                <ScoreEntry title={p.full_name} sub={p.grad_year ? String(p.grad_year) : null} test={test} row={row} best={byKey.get(k)} last={last.get(k)} confirm={row && row.entered_by === p.id ? () => save(p.id, test, row.value, false) : undefined} onSave={(v) => save(p.id, test, v, false)} />
               </li>
             )
           })}

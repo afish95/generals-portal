@@ -6,13 +6,15 @@ import { createPortal } from 'react-dom'
 import { createClient } from '@/lib/supabase'
 import { localDate } from '@/lib/training'
 import { CloseX } from '@/components/ui'
-import { SCORED, TEST, TESTS, CATS, bestRows, buildReport, prettyDay, type Raw, type Score, type TestKey } from '@/lib/combine'
+import { SCORED, TEST, TESTS, CATS, bestRows, buildReport, prettyDay, thirdOf, type Raw, type Score, type TestKey } from '@/lib/combine'
 import { ReportCard, span } from './CombineReport'
 import StrengthBoard, { type BoardRow } from './StrengthBoard'
 import ScoreEntry from './ScoreEntry'
 import type { Lines } from './useTrendLines'
 import { COMBINE_COLS, applyScore, loadBoard, loadResults, loadScores, useSafeReads, writeScore, type Combine } from './useCombine'
 
+/** Same colors as the rankings: green = top third of the program, clear = middle, red = bottom */
+const TILE = { top: 'bg-emerald-600', middle: 'bg-white/10', bottom: 'bg-red-600' } as const
 type Tab = 'enter' | 'report' | 'board'
 const TABS: { key: Tab; label: string }[] = [
   { key: 'enter', label: 'Enter' },
@@ -83,12 +85,12 @@ export default function StrengthCombineCard({ athleteId, name, grad, position, d
       </div>
       <div className="mt-3 grid grid-cols-3 gap-2">
         {rep.cats.map((c) => (
-          <div key={c.key} className="rounded-2xl bg-white/10 px-3 py-2">
+          <div key={c.key} className={`rounded-2xl px-3 py-2 ${TILE[thirdOf(c.s) ?? 'middle']}`}>
             <div className="flex items-baseline justify-between gap-1">
-              <span className="text-[11px] font-extrabold text-blue-100">{c.name}</span>
+              <span className="text-[11px] font-extrabold text-white">{c.name}</span>
               <span className="text-base font-black tabular-nums">{c.score ?? '–'}</span>
             </div>
-            <div className="mt-1 h-1 rounded-full bg-white/15 overflow-hidden"><div className="h-full rounded-full bg-white" style={{ width: `${c.score ?? 0}%` }} /></div>
+            <div className="mt-1 h-1 rounded-full bg-white/25 overflow-hidden"><div className="h-full rounded-full bg-white" style={{ width: `${c.score ?? 0}%` }} /></div>
           </div>
         ))}
       </div>
@@ -136,7 +138,7 @@ function Sheet({ demoBoard, combine, name, tab, setTab, live, today, mine, best,
                 <span className="flex-1 text-sm font-extrabold">Day You Tested</span>
                 <input type="date" value={day} min={combine.starts_on} max={today} onChange={(e) => e.target.value >= combine.starts_on && e.target.value <= today && setDay(e.target.value)} className="gen-field h-10 px-3 rounded-xl border border-slate-300 text-base font-bold" />
               </label>
-              <p className="text-xs font-semibold text-slate-500 mt-2">Log only clean reps with a partner or coach watching. New to a lift? Tap Form instead of going heavy. Tap a test for its video and cues, and the i for your 3RM warm-up. Skip anything that hurts and tell a coach.</p>
+              <p className="text-xs font-semibold text-slate-500 mt-2">Log only clean reps with a partner or coach watching. New to a lift? Learn it with a coach before you test it. Tap a test for its video and cues, and the i for your 3RM warm-up. Skip anything that hurts and tell a coach.</p>
             </section>
             {!(['height', 'weight'] as const).every((k) => best.some((r) => r.test === k)) && <p className="rounded-2xl bg-blue-50 px-4 py-3 text-xs font-bold text-[#113694]">Log your height and weight first. Lifts are scored by body weight and the broad jump by height.</p>}
             {groups.map((g) => (
@@ -147,7 +149,7 @@ function Sheet({ demoBoard, combine, name, tab, setTab, live, today, mine, best,
                     const row = mine.find((r) => r.test === t.key && r.tested_on === day)
                     return (
                       <li key={`${t.key}-${day}`}>
-                        <ScoreEntry guide bodyWeight={best.find((r) => r.test === 'weight')?.value} title={t.name} test={t.key} row={row} best={best.find((r) => r.test === t.key)} last={last.get(t.key)} locked={!!row?.entered_by && row.entered_by !== athleteId} onSave={(v, f) => save(t.key, day, v, f)} />
+                        <ScoreEntry guide bodyWeight={best.find((r) => r.test === 'weight')?.value} title={t.name} test={t.key} row={row} best={best.find((r) => r.test === t.key)} last={last.get(t.key)} locked={!!row?.entered_by && row.entered_by !== athleteId} onSave={(v) => save(t.key, day, v, false)} />
                         
                       </li>
                     )

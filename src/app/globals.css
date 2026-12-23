@@ -122,6 +122,15 @@ select {
   min-width: 0;
   max-width: 100%;
 }
+/* Date and time text sits dead center. iPhones center it top to bottom only when the box is a flex box. */
+input[type='date'],
+input[type='time'],
+input[type='datetime-local'] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
 /* Standard form fields (inputClass) are one fixed height, so a date next to a dropdown lines up. */
 .gen-field {
   height: 2.75rem;
@@ -139,8 +148,12 @@ textarea.gen-field {
   height: auto;
 }
 input[type='date']::-webkit-date-and-time-value,
-input[type='time']::-webkit-date-and-time-value {
-  text-align: left;
+input[type='time']::-webkit-date-and-time-value,
+input[type='datetime-local']::-webkit-date-and-time-value {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  text-align: center;
   margin: 0;
 }
 input[type='date']::-webkit-calendar-picker-indicator,
