@@ -21,7 +21,7 @@ export function TestTitle({ test, open, onToggle, className = 'text-sm' }: { tes
   )
 }
 
-/** What opens under the name: the video plays right here (its own button goes full screen), then short cues. */
+/** What opens under the name: the video plays right here (its own button goes full screen), then one or two cues, one thing to avoid and the test rule. */
 export function GuideBody({ test, how = true }: { test: TestKey; how?: boolean }) {
   const t = TEST[test]
   const g = GUIDES[test]
@@ -30,30 +30,11 @@ export function GuideBody({ test, how = true }: { test: TestKey; how?: boolean }
     <div className="pt-1 pb-3 space-y-3">
       {g.video && <VideoEmbed url={g.video} title={t.name} />}
       <div className="rounded-2xl bg-blue-50 px-3.5 py-2.5">
-        <div className="text-[11px] font-extrabold text-[#1746b8]">Think</div>
-        {g.think.map((x) => <div key={x} className="text-[15px] font-black text-[#113694] leading-snug">{x}</div>)}
+        {g.cues.map((x) => <div key={x} className="text-[15px] font-black text-[#113694] leading-snug">{x}</div>)}
+        <div className="mt-1 text-[13px] font-bold text-red-600"><span aria-hidden="true">✕ </span><span className="sr-only">Avoid: </span>{g.avoid}</div>
       </div>
       {how && <p className="text-xs font-semibold text-slate-600">{t.how}</p>}
-      <Cues title="Set Up" items={g.setup} />
-      <Cues title="Do It" items={g.go} />
-      <Cues title="Avoid" items={g.avoid} bad />
     </div>
-  )
-}
-
-function Cues({ title, items, bad }: { title: string; items: string[]; bad?: boolean }) {
-  return (
-    <section>
-      <h4 className="text-[13px] font-black text-slate-900">{title}</h4>
-      <ul className="mt-1 space-y-1">
-        {items.map((x) => (
-          <li key={x} className="flex gap-2 text-[13px] font-semibold text-slate-700">
-            <span aria-hidden="true" className={`w-4 shrink-0 text-center font-black ${bad ? 'text-red-500' : 'text-emerald-600'}`}>{bad ? '✕' : '✓'}</span>
-            {x}
-          </li>
-        ))}
-      </ul>
-    </section>
   )
 }
 
