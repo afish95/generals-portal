@@ -215,7 +215,6 @@ function Row({ r, page }: { r: Report['cats'][number]['tests'][number]; page: bo
   const rel = r.rel != null ? `${r.rel.toFixed(2)}x ${SIZED[r.test] === 'weight' ? 'Body Weight' : 'Height'}` : null
   const note = r.form_only ? 'Working on form. Not scored.' : SIZED[r.test] && r.rel == null ? `Add ${SIZED[r.test] === 'weight' ? 'body weight' : 'height'} to score this.` : sc == null ? 'Scores once 5 players have tested.' : null
   const at = thirdOf(r.s) ?? 'middle'
-  const pill = sc != null ? THIRD[at] : null
   const cls = r.s?.class_rank != null && r.s.class_n > 1 ? `${rankText(r.s.class_rank, r.s.class_n)} in class` : ''
   if (page)
     return (
@@ -231,7 +230,7 @@ function Row({ r, page }: { r: Report['cats'][number]['tests'][number]; page: bo
             <span className={`text-right text-[14px] font-black tabular-nums ${INK[at]}`}>{sc}</span>
             <div className="text-right leading-none">
               <div className="text-[10.5px] font-semibold"><b className={`text-[12.5px] ${INK[at]}`}>{ordinal(r.s.team_rank)}</b> of {r.s.team_n} in program</div>
-              <div className="mt-[1px] text-[9px] font-semibold text-slate-500">{pill && <span className={`mr-1 px-1.5 rounded-full border font-extrabold ${pill[1]}`}>{pill[0]}</span>}{cls}</div>
+              <div className="mt-[1px] text-[9px] font-semibold text-slate-500">{cls}</div>
             </div>
           </>
         ) : (
@@ -256,7 +255,6 @@ function Row({ r, page }: { r: Report['cats'][number]['tests'][number]; page: bo
         <>
           <span className="mt-2 flex items-end gap-2"><span className="flex-1"><Zones /><span className="block mt-1"><Track score={sc} at={at} /></span></span><span className={`w-7 text-right text-sm leading-none font-black tabular-nums ${INK[at]}`}>{sc}</span></span>
           <span className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[11px] font-semibold text-slate-600">
-            {pill && <span className={`px-1.5 py-px rounded-full border font-extrabold ${pill[1]}`}>{pill[0]}</span>}
             {rankText(r.s.team_rank, r.s.team_n)} in program{cls && ` · ${cls}`}
           </span>
         </>
