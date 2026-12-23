@@ -6,7 +6,8 @@ import BullpenReportSheet from '@/components/bullpen/BullpenReportSheet'
 import { fmtScore, scoreColor } from '@/lib/bullpen'
 import { createClient } from '@/lib/supabase'
 import { prettyDate, timeAgo } from '@/lib/training'
-import { MECH_SINCE } from '@/lib/mechanics'
+import { MECH_SINCE, type MechResult } from '@/lib/mechanics'
+import { focusOf } from '@/lib/mechPlan'
 import MechanicsCheck from '@/components/mechanics/MechanicsCheck'
 import MechViewer from '@/components/mechanics/MechViewer'
 
@@ -43,11 +44,13 @@ export default function TrainingTools({ athleteId, refreshKey = 0, onStart, onAs
     const supabase = createClient()
     let off = false
     Promise.all([
-      supabase.from('mechanics_checks').select('id, created_at, bucket, ceiling_mph').eq('athlete_id', athleteId).gte('created_at', MECH_SINCE).order('created_at', { ascending: false }).limit(1),
+      supabase.from('mechanics_checks').select('id, created_at, metrics, extras').eq('athlete_id', athleteId).gte('created_at', MECH_SINCE).order('created_at', { ascending: false }).limit(1),
       supabase.from('profiles').select('full_name').eq('id', athleteId).maybeSingle(),
     ]).then(([m, p]) => {
       if (off) return
-      setLastMech(((m.data as { id: number; created_at: string; bucket: string | null; ceiling_mph: number | null }[]) || [])[0] || null)
+      const c = ((m.data as unknown as (Pick<MechResult, 'metrics' | 'extras'> & { id: number; created_at: string })[]) || [])[0]
+      const f = c && focusOf({ metrics: c.metrics || {}, extras: c.extras || {} } as MechResult)
+      setLastMech(c && f ? { id: c.id, created_at: c.created_at, bucket: f.bucket, ceiling_mph: f.mph } : null)
       setWho((p.data as { full_name: string } | null)?.full_name || '')
     })
     return () => {
