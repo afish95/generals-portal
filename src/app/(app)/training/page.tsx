@@ -97,7 +97,7 @@ export default function TrainingPage() {
 
       {tab === 'overview' && (
         <>
-          {!profile.is_alumni && <StrengthCombineCard athleteId={profile.id} name={profile.full_name} />}
+          {!profile.is_alumni && <StrengthCombineCard athleteId={profile.id} name={profile.full_name} grad={profile.grad_year ?? null} position={profile.position_group ?? null} />}
           <TrainingOverview athleteId={profile.id} position={profile.position_group} key={`ov-${refreshKey}`} />
           <ArsenalCard athleteId={profile.id} />
           <ProfileCard athleteId={profile.id} position={profile.position_group} />

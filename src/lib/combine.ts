@@ -100,7 +100,7 @@ export function bestRows(rows: Raw[]): Best[] {
 export const rankText = (rank: number, n: number) => `${ordinal(rank)} of ${n}`
 export const SCORED = TESTS.filter((t) => t.cat !== 'body').length
 
-export type Report = { cats: { key: Cat; name: string; weight: number; score: number | null; tests: (Best & { s: Score | null })[] }[]; total: Score | null; score: number | null; focus: Test | null; missing: string[]; done: number; /** estimated peak power and where it ranks */ watts: number | null; power: Score | null }
+export type Report = { cats: { key: Cat; name: string; weight: number; score: number | null; tests: (Best & { s: Score | null })[] }[]; total: Score | null; score: number | null; /** scored tests, best first */ ranked: (Best & { s: Score | null })[]; missing: string[]; done: number; /** estimated peak power and where it ranks */ watts: number | null; power: Score | null }
 
 /** One player's report. The total needs a score in all three categories; a missed test is never a zero. */
 export function buildReport(best: Best[], scores: Score[]): Report {
@@ -110,9 +110,8 @@ export function buildReport(best: Best[], scores: Score[]): Report {
     score: by.get(c.key)?.score ?? null,
     tests: TESTS.filter((t) => t.cat === c.key).flatMap((t) => best.filter((r) => r.test === t.key).map((r) => ({ ...r, s: r.form_only ? null : by.get(t.key) ?? null }))),
   }))
-  const low = cats.filter((c) => c.score != null).sort((a, b) => (a.score as number) - (b.score as number))[0]
-  const worst = low?.tests.filter((t) => t.s?.score != null).sort((a, b) => (a.s!.score as number) - (b.s!.score as number))[0]
-  return { cats, total: by.get('total') ?? null, score: by.get('total')?.score ?? null, focus: worst ? TEST[worst.test] : null, missing: cats.filter((c) => c.score == null).map((c) => c.name), done: best.filter((r) => TEST[r.test].cat !== 'body').length, watts: best.find((r) => r.test === 'vertical')?.watts ?? null, power: by.get('watts') ?? null }
+  const ranked = cats.flatMap((c) => c.tests).filter((t) => t.s?.score != null).sort((a, b) => (b.s!.score as number) - (a.s!.score as number))
+  return { cats, total: by.get('total') ?? null, score: by.get('total')?.score ?? null, ranked, missing: cats.filter((c) => c.score == null).map((c) => c.name), done: best.filter((r) => TEST[r.test].cat !== 'body').length, watts: best.find((r) => r.test === 'vertical')?.watts ?? null, power: by.get('watts') ?? null }
 }
 
 /** The order tests go in: fresh and easy first, trap bar and squat a week apart, sprints away from heavy legs, room to retest at the end. */
@@ -149,3 +148,12 @@ export function draftSchedule(from: string, to: string): Day[] {
   return out
 }
 export const prettyDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
+
+/** Where a rank sits: top, middle or bottom third */
+export const third = (rank: number, n: number): 'top' | 'middle' | 'bottom' => (rank <= n / 3 ? 'top' : rank <= (2 * n) / 3 ? 'middle' : 'bottom')
+/** Improvement from the first test, positive = better. Percent makes pounds, inches and seconds comparable. */
+export function gainOf(test: TestKey, from: number, to: number) {
+  const d = +(TEST[test].lower ? from - to : to - from).toFixed(2)
+  const unit = TEST[test].unit
+  return { d, pct: from ? (100 * d) / from : 0, text: TEST[test].lower ? `${Math.abs(d)} s ${d >= 0 ? 'faster' : 'slower'}` : `${d > 0 ? '+' : ''}${d} ${unit}` }
+}

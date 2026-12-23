@@ -7,7 +7,7 @@ import { createClient } from '@/lib/supabase'
 import { localDate } from '@/lib/training'
 import { CloseX } from '@/components/ui'
 import { SCORED, TEST, TESTS, CATS, bestRows, buildReport, prettyDay, type Raw, type Score, type TestKey } from '@/lib/combine'
-import { ReportBody, span } from './CombineReport'
+import { ReportCard, span } from './CombineReport'
 import ScheduleList from './ScheduleList'
 import ScoreEntry from './ScoreEntry'
 import { COMBINE_COLS, applyScore, loadResults, loadScores, useSafeReads, writeScore, type Combine } from './useCombine'
@@ -20,7 +20,7 @@ const TABS: { key: Tab; label: string }[] = [
 ]
 
 /** Training → Overview (players): log his own combine tests and see his 0-100 Strength Score. Hidden until a coach opens a combine. */
-export default function StrengthCombineCard({ athleteId, name }: { athleteId: string; name: string }) {
+export default function StrengthCombineCard({ athleteId, name, grad, position }: { athleteId: string; name: string; grad: number | null; position: string | null }) {
   const [list, setList] = useState<Combine[]>([])
   const [all, setAll] = useState<Raw[]>([])
   const [scores, setScores] = useState<Score[]>([])
@@ -94,7 +94,7 @@ export default function StrengthCombineCard({ athleteId, name }: { athleteId: st
         <button type="button" onClick={() => setOpen(live ? 'enter' : today < combine.starts_on ? 'schedule' : 'report')} className="flex-1 h-11 rounded-2xl bg-white text-[#1746b8] text-sm font-black cursor-pointer">{live ? 'Enter Scores' : today < combine.starts_on ? 'See Schedule' : 'My Report'}</button>
         {live && <button type="button" onClick={() => setOpen('report')} className="flex-1 h-11 rounded-2xl border-[1.5px] border-white/50 text-white text-sm font-extrabold cursor-pointer">My Report</button>}
       </div>
-      {open && <Sheet combine={combine} name={name} tab={open} setTab={(t) => { setOpen(t); load() }} live={live} today={today} mine={mine} athleteId={athleteId} save={save} onClose={() => { setOpen(null); load() }} report={<ReportBody name={name} title={combine.name} dates={span(combine.starts_on, combine.ends_on)} best={best} scores={scores} last={last} />} best={best} last={last} />}
+      {open && <Sheet combine={combine} name={name} tab={open} setTab={(t) => { setOpen(t); load() }} live={live} today={today} mine={mine} athleteId={athleteId} save={save} onClose={() => { setOpen(null); load() }} report={<ReportCard athleteId={athleteId} combineId={combine.id} grad={grad} position={position} name={name} title={combine.name} dates={span(combine.starts_on, combine.ends_on)} best={best} scores={scores} last={last} />} best={best} last={last} />}
     </section>
   )
 }

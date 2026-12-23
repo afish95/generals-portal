@@ -213,7 +213,7 @@ function Session({ combine, older, players, all, setAll, track, read, reload, on
           <button type="button" onClick={remove} className="w-full py-2 text-xs font-extrabold text-red-600 flex items-center justify-center gap-1.5 cursor-pointer"><Trash2 className="w-4 h-4" /> Delete Combine</button>
         </>
       )}
-      {player && <CombineReport name={player.full_name} title={combine.name} dates={span(combine.starts_on, combine.ends_on)} best={bestOf(player.id)} scores={scoresOf(player.id)} last={lastFor(player.id)} onClose={() => setPick(null)} />}
+      {player && <CombineReport athleteId={player.id} combineId={combine.id} grad={player.grad_year} position={player.position_group} name={player.full_name} title={combine.name} dates={span(combine.starts_on, combine.ends_on)} best={bestOf(player.id)} scores={scoresOf(player.id)} last={lastFor(player.id)} onClose={() => setPick(null)} />}
     </div>
   )
 }
