@@ -346,7 +346,11 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
       offset.current *= k
       setClips(c)
     }
-    const slowFixed = (c.side.clock || 1) !== 1
+    // iPhone exports a 240 fps Slo-Mo at 4x slow, not 8x (seen on an iPhone 18 Pro), so doubling that clock is
+    // expected and doesn't lower the grade. Any other correction still does.
+    const clock = c.side.clock || 1
+    const usual240 = clock === 2 && Math.abs((side?.timeScale ?? 1) - 0.125) < 0.005
+    const slowFixed = clock !== 1 && !usual240
     const so = sideMetrics(c.side, e.side, sd, heightIn)
     // Only foot plant is marked on Phone #2. Release and layback there come from Phone #1's timing
     // (same delivery, lined up on foot plant), not from guessing the fastest wrist from behind.
