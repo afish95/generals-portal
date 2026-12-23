@@ -1,8 +1,10 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ChevronDown, ChevronRight, Info, Play, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
+import { usePageLock } from '@/lib/usePageLock'
 import VideoEmbed, { VideoThumb } from '@/components/library/VideoEmbed'
 import { BUCKET_INFO, BUCKETS, CHECK_INFO, CHECKS, FLAG_INFO, METRIC_INFO, KEY_LEGEND, LOOK_FOR, METRICS, bandsFor, flagsOn, fmt, fmtElite, flagImpact, mph1, mphAdded, mphLost, mphLoss, mphRange, mphShort, slotName, bucketResults, isFastball, type Importance, type MechResult, type MetricDef } from '@/lib/mechanics'
 import { DRILL_CARDS, buildPlan, focusOf, needsRefilm, rankFixes, watchList, type DrillCard, type DrillKey, type Fix } from '@/lib/mechPlan'
@@ -688,12 +690,14 @@ function DrillPlan({ fixes, lib, onClose }: { fixes: Fix[]; lib: Map<DrillKey, L
   const c0 = f.causes?.[cause]
   const all = c0?.steps ?? f.steps
   const gated = all.some((s) => s.card.hip)
+  // Its own full page, with the report hidden behind it: as a sheet inside the report, iPhones showed a strip of the report below it
+  const page = useRef<HTMLDivElement>(null)
+  usePageLock(page)
   const steps = hip === 'tight' ? all.filter((s) => !s.card.hip).map((s, i) => ({ ...s, step: i === 0 ? 'Main Drill' : s.step })) : all
-  return (
-    <div className="gen-page fixed inset-0 z-[85] bg-black/50 flex items-end justify-center" onClick={onClose}>
-      <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto overscroll-contain bg-[#f2f2f7] text-slate-900 rounded-t-3xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Your Drill Plan">
-        <div className="sticky top-0 z-10 bg-[#f2f2f7]/95 backdrop-blur px-4 pt-3 pb-2">
-          <div className="mx-auto w-10 h-1.5 rounded-full bg-slate-300 mb-2" />
+  return createPortal(
+    <div ref={page} className="gen-page fixed inset-0 z-[85] bg-[#f2f2f7] text-slate-900 overflow-y-auto overscroll-contain" role="dialog" aria-modal="true" aria-label="Your Drill Plan">
+      <div className="w-full max-w-lg mx-auto">
+        <div className="sticky top-0 z-10 bg-[#f2f2f7] px-4 pb-2" style={{ paddingTop: 'max(12px, env(safe-area-inset-top))' }}>
           <div className="flex items-center">
             <div className="flex-1 text-2xl font-bold tracking-tight">Your Drill Plan</div>
             <button type="button" aria-label="Close" onClick={onClose} className="w-9 h-9 rounded-full bg-[#e5e5ea] flex items-center justify-center cursor-pointer">
@@ -719,7 +723,7 @@ function DrillPlan({ fixes, lib, onClose }: { fixes: Fix[]; lib: Map<DrillKey, L
             ))}
           </div>
         </div>
-        <div className="px-4 pb-8 pt-1 space-y-3">
+        <div className="px-4 pb-[calc(env(safe-area-inset-bottom)+32px)] pt-1 space-y-3">
           <section className="bg-white rounded-2xl p-4">
             <div className="text-xs font-bold text-[#1746b8]">{fix === 0 ? 'Start Here' : `Fix ${fix + 1}`} · {f.phase}</div>
             <div className="text-xl font-bold leading-tight">{f.title}</div>
@@ -837,6 +841,7 @@ function DrillPlan({ fixes, lib, onClose }: { fixes: Fix[]; lib: Map<DrillKey, L
           </section>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

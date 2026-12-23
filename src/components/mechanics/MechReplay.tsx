@@ -1,8 +1,10 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCw } from 'lucide-react'
 import { CloseX } from '@/components/ui'
+import { usePageLock } from '@/lib/usePageLock'
 import { paintMoment } from '@/lib/pose'
 import { BUCKETS, KEY_LEGEND, angle, armSlotAt, bodySizePx, cleanAndFilterClip, comX, hipMid, ki, merIndex, rubberPoint, shMid, sides, steady, strideAt, torsoLean, type Clip, type Events } from '@/lib/mechanics'
 import { buildScene, type Scene, type V3 } from '@/lib/mechScene'
@@ -52,6 +54,8 @@ export default function MechReplay({
   front?: { clip: Clip; ev: Events }
   onClose: () => void
 }) {
+  const page = useRef<HTMLDivElement>(null)
+  usePageLock(page)
   const s = sides(throws)
   const PRESETS = presetsFor(throws)
   const F = clip.frames
@@ -432,8 +436,8 @@ export default function MechReplay({
     setI(Math.max(0, Math.min(F.length - 1, k)))
   }
 
-  return (
-    <div className="gen-page fixed inset-0 z-[75] bg-[#0b1020] text-white flex flex-col overflow-y-auto">
+  return createPortal(
+    <div ref={page} className="gen-page fixed inset-0 z-[75] bg-[#0b1020] text-white flex flex-col overflow-y-auto">
       <div className="sticky top-0 z-30 bg-[#0b1020] flex items-center px-4 pt-4 pb-2.5" style={{ paddingTop: 'max(16px, env(safe-area-inset-top))' }}>
         <div className="flex-1">
           <div className="text-[11px] font-extrabold tracking-wider text-blue-300">MECHANICS CHECK</div>
@@ -554,7 +558,8 @@ export default function MechReplay({
         </div>
         {mode !== '3d' && cardDef.cam !== mode && <div className="px-4 pt-1 text-[11px] font-semibold text-slate-400">{cardDef.name} is measured on Video #{cardDef.cam === 'side' ? 1 : 2}.</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
