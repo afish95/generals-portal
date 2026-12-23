@@ -4,8 +4,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, Info, Play, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import VideoEmbed, { VideoThumb } from '@/components/library/VideoEmbed'
-import { BUCKET_INFO, BUCKETS, CHECK_INFO, CHECKS, FLAG_INFO, METRIC_INFO, KEY_LEGEND, LOOK_FOR, METRICS, bandsFor, flagsOn, fmt, fmtElite, flagImpact, mph1, mphAdded, mphLost, mphLoss, mphRange, mphShort, slotName, summarize, focusOrder, isFastball, type Importance, type MechResult, type MetricDef } from '@/lib/mechanics'
-import { DRILL_CARDS, buildPlan, type DrillCard, type DrillKey, type Fix } from '@/lib/mechPlan'
+import { BUCKET_INFO, BUCKETS, CHECK_INFO, CHECKS, FLAG_INFO, METRIC_INFO, KEY_LEGEND, LOOK_FOR, METRICS, bandsFor, flagsOn, fmt, fmtElite, flagImpact, mph1, mphAdded, mphLost, mphLoss, mphRange, mphShort, slotName, bucketResults, isFastball, type Importance, type MechResult, type MetricDef } from '@/lib/mechanics'
+import { DRILL_CARDS, buildPlan, focusOf, needsRefilm, rankFixes, watchList, type DrillCard, type DrillKey, type Fix } from '@/lib/mechPlan'
 
 const IMP: Record<Importance, string> = { High: 'bg-red-100 text-red-700', Med: 'bg-amber-100 text-amber-700', Low: 'bg-slate-200 text-slate-600' }
 /** Small line icon for each measurement, like the original report card */
@@ -117,18 +117,22 @@ export default function MechReport({
   const [open, setOpen] = useState<string | null>(null)
   const [drillsOpen, setDrillsOpen] = useState(false)
   const tog = (k: string) => setOpen(open === k ? null : k)
-  const { buckets, bucket } = summarize(result)
+  const buckets = bucketResults(result.metrics)
+  const focus = focusOf(result)
+  const refilm = needsRefilm(result)
   const ordered = [...buckets].sort((a, b) => a.velo - b.velo)
   const flags = flagsOn(result)
   const fixes = useMemo(() => buildPlan(result), [result])
+  const watch = useMemo(() => watchList(result), [result])
+  const [allWatch, setAllWatch] = useState(false)
 
   useEffect(() => {
     let off = false
-    libraryFor(fixes.flatMap((f) => f.steps.map((x) => x.key))).then((m) => !off && setLib(m))
+    libraryFor([...fixes.flatMap((f) => [...f.steps, ...(f.causes || []).flatMap((c) => c.steps)].map((x) => x.key)), ...watch.flatMap((w) => (w.drill ? [w.drill] : []))]).then((m) => !off && setLib(m))
     return () => {
       off = true
     }
-  }, [fixes])
+  }, [fixes, watch])
 
   return (
     <div className="pb-6">
@@ -145,20 +149,21 @@ export default function MechReport({
         </div>
         <div className="mt-3 flex items-center gap-3 rounded-2xl bg-white text-slate-900 px-4 py-3">
           <div className="flex-1">
-            <div className="text-[10px] font-extrabold tracking-wider text-slate-500">FOCUS · BIGGEST VELO LIMIT</div>
-            <div className="text-2xl font-black text-[#1746b8]">{bucket ? bucket.name : 'On Track'}</div>
+            <div className="text-[10px] font-extrabold tracking-wider text-slate-500">FOCUS · START HERE</div>
+            <div className="text-xl font-black text-[#1746b8] leading-tight">{focus.fix ? focus.fix.title : 'On Track'}</div>
+            {focus.bucket && <div className="text-xs font-bold text-slate-500">{focus.bucket}</div>}
           </div>
-          <div className="text-right">
-            <div className="text-[10px] font-extrabold tracking-wider text-slate-500">VELO LEFT · MEASURED</div>
-            <div className="text-xl font-black text-orange-700 tabular-nums">{mphLoss(bucket?.mph ?? 0)} <span className="text-xs">mph</span></div>
+          <div className="text-right shrink-0">
+            <div className="text-[10px] font-extrabold tracking-wider text-slate-500">VELO LEFT</div>
+            <div className="text-xl font-black text-orange-700 tabular-nums">{mphLoss(focus.mph)} <span className="text-xs">mph</span></div>
           </div>
         </div>
         {(() => {
-          const next = focusOrder(buckets).filter((b) => b.mph >= 0.05 && b.name !== bucket?.name)
+          const next = rankFixes(result).slice(1)
           return next.length ? (
             <div className="mt-1.5 px-1 text-[11px] font-bold text-blue-100">
-              Then: {next.map((b) => `${b.name} −${mphShort(b.mph)} (${b.score})`).join(' · ')}
-              {bucket && next.some((b) => b.mph > bucket.mph) && <span className="block font-semibold">Within 0.25 mph is a tie, so {bucket.name} goes first (usual teaching order).</span>}
+              Then: {next.map((f) => `${f.title} −${mphShort(f.mph)}`).join(' · ')}
+              {next.some((f) => mph1(f.mph) > focus.mph) && <span className="block font-semibold">Within 0.25 mph is a tie, so what happens first in the delivery goes first.</span>}
             </div>
           ) : null
         })()}
@@ -362,11 +367,10 @@ export default function MechReport({
               {ordered.map((b, i) => (
                 <div key={b.name} className={`flex items-center gap-2.5 py-2.5 ${i < ordered.length - 1 ? 'border-b border-slate-100' : ''}`}>
                   <span className="w-[86px] text-sm font-extrabold leading-tight">
-                    <span className={bucket?.name === b.name ? 'text-[#1746b8] font-black' : ''}>{b.name}</span>
-                    <span className="block text-[10px] font-extrabold text-slate-500">#{b.velo} for velo</span>
+                    <span className={focus.bucket === b.name ? 'text-[#1746b8] font-black' : ''}>{b.name}</span>
                   </span>
                   <div className="flex-1 relative h-3 rounded-full bg-slate-100">
-                    <div className="absolute right-1/2 top-0 bottom-0 rounded-l-full" style={{ width: `${Math.min(50, (b.mph / 3) * 50)}%`, background: bucket?.name === b.name ? '#f97316' : '#fdba74' }} />
+                    <div className="absolute right-1/2 top-0 bottom-0 rounded-l-full" style={{ width: `${Math.min(50, (b.mph / 3) * 50)}%`, background: focus.bucket === b.name ? '#f97316' : '#fdba74' }} />
                     <div className="absolute left-1/2 top-0 bottom-0 rounded-r-full bg-emerald-500" style={{ width: `${Math.min(50, (b.gain / 3) * 50)}%` }} />
                     <div className="absolute left-1/2 -top-1 w-0.5 h-5 bg-slate-900" />
                   </div>
@@ -392,8 +396,6 @@ export default function MechReport({
                   >
                     <Info className="w-4 h-4" strokeWidth={2.4} />
                   </button>
-                  <span className="flex-1" />
-                  <span className="text-[#1746b8]">#{b.velo} FOR VELO</span>
                 </div>
                 {info === b.name && (
                   <div className="mb-2 rounded-2xl bg-blue-50 border border-blue-100 px-3.5 py-3 space-y-2 text-[13px] leading-snug text-slate-700">
@@ -438,11 +440,11 @@ export default function MechReport({
                             <div className="text-sm font-black">
                               {fmt(m, v)} <span className="text-[11px] font-bold text-slate-500">/ {fmtElite(m)}</span>
                             </div>
-                            <div className={`text-xs font-black ${l == null ? 'text-slate-400' : l >= 0.25 ? 'text-orange-700' : l >= 0.05 ? 'text-slate-600' : 'text-emerald-700'}`}>{l == null ? 'Not seen' : l >= 0.05 ? `−${mphShort(l)}` : (mphAdded(m, v) ?? 0) >= 0.05 ? `+${mphShort(mphAdded(m, v)!)}` : '✓'}</div>
+                            <div className={`text-xs font-black ${l == null ? 'text-slate-400' : l >= 0.25 ? 'text-orange-700' : l >= 0.05 ? 'text-slate-600' : 'text-emerald-700'}`}>{l == null ? (v == null ? 'Not seen' : 'Check Video') : l >= 0.05 ? `−${mphShort(l)}` : (mphAdded(m, v) ?? 0) >= 0.05 ? `+${mphShort(mphAdded(m, v)!)}` : '✓'}</div>
                           </div>
                           <ChevronDown className={`w-4 h-4 text-slate-400 shrink-0 transition-transform ${open === k ? 'rotate-180' : ''}`} />
                         </button>
-                        {v != null && (
+                        {v != null && l != null && (
                           <div className="pl-[34px] pr-1 pb-2.5">
                             <BandBar m={m} v={v} />
                           </div>
@@ -453,7 +455,7 @@ export default function MechReport({
                             <Line k="You" v={fmt(m, v)} />
                             <Line k="90 mph avg" v={fmtElite(m)} />
                             <Line k="Impact" v={`${m.importance} importance for velo${mi.rank ? ` · #${mi.rank} of 20 lab measurements` : ''} · ${perText(m)}`} />
-                            <Line k="Costing you" v={l == null ? 'Not measured this time' : l >= 0.05 ? `${mphRange(l)[0].toUpperCase()}${mphRange(l).slice(1)} (estimate)` : (mphAdded(m, v) ?? 0) >= 0.05 ? `Nothing. He’s about ${mphShort(mphAdded(m, v)!)} mph better than the 90 mph avg here, and that’s already in his velo.` : 'Nothing: at the 90 mph avg'} />
+                            <Line k="Costing you" v={l == null ? (v == null ? 'Not measured this time' : 'Not counted: this read isn’t believable. Check the video.') : l >= 0.05 ? `${mphRange(l)[0].toUpperCase()}${mphRange(l).slice(1)} (estimate)` : (mphAdded(m, v) ?? 0) >= 0.05 ? `Nothing. He’s about ${mphShort(mphAdded(m, v)!)} mph better than the 90 mph avg here, and that’s already in his velo.` : 'Nothing: at the 90 mph avg'} />
                             <Line k="Why" v={mi.why} />
                           </div>
                         )}
@@ -525,7 +527,12 @@ export default function MechReport({
           </button>
         )}
 
-        {fixes.length ? (
+        {refilm ? (
+          <div className="rounded-2xl bg-amber-50 border border-amber-200 px-3.5 py-3">
+            <div className="text-[15px] font-extrabold text-amber-950">Re-Film First</div>
+            <div className="text-[13px] font-semibold text-amber-900">This video isn’t clear enough to pick drills from.</div>
+          </div>
+        ) : fixes.length ? (
           <>
             <button type="button" onClick={() => setDrillsOpen(true)} className="w-full p-3.5 rounded-2xl bg-[#0b1c4d] text-white text-left cursor-pointer">
               <span className="flex items-center">
@@ -537,16 +544,44 @@ export default function MechReport({
                   <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-black shrink-0 ${i ? 'bg-white/15' : 'bg-[#ffd447] text-[#0b1c4d]'}`}>{i + 1}</span>
                   <span className="flex-1 min-w-0">
                     <span className="block text-sm font-extrabold leading-tight">{f.title}</span>
-                    <span className="block text-xs font-semibold text-blue-200">{f.phase}</span>
+                    <span className="block text-xs font-semibold text-blue-200">Main Drill: {f.steps[0].card.name}</span>
                   </span>
                   <VideoThumb url={lib.get(f.steps[0].key)?.video_url} className="w-12 h-9 shrink-0" />
                 </span>
               ))}
             </button>
-            {drillsOpen && <DrillPlan fixes={fixes} lib={lib} bucket={bucket?.name} onClose={() => setDrillsOpen(false)} />}
+            {drillsOpen && <DrillPlan fixes={fixes} lib={lib} onClose={() => setDrillsOpen(false)} />}
           </>
         ) : (
           <div className="rounded-2xl border-[1.5px] border-dashed border-slate-300 bg-white px-3.5 py-3 text-sm font-extrabold text-slate-600">No big velo leak on video. Strength and power may be your next step. Ask your coach.</div>
+        )}
+
+        {watch.length > 0 && (
+          <section className="bg-white rounded-2xl px-3.5 pt-3 pb-1">
+            <div className="text-[15px] font-extrabold">Watch</div>
+            <div className="text-[11px] font-semibold text-slate-500">{fixes.length ? 'Your drill plan comes first.' : 'Small or uncertain.'}</div>
+            <ul className="mt-1 divide-y divide-slate-100">
+              {(allWatch ? watch : watch.slice(0, 3)).map((w) => {
+                const d = w.drill && (DRILL_CARDS[w.drill] as DrillCard)
+                return (
+                  <li key={w.id} className="py-2.5">
+                    <div className="flex items-baseline gap-2">
+                      <span className="flex-1 text-sm font-extrabold">{w.name}</span>
+                      {w.mph >= 0.05 && <span className="text-xs font-black tabular-nums text-slate-600">−{mphShort(w.mph)}</span>}
+                      {!d && <span className="text-[11px] font-bold text-slate-500">{w.later ? 'Up Next' : 'Watch Only'}</span>}
+                    </div>
+                    <div className="text-xs font-semibold text-slate-600 leading-snug">{w.note}</div>
+                    {d && <div className="mt-1 text-xs font-extrabold text-[#1746b8]">Easy Drill: {d.name}</div>}
+                  </li>
+                )
+              })}
+            </ul>
+            {watch.length > 3 && (
+              <button type="button" onClick={() => setAllWatch(!allWatch)} aria-expanded={allWatch} className="w-full py-2.5 border-t border-slate-100 text-[13px] font-extrabold text-[#1746b8] cursor-pointer">
+                {allWatch ? 'Show Less' : `Show ${watch.length - 3} More`}
+              </button>
+            )}
+          </section>
         )}
 
         {onSave && (
@@ -588,7 +623,7 @@ export function Spider({ scores, measured }: { scores: Record<string, number>; m
   return (
     <section className="bg-white rounded-2xl px-3.5 py-3">
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-black tracking-wider text-slate-600">MECHANICS SCORE · {METRICS.length} OF 20 GRADED</span>
+        <span className="text-[11px] font-black tracking-wider text-slate-600">MECHANICS SCORE</span>
         <span className="flex gap-2.5 text-[11px] font-extrabold text-slate-600">
           <span>
             <span className="inline-block w-3.5 h-[3px] bg-[#1746b8] align-[3px]" /> You
@@ -642,11 +677,18 @@ const perText = (m: { per1: number; unit: string; dir: string }) =>
   m.unit === ' m/s' ? `${m.per1.toFixed(2)} m/s faster ≈ +1 mph` : m.unit === '%' ? `${m.per1}% of height more ≈ +1 mph` : `${Math.round(m.per1)}° ${m.dir === 'more' ? 'more' : 'closer to the 90 mph avg'} ≈ +1 mph`
 
 /** Recommended drills: what to fix, in order, with a short progression for each (goal, how, cues, when to move on) */
-function DrillPlan({ fixes, lib, bucket, onClose }: { fixes: Fix[]; lib: Map<DrillKey, Lib>; bucket?: string; onClose: () => void }) {
+function DrillPlan({ fixes, lib, onClose }: { fixes: Fix[]; lib: Map<DrillKey, Lib>; onClose: () => void }) {
   const [fix, setFix] = useState(0)
   // one drill open at a time, so only one video loads
   const [open, setOpen] = useState<number | null>(0)
+  const [cause, setCause] = useState(0)
+  /** Hip check before Roll-Ins: null = not answered */
+  const [hip, setHip] = useState<'ok' | 'tight' | null>(null)
   const f = fixes[fix]
+  const c0 = f.causes?.[cause]
+  const all = c0?.steps ?? f.steps
+  const gated = all.some((s) => s.card.hip)
+  const steps = hip === 'tight' ? all.filter((s) => !s.card.hip).map((s, i) => ({ ...s, step: i === 0 ? 'Main Drill' : s.step })) : all
   return (
     <div className="fixed inset-0 z-[85] bg-black/50 flex items-end justify-center" onClick={onClose}>
       <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto overscroll-contain bg-[#f2f2f7] text-slate-900 rounded-t-3xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Your Drill Plan">
@@ -667,11 +709,12 @@ function DrillPlan({ fixes, lib, bucket, onClose }: { fixes: Fix[]; lib: Map<Dri
                 aria-selected={i === fix}
                 onClick={() => {
                   setFix(i)
+                  setCause(0)
                   setOpen(0)
                 }}
                 className={`shrink-0 px-3 h-9 rounded-full text-[13px] font-bold cursor-pointer ${i === fix ? 'bg-[#1746b8] text-white' : 'bg-white text-slate-700'}`}
               >
-                {i + 1}. {({ arm: 'Arm', load: 'Load', stride: 'Stride', plant: 'Landing', turn: 'Turn', block: 'Front Leg' } as Record<string, string>)[x.id]}
+                {i + 1}. {x.tab}
               </button>
             ))}
           </div>
@@ -686,10 +729,56 @@ function DrillPlan({ fixes, lib, bucket, onClose }: { fixes: Fix[]; lib: Map<Dri
               ))}
             </ul>
             <p className="text-[15px] text-slate-600 leading-relaxed mt-2">{f.why}</p>
-            {fix === 0 && bucket && bucket !== f.bucket && <p className="text-sm text-slate-600 mt-2">{bucket} has the most velo left on paper, but part of that is a result you can’t train directly. Start here.</p>}
             {f.note && <p className="text-sm font-semibold text-amber-900 bg-amber-50 rounded-xl px-3 py-2 mt-3">{f.note}</p>}
           </section>
-          {f.steps.map((st, i) => {
+          {f.causes && (
+            <section className="bg-white rounded-2xl p-4">
+              <div className="text-sm font-bold text-slate-900">Find the Cause, in This Order</div>
+              <div className="grid grid-cols-3 gap-1.5 mt-2" role="tablist" aria-label="Cause">
+                {f.causes.map((x, i) => (
+                  <button
+                    key={x.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={i === cause}
+                    onClick={() => {
+                      setCause(i)
+                      setOpen(0)
+                    }}
+                    className={`min-h-11 px-1.5 rounded-xl text-[13px] font-bold leading-tight cursor-pointer ${i === cause ? 'bg-[#1746b8] text-white' : 'bg-slate-100 text-slate-700'}`}
+                  >
+                    {i + 1}. {x.name}
+                    {x.on && <span className={`block text-[10px] font-extrabold ${i === cause ? 'text-blue-100' : 'text-orange-700'}`}>Seen on Video</span>}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[15px] text-slate-700 leading-snug mt-2.5">{c0!.look}</p>
+            </section>
+          )}
+          {gated && (
+            <section className="bg-white rounded-2xl p-4">
+              <div className="text-sm font-bold text-slate-900">Hip Check Before Roll-Ins</div>
+              <p className="text-[15px] text-slate-700 leading-snug mt-0.5">Sit with your knees bent. Keep the back-leg knee still and swing that foot out to the side. Hold a phone level on the shin.</p>
+              <div className="grid grid-cols-2 gap-2 mt-2.5">
+                {([['ok', '25° or More'], ['tight', 'Under 25°']] as const).map(([k, l]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    aria-pressed={hip === k}
+                    onClick={() => {
+                      setHip(hip === k ? null : k)
+                      setOpen(0)
+                    }}
+                    className={`h-11 rounded-xl text-sm font-bold cursor-pointer ${hip === k ? 'bg-[#1746b8] text-white' : 'bg-slate-100 text-slate-700'}`}
+                  >
+                    {l}
+                  </button>
+                ))}
+              </div>
+              {hip === 'tight' && <p className="text-sm font-semibold text-amber-900 bg-amber-50 rounded-xl px-3 py-2 mt-2.5">Skip Roll-Ins for now. Start with the drill below and tell your coach.</p>}
+            </section>
+          )}
+          {steps.map((st, i) => {
             const c = st.card
             const v = lib.get(st.key)?.video_url
             const on = open === i
@@ -698,7 +787,7 @@ function DrillPlan({ fixes, lib, bucket, onClose }: { fixes: Fix[]; lib: Map<Dri
                 <button type="button" aria-expanded={on} onClick={() => setOpen(on ? null : i)} className="w-full flex items-center gap-3 p-3 text-left cursor-pointer">
                   <VideoThumb url={v} className="w-16 h-11 shrink-0" />
                   <span className="flex-1 min-w-0">
-                    <span className="block text-xs font-bold text-slate-500">Step {i + 1} · {st.step}</span>
+                    <span className="block text-xs font-bold text-slate-500">{st.step}</span>
                     <span className="block text-[17px] font-bold leading-tight">{c.name}</span>
                   </span>
                   <ChevronDown className={`w-5 h-5 text-slate-400 shrink-0 transition-transform ${on ? 'rotate-180' : ''}`} />
@@ -721,16 +810,12 @@ function DrillPlan({ fixes, lib, bucket, onClose }: { fixes: Fix[]; lib: Map<Dri
                         </ol>
                       </div>
                       <div>
-                        <div className="text-sm font-bold text-slate-900">Cues</div>
+                        <div className="text-sm font-bold text-slate-900">Cue</div>
                         <div className="flex flex-wrap gap-1.5 mt-1">
-                          {c.cues.map((q) => (
+                          {c.cues.slice(0, 1).map((q) => (
                             <span key={q} className="px-2.5 py-1 rounded-lg bg-[#1746b8]/10 text-[#113694] text-sm font-bold">{q}</span>
                           ))}
                         </div>
-                      </div>
-                      <div>
-                        <div className="text-sm font-bold text-emerald-800">Doing It Right</div>
-                        {c.good}
                       </div>
                       <div>
                         <div className="text-sm font-bold text-red-800">Watch Out For</div>
@@ -744,7 +829,7 @@ function DrillPlan({ fixes, lib, bucket, onClose }: { fixes: Fix[]; lib: Map<Dri
             )
           })}
           <section className="bg-white rounded-2xl p-4">
-            <div className="text-sm font-bold text-slate-900">Move to the Next Step When</div>
+            <div className="text-sm font-bold text-slate-900">Add the Next Drill When</div>
             <p className="text-[15px] text-slate-700 mt-0.5">It looks and feels right for two sessions in a row.</p>
             <div className="text-sm font-bold text-slate-900 mt-3">Goal for Your Next Check</div>
             <p className="text-[15px] text-slate-700 mt-0.5">{f.next}</p>
