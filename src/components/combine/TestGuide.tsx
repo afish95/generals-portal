@@ -30,7 +30,7 @@ function Sheet({ test, best, onClose }: { test: TestKey; best?: number | null; o
   return (
     <div className="gen-dim-in fixed inset-0 z-[80] flex items-end sm:items-center justify-center bg-black/40" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label={`How to do ${t.name}`} className="gen-wipe-up w-full max-w-md max-h-[92dvh] overflow-y-auto overscroll-contain bg-white text-slate-900 rounded-t-3xl sm:rounded-3xl px-5 pb-[calc(env(safe-area-inset-bottom)+20px)] space-y-4" onClick={(e) => e.stopPropagation()}>
-        <div className="sticky top-0 z-10 bg-white pt-5 pb-2 -mb-2 flex items-start gap-2">
+        <div className="sticky top-0 z-10 bg-white pt-5 pb-1 flex items-start gap-2">
           <div className="flex-1 min-w-0">
             <h2 className="text-xl font-black">{t.name}</h2>
             <p className="text-xs font-semibold text-slate-600 mt-0.5">{t.how}</p>
