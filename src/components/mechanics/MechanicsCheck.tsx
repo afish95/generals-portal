@@ -36,11 +36,12 @@ import {
 import MechReport, { libraryFor } from './MechReport'
 import { DRILL_CARDS, buildPlan, planDrills, planOrder } from '@/lib/mechPlan'
 import MechReplay from './MechReplay'
+import AngleCheck from './AngleCheck'
 import { callApi } from '@/lib/api'
 import { BehindPhoto, ChestSidePhoto, Foot, Group, MoundMap, Row } from './SetupGuides'
 
 type Step = 'setup' | 'side' | 'front' | 'analyzing' | 'fix' | 'mark' | 'report' | 'replay'
-type Loaded = { file: File; url: string; video: HTMLVideoElement; fps: number; timeScale: number }
+type Loaded = { file: File; url: string; video: HTMLVideoElement; fps: number; timeScale: number; /** pick order, so the previews stay put when the angles are swapped */ at?: number }
 const MARKS: { view: 'side' | 'front'; ev: keyof Events; label: string; full: string; cam: string }[] = [
   { view: 'side', ev: 'pkh', label: 'PKH', full: 'Peak Knee Height', cam: 'Phone Location #1' },
   { view: 'side', ev: 'fp', label: 'FP', full: 'Foot Plant', cam: 'Phone Location #1' },
@@ -175,8 +176,13 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
 
   const cur = useRef<{ side: Loaded | null; front: Loaded | null }>({ side: null, front: null })
   const queue = useRef<{ view: 'side' | 'front'; l: Loaded }[]>([])
-  // both clips the same shape: we can't tell which is which, so wait for Read Videos (and a chance to Swap)
+  // after picking from the library, wait for Read Videos so the angles can be checked first
   const hold = useRef(false)
+  // bring the previews into view once per pick
+  const shown = useRef('')
+  // real seconds, once the Slo-Mo question is answered: one pitch in Slo-Mo is 10+ s of video but only 1-3 s of real time
+  const tooLong = !ask && !opening && [side, front].some((l) => l && l.video.duration * l.timeScale > 8)
+  const picked = [side, front].map((l) => l?.url ?? '').sort().join('|')
   const place = (view: 'side' | 'front', l: Loaded) => {
     const old = cur.current[view]
     const other = cur.current[view === 'side' ? 'front' : 'side']
@@ -208,7 +214,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     setOpening(true)
     try {
       const l = await open(file)
-      if (l.video.duration > 8) setErr('Long clip: trim it to one pitch in Photos for a faster, better read.')
+      l.at = cur.current[view]?.at
       place(view, l)
       if (l.fps && l.fps < 90) queue.current.push({ view, l })
       next()
@@ -220,6 +226,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
   }
   /** Both videos at once from the library: sideways clip = Phone Location #1, upright clip = #2 (else pick order) */
   async function pickMany(files: File[]) {
+    hold.current = true
     setErr(null)
     setOpening(true)
     try {
@@ -230,7 +237,6 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
       if (ls.length === 2) {
         const wide = (l: Loaded) => l.video.videoWidth > l.video.videoHeight
         ;[s, f] = wide(ls[1]) && !wide(ls[0]) ? [ls[1], ls[0]] : [ls[0], ls[1]]
-        hold.current = wide(ls[0]) === wide(ls[1])
       } else if (ls.length === 1) {
         const l = ls[0]
         const upright = l.video.videoHeight > l.video.videoWidth
@@ -240,10 +246,11 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
         else s = l
       }
       queue.current = []
+      if (s) s.at = f ? 0 : (cur.current.front?.at ?? 0) + 1
+      if (f) f.at = ((s ?? cur.current.side)?.at ?? 0) + 1
       if (s) place('side', s)
       if (f) place('front', f)
       for (const [view, l] of [['side', s], ['front', f]] as const) if (l && l.fps && l.fps < 90) queue.current.push({ view, l })
-      if ([s, f].some((l) => l && l.video.duration > 8)) setErr('Long clip: trim it to one pitch in Photos for a faster, better read.')
       const { side: cs, front: cf } = cur.current
       if (cs && cf) next()
       else if (queue.current.length) next()
@@ -339,7 +346,11 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
       offset.current *= k
       setClips(c)
     }
-    const slowFixed = (c.side.clock || 1) !== 1
+    // iPhone exports a 240 fps Slo-Mo at 4x slow, not 8x (seen on an iPhone 18 Pro), so doubling that clock is
+    // expected and doesn't lower the grade. Any other correction still does.
+    const clock = c.side.clock || 1
+    const usual240 = clock === 2 && Math.abs((side?.timeScale ?? 1) - 0.125) < 0.005
+    const slowFixed = clock !== 1 && !usual240
     const so = sideMetrics(c.side, e.side, sd, heightIn)
     // Only foot plant is marked on Phone #2. Release and layback there come from Phone #1's timing
     // (same delivery, lined up on foot plant), not from guessing the fastest wrist from behind.
@@ -641,28 +652,23 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
                 </div>
               </div>
               {(side || front) && (
-                <div className="bg-white rounded-xl overflow-hidden divide-y divide-[#d1d1d6]/70 [&>*]:ml-4 mb-2">
-                  {(['side', 'front'] as const).map((k) => {
-                    const l = k === 'side' ? side : front
-                    return (
-                      <div key={k} className="flex items-center gap-3 py-3 pr-4">
-                        <span className={`w-[22px] h-[22px] shrink-0 rounded-full text-white text-xs font-bold flex items-center justify-center ${l ? 'bg-[#34c759]' : 'bg-[#d1d1d6]'}`}>{l ? '✓' : k === 'side' ? 1 : 2}</span>
-                        <span className="flex-1 text-base">
-                          Phone Location #{k === 'side' ? 1 : 2}
-                          <span className="block text-[13px] text-[#8e8e93]">{l ? `${l.video.videoWidth > l.video.videoHeight ? 'Sideways' : 'Upright'} · ${l.video.duration.toFixed(1)} s` : 'Not chosen yet'}</span>
-                        </span>
-                      </div>
-                    )
-                  })}
+                <div ref={(el) => void (el && shown.current !== picked && ((shown.current = picked), el.scrollIntoView({ block: 'start', behavior: 'smooth' })))} className="scroll-mt-4">
+                  <AngleCheck
+                    clips={([['side', side], ['front', front]] as const)
+                      .flatMap(([view, l]) => (l ? [{ url: l.url, view, wide: l.video.videoWidth > l.video.videoHeight, seconds: l.video.duration, at: l.at ?? 0 }] : []))
+                      .sort((x, y) => x.at - y.at)}
+                    onPick={swap}
+                  />
+                  {tooLong && <p className="-mt-1 mb-3 px-1 text-[13px] font-medium text-amber-800">Long clip. Trim it to one pitch in Photos for a faster, better read.</p>}
                 </div>
               )}
               {side && front && (
-                <button type="button" onClick={swap} className="w-full text-[15px] font-medium text-[#1746b8] py-1.5 cursor-pointer">
-                  Swap #1 and #2
+                <button type="button" disabled={opening} onClick={() => ((hold.current = false), runAnalysis(side, front))} className="w-full h-[50px] rounded-[14px] bg-[#1746b8] text-white text-[17px] font-semibold cursor-pointer disabled:bg-slate-400">
+                  Read Videos
                 </button>
               )}
-              <label className={`w-full h-[50px] rounded-[14px] text-white text-[17px] font-semibold flex items-center justify-center gap-2 ${opening ? 'bg-slate-400' : 'bg-[#1746b8] cursor-pointer'}`}>
-                <Upload className="w-5 h-5" /> {opening ? 'Opening Videos…' : side && !front ? 'Choose Phone Location #2 Video' : front && !side ? 'Choose Phone Location #1 Video' : 'Choose Both Videos'}
+              <label className={`w-full h-[50px] rounded-[14px] text-[17px] font-semibold flex items-center justify-center gap-2 ${side && front ? 'bg-white text-[#1746b8]' : opening ? 'bg-slate-400 text-white' : 'bg-[#1746b8] text-white cursor-pointer'}`}>
+                <Upload className="w-5 h-5" /> {opening ? 'Opening Videos…' : side && !front ? 'Choose Phone Location #2 Video' : front && !side ? 'Choose Phone Location #1 Video' : side && front ? 'Choose Different Videos' : 'Choose Both Videos'}
                 <input
                   type="file"
                   accept="video/*"
@@ -676,12 +682,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
                   }}
                 />
               </label>
-              {side && front && (
-                <button type="button" onClick={() => ((hold.current = false), runAnalysis(side, front))} className="w-full h-[50px] rounded-[14px] bg-[#1c1c1e] text-white text-[17px] font-semibold cursor-pointer">
-                  Read Videos
-                </button>
-              )}
-              <p className="text-[13px] text-[#8e8e93] text-center px-4">Pick both clips in your library: the sideways one is #1, the upright one is #2.</p>
+              <p className="text-[13px] text-[#8e8e93] text-center px-4">Pick both clips in your library. You can check the angles before the app reads them.</p>
             </>
           )}
         </div>
