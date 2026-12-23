@@ -102,7 +102,7 @@ export default function TrainingPage() {
           <ArsenalCard athleteId={profile.id} />
           <ProfileCard athleteId={profile.id} position={profile.position_group} />
           <MyPlan athleteId={profile.id} title={`${profile.full_name.split(' ')[0]}’s Personal Development`} onStartTool={(scriptId, title) => setRunning({ scriptId, title })} />
-          <StatLogCard athleteId={profile.id} onLogged={refresh} />
+          <StatLogCard athleteId={profile.id} refreshKey={refreshKey} onLogged={refresh} />
         </>
       )}
 

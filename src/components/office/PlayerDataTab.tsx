@@ -1,5 +1,6 @@
 'use client'
 
+import RecentLogs from '@/components/coach/RecentLogs'
 import { useEffect, useMemo, useState } from 'react'
 import { Check, Plus, Search, Trash2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
@@ -79,7 +80,12 @@ export default function PlayerDataTab({ players, initialPlayer, initialSub }: { 
                 </button>
               ))}
             </div>
-            {sub === 'logs' && <LogsTable athleteId={player.id} key={`l${player.id}`} />}
+            {sub === 'logs' && (
+              <div className="space-y-4">
+                <LogsTable athleteId={player.id} key={`l${player.id}`} />
+                <RecentLogs athleteId={player.id} only={['pen', 'mech', 'combine', 'rapsodo']} title="Bullpens, Mechanics Checks and Combine" />
+              </div>
+            )}
             {sub === 'readiness' && <ReadinessTable athleteId={player.id} key={`r${player.id}`} />}
             {sub === 'weight' && <WeightTable athleteId={player.id} key={`w${player.id}`} />}
             {sub === 'daily' && <DailyTable athleteId={player.id} key={`d${player.id}`} />}
