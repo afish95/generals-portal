@@ -51,7 +51,7 @@ export default function ImportPanel({ drills, onChanged }: { drills: Drill[]; on
     setBusy(null)
   }
 
-  const missingVideo = drills.filter((d) => d.is_active && !d.video_url)
+  const missingVideo = drills.filter((d) => d.is_active && !d.video_url && !d.metric_key)
   const uploadVideos = async (list: FileList | null) => {
     if (!list?.length) return
     const log: string[] = []

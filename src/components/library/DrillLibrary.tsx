@@ -28,6 +28,8 @@ export default function DrillLibrary({ onChanged, initialSub, only, openProgramI
   const [openProg, setOpenProg] = useState<Progression | 'new' | null>(null)
   const [version, setVersion] = useState(0)
   const [loaded, setLoaded] = useState(false)
+  /** how many progressions use each drill that has no video, so the most used get fixed first */
+  const [usedIn, setUsedIn] = useState<Map<number, number>>(new Map())
 
   useEffect(() => {
     const sb = createClient()
@@ -43,6 +45,9 @@ export default function DrillLibrary({ onChanged, initialSub, only, openProgramI
       setProgs(((p.data as (Progression & { progression_items: { count: number }[] })[]) || []).map((x) => ({ ...x, n: x.progression_items?.[0]?.count ?? 0 })))
       setLoaded(true)
     })
+    sb.from('exercises').select('id, progression_items(count)').is('video_url', null).then(({ data }) => {
+      if (!cancelled && data) setUsedIn(new Map((data as unknown as { id: number; progression_items: { count: number }[] }[]).map((x) => [x.id, x.progression_items?.[0]?.count ?? 0])))
+    })
     return () => {
       cancelled = true
     }
@@ -56,7 +61,7 @@ export default function DrillLibrary({ onChanged, initialSub, only, openProgramI
 
   const kind = sub === 'progressions' ? 'progression' : 'drill'
   const treeItems: TreeItem[] = kind === 'drill'
-    ? drills.map((d) => ({ id: d.id, name: d.name, folder_id: d.folder_id, is_active: d.is_active !== false, sub: d.tags.slice(0, 3).join(', '), video: !!d.video_url, tags: d.tags }))
+    ? drills.map((d) => ({ id: d.id, name: d.name, folder_id: d.folder_id, is_active: d.is_active !== false, sub: d.tags.slice(0, 3).join(', '), video: !!d.video_url, tags: d.tags, needsVideo: !d.video_url && !d.metric_key, used: usedIn.get(d.id) || 0 }))
     : progs.map((p) => ({ id: p.id, name: p.name, folder_id: p.folder_id, is_active: p.is_active, sub: [`${p.n} drills`, ...(p.tags || []).slice(0, 3)].join(' · '), tags: p.tags || [] }))
 
   return (
