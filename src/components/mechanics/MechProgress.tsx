@@ -94,7 +94,7 @@ export default function MechProgress({ athleteId }: { athleteId: string }) {
             })}
           </div>
           <p className="mt-1.5 text-[10px] font-semibold text-slate-500">
-            {short(first.day)} → {short(last.day)} · Real gain/drop = beats phone error (±{MDC.stride}% stride, ±{MDC.knee_ext}° angles, ±{MDC.cog_velo} m/s hips) on the last 2 days · dashed = 90 mph avg
+            {short(first.day)} → {short(last.day)} · Real gain/drop = beats phone error (±{MDC.stride}% stride, ±{MDC.knee_ext}° angles, ±{MDC.cog_velo} m/s body speed) on the last 2 days · dashed = 90 mph avg
           </p>
         </>
       )}

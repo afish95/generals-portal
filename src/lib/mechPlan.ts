@@ -172,7 +172,7 @@ const GROUPS: GroupDef[] = [
     title: 'Get Moving Sooner',
     bucket: 'CoG',
     why: 'Your hips start slow at leg lift and don’t catch up by landing.',
-    next: 'Hip speed at the 90 mph average on two checks.',
+    next: 'Body speed at the 90 mph average on two checks.',
     find: (r) => {
       if (fastEnough(r)) return []
       const d = r.extras.hip_drift
@@ -191,7 +191,7 @@ const GROUPS: GroupDef[] = [
     title: 'Build Speed Down the Mound',
     bucket: 'CoG',
     why: 'Speed down the mound is what the front leg turns into ball speed. A longer stride comes from loading and moving better, not from reaching.',
-    next: 'Hip speed and stride length at the 90 mph average on two checks.',
+    next: 'Body speed and stride length at the 90 mph average on two checks.',
     find: (r) => [...graded(r, 'cog_velo', 'low', ['step_back', 'slide_step', 'walking']), ...graded(r, 'stride', 'low', ['step_back', 'slide_step', 'walking'])],
   },
   {
