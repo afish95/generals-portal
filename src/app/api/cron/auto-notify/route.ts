@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js'
 import { SUPABASE_URL } from '@/lib/server-auth'
 import { notifyPeople } from '@/lib/pushServer'
 import { mergeNotify, planAutoNotify, portlandNow } from '@/lib/autoNotify'
+import { MECH_SINCE } from '@/lib/mechanics'
 import { STATUS_COLS, teamStatus, type MRow } from '@/lib/mechStatus'
 
 // Automatic reminders (every 5 min from a Supabase scheduled job): event reminders N minutes before start,
@@ -34,7 +35,7 @@ export async function POST(req: Request) {
   if (retestWindow || digestWindow) {
     const since = new Date(Date.now() - 200 * 86400000).toISOString()
     const [{ data: rows }, { data: ppl }] = await Promise.all([
-      admin.from('mechanics_checks').select(STATUS_COLS).gte('created_at', since).limit(5000),
+      admin.from('mechanics_checks').select(STATUS_COLS).gte('created_at', since).gte('created_at', MECH_SINCE).limit(5000),
       admin.from('profiles').select('id, full_name, is_active, visible_only_to').eq('role', 'player'),
     ])
     const people = new Map(((ppl || []) as { id: string; full_name: string; is_active: boolean; visible_only_to: string | null }[]).map((p) => [p.id, p]))

@@ -9,6 +9,7 @@ import { notifySaved } from '@/lib/feedback'
 import { analyzeClip, loadPose, paintMoment, probeFps, videoFromFile, type Analyzed, type Diagnosis } from '@/lib/pose'
 import {
   clipHeightPx,
+  MECH_SINCE,
   clockFix,
   FP_BR_MIN,
   PKH_BR_MIN,
@@ -83,15 +84,6 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
   const [confirmX, setConfirmX] = useState(false)
   const [velo, setVelo] = useState('')
   const [pitch, setPitch] = useState<PitchType>('FB')
-  const [cal, setCal] = useState<Partial<Record<keyof Metrics, number>>>({})
-  useEffect(() => {
-    createClient()
-      .from('mech_calibration')
-      .select('offsets')
-      .eq('id', 1)
-      .maybeSingle()
-      .then(({ data }) => setCal(((data as { offsets?: Partial<Record<keyof Metrics, number>> } | null)?.offsets) || {}))
-  }, [])
   // pitches checked today (3 is a solid read: the report trends use the median)
   const [todayN, setTodayN] = useState(0)
   useEffect(() => {
@@ -102,6 +94,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
       .select('id', { count: 'exact', head: true })
       .eq('athlete_id', athleteId)
       .gte('created_at', start.toISOString())
+      .gte('created_at', MECH_SINCE)
       .then(({ count }) => setTodayN(count || 0))
   }, [athleteId, saved])
   /** Let go of a video right away: iPhones run out of video players if old ones pile up */
@@ -395,16 +388,6 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
       counter_rot: ok(fo.counter_rot, -90, 0),
       shoulder_abd_fp: ok(fo.shoulder_abd_fp, 20, 170),
     }
-    // Calibration vs. Driveline motion capture (lab minus phone), set by a coach
-    const calUsed: Partial<Record<keyof Metrics, number>> = {}
-    ;(Object.keys(cal) as (keyof Metrics)[]).forEach((k) => {
-      const v = metrics[k]
-      const o = cal[k]
-      if (v != null && o) {
-        metrics[k] = v + o
-        calUsed[k] = o
-      }
-    })
     const r: MechResult = {
       height_in: heightIn,
       throws,
@@ -426,7 +409,6 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
         velo: Number(velo) >= 30 && Number(velo) <= 105 ? Number(velo) : undefined,
         pitch_type: pitch,
         quality: gradeCheck(metrics, c, { side: e.side, front: eFront }, slowFixed),
-        cal: Object.keys(calUsed).length ? calUsed : undefined,
         raw: { cog_velo: so.cog_velo ?? null, shoulder_abd_fp: fo.shoulder_abd_fp ?? null, stride: so.stride ?? null, knee_ext: so.knee_ext ?? null, torso_tilt_fp: so.torso_tilt_fp ?? null, side_bend_fp: fo.side_bend_fp ?? null, pkh_br: so.pkh_br ?? null },
         missing: {
           ...(metrics.cog_velo == null && {

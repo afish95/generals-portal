@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase'
-import { BUCKETS } from '@/lib/mechanics'
+import { BUCKETS, MECH_SINCE } from '@/lib/mechanics'
 
 type Row = { athlete_id: string; created_at: string; bucket: string | null; ceiling_mph: number | null; drills: { name: string }[] }
 const DOT: Record<string, string> = { Posture: 'bg-[#1746b8]', 'Arm Action': 'bg-emerald-500', CoG: 'bg-violet-500', Block: 'bg-amber-500' }
@@ -15,6 +15,7 @@ export default function MechBuckets({ names, onOpen }: { names: Map<string, stri
     createClient()
       .from('mechanics_checks')
       .select('athlete_id, created_at, bucket, ceiling_mph, drills')
+      .gte('created_at', MECH_SINCE)
       .order('created_at', { ascending: false })
       .limit(500)
       .then(({ data }) => !off && setRows((data as Row[]) || []))

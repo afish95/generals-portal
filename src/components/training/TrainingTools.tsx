@@ -6,6 +6,7 @@ import BullpenReportSheet from '@/components/bullpen/BullpenReportSheet'
 import { fmtScore, scoreColor } from '@/lib/bullpen'
 import { createClient } from '@/lib/supabase'
 import { prettyDate, timeAgo } from '@/lib/training'
+import { MECH_SINCE } from '@/lib/mechanics'
 import MechanicsCheck from '@/components/mechanics/MechanicsCheck'
 import MechViewer from '@/components/mechanics/MechViewer'
 
@@ -42,7 +43,7 @@ export default function TrainingTools({ athleteId, refreshKey = 0, onStart, onAs
     const supabase = createClient()
     let off = false
     Promise.all([
-      supabase.from('mechanics_checks').select('id, created_at, bucket, ceiling_mph').eq('athlete_id', athleteId).order('created_at', { ascending: false }).limit(1),
+      supabase.from('mechanics_checks').select('id, created_at, bucket, ceiling_mph').eq('athlete_id', athleteId).gte('created_at', MECH_SINCE).order('created_at', { ascending: false }).limit(1),
       supabase.from('profiles').select('full_name').eq('id', athleteId).maybeSingle(),
     ]).then(([m, p]) => {
       if (off) return

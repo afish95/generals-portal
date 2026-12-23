@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase'
-import { METRICS, MDC, dayPoints, fmt, fmtElite, mphLoss, mphShort, trendOf, type MechResult, type Metrics } from '@/lib/mechanics'
+import { MECH_SINCE, METRICS, MDC, dayPoints, fmt, fmtElite, mphLoss, mphShort, trendOf, type MechResult, type Metrics } from '@/lib/mechanics'
 
 type Row = { created_at: string; metrics: Metrics; extras: MechResult['extras'] }
 const short = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
@@ -23,6 +23,7 @@ export default function MechProgress({ athleteId }: { athleteId: string }) {
       .from('mechanics_checks')
       .select('created_at, metrics, extras')
       .eq('athlete_id', athleteId)
+      .gte('created_at', MECH_SINCE)
       .order('created_at')
       .limit(300)
       .then(({ data }) => setRows((data as Row[]) || []))
