@@ -51,7 +51,7 @@ export default function MechBuckets({ names, onOpen }: { names: Map<string, stri
             <div className="flex flex-wrap gap-1.5">
               {who.map((r) => (
                 <button key={r.athlete_id} type="button" onClick={() => onOpen(r.athlete_id)} className="px-2.5 py-1.5 rounded-full bg-slate-100 text-[13px] font-bold cursor-pointer">
-                  {names.get(r.athlete_id)} {r.bucket && <b className="text-orange-700">−{(Math.round(Number(r.ceiling_mph ?? 0) * 2) / 2).toFixed(1)}</b>}
+                  {names.get(r.athlete_id)} {r.bucket && <b className="text-orange-700">−{Number(r.ceiling_mph ?? 0).toFixed(1)}</b>}
                 </button>
               ))}
             </div>
