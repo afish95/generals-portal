@@ -8,7 +8,7 @@ import { useCohorts, type CPlayer } from '@/components/stats/training/useCohorts
 import CombineReport, { ScoreKey, scoreInk, span } from './CombineReport'
 import ScheduleList from './ScheduleList'
 import ScoreEntry from './ScoreEntry'
-import TestGuide from './TestGuide'
+import { GuideBody, TestTitle, WarmupInfo } from './TestGuide'
 import { COMBINE_COLS, applyScore, keyOf, loadResults, loadScores, useSafeReads, writeScore, type Combine } from './useCombine'
 import { CATS, SCORED, TEST, TESTS, bestRows, buildReport, draftSchedule, fmtValue, prettyDay, type Best, type Day, type Raw, type Score, type TestKey } from '@/lib/combine'
 
@@ -220,6 +220,7 @@ function Session({ combine, older, players, all, setAll, track, read, reload, on
 
 function Station({ test, setTest, players, byKey, onDay, last, save }: { test: TestKey; setTest: (t: TestKey) => void; players: CPlayer[]; byKey: Map<string, Best>; onDay: Map<string, Raw>; last: Map<string, number>; save: (a: string, t: TestKey, v: number | null, form: boolean) => Promise<string | null> }) {
   const t = TEST[test]
+  const [guide, setGuide] = useState<TestKey | null>(null)
   const done = (k: TestKey) => players.filter((p) => byKey.has(keyOf(p.id, k))).length
   const groups = [{ key: 'body', name: 'Size' }, ...CATS]
   return (
@@ -244,10 +245,11 @@ function Station({ test, setTest, players, byKey, onDay, last, save }: { test: T
       </section>
       <section className="bg-white rounded-3xl border border-slate-200/90 px-4 py-3 shadow-xs">
         <div className="flex items-center gap-2">
-          <h3 className="flex-1 flex items-center gap-0.5 text-base font-black text-slate-900">{t.name}<TestGuide key={test} test={test} /></h3>
+          <h3 className="flex-1 flex items-center gap-0.5 text-base font-black text-slate-900"><TestTitle test={test} open={guide === test} onToggle={() => setGuide(guide === test ? null : test)} className="text-base" /><WarmupInfo key={test} test={test} /></h3>
           <span className="text-xs font-extrabold text-slate-500 tabular-nums">{done(test)} of {players.length} tested</span>
         </div>
         <p className="text-xs font-semibold text-slate-500 mt-0.5">{t.how}</p>
+        {guide === test && <GuideBody test={test} how={false} />}
         {t.lift && <p className="text-xs font-semibold text-slate-500 mt-1">New lifters: tap Form instead of testing heavy. Skip any lift that hurts. Confirm locks a score the player typed.</p>}
         <ul className="mt-1.5 divide-y divide-slate-100">
           {players.map((p) => {

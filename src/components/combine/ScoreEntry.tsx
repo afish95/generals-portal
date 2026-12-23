@@ -3,11 +3,13 @@
 import { useState } from 'react'
 import { Check, CloudOff, Lock } from 'lucide-react'
 import { TEST, fmtValue, parseEntry, type Best, type Raw, type TestKey } from '@/lib/combine'
+import { GuideBody, TestTitle, WarmupInfo } from './TestGuide'
 
 /** One score box. Saves on leaving the box or tapping return, which jumps to the next one. Used by players (one line per test) and coaches (one line per player). */
-export default function ScoreEntry({ info, title, sub, test, row, best, last, locked, confirm, onSave }: { /** the (i) button */ info?: React.ReactNode; title: string; sub?: string | null; test: TestKey; /** the score on the chosen day */ row?: Raw; best?: Best; last?: number; /** a coach entered it, so the player can't change it */ locked?: boolean; /** coaches: confirm a score the player typed */ confirm?: () => Promise<string | null>; onSave: (v: number | null, form: boolean) => Promise<string | null> }) {
+export default function ScoreEntry({ guide, title, sub, test, row, best, last, locked, confirm, onSave }: { /** the title is the test itself: tap it for the video and cues */ guide?: boolean; title: string; sub?: string | null; test: TestKey; /** the score on the chosen day */ row?: Raw; best?: Best; last?: number; /** a coach entered it, so the player can't change it */ locked?: boolean; /** coaches: confirm a score the player typed */ confirm?: () => Promise<string | null>; onSave: (v: number | null, form: boolean) => Promise<string | null> }) {
   const t = TEST[test]
   const shown = row?.value == null ? '' : test === 'height' ? `${Math.floor(row.value / 12)}-${+(row.value % 12).toFixed(1)}` : String(row.value)
+  const [open, setOpen] = useState(false)
   const [text, setText] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
@@ -31,9 +33,10 @@ export default function ScoreEntry({ info, title, sub, test, row, best, last, lo
   const older = best?.value != null && best.tested_on !== row?.tested_on ? `${t.cat === 'body' ? 'Last' : 'Best'} ${fmtValue(test, best.value)}` : last != null ? `Last Combine ${fmtValue(test, last)}` : null
   const saved = row?.value != null && text == null
   return (
+    <>
     <div className="py-2 flex items-center gap-2">
       <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-0.5 text-sm font-extrabold text-slate-900"><span className="min-w-0 leading-tight">{title}</span>{info}</div>
+        {guide ? <div className="flex items-center gap-0.5"><TestTitle test={test} open={open} onToggle={() => setOpen((o) => !o)} /><WarmupInfo test={test} best={best?.value} /></div> : <div className="text-sm font-extrabold text-slate-900 truncate">{title}</div>}
         <div className={`text-[11px] font-semibold ${msg ? 'text-red-600' : 'text-slate-500'}`} role={msg ? 'alert' : undefined}>
           {msg ?? ([locked && 'Entered by a coach', confirm && 'Player entered', older].filter(Boolean).join(' · ') || sub)}
         </div>
@@ -68,5 +71,7 @@ export default function ScoreEntry({ info, title, sub, test, row, best, last, lo
         <span className="absolute right-2 top-3 pointer-events-none">{msg?.startsWith('Not') ? <CloudOff className="w-4 h-4 text-red-500" /> : locked ? <Lock className="w-4 h-4 text-slate-400" /> : saved ? <Check className="w-4 h-4 text-emerald-600" /> : null}</span>
       </div>
     </div>
+    {guide && open && <GuideBody test={test} />}
+    </>
   )
 }
