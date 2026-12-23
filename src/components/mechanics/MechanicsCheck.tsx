@@ -572,7 +572,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
             <Group label="Check Before You Film">
               <Row n={1} title="Rubber in view" />
               <Row n={2} title="Landing spot in view" />
-              <Row n={3} title="Whole body inside the box" sub="Head, hands and feet, start to finish" />
+              <Row n={3} title="Whole body inside the box" sub="Head to feet, start to finish. Leave space under his feet" />
               <Row n={4} title="Phone at hip height, level" />
             </Group>
             <Group label="Phone">
