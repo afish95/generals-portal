@@ -9,11 +9,12 @@ import { buildScene, type Scene, type V3 } from '@/lib/mechScene'
 
 const COL = Object.fromEntries(BUCKETS.map((b) => [b.name, b.color])) as Record<string, string>
 const GREY = '#cbd5e1'
-const PRESETS: { key: string; yaw: number; pitch: number }[] = [
-  { key: 'Side', yaw: 0, pitch: 0.08 },
+/** Side, Top and Free look from his chest side, like Phone #1: 3B for a righty, 1B for a lefty */
+const presetsFor = (throws: 'R' | 'L'): { key: string; yaw: number; pitch: number }[] => [
+  { key: 'Side', yaw: throws === 'R' ? 0 : Math.PI, pitch: 0.08 },
   { key: 'Front', yaw: -Math.PI / 2, pitch: 0.08 },
-  { key: 'Top', yaw: 0, pitch: 1.45 },
-  { key: 'Free', yaw: -0.65, pitch: 0.3 },
+  { key: 'Top', yaw: throws === 'R' ? 0 : Math.PI, pitch: 1.45 },
+  { key: 'Free', yaw: throws === 'R' ? -0.65 : 0.65 - Math.PI, pitch: 0.3 },
 ]
 
 type Card = 'tilt' | 'side' | 'knee' | 'stride' | 'elbow' | 'slot' | 'hips'
@@ -52,6 +53,7 @@ export default function MechReplay({
   onClose: () => void
 }) {
   const s = sides(throws)
+  const PRESETS = presetsFor(throws)
   const F = clip.frames
   // Tracks are already cleaned when the video is read, so the numbers here match the report exactly
   const F2 = F
@@ -170,7 +172,7 @@ export default function MechReplay({
   }
   const cardDef = CARDS.find((c) => c.key === card)!
   /** Draw the chosen card on a 2D figure (P maps joints to screen points) */
-  const drawCard = (g: CanvasRenderingContext2D, P: (k: number) => P2, v: number | null, scale: number) => {
+  const drawCard = (g: CanvasRenderingContext2D, P: (k: number) => P2, v: number | null, scale: number, left = false) => {
     const mid = (a: number, b: number) => ({ x: (P(a).x + P(b).x) / 2, y: (P(a).y + P(b).y) / 2 })
     const txt = fmtV(card, v)
     g.lineCap = 'round'
@@ -186,7 +188,7 @@ export default function MechReplay({
       g.strokeStyle = COL.Posture
       g.lineWidth = 7 * scale
       line(g, h, t)
-      label(g, t.x + 8, t.y - 6, txt, COL.Posture, '#0b1020')
+      label(g, t.x + (left ? -8 : 8), t.y - 6, txt, COL.Posture, '#0b1020', left)
     } else if (card === 'knee') {
       g.strokeStyle = COL.Block
       g.lineWidth = 8 * scale
@@ -372,6 +374,8 @@ export default function MechReplay({
     })
     g.stroke()
     g.setLineDash([])
+    // Lefties from his chest side move right to left, so labels flip too
+    const homeLeft = cy < -0.3
     // Ghost torsos at the key frames
     const ghosts: [number, string, number | undefined][] = [
       [ev.pkh, 'PKH', tilts.pkh],
@@ -388,7 +392,8 @@ export default function MechReplay({
       line(g, h, sh)
       g.globalAlpha = 1
       dot(g, h, 6, COL.CoG)
-      label(g, sh.x + 6, sh.y - 10, `${lab}${tv != null ? ` ${Math.round(tv)}°` : ''}`, k === i ? COL.Posture : 'rgba(251,191,36,0.35)', k === i ? '#0b1020' : '#fde68a')
+      // the frame being looked at already shows its live number
+      if (k !== i) label(g, sh.x + (homeLeft ? -6 : 6), sh.y - 10, `${lab}${tv != null ? ` ${Math.round(tv)}°` : ''}`, 'rgba(251,191,36,0.35)', '#fde68a', homeLeft)
     })
     // Shadow on the ground, then the body from back to front
     const W3 = world[i]
@@ -405,8 +410,8 @@ export default function MechReplay({
     })
     g.stroke()
     const P = W3.map(proj)
-    drawBody3(g, P, s, 6)
-    drawCard(g, (k) => P[k], val(card, i), 1)
+    drawBody3(g, P, s, 6, proj(scene.heads[i]), scene.headR * scale)
+    drawCard(g, (k) => P[k], val(card, i), 1, homeLeft)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [i, view, mode, scene, F, clip.width, clip.height, ev, s, tilts, src, srcIdx, card])
 
@@ -590,7 +595,7 @@ const midOf = (P: P3[], k: number[]): P3 => {
   return sum
 }
 /** The 3D figure: farthest parts first, each with a dark edge, so crossing limbs read clearly from any angle */
-function drawBody3(g: CanvasRenderingContext2D, P: P3[], s: ReturnType<typeof sides>, w: number) {
+function drawBody3(g: CanvasRenderingContext2D, P: P3[], s: ReturnType<typeof sides>, w: number, head: P3, headR: number) {
   const items: { z: number; draw: () => void }[] = bodySegs(s, w).map((q) => {
     const a = midOf(P, q.a)
     const b = midOf(P, q.b)
@@ -607,8 +612,21 @@ function drawBody3(g: CanvasRenderingContext2D, P: P3[], s: ReturnType<typeof si
       },
     }
   })
+  // Neck, a life-size head, and a small nose so you can see where he's looking
   const nose = P[ki(0)]
-  items.push({ z: nose.z, draw: () => { dot(g, nose, w * 1.8 * nose.s + 1.5, '#0b1020'); dot(g, nose, w * 1.8 * nose.s, GREY) } })
+  const neck = midOf(P, [ki(11), ki(12)])
+  const r = headR * head.s
+  const stroke = (a: P2, b: P2, lw: number, c: string) => {
+    g.strokeStyle = '#0b1020'
+    g.lineWidth = lw + 2.5
+    line(g, a, b)
+    g.strokeStyle = c
+    g.lineWidth = lw
+    line(g, a, b)
+  }
+  items.push({ z: (neck.z + head.z) / 2 - 0.02, draw: () => stroke(neck, head, w * head.s, GREY) })
+  items.push({ z: head.z, draw: () => { dot(g, head, r + 1.5, '#0b1020'); dot(g, head, r, GREY) } })
+  items.push({ z: nose.z, draw: () => { dot(g, nose, r * 0.3 + 1.5, '#0b1020'); dot(g, nose, r * 0.3, '#fff') } })
   ;[s.lead.hip, s.lead.kn, s.lead.an, s.back.kn, s.back.an, s.arm.sh, s.arm.el, s.arm.wr, s.glove.sh].forEach((k) => items.push({ z: P[k].z + 0.03, draw: () => dot(g, P[k], 3.5 * P[k].s, '#fff') }))
   g.lineCap = 'round'
   g.lineJoin = 'round'
@@ -626,9 +644,11 @@ function dot(g: CanvasRenderingContext2D, p: P2, r: number, c: string) {
   g.arc(p.x, p.y, r, 0, Math.PI * 2)
   g.fill()
 }
-function label(g: CanvasRenderingContext2D, x: number, y: number, t: string, bg: string, fg: string) {
+/** left = put the label on the left side of x */
+function label(g: CanvasRenderingContext2D, x: number, y: number, t: string, bg: string, fg: string, left = false) {
   g.font = '900 11px Inter, system-ui, sans-serif'
   const w = g.measureText(t).width + 12
+  if (left) x -= w
   g.fillStyle = bg
   g.beginPath()
   g.roundRect(x, y - 13, w, 19, 6)

@@ -2,7 +2,7 @@
 import { clipHeightPx, hipMid, ki, rubberPoint, shMid, sides, torsoLean, type Clip, type Events, type Pt } from '@/lib/mechanics'
 
 export type V3 = { x: number; y: number; z: number }
-export type Scene = { frames: V3[][]; /** height of the mound surface at x */ groundY: (x: number) => number }
+export type Scene = { frames: V3[][]; /** middle of the head, one per frame */ heads: V3[]; /** head radius (m) */ headR: number; /** height of the mound surface at x */ groundY: (x: number) => number }
 
 const med = (xs: number[]) => {
   const a = xs.filter((x) => isFinite(x)).sort((p, q) => p - q)
@@ -25,6 +25,12 @@ const BONES: [number, number, string][] = [
   [LA, LHE, 'heel'], [RA, RHE, 'heel'], [LA, LT, 'toe'], [RA, RT, 'toe'],
   [LS, LE, 'uarm'], [RS, RE, 'uarm'], [LE, LW, 'farm'], [RE, RW, 'farm'],
 ]
+
+/**
+ * Normal bone lengths as a share of height (Drillis & Contini body proportions). The tracker reads the upper arm
+ * about 20% short on every pitcher, so each measured bone has to land within 8% of normal.
+ */
+const NORMAL: Record<string, number> = { trunk: 0.288, thigh: 0.245, shank: 0.246, uarm: 0.186, farm: 0.146 }
 
 export function buildScene({ side, ev, front, throws, heightIn }: { side: Clip; ev: Events; front: { clip: Clip; ev: Events } | null; throws: 'R' | 'L'; heightIn: number }): Scene {
   const F = side.frames
@@ -100,7 +106,8 @@ export function buildScene({ side, ev, front, throws, heightIn }: { side: Clip; 
   const size = new Map<string, number>()
   for (const name of new Set(BONES.map((b) => b[2]))) {
     const v = med(BONES.filter((b) => b[2] === name).flatMap(([a, b]) => calm.map((P) => len(joint(P, a), joint(P, b)))))
-    if (v > 0) size.set(name, v)
+    const n = (NORMAL[name] ?? 0) * heightIn * 0.0254
+    if (v > 0) size.set(name, n ? Math.max(n * 0.92, Math.min(n * 1.08, v)) : v)
   }
   const frames = raw.map((P) => {
     const out = P.map((p) => ({ ...p }))
@@ -119,11 +126,29 @@ export function buildScene({ side, ev, front, throws, heightIn }: { side: Clip; 
     return out
   })
 
+  // The tracker marks the nose, not the head. Step back from the nose to the middle of the head, a neck above the shoulders.
+  const H = heightIn * 0.0254
+  const heads = frames.map((P) => {
+    const n = joint(P, -2)
+    const h = joint(P, -1)
+    const tl = len(n, h) || 1
+    const u = { x: (n.x - h.x) / tl, y: (n.y - h.y) / tl, z: (n.z - h.z) / tl }
+    const v = { x: P[NOSE].x - n.x, y: P[NOSE].y - n.y, z: P[NOSE].z - n.z }
+    const up = v.x * u.x + v.y * u.y + v.z * u.z
+    const f = { x: v.x - u.x * up, y: v.y - u.y * up, z: v.z - u.z * up }
+    const fl = Math.hypot(f.x, f.y, f.z)
+    const keep = fl > 0 ? Math.max(0, fl - 0.055 * H) / fl : 0
+    const rise = Math.max(up, 0.06 * H)
+    const d = { x: u.x * rise + f.x * keep, y: u.y * rise + f.y * keep, z: u.z * rise + f.z * keep }
+    const k = (0.115 * H) / (Math.hypot(d.x, d.y, d.z) || 1)
+    return { x: n.x + d.x * k, y: n.y + d.y * k, z: n.z + d.z * k }
+  })
+
   // Mound: level at the rubber, down to where the front foot lands (flat ground stays flat)
   const lead = throws === 'R' ? [LA, LHE, LT] : [RA, RHE, RT]
   const land = frames[ev.fp]
   const drop = Math.max(-0.18, Math.min(0, Math.min(...lead.map((k) => land[k].y))))
   const reach = Math.max(0.6, land[lead[0]].x)
   const groundY = (x: number) => (x <= 0 ? 0 : Math.max(drop * 1.25, (drop * x) / reach))
-  return { frames, groundY }
+  return { frames, heads, headR: 0.058 * H, groundY }
 }
