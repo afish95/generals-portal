@@ -27,10 +27,11 @@ export async function loadScores(combine: number, athlete?: string): Promise<Sco
   const { data } = await createClient().rpc('combine_scores', { p_combine: combine, p_athlete: athlete ?? null })
   return (data as Score[]) || []
 }
+const T = [null, 'top', 'middle', 'bottom'] as const
 /** The leaderboard players see: names under 50 only if a coach shows every name */
 export async function loadBoard(combine: number): Promise<BoardRow[]> {
   const { data } = await createClient().rpc('combine_board', { p_combine: combine })
-  return ((data as { team_rank: number; name: string | null; grad_year: number | null; total: number; power: number | null; lifts: number | null; speed: number | null; me: boolean }[]) || []).map((r) => ({ key: `${r.team_rank}-${r.me}`, rank: r.team_rank, name: r.name, grad: r.grad_year, total: r.total, power: r.power, lifts: r.lifts, speed: r.speed, me: r.me }))
+  return ((data as { team_rank: number; name: string | null; grad_year: number | null; total: number; power: number | null; lifts: number | null; speed: number | null; me: boolean; total_third: number | null; power_third: number | null; lifts_third: number | null; speed_third: number | null }[]) || []).map((r) => ({ key: `${r.team_rank}-${r.me}`, rank: r.team_rank, name: r.name, grad: r.grad_year, total: r.total, power: r.power, lifts: r.lifts, speed: r.speed, at: { total: T[r.total_third ?? 0], power: T[r.power_third ?? 0], lifts: T[r.lifts_third ?? 0], speed: T[r.speed_third ?? 0] }, me: r.me }))
 }
 /** Save, or clear when there's nothing left, one score on one day */
 export async function writeScore(combine: number, athlete: string, test: TestKey, day: string, value: number | null, form: boolean): Promise<string | null> {

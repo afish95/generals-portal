@@ -100,7 +100,7 @@ export function bestRows(rows: Raw[]): Best[] {
 export const rankText = (rank: number, n: number) => `${ordinal(rank)} of ${n}`
 export const SCORED = TESTS.filter((t) => t.cat !== 'body').length
 
-export type Report = { cats: { key: Cat; name: string; weight: number; score: number | null; tests: (Best & { s: Score | null })[] }[]; total: Score | null; score: number | null; /** scored tests, best first */ ranked: (Best & { s: Score | null })[]; missing: string[]; done: number; /** estimated peak power and where it ranks */ watts: number | null; power: Score | null }
+export type Report = { cats: { key: Cat; name: string; weight: number; score: number | null; /** where the category ranks */ s: Score | null; tests: (Best & { s: Score | null })[] }[]; total: Score | null; score: number | null; /** scored tests, best first */ ranked: (Best & { s: Score | null })[]; missing: string[]; done: number; /** estimated peak power and where it ranks */ watts: number | null; power: Score | null }
 
 /** One player's report. The total needs a score in all three categories; a missed test is never a zero. */
 export function buildReport(best: Best[], scores: Score[]): Report {
@@ -108,6 +108,7 @@ export function buildReport(best: Best[], scores: Score[]): Report {
   const cats = CATS.map((c) => ({
     ...c,
     score: by.get(c.key)?.score ?? null,
+    s: by.get(c.key) ?? null,
     tests: TESTS.filter((t) => t.cat === c.key).flatMap((t) => best.filter((r) => r.test === t.key).map((r) => ({ ...r, s: r.form_only ? null : by.get(t.key) ?? null }))),
   }))
   const ranked = cats.flatMap((c) => c.tests).filter((t) => t.s?.score != null).sort((a, b) => (b.s!.score as number) - (a.s!.score as number))
@@ -150,7 +151,9 @@ export function draftSchedule(from: string, to: string): Day[] {
 export const prettyDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
 
 /** Where a rank sits: top, middle or bottom third */
-export const third = (rank: number, n: number): 'top' | 'middle' | 'bottom' => (rank <= n / 3 ? 'top' : rank <= (2 * n) / 3 ? 'middle' : 'bottom')
+export type Third = 'top' | 'middle' | 'bottom'
+export const third = (rank: number, n: number): Third => (rank * 3 <= n ? 'top' : rank * 3 <= n * 2 ? 'middle' : 'bottom')
+export const thirdOf = (s: Score | null | undefined): Third | null => (s?.score == null ? null : third(s.team_rank, s.team_n))
 /** Improvement from the first test, positive = better. Percent makes pounds, inches and seconds comparable. */
 export function gainOf(test: TestKey, from: number, to: number) {
   const d = +(TEST[test].lower ? from - to : to - from).toFixed(2)

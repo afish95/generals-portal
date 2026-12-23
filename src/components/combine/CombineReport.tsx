@@ -3,26 +3,28 @@
 import { useState } from 'react'
 import { ChevronDown, Printer } from 'lucide-react'
 import { CloseX } from '@/components/ui'
-import { POWER_TIERS, SCORED, SIZED, TEST, WATTS_PER_INCH, buildReport, fmtHeight, fmtValue, gainOf, rankText, third, type Best, type Report, type Score, type TestKey } from '@/lib/combine'
+import { POWER_TIERS, SCORED, SIZED, TEST, WATTS_PER_INCH, buildReport, fmtHeight, fmtValue, gainOf, rankText, third, thirdOf, type Best, type Report, type Score, type TestKey, type Third } from '@/lib/combine'
+import HowScoresWork from './HowScoresWork'
 import { ordinal } from '@/lib/rank'
 import { localDate } from '@/lib/training'
 import { useTrendLines, type Pt } from './useTrendLines'
 
-const bar = (p: number) => (p >= 80 ? 'bg-emerald-600' : p >= 50 ? 'bg-[#1746b8]' : 'bg-amber-500')
-export const scoreInk = (p: number) => (p >= 80 ? 'text-emerald-600' : p >= 50 ? 'text-[#1746b8]' : 'text-amber-600')
-const THIRD = { top: ['Top Third', 'bg-emerald-100 text-emerald-800'], middle: ['Middle Third', 'bg-blue-100 text-[#113694]'], bottom: ['Bottom Third', 'bg-amber-100 text-amber-800'] } as const
+/** Green = top third of the program, no color = middle third, red = bottom third */
+const BAR: Record<Third, string> = { top: 'bg-emerald-600', middle: 'bg-slate-400', bottom: 'bg-red-600' }
+const INK: Record<Third, string> = { top: 'text-emerald-700', middle: 'text-slate-800', bottom: 'text-red-600' }
+const THIRD = { top: ['Top Third', 'border-emerald-600 bg-emerald-600 text-white'], middle: ['Middle Third', 'border-slate-400 text-slate-700'], bottom: ['Bottom Third', 'border-red-600 bg-red-600 text-white'] } as const
 const day = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 /** "Jan 6 – Feb 26" */
 export const span = (a: string, b: string) => (a === b ? day(a) : `${day(a)} – ${day(b)}`)
 
 /** What the numbers and colors mean */
-export function ScoreKey() {
+function ScoreKey() {
   return (
-    <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] font-bold text-slate-600">
-      {([['bg-emerald-600', '80+'], ['bg-[#1746b8]', '50–79'], ['bg-amber-500', 'Under 50']] as const).map(([c, t]) => (
-        <span key={t} className="flex items-center gap-1"><span className={`w-2.5 h-2.5 rounded-full ${c}`} />{t}</span>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-bold text-slate-600">
+      {(['top', 'middle', 'bottom'] as const).map((k) => (
+        <span key={k} className="flex items-center gap-1"><span className={`w-3 h-2.5 rounded-sm border ${THIRD[k][1]}`} />{THIRD[k][0]}</span>
       ))}
-      <span className="text-slate-500">50 = team average · 80 = better than about 80% of the team</span>
+      <span className="text-slate-500">50 = program average · 80 = better than about 80% of the program</span>
     </div>
   )
 }
@@ -90,7 +92,7 @@ export function ReportCard({ page = false, ...p }: ReportProps & { page?: boolea
       <div className={`grid gap-2 ${page ? 'grid-cols-3' : 'grid-cols-1'}`}>
         <Callout tone="border-emerald-600 bg-emerald-50 text-emerald-800" label="Your Best Test" big={first ? TEST[first.test].name : '–'} sub={standing(first)} />
         <Callout tone="border-[#0b1c4d] bg-blue-50 text-[#0b1c4d]" label="Biggest Gain" big={big ? TEST[big.r.test].name : '–'} sub={big ? `${fmtValue(big.r.test, big.from)} → ${fmtValue(big.r.test, big.r.value!)} (${big.g.text}) ${big.since}` : 'Retest to see your gains'} />
-        <Callout tone="border-amber-500 bg-amber-50 text-amber-800" label="Needs Improvement" big={worst ? TEST[worst.test].name : '–'} sub={standing(worst)} />
+        <Callout tone="border-red-600 bg-red-50 text-red-700" label="Needs Improvement" big={worst ? TEST[worst.test].name : '–'} sub={standing(worst)} />
       </div>
 
       <section className={wrap}>
@@ -101,7 +103,7 @@ export function ReportCard({ page = false, ...p }: ReportProps & { page?: boolea
             <div className={`flex items-baseline gap-2 border-b-2 border-slate-200 ${page ? 'leading-[1.25]' : 'pb-0.5'}`}>
               <h4 className="text-[13px] font-black text-[#0b1c4d]">{c.name}</h4>
               <span className="text-[11px] font-bold text-slate-500">{c.weight}% of score</span>
-              <span className={`ml-auto text-[15px] font-black tabular-nums ${c.score != null ? scoreInk(c.score) : 'text-slate-400'}`}>{c.score ?? '–'}</span>
+              <span className={`ml-auto text-[15px] font-black tabular-nums ${c.s && c.score != null ? INK[thirdOf(c.s)!] : 'text-slate-400'}`}>{c.score ?? '–'}</span>
             </div>
             {c.tests.length ? c.tests.map((r) => <Row key={r.test} r={r} page={page} />) : <p className="py-1.5 text-[12px] font-semibold text-slate-500">Not Tested</p>}
           </div>
@@ -139,9 +141,12 @@ export function ReportCard({ page = false, ...p }: ReportProps & { page?: boolea
       {page ? (
         <section className="h-[50px] shrink-0 rounded-xl border-2 border-[#0b1c4d] px-3 py-1.5 text-[12px] font-black text-[#0b1c4d]">My Goals / Coach Notes</section>
       ) : (
+        <>
+        <HowScoresWork />
         <a href={`/combine-print?combine=${p.combineId}&athlete=${p.athleteId}`} className="h-11 rounded-2xl bg-[#1746b8] text-white text-sm font-black flex items-center justify-center gap-2">
           <Printer className="w-4 h-4" /> Print 1-Page Report
         </a>
+        </>
       )}
     </div>
   )
@@ -178,10 +183,10 @@ const Panel = ({ title, right, children }: { title: string; right?: string; chil
 )
 const Empty = ({ children }: { children: React.ReactNode }) => <p className="py-3 text-[12px] font-semibold text-slate-500">{children}</p>
 
-function Track({ score }: { score: number }) {
+function Track({ score, at }: { score: number; at: Third }) {
   return (
     <span className="relative block h-2.5 rounded-full bg-slate-200 overflow-hidden">
-      <span className={`block h-full rounded-full ${bar(score)}`} style={{ width: `${Math.max(3, score)}%` }} />
+      <span className={`block h-full rounded-full ${BAR[at]}`} style={{ width: `${Math.max(3, score)}%` }} />
       <span className="absolute inset-y-0 left-1/2 w-[2px] bg-[#0b1c4d]" />
     </span>
   )
@@ -193,7 +198,8 @@ function Row({ r, page }: { r: Report['cats'][number]['tests'][number]; page: bo
   const sc = r.s?.score ?? null
   const rel = r.rel != null ? `${r.rel.toFixed(2)}x ${SIZED[r.test] === 'weight' ? 'Body Weight' : 'Height'}` : null
   const note = r.form_only ? 'Working on form. Not scored.' : SIZED[r.test] && r.rel == null ? `Add ${SIZED[r.test] === 'weight' ? 'body weight' : 'height'} to score this.` : sc == null ? 'Scores once 5 players have tested.' : null
-  const pill = sc != null && r.s ? THIRD[third(r.s.team_rank, r.s.team_n)] : null
+  const at = thirdOf(r.s) ?? 'middle'
+  const pill = sc != null ? THIRD[at] : null
   const cls = r.s?.class_rank != null && r.s.class_n > 1 ? `${rankText(r.s.class_rank, r.s.class_n)} in class` : ''
   if (page)
     return (
@@ -205,11 +211,11 @@ function Row({ r, page }: { r: Report['cats'][number]['tests'][number]; page: bo
         <div className="flex items-baseline gap-1.5 whitespace-nowrap"><span className="pc-head text-[16px] tabular-nums" style={{ textTransform: 'none' }}>{r.value != null ? fmtValue(r.test, r.value) : 'Form'}</span>{rel && <span className="text-[10px] font-extrabold text-[#1746b8]">{rel}</span>}</div>
         {sc != null && r.s ? (
           <>
-            <Track score={sc} />
-            <span className={`text-right text-[14px] font-black tabular-nums ${scoreInk(sc)}`}>{sc}</span>
+            <Track score={sc} at={at} />
+            <span className={`text-right text-[14px] font-black tabular-nums ${INK[at]}`}>{sc}</span>
             <div className="text-right leading-none">
-              <div className="text-[10.5px] font-semibold"><b className={`text-[12.5px] ${scoreInk(sc)}`}>{ordinal(r.s.team_rank)}</b> of {r.s.team_n} in program</div>
-              <div className="mt-[1px] text-[9px] font-semibold text-slate-500">{pill && <span className={`mr-1 px-1.5 rounded-full font-extrabold ${pill[1]}`}>{pill[0]}</span>}{cls}</div>
+              <div className="text-[10.5px] font-semibold"><b className={`text-[12.5px] ${INK[at]}`}>{ordinal(r.s.team_rank)}</b> of {r.s.team_n} in program</div>
+              <div className="mt-[1px] text-[9px] font-semibold text-slate-500">{pill && <span className={`mr-1 px-1.5 rounded-full border font-extrabold ${pill[1]}`}>{pill[0]}</span>}{cls}</div>
             </div>
           </>
         ) : (
@@ -232,9 +238,9 @@ function Row({ r, page }: { r: Report['cats'][number]['tests'][number]; page: bo
       </span>
       {sc != null && r.s ? (
         <>
-          <span className="mt-1.5 flex items-center gap-2"><span className="flex-1"><Track score={sc} /></span><span className={`w-7 text-right text-sm font-black tabular-nums ${scoreInk(sc)}`}>{sc}</span></span>
+          <span className="mt-1.5 flex items-center gap-2"><span className="flex-1"><Track score={sc} at={at} /></span><span className={`w-7 text-right text-sm font-black tabular-nums ${INK[at]}`}>{sc}</span></span>
           <span className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[11px] font-semibold text-slate-600">
-            {pill && <span className={`px-1.5 py-0.5 rounded-full font-extrabold ${pill[1]}`}>{pill[0]}</span>}
+            {pill && <span className={`px-1.5 py-px rounded-full border font-extrabold ${pill[1]}`}>{pill[0]}</span>}
             {rankText(r.s.team_rank, r.s.team_n)} in program{cls && ` · ${cls}`}
           </span>
         </>

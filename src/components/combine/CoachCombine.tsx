@@ -11,7 +11,7 @@ import ScheduleList from './ScheduleList'
 import ScoreEntry from './ScoreEntry'
 import { GuideBody, TestTitle, WarmupInfo } from './TestGuide'
 import { COMBINE_COLS, applyScore, keyOf, loadResults, loadScores, useSafeReads, writeScore, type Combine } from './useCombine'
-import { CATS, SCORED, TEST, TESTS, bestRows, buildReport, draftSchedule, fmtValue, prettyDay, type Best, type Day, type Raw, type Score, type TestKey } from '@/lib/combine'
+import { CATS, SCORED, TEST, TESTS, bestRows, buildReport, draftSchedule, fmtValue, prettyDay, thirdOf, type Best, type Day, type Raw, type Score, type TestKey } from '@/lib/combine'
 
 /** Stats → Training → Strength Combine (coaches): open a combine, see the 0-100 rankings, enter or confirm scores, change the schedule */
 export default function CoachCombine() {
@@ -283,6 +283,7 @@ function Results({ year, players, bestOf, scoresOf, onOpen }: { year: number | n
       // a number the player typed himself that sits at the very top of the team is worth a look
       const check = rep.ranked.filter((t) => t.entered_by === p.id && (t.s?.score ?? 0) >= 97)
       const cat = (k: string) => rep.cats.find((c) => c.key === k)?.score ?? null
+      const at = (k: string) => thirdOf(rep.cats.find((c) => c.key === k)?.s)
       return {
         done: rep.done,
         row: {
@@ -294,6 +295,7 @@ function Results({ year, players, bestOf, scoresOf, onOpen }: { year: number | n
           power: cat('power'),
           lifts: cat('lifts'),
           speed: cat('speed'),
+          at: { total: thirdOf(rep.total), power: at('power'), lifts: at('lifts'), speed: at('speed') },
           sub: `${rep.done}/${SCORED} tests`,
           note: check.length ? `Double-check: ${check.map((t) => `${TEST[t.test].short} ${fmtValue(t.test, t.value as number)}`).join(', ')}` : null,
         },
