@@ -43,6 +43,29 @@ export const METRICS: MetricDef[] = [
   { key: 'knee_ext', bucket: 'Block', name: 'Lead Knee Extension', def: 'Knee straightening, FP → BR', unit: '°', elite: 10, per1: 7.15, dir: 'more', importance: 'High', camera: 'side' },
 ]
 
+/** Banded bar: red = more than 1 mph short, yellow = up to 1 mph short, green = at the 90 mph avg (within the ✓ line, 0.25 mph) or better */
+export type Bands = { lo: number; hi: number; avgPct: number; pct: number | null; color: 'red' | 'yellow' | 'green' | null; zones: { color: 'red' | 'yellow' | 'green'; w: number }[] }
+export function bandsFor(m: MetricDef, v: number | null | undefined): Bands {
+  const near = m.dir === 'near'
+  // the scale runs in mph: 2 mph short on the left, 1 mph better (or, for "near", 2 mph too far) on the right
+  const right = near ? 2 : 1
+  const sign = m.dir === 'less' ? -1 : 1
+  const at = (mph: number) => m.elite + sign * mph * m.per1
+  const span = 2 + right
+  const zones: Bands['zones'] = near
+    ? [{ color: 'red', w: 1 }, { color: 'yellow', w: 0.75 }, { color: 'green', w: 0.5 }, { color: 'yellow', w: 0.75 }, { color: 'red', w: 1 }]
+    : [{ color: 'red', w: 1 }, { color: 'yellow', w: 0.75 }, { color: 'green', w: 1.25 }]
+  const l = mphLost(m, v)
+  return {
+    lo: at(-2),
+    hi: at(right),
+    avgPct: (2 / span) * 100,
+    pct: v == null || !isFinite(v) ? null : Math.max(0, Math.min(100, (((sign * (v - m.elite)) / m.per1 + 2) / span) * 100)),
+    color: l == null ? null : l < 0.25 ? 'green' : l <= 1 ? 'yellow' : 'red',
+    zones,
+  }
+}
+
 /** mph lost vs. the elite median (0 when at or better than elite). */
 export function mphLost(m: MetricDef, v: number | null | undefined) {
   if (v == null || !isFinite(v)) return null
@@ -600,7 +623,7 @@ export function steady(F: Frame[], i: number, fn: (f: Frame) => number): number 
   return v.length ? v.reduce((a, b) => a + b, 0) / v.length : fn(F[i])
 }
 
-export type SideOut = { torso_tilt_mer?: number; cog_pkh?: number; stride?: number; knee_ext?: number; torso_tilt_fp?: number; cog_velo?: number; tilt_pkh?: number; tilt_br?: number; knee_fp?: number; pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; dirX: 1 | -1 }
+export type SideOut = { torso_tilt_mer?: number; cog_pkh?: number; stride?: number; knee_ext?: number; torso_tilt_fp?: number; cog_velo?: number; hand_speed?: number; tilt_pkh?: number; tilt_br?: number; knee_fp?: number; pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; dirX: 1 | -1 }
 export function sideMetrics(c: Clip, ev: Events, s: Side, heightIn: number): SideOut {
   const F = c.frames
   const fp = F[ev.fp]
@@ -651,8 +674,17 @@ export function sideMetrics(c: Clip, ev: Events, s: Side, heightIn: number): Sid
   while (pb < F.length - 1 && F[pb].t - F[ev.pkh].t < 0.05) pb++
   const pdt = F[pb].t - F[pa].t
   const cogPkh = pdt > 0.03 ? ((hx[pb] - hx[pa]) * dirX * mPerPx) / pdt : undefined
+  // Peak hand speed: the wrist's fastest ~1/60 s from foot plant to just after release (side view, so an estimate)
+  let hand = 0
+  for (let i = ev.fp; i < F.length && F[i].t <= br.t + 0.03; i++) {
+    let j = i
+    while (j < F.length - 1 && F[j].t - F[i].t < 0.0155) j++
+    const dt = F[j].t - F[i].t
+    if (dt >= 0.015 && dt < 0.03) hand = Math.max(hand, (dist(F[j].p[s.arm.wr], F[i].p[s.arm.wr]) * mPerPx) / dt)
+  }
   return {
     dirX,
+    hand_speed: hand >= 10 && hand <= 40 ? hand : undefined,
     torso_tilt_mer: tilt(merIndex(F, ev)),
     cog_pkh: cogPkh,
     stride: strideAt(fp, rubber, s, Hpx),
@@ -769,7 +801,7 @@ export type MechResult = {
   height_in: number
   throws: 'R' | 'L'
   metrics: Metrics
-  extras: { pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; stride_dir?: number; pelvis_tilt?: number; forearm?: number; hand_above?: boolean; foot_flat?: boolean; tilt_pkh?: number; tilt_br?: number; knee_fp?: number; missing?: Partial<Record<Bucket, string>>; velo?: number; pitch_type?: PitchType; quality?: Quality; raw?: Record<string, number | null> }
+  extras: { hand_speed?: number; pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; stride_dir?: number; pelvis_tilt?: number; forearm?: number; hand_above?: boolean; foot_flat?: boolean; tilt_pkh?: number; tilt_br?: number; knee_fp?: number; missing?: Partial<Record<Bucket, string>>; velo?: number; pitch_type?: PitchType; quality?: Quality; raw?: Record<string, number | null> }
   /** names picked when it was saved; the report rebuilds the full plan from the numbers (mechPlan.ts) */
   drills: { name: string; score: number }[]
   skeleton?: { side?: SavedClip; front?: SavedClip }
@@ -855,6 +887,7 @@ export const CHECKS: Check[] = [
   { key: 'pelvis_tilt', bucket: 'Posture', name: 'Pelvis Side Tilt · FP', def: 'Belt line vs. level', src: 'Generals', target: 'Level', value: (r) => num(r.extras.pelvis_tilt == null ? undefined : Math.abs(r.extras.pelvis_tilt), 0, '°'), status: (r) => (has(r.extras.pelvis_tilt) ? Math.abs(r.extras.pelvis_tilt!) <= 8 : null) },
   { key: 'hand_above', bucket: 'Arm Action', name: 'Hand Above Elbow · FP', def: 'Forearm up at FP', src: 'Tread', target: 'Yes', value: (r) => yn(r.extras.hand_above), status: (r) => (r.extras.hand_above == null ? null : r.extras.hand_above) },
   { key: 'forearm', bucket: 'Arm Action', name: 'Forearm Angle · FP', def: 'Forearm from vertical (shoulder ER ~45°)', src: 'ASMI', target: '25–65°', value: (r) => num(r.extras.forearm, 0, '°'), status: (r) => (has(r.extras.forearm) ? r.extras.forearm! >= 25 && r.extras.forearm! <= 65 : null) },
+  { key: 'hand_speed', bucket: 'Arm Action', name: 'Peak Hand Speed', def: 'Fastest wrist speed near release (side-view estimate)', src: 'Generals', target: 'Info', value: (r) => num(r.extras.hand_speed, 0, ' m/s'), status: () => null },
   { key: 'tempo', bucket: 'CoG', name: 'Tempo · PKH → BR', def: 'Peak knee height to ball release', src: 'Tread', target: '0.67–0.83 s', value: (r) => num(r.extras.pkh_br, 2, ' s'), status: (r) => (has(r.extras.pkh_br) ? Math.round(r.extras.pkh_br! * 30) <= 25 : null), frames: (r) => frameCount(r.extras.pkh_br, 30, '20–25') },
   { key: 'drift', bucket: 'CoG', name: 'Drift · PKH', def: 'Hips out in front of the rubber at peak knee', src: 'Tread', target: '6–8 in', value: (r) => num(r.extras.hip_drift, 1, ' in'), status: (r) => (has(r.extras.hip_drift) ? r.extras.hip_drift! >= 5 : null) },
   { key: 'stride_time', bucket: 'CoG', name: 'Stride Time · PKH → FP', def: 'Peak knee height to foot plant', src: 'Generals', target: 'Info', value: (r) => num(r.extras.pkh_fp, 2, ' s'), status: () => null, frames: (r) => frameCount(r.extras.pkh_fp, 30) },
@@ -931,6 +964,7 @@ export const METRIC_INFO: Record<MetricKey, { how: string; why: string; rank?: n
 
 /** Tap-to-open detail for each checkpoint (no mph in the velo model) */
 export const CHECK_INFO: Record<string, string> = {
+  hand_speed: 'The hand is the last link before the ball, so everything upstream shows up here. Read from one side view, repeat reads of the same pitch vary by about 2 m/s, so compare a pitcher only to himself.',
   side_bend_fp: 'Most hard throwers are close to straight up and down here. Phone video can’t read this closely enough to put mph on it.',
   side_bend_mer: 'Side bend goes with arm slot and comes from the turn, so don’t lean on purpose. Phone video can’t read this closely enough to put mph on it.',
   coil: 'Shows whether the back turns toward the hitter before foot plant. A little coil stores turn the torso can use.',

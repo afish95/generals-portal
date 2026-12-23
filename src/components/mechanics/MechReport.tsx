@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, Info, Play, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import VideoEmbed, { VideoThumb } from '@/components/library/VideoEmbed'
-import { BUCKET_INFO, BUCKETS, CHECK_INFO, CHECKS, FLAG_INFO, METRIC_INFO, KEY_LEGEND, LOOK_FOR, METRICS, flagsOn, fmt, fmtElite, flagImpact, mphLost, mphLoss, mphRange, mphShort, summarize, focusOrder, isFastball, type Importance, type MechResult } from '@/lib/mechanics'
+import { BUCKET_INFO, BUCKETS, CHECK_INFO, CHECKS, FLAG_INFO, METRIC_INFO, KEY_LEGEND, LOOK_FOR, METRICS, bandsFor, flagsOn, fmt, fmtElite, flagImpact, mphLost, mphLoss, mphRange, mphShort, summarize, focusOrder, isFastball, type Importance, type MechResult, type MetricDef } from '@/lib/mechanics'
 import { DRILL_CARDS, buildPlan, type DrillCard, type DrillKey, type Fix } from '@/lib/mechPlan'
 
 const IMP: Record<Importance, string> = { High: 'bg-red-100 text-red-700', Med: 'bg-amber-100 text-amber-700', Low: 'bg-slate-200 text-slate-600' }
@@ -23,6 +23,7 @@ const ICON: Record<string, string> = {
   forearm: 'M6 16 L10 10 L13 4',
   cog_velo: 'M5 11 m-2 0 a2 2 0 1 0 4 0 a2 2 0 1 0 -4 0 M8 11 L17 11 M14 8 L17 11 L14 14',
   tempo: 'M10 10 m-7 0 a7 7 0 1 0 14 0 a7 7 0 1 0 -14 0 M10 6 L10 10 L13 12',
+  hand_speed: 'M3 14 L11 8 M11 8 m0 0 a2 2 0 1 0 4 -2 a2 2 0 1 0 -4 2 M3 7 L7 7 M2 10.5 L6 10.5',
   stride_time: 'M10 10 m-7 0 a7 7 0 1 0 14 0 a7 7 0 1 0 -14 0 M10 6 L10 10 L13 12',
   fp_br: 'M10 10 m-7 0 a7 7 0 1 0 14 0 a7 7 0 1 0 -14 0 M10 6 L10 10 L13 12',
   drift: 'M4 10 L15 10 M12 7 L15 10 L12 13',
@@ -38,6 +39,33 @@ const Icon = ({ k }: { k: string }) => (
     <path d={ICON[k] || 'M10 10 m-3 0 a3 3 0 1 0 6 0 a3 3 0 1 0 -6 0'} />
   </svg>
 )
+const ZONE = { red: '#ef6a6a', yellow: '#f5c842', green: '#3ccb6c' }
+/** Banded bar with a marker: where he is, and where the 90 mph average sits */
+function BandBar({ m, v, dark = false }: { m: MetricDef; v: number | null | undefined; dark?: boolean }) {
+  const b = bandsFor(m, v)
+  const n = (x: number) => (m.unit === ' m/s' ? x.toFixed(1) : `${Math.round(x)}${m.unit}`)
+  const ink = dark ? 'text-blue-200' : 'text-slate-500'
+  return (
+    <div role="img" aria-label={`${m.name}: ${fmt(m, v)}, 90 mph average ${fmtElite(m)}${b.color ? `, ${b.color}` : ''}`}>
+      <div className={`relative flex gap-[3px] ${dark ? 'h-2.5' : 'h-2'}`}>
+        {b.zones.map((z, i) => (
+          <span key={i} className={`${i === 0 ? 'rounded-l-full' : ''} ${i === b.zones.length - 1 ? 'rounded-r-full' : ''}`} style={{ flex: `${z.w} 1 0`, background: ZONE[z.color] }} />
+        ))}
+        {b.pct != null && <span className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white border-2 ${dark ? 'w-2.5 h-6 border-[#0b1c4d] outline-2 outline-white' : 'w-2 h-4.5 border-slate-900'}`} style={{ left: `${Math.max(1.5, Math.min(98.5, b.pct))}%` }} />}
+      </div>
+      <div className={`relative h-4 mt-2 text-[11px] font-bold tabular-nums ${ink}`}>
+        <span className="absolute left-0">{n(b.lo)}</span>
+        <span className={`absolute -translate-x-1/2 whitespace-nowrap font-extrabold ${dark ? 'text-white' : 'text-slate-700'}`} style={{ left: `${b.avgPct}%` }}>
+          90 mph avg {fmtElite(m)}
+        </span>
+        <span className="absolute right-0">{n(b.hi)}</span>
+      </div>
+    </div>
+  )
+}
+/** The three numbers that held up best against the motion lab, first on the report */
+const KEY_METRICS = ['stride', 'cog_velo', 'knee_ext'] as const
+const KEY_NAME: Record<string, string> = { stride: 'Stride Length', cog_velo: 'Body Speed', knee_ext: 'Lead Knee Extension' }
 type Lib = { id: number; name: string; video_url: string | null }
 
 /** Find each drill's library entry (for its video) */
@@ -210,6 +238,51 @@ export default function MechReport({
       </div>
 
       <div className="px-3.5 pt-3.5 space-y-3">
+        {mode === 'simple' && (
+          <section className="space-y-2" aria-label="Key numbers">
+            <div className="flex items-center justify-between px-1">
+              <span className="text-[11px] font-black tracking-wider text-slate-600">KEY NUMBERS</span>
+              <span className="flex items-center gap-2.5 text-[10px] font-bold text-slate-600">
+                {([['green', 'At avg +'], ['yellow', 'Up to 1 mph short'], ['red', '1+ short']] as const).map(([c, t]) => (
+                  <span key={c} className="flex items-center gap-1">
+                    <span className="w-2 h-2 rounded-full" style={{ background: ZONE[c] }} />
+                    {t}
+                  </span>
+                ))}
+              </span>
+            </div>
+            {KEY_METRICS.map((k) => {
+              const m = METRICS.find((x) => x.key === k)!
+              const v = result.metrics[k]
+              const b = bandsFor(m, v)
+              const [, num, unit] = /^(-?[\d.]+|–)(.*)$/.exec(fmt(m, v)) || ['', '–', '']
+              return (
+                <div key={k} className="rounded-2xl bg-[#0b1c4d] text-white px-4 pt-3 pb-2.5">
+                  <div className="flex items-baseline justify-between gap-2 mb-2.5">
+                    <span className="text-[15px] font-extrabold">{KEY_NAME[k]}</span>
+                    <span className="text-3xl font-black tabular-nums leading-none" style={{ color: b.color ? ZONE[b.color] : '#94a3b8' }}>
+                      {num}
+                      <span className="text-sm font-bold text-blue-200">{unit}</span>
+                    </span>
+                  </div>
+                  {v == null ? <div className="text-xs font-semibold text-blue-200 pb-1">Not seen in this video</div> : <BandBar m={m} v={v} dark />}
+                </div>
+              )
+            })}
+            {result.extras.hand_speed != null && (
+              <div className="rounded-2xl bg-[#0b1c4d] text-white px-4 py-3 flex items-center justify-between gap-3">
+                <span>
+                  <span className="block text-[15px] font-extrabold">Peak Hand Speed</span>
+                  <span className="block text-[11px] font-semibold text-blue-200">Side-view estimate, ±2 · compare to his own checks</span>
+                </span>
+                <span className="text-3xl font-black tabular-nums leading-none whitespace-nowrap">
+                  {Math.round(result.extras.hand_speed)}
+                  <span className="text-sm font-bold text-blue-200"> m/s</span>
+                </span>
+              </div>
+            )}
+          </section>
+        )}
         <Spider scores={Object.fromEntries(buckets.filter((b) => b.measured).map((b) => [b.name, b.score]))} measured={METRICS.filter((m) => result.metrics[m.key] != null).length} />
         {buckets.some((b) => !b.measured) && (
           <section className="bg-white rounded-2xl px-3.5 py-3 space-y-1.5">
@@ -349,6 +422,11 @@ export default function MechReport({
                           </div>
                           <ChevronDown className={`w-4 h-4 text-slate-400 shrink-0 transition-transform ${open === k ? 'rotate-180' : ''}`} />
                         </button>
+                        {v != null && (
+                          <div className="pl-[34px] pr-1 pb-2.5">
+                            <BandBar m={m} v={v} />
+                          </div>
+                        )}
                         {open === k && (
                           <div className="pb-3 pl-[34px]">
                             <Line k="Measuring" v={mi.how} />
