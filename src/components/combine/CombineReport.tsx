@@ -102,9 +102,11 @@ export function ReportCard({ page = false, ...p }: ReportProps & { page?: boolea
         <div className={page ? 'mt-0.5' : 'mt-1.5'}><ScoreKey /></div>
         {rep.cats.map((c) => (
           <div key={c.key} className={page ? 'mt-px' : 'mt-3'}>
-            <div className={`flex items-baseline gap-2 border-b-2 border-slate-200 ${page ? 'leading-[1.25]' : 'pb-0.5'}`}>
+            <div className={`border-b-2 border-slate-200 ${page ? `${COLS} items-baseline leading-[1.25]` : 'flex items-baseline gap-2 pb-0.5'}`}>
               <h4 className="text-[13px] font-black text-[#0b1c4d]">{c.name}</h4>
               <span className="text-[11px] font-bold text-slate-500">{c.weight}% of score</span>
+              {page && <Zones />}
+              {page && <span />}
               <span className={`ml-auto text-[15px] font-black tabular-nums ${c.s && c.score != null ? INK[thirdOf(c.s)!] : 'text-slate-400'}`}>{c.score ?? '–'}</span>
             </div>
             {c.tests.length ? c.tests.map((r) => <Row key={r.test} r={r} page={page} />) : <p className="py-1.5 text-[12px] font-semibold text-slate-500">Not Tested</p>}
@@ -185,6 +187,17 @@ const Panel = ({ title, right, children }: { title: string; right?: string; chil
 )
 const Empty = ({ children }: { children: React.ReactNode }) => <p className="py-3 text-[12px] font-semibold text-slate-500">{children}</p>
 
+/** Printed page columns: test, result, bar, score, rank */
+const COLS = 'grid grid-cols-[148px_160px_1fr_24px_178px] gap-2.5'
+/** What each part of the 0-100 bar means */
+const Zones = () => (
+  <span className="flex justify-between text-[10px] font-black leading-none" aria-hidden="true">
+    <span className="flex-1 text-left text-red-600">POOR</span>
+    <span className="flex-1 text-center text-slate-600">AVG</span>
+    <span className="flex-1 text-right text-emerald-700">ELITE</span>
+  </span>
+)
+
 function Track({ score, at }: { score: number; at: Third }) {
   return (
     <span className="relative block h-2.5 rounded-full bg-slate-200 overflow-hidden">
@@ -205,7 +218,7 @@ function Row({ r, page }: { r: Report['cats'][number]['tests'][number]; page: bo
   const cls = r.s?.class_rank != null && r.s.class_n > 1 ? `${rankText(r.s.class_rank, r.s.class_n)} in class` : ''
   if (page)
     return (
-      <div className="grid grid-cols-[148px_160px_1fr_24px_178px] items-center gap-2.5 h-[26px] border-b border-slate-200">
+      <div className={`${COLS} items-center h-[26px] border-b border-slate-200`}>
         <div className="leading-[1.1]">
           <div className="text-[12px] font-extrabold">{t.name}</div>
           <div className="text-[9.5px] font-semibold text-slate-500">{r.form_only ? 'Form checked' : 'Tested'} {day(r.tested_on)}</div>
@@ -240,7 +253,7 @@ function Row({ r, page }: { r: Report['cats'][number]['tests'][number]; page: bo
       </span>
       {sc != null && r.s ? (
         <>
-          <span className="mt-1.5 flex items-center gap-2"><span className="flex-1"><Track score={sc} at={at} /></span><span className={`w-7 text-right text-sm font-black tabular-nums ${INK[at]}`}>{sc}</span></span>
+          <span className="mt-2 flex items-end gap-2"><span className="flex-1"><Zones /><span className="block mt-1"><Track score={sc} at={at} /></span></span><span className={`w-7 text-right text-sm leading-none font-black tabular-nums ${INK[at]}`}>{sc}</span></span>
           <span className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[11px] font-semibold text-slate-600">
             {pill && <span className={`px-1.5 py-px rounded-full border font-extrabold ${pill[1]}`}>{pill[0]}</span>}
             {rankText(r.s.team_rank, r.s.team_n)} in program{cls && ` · ${cls}`}
