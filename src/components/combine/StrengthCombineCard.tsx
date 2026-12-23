@@ -8,14 +8,16 @@ import { localDate } from '@/lib/training'
 import { CloseX } from '@/components/ui'
 import { SCORED, TEST, TESTS, CATS, bestRows, buildReport, prettyDay, type Raw, type Score, type TestKey } from '@/lib/combine'
 import { ReportCard, span } from './CombineReport'
+import StrengthBoard, { type BoardRow } from './StrengthBoard'
 import ScheduleList from './ScheduleList'
 import ScoreEntry from './ScoreEntry'
-import { COMBINE_COLS, applyScore, loadResults, loadScores, useSafeReads, writeScore, type Combine } from './useCombine'
+import { COMBINE_COLS, applyScore, loadBoard, loadResults, loadScores, useSafeReads, writeScore, type Combine } from './useCombine'
 
-type Tab = 'enter' | 'report' | 'schedule'
+type Tab = 'enter' | 'report' | 'board' | 'schedule'
 const TABS: { key: Tab; label: string }[] = [
-  { key: 'enter', label: 'Enter Scores' },
+  { key: 'enter', label: 'Enter' },
   { key: 'report', label: 'My Report' },
+  { key: 'board', label: 'Rankings' },
   { key: 'schedule', label: 'Schedule' },
 ]
 
@@ -101,6 +103,10 @@ export default function StrengthCombineCard({ athleteId, name, grad, position }:
 
 function Sheet({ combine, name, tab, setTab, live, today, mine, best, last, athleteId, save, report, onClose }: { combine: Combine; name: string; tab: Tab; setTab: (t: Tab) => void; live: boolean; today: string; mine: Raw[]; best: ReturnType<typeof bestRows>; last: Map<string, number>; athleteId: string; save: (t: TestKey, day: string, v: number | null, form: boolean) => Promise<string | null>; report: React.ReactNode; onClose: () => void }) {
   const [day, setDay] = useState(today)
+  const [board, setBoard] = useState<BoardRow[] | null>(null)
+  useEffect(() => {
+    if (tab === 'board') loadBoard(combine.id).then(setBoard)
+  }, [tab, combine.id])
   const due = combine.schedule.find((d) => d.date === day)?.tests ?? []
   const groups = [
     ...(due.length ? [{ key: 'due', name: day === today ? "Today's Tests" : `Tests for ${prettyDay(day)}`, tests: TESTS.filter((t) => due.includes(t.key)) }] : []),
@@ -114,13 +120,14 @@ function Sheet({ combine, name, tab, setTab, live, today, mine, best, last, athl
             <h2 className="flex-1 min-w-0 text-xl font-black truncate">{combine.name}</h2>
             <CloseX onClick={onClose} className="bg-white" />
           </div>
-          <div data-still className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-white border border-slate-200">
+          <div data-still className="flex gap-1 p-1 rounded-2xl bg-white border border-slate-200">
             {TABS.map((t) => (
-              <button key={t.key} type="button" onClick={() => slideTab(TABS.map((x) => x.key), tab, t.key, setTab)} className={`py-2 rounded-xl text-xs font-extrabold cursor-pointer ${tab === t.key ? 'bg-[#1746b8] text-white' : 'text-slate-500'}`}>{t.label}</button>
+              <button key={t.key} type="button" onClick={() => slideTab(TABS.map((x) => x.key), tab, t.key, setTab)} className={`flex-1 py-2 rounded-xl text-xs font-extrabold cursor-pointer ${tab === t.key ? 'bg-[#1746b8] text-white' : 'text-slate-500'}`}>{t.label}</button>
             ))}
           </div>
         </div>
         {tab === 'report' && report}
+        {tab === 'board' && (board ? <StrengthBoard title="Strength Rankings" sub={`${span(combine.starts_on, combine.ends_on)} · ${board.length} players`} rows={board} /> : <div className="h-64 rounded-3xl bg-white animate-pulse" />)}
         {tab === 'schedule' && <section className="bg-white rounded-3xl border border-slate-200/90 px-4 py-2 shadow-xs"><ScheduleList days={combine.schedule} today={today} /></section>}
         {tab === 'enter' && !live && <p className="bg-white rounded-3xl border border-slate-200/90 p-5 text-sm font-bold text-slate-600">{today < combine.starts_on ? `Opens ${prettyDay(combine.starts_on)}.` : 'This combine is finished.'}</p>}
         {tab === 'enter' && live && (

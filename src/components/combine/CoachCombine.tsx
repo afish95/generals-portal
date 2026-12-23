@@ -5,7 +5,8 @@ import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { addDays, localDate } from '@/lib/training'
 import { useCohorts, type CPlayer } from '@/components/stats/training/useCohorts'
-import CombineReport, { ScoreKey, scoreInk, span } from './CombineReport'
+import StrengthBoard, { type BoardRow } from './StrengthBoard'
+import CombineReport, { span } from './CombineReport'
 import ScheduleList from './ScheduleList'
 import ScoreEntry from './ScoreEntry'
 import { GuideBody, TestTitle, WarmupInfo } from './TestGuide'
@@ -157,8 +158,15 @@ function Session({ combine, older, players, all, setAll, track, read, reload, on
     )
   const share = async () => {
     const on = !combine.shared_at
-    if (!window.confirm(on ? 'Open this to players? They can log their own scores and see their own report.' : 'Hide this from players? They can\'t log scores or see reports until you open it again.')) return
+    if (!window.confirm(on ? 'Open this to players? They can log their own scores, see their own report and see the rankings.' : 'Hide this from players? They can\'t log scores or see reports until you open it again.')) return
     const { error } = await createClient().from('combines').update({ shared_at: on ? new Date().toISOString() : null }).eq('id', combine.id)
+    setErr(error?.message ?? null)
+    if (!error) await reload()
+  }
+  const showNames = async () => {
+    const on = !combine.all_names
+    if (!window.confirm(on ? 'Show every name on the rankings players see, including players under 50?' : 'Hide the names of players under 50 from their teammates?')) return
+    const { error } = await createClient().from('combines').update({ all_names: on }).eq('id', combine.id)
     setErr(error?.message ?? null)
     if (!error) await reload()
   }
@@ -206,10 +214,11 @@ function Session({ combine, older, players, all, setAll, track, read, reload, on
         <ScheduleEditor combine={combine} onSaved={reload} />
       ) : (
         <>
-          <Results players={shown.filter((p) => !practice.has(p.id) || rows.some((r) => r.athlete_id === p.id))} bestOf={bestOf} scoresOf={scoresOf} onOpen={setPick} />
+          <Results year={year} players={shown.filter((p) => !practice.has(p.id) || rows.some((r) => r.athlete_id === p.id))} bestOf={bestOf} scoresOf={scoresOf} onOpen={setPick} />
           <button type="button" onClick={share} className={`w-full h-11 rounded-2xl text-sm font-black cursor-pointer ${combine.shared_at ? 'bg-white border border-slate-300 text-slate-700' : 'bg-[#1746b8] text-white'}`}>
               {combine.shared_at ? 'Hide from Players' : 'Open to Players'}
           </button>
+          <button type="button" onClick={showNames} className="w-full h-11 rounded-2xl text-sm font-extrabold cursor-pointer bg-white border border-slate-300 text-slate-700">{combine.all_names ? 'Hide Names Under 50 from Players' : 'Show Players Every Name'}</button>
           <button type="button" onClick={remove} className="w-full py-2 text-xs font-extrabold text-red-600 flex items-center justify-center gap-1.5 cursor-pointer"><Trash2 className="w-4 h-4" /> Delete Combine</button>
         </>
       )}
@@ -267,46 +276,34 @@ function Station({ test, setTest, players, byKey, onDay, last, save }: { test: T
   )
 }
 
-const COL = { power: 'Power', lifts: 'Strength', speed: 'Speed' }
-function Results({ players, bestOf, scoresOf, onOpen }: { players: CPlayer[]; bestOf: (id: string) => Best[]; scoresOf: (id: string) => Score[]; onOpen: (id: string) => void }) {
-  const rows = players
+function Results({ year, players, bestOf, scoresOf, onOpen }: { year: number | null; players: CPlayer[]; bestOf: (id: string) => Best[]; scoresOf: (id: string) => Score[]; onOpen: (id: string) => void }) {
+  const rows: BoardRow[] = players
     .map((p) => {
-      const best = bestOf(p.id)
-      const rep = buildReport(best, scoresOf(p.id))
+      const rep = buildReport(bestOf(p.id), scoresOf(p.id))
       // a number the player typed himself that sits at the very top of the team is worth a look
-      const check = rep.cats.flatMap((c) => c.tests).filter((t) => t.entered_by === p.id && t.value != null && (t.s?.score ?? 0) >= 97)
-      return { p, rep, check }
+      const check = rep.ranked.filter((t) => t.entered_by === p.id && (t.s?.score ?? 0) >= 97)
+      const cat = (k: string) => rep.cats.find((c) => c.key === k)?.score ?? null
+      return {
+        done: rep.done,
+        row: {
+          key: p.id,
+          rank: rep.score == null ? null : year == null ? rep.total!.team_rank : rep.total!.class_rank,
+          name: p.full_name,
+          grad: p.grad_year,
+          total: rep.score,
+          power: cat('power'),
+          lifts: cat('lifts'),
+          speed: cat('speed'),
+          sub: `${rep.done}/${SCORED} tests`,
+          note: check.length ? `Double-check: ${check.map((t) => `${TEST[t.test].short} ${fmtValue(t.test, t.value as number)}`).join(', ')}` : null,
+        },
+      }
     })
-    .filter((x) => x.rep.done > 0)
-    .sort((a, b) => (b.rep.score ?? -1) - (a.rep.score ?? -1) || (a.rep.total?.team_rank ?? 999) - (b.rep.total?.team_rank ?? 999) || b.rep.done - a.rep.done || a.p.full_name.localeCompare(b.p.full_name))
-  return (
-    <section className="bg-white rounded-3xl border border-slate-200/90 px-4 py-3 shadow-xs">
-      <div className="flex items-end gap-1 pb-1.5 border-b border-slate-100 text-[10px] font-extrabold text-slate-500">
-        <span className="w-6">#</span>
-        <span className="flex-1">Player</span>
-        {CATS.map((c) => <span key={c.key} className="w-12 text-center">{COL[c.key]}<br />{c.weight}%</span>)}
-        <span className="w-11 text-right">Score</span>
-      </div>
-      {!rows.length && <p className="text-xs font-semibold text-slate-500 py-3">No scores yet. A test starts scoring once 5 players have done it.</p>}
-      <ul className="divide-y divide-slate-100">
-        {rows.map(({ p, rep, check }, i) => (
-          <li key={p.id}>
-            <button type="button" onClick={() => onOpen(p.id)} className="w-full py-2.5 flex items-center gap-1 text-left cursor-pointer">
-              <span className="w-6 text-xs font-black text-slate-400 tabular-nums">{rep.score == null ? '–' : i + 1}</span>
-              <span className="flex-1 min-w-0">
-                <span className="block text-sm font-extrabold leading-tight text-slate-900 break-words">{p.full_name}</span>
-                <span className="block text-[11px] font-semibold text-slate-500">{[p.grad_year, `${rep.done}/${SCORED} tests`].filter(Boolean).join(' · ')}</span>
-                {check.length > 0 && <span className="block text-[11px] font-bold text-[#1746b8]">Double-check: {check.map((t) => `${TEST[t.test].short} ${fmtValue(t.test, t.value as number)}`).join(', ')}</span>}
-              </span>
-              {rep.cats.map((c) => <span key={c.key} className={`w-12 text-center text-sm font-extrabold tabular-nums ${c.score == null ? 'text-slate-300' : scoreInk(c.score)}`}>{c.score ?? '–'}</span>)}
-              <span className={`w-11 text-right text-xl font-black tabular-nums ${rep.score == null ? 'text-slate-300' : scoreInk(rep.score)}`}>{rep.score ?? '–'}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      <div className="pt-3 border-t border-slate-100"><ScoreKey /></div>
-    </section>
-  )
+    .filter((x) => x.done > 0)
+    .sort((a, b) => (a.row.rank ?? 999) - (b.row.rank ?? 999) || b.done - a.done || a.row.name.localeCompare(b.row.name))
+    .map((x) => x.row)
+  const n = rows.filter((r) => r.total != null).length
+  return <StrengthBoard title="Strength Rankings" sub={`${year ? `Class of ${year}` : 'Whole program'} · ${n} ranked`} rows={rows} onOpen={onOpen} />
 }
 
 /** Move tests between lift days, change notes, or run the combine longer */

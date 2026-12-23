@@ -3,9 +3,10 @@
 import { useCallback, useRef } from 'react'
 import { createClient } from '@/lib/supabase'
 import type { Day, Raw, Score, TestKey } from '@/lib/combine'
+import type { BoardRow } from './StrengthBoard'
 
-export type Combine = { id: number; name: string; starts_on: string; ends_on: string; shared_at: string | null; schedule: Day[] }
-export const COMBINE_COLS = 'id, name, starts_on, ends_on, shared_at, schedule'
+export type Combine = { id: number; name: string; starts_on: string; ends_on: string; shared_at: string | null; all_names: boolean; schedule: Day[] }
+export const COMBINE_COLS = 'id, name, starts_on, ends_on, shared_at, all_names, schedule'
 export const keyOf = (a: string, t: string) => `${a}:${t}`
 
 /** Saved scores: one player's, or everyone's (the database hands back 1,000 rows at a time) */
@@ -25,6 +26,11 @@ export async function loadResults(athlete?: string): Promise<Raw[] | null> {
 export async function loadScores(combine: number, athlete?: string): Promise<Score[]> {
   const { data } = await createClient().rpc('combine_scores', { p_combine: combine, p_athlete: athlete ?? null })
   return (data as Score[]) || []
+}
+/** The leaderboard players see: names under 50 only if a coach shows every name */
+export async function loadBoard(combine: number): Promise<BoardRow[]> {
+  const { data } = await createClient().rpc('combine_board', { p_combine: combine })
+  return ((data as { team_rank: number; name: string | null; grad_year: number | null; total: number; power: number | null; lifts: number | null; speed: number | null; me: boolean }[]) || []).map((r) => ({ key: `${r.team_rank}-${r.me}`, rank: r.team_rank, name: r.name, grad: r.grad_year, total: r.total, power: r.power, lifts: r.lifts, speed: r.speed, me: r.me }))
 }
 /** Save, or clear when there's nothing left, one score on one day */
 export async function writeScore(combine: number, athlete: string, test: TestKey, day: string, value: number | null, form: boolean): Promise<string | null> {
