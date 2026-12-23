@@ -201,14 +201,10 @@ const GROUPS: GroupDef[] = [
     bucket: 'Posture',
     why: 'If the chest leans or turns before the front foot lands, that movement is used up before it can help the arm.',
     next: 'Chest up and shoulders level when the front foot lands.',
-    find: (r) => {
-      const rot = r.metrics.torso_rot_fp
-      return [
-        ...graded(r, 'side_bend_fp', 'high', ['roll_in', 'step_back', 'drop_step', 'walking']),
-        ...graded(r, 'torso_tilt_fp', 'high', ['step_back', 'foot_up_rocker', 'janitor', 'walking']),
-        ...(rot == null || rot <= 14 ? [] : check('Chest already turning toward home at foot plant', ['pivot_constrained', 'step_back', 'janitor', 'walking'])),
-      ]
-    },
+    find: (r) => [
+      ...graded(r, 'side_bend_fp', 'high', ['roll_in', 'step_back', 'drop_step', 'walking']),
+      ...graded(r, 'torso_tilt_fp', 'high', ['step_back', 'foot_up_rocker', 'janitor', 'walking']),
+    ],
   },
   {
     id: 'turn',

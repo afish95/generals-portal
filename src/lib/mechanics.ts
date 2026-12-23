@@ -810,7 +810,6 @@ const num = (v: number | undefined, d: number, u: string) => (v == null || !isFi
 const has = (v: number | undefined) => v != null && isFinite(v)
 const yn = (b: boolean | undefined) => (b == null ? '–' : b ? 'Yes' : 'No')
 export const CHECKS: Check[] = [
-  { key: 'chest_open', bucket: 'Posture', name: 'Chest Open · FP', def: 'Torso already turned toward home (2D estimate)', src: 'Driveline', target: 'Closed', value: (r) => (has(r.metrics.torso_rot_fp) ? (r.metrics.torso_rot_fp! > 14 ? 'Open' : 'Closed') : '–'), status: (r) => (has(r.metrics.torso_rot_fp) ? r.metrics.torso_rot_fp! <= 14 : null) },
   { key: 'coil', bucket: 'Posture', name: 'Torso Counter Rot (Coil)', def: 'Back turned toward the hitter before FP (2D estimate)', src: 'Driveline', target: 'Shown', value: (r) => (has(r.metrics.counter_rot) ? (r.metrics.counter_rot! <= -30 ? 'Shown' : 'Little') : 'None'), status: (r) => (r.metrics.counter_rot == null ? false : r.metrics.counter_rot <= -30) },
   { key: 'pelvis_tilt', bucket: 'Posture', name: 'Pelvis Side Tilt · FP', def: 'Belt line vs. level', src: 'Generals', target: 'Level', value: (r) => num(r.extras.pelvis_tilt == null ? undefined : Math.abs(r.extras.pelvis_tilt), 0, '°'), status: (r) => (has(r.extras.pelvis_tilt) ? Math.abs(r.extras.pelvis_tilt!) <= 8 : null) },
   { key: 'hand_above', bucket: 'Arm Action', name: 'Hand Above Elbow · FP', def: 'Forearm up at FP', src: 'Tread', target: 'Yes', value: (r) => yn(r.extras.hand_above), status: (r) => (r.extras.hand_above == null ? null : r.extras.hand_above) },
@@ -828,7 +827,7 @@ export const CHECKS: Check[] = [
 /** Tread's fault names, each lit only when its measured number crosses the line */
 export type Flag = { name: string; bucket: Bucket; on: (r: MechResult) => boolean }
 export const FLAGS: Flag[] = [
-  { name: 'Flying Open', bucket: 'Posture', on: (r) => (r.metrics.torso_rot_fp ?? 0) > 14 },
+  // Flying Open is off: from behind, the tracker swaps his shoulders at foot plant, so chest turn can't be trusted
   { name: 'Throwing Uphill', bucket: 'Posture', on: (r) => (r.metrics.torso_tilt_fp ?? 0) < -5 && (r.metrics.shoulder_abd_fp ?? 0) > 95 },
   { name: 'Arm Drag', bucket: 'Arm Action', on: (r) => (r.metrics.shoulder_abd_fp ?? 90) < 78 },
   { name: 'Bad Tempo', bucket: 'CoG', on: (r) => Math.round((r.extras.pkh_br ?? 0) * 30) > 25 },
@@ -891,7 +890,6 @@ export const METRIC_INFO: Record<MetricKey, { how: string; why: string; rank?: n
 
 /** Tap-to-open detail for each checkpoint (no mph in the velo model) */
 export const CHECK_INFO: Record<string, string> = {
-  chest_open: 'Shows whether the chest has already turned toward home when the front foot lands. Staying closed saves rotation for later.',
   coil: 'Shows whether the back turns toward the hitter before foot plant. A little coil stores turn the torso can use.',
   pelvis_tilt: 'A belt line that tips a lot at foot plant often means the front hip collapsed or he landed on a heel.',
   hand_above: 'The throwing hand above the elbow at foot plant means the arm is up and on time.',
@@ -909,12 +907,6 @@ export const CHECK_INFO: Record<string, string> = {
 const MK = (k: MetricKey) => METRICS.find((m) => m.key === k)!
 /** Tap-to-open detail for each flag: what it is, his number, the goal, and the mph it costs (null = not in the velo model) */
 export const FLAG_INFO: Record<string, { what: string; you: (r: MechResult) => string; goal: string; mph: (r: MechResult) => number | null }> = {
-  'Flying Open': {
-    what: 'The chest is already turned toward home when the front foot lands, so the torso has less turn left for the throw.',
-    you: (r) => `${Math.round(r.metrics.torso_rot_fp ?? 0)}° turned at foot plant`,
-    goal: 'Under 14° turned at foot plant (90 mph avg about 9°)',
-    mph: (r) => (r.metrics.torso_rot_fp == null ? null : Math.max(0, (r.metrics.torso_rot_fp - 9) / 10.98)),
-  },
   'Throwing Uphill': {
     what: 'Leaning back at foot plant with the elbow above the shoulders, so the ball is released going up instead of down and through.',
     you: (r) => `Torso tilt ${Math.round(r.metrics.torso_tilt_fp ?? 0)}°, elbow ${Math.round(r.metrics.shoulder_abd_fp ?? 0)}°`,

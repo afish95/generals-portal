@@ -16,7 +16,6 @@ const ICON: Record<string, string> = {
   side_bend_mer: 'M6 6 L13 4 M9 5 L11 17',
   torso_tilt_mer: 'M5 16 L15 6',
   cog_pkh: 'M5 11 m-2 0 a2 2 0 1 0 4 0 a2 2 0 1 0 -4 0 M8 11 L14 11 M11 8 L14 11 L11 14',
-  chest_open: 'M4 12 a7 4 -15 1 0 14 -4 a7 4 -15 1 0 -14 4 M16 6 l2 2 -3 1',
   coil: 'M4 15 L16 6',
   pelvis_tilt: 'M4 13 L16 9 M10 11 L10 16',
   shoulder_abd_fp: 'M4 15 L10 15 L16 8',
