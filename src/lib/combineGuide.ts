@@ -8,7 +8,7 @@ export const GUIDES: Partial<Record<TestKey, Guide>> = {
   trapbar: { video: yt('ExCsIo12A_A'), cues: ['Hide your armpits', 'Press the floor away'], avoid: 'Back rounding' },
   lunge: { video: yt('GGpRkBUbHxo'), cues: ['Hips and feet forward', 'Float the back knee'], avoid: 'Bouncing the knee' },
   dbbench: { video: yt('ubth0rGYhKQ'), cues: ['Elbows under knuckles', 'Control down, drive up'], avoid: 'Elbows flaring' },
-  dbrow: { video: yt('Y0yKE6HVEiA'), cues: ['Hinge and stay tight', 'Pull to the top'], avoid: 'Back rounding' },
+  dbrow: { cues: ['Chest stays on the bench', 'Pull to the top'], avoid: 'Chest coming up' },
   chinups: { video: yt('lMj_T0buO_c'), cues: ['Dead hang', 'Pull with your lats'], avoid: 'Swinging' },
   shotput: { cues: ['Load the back leg', 'Hips lead, chest follows'], avoid: 'Chest going first' },
   vertical: { video: yt('pu5dYtr1gFE'), cues: ['Jump straight up'], avoid: 'Knees diving in' },
