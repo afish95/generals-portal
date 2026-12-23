@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, Info, Play, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import VideoEmbed, { VideoThumb } from '@/components/library/VideoEmbed'
-import { BUCKET_INFO, BUCKETS, CHECK_INFO, CHECKS, FLAG_INFO, METRIC_INFO, KEY_LEGEND, LOOK_FOR, METRICS, bandsFor, flagsOn, fmt, fmtElite, flagImpact, mphLost, mphLoss, mphRange, mphShort, summarize, focusOrder, isFastball, type Importance, type MechResult, type MetricDef } from '@/lib/mechanics'
+import { BUCKET_INFO, BUCKETS, CHECK_INFO, CHECKS, FLAG_INFO, METRIC_INFO, KEY_LEGEND, LOOK_FOR, METRICS, bandsFor, flagsOn, fmt, fmtElite, flagImpact, mphLost, mphLoss, mphRange, mphShort, slotName, summarize, focusOrder, isFastball, type Importance, type MechResult, type MetricDef } from '@/lib/mechanics'
 import { DRILL_CARDS, buildPlan, type DrillCard, type DrillKey, type Fix } from '@/lib/mechPlan'
 
 const IMP: Record<Importance, string> = { High: 'bg-red-100 text-red-700', Med: 'bg-amber-100 text-amber-700', Low: 'bg-slate-200 text-slate-600' }
@@ -23,6 +23,7 @@ const ICON: Record<string, string> = {
   forearm: 'M6 16 L10 10 L13 4',
   cog_velo: 'M5 11 m-2 0 a2 2 0 1 0 4 0 a2 2 0 1 0 -4 0 M8 11 L17 11 M14 8 L17 11 L14 14',
   tempo: 'M10 10 m-7 0 a7 7 0 1 0 14 0 a7 7 0 1 0 -14 0 M10 6 L10 10 L13 12',
+  arm_slot: 'M4 16 L10 11 L16 4 M10 11 L16 11',
   hand_speed: 'M3 14 L11 8 M11 8 m0 0 a2 2 0 1 0 4 -2 a2 2 0 1 0 -4 2 M3 7 L7 7 M2 10.5 L6 10.5',
   stride_time: 'M10 10 m-7 0 a7 7 0 1 0 14 0 a7 7 0 1 0 -14 0 M10 6 L10 10 L13 12',
   fp_br: 'M10 10 m-7 0 a7 7 0 1 0 14 0 a7 7 0 1 0 -14 0 M10 6 L10 10 L13 12',
@@ -270,6 +271,18 @@ export default function MechReport({
                 </div>
               )
             })}
+            {result.extras.arm_slot != null && (
+              <div className="border-t border-slate-300/70 px-1 py-3 flex items-center justify-between gap-3">
+                <span>
+                  <span className="block text-[15px] font-extrabold">Arm Slot</span>
+                  <span className="block text-[11px] font-semibold text-slate-600">{slotName(result.extras.arm_slot)} · shoulder to hand at release</span>
+                </span>
+                <span className="text-3xl font-black tabular-nums leading-none whitespace-nowrap">
+                  {Math.round(result.extras.arm_slot)}
+                  <span className="text-sm font-bold text-slate-600">°</span>
+                </span>
+              </div>
+            )}
             {result.extras.hand_speed != null && (
               <div className="border-t border-slate-300/70 px-1 py-3 flex items-center justify-between gap-3">
                 <span>

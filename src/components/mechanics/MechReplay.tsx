@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCw } from 'lucide-react'
 import { CloseX } from '@/components/ui'
 import { paintMoment } from '@/lib/pose'
-import { BUCKETS, KEY_LEGEND, angle, bodySizePx, cleanAndFilterClip, comX, hipMid, ki, merIndex, rubberPoint, shMid, sides, steady, strideAt, torsoLean, type Clip, type Events } from '@/lib/mechanics'
+import { BUCKETS, KEY_LEGEND, angle, armSlotAt, bodySizePx, cleanAndFilterClip, comX, hipMid, ki, merIndex, rubberPoint, shMid, sides, steady, strideAt, torsoLean, type Clip, type Events } from '@/lib/mechanics'
 import { buildScene, type Scene, type V3 } from '@/lib/mechScene'
 
 const COL = Object.fromEntries(BUCKETS.map((b) => [b.name, b.color])) as Record<string, string>
@@ -16,13 +16,14 @@ const PRESETS: { key: string; yaw: number; pitch: number }[] = [
   { key: 'Free', yaw: -0.65, pitch: 0.3 },
 ]
 
-type Card = 'tilt' | 'side' | 'knee' | 'stride' | 'elbow' | 'hips'
+type Card = 'tilt' | 'side' | 'knee' | 'stride' | 'elbow' | 'slot' | 'hips'
 const CARDS: { key: Card; name: string; cam: 'side' | 'front'; avg: string }[] = [
   { key: 'tilt', name: 'Torso Forward Tilt', cam: 'side', avg: 'FP 1° · Layback 25°' },
   { key: 'side', name: 'Torso Side Bend', cam: 'front', avg: 'FP −2° · Layback 23°' },
   { key: 'knee', name: 'Front Knee', cam: 'side', avg: 'Straightens 10° FP → BR' },
   { key: 'stride', name: 'Stride', cam: 'side', avg: '78% of height' },
   { key: 'elbow', name: 'Elbow Height', cam: 'front', avg: 'FP 84°' },
+  { key: 'slot', name: 'Arm Slot', cam: 'front', avg: '' },
   { key: 'hips', name: 'Body Speed', cam: 'side', avg: 'PKH 0.33 · Max 2.72 m/s' },
 ]
 
@@ -89,7 +90,6 @@ export default function MechReplay({
     const ready = (c: Clip) => (c.fps === 0 ? cleanAndFilterClip(c) : c)
     return buildScene({ side: ready(clip), ev, front: fClip && fEv ? { clip: ready(fClip), ev: fEv } : null, throws, heightIn })
   }, [clip, ev, fClip, fEv, throws, heightIn])
-  const world = scene.frames
 
   // ---- Measurement cards: live values on every frame, drawn on the figure ----
   const dirX: 1 | -1 = F[ev.fp].p[s.lead.an].x >= F[ev.fp].p[s.back.an].x ? 1 : -1
@@ -98,6 +98,36 @@ export default function MechReplay({
   const mPerPx = (heightIn * 0.0254) / H0
   const rubber = rubberPoint(F, ev, s)
   const merIdx = merIndex(F, ev)
+  // Arm slot: the same frame the report measured, found on this clip by lining up foot plant
+  const slot = fClip && fEv ? armSlotAt(fClip, fEv, s, throws) : null
+  const slotT = slot && fClip && fEv ? F[ev.fp].t + fClip.frames[slot.i].t - fClip.frames[fEv.fp].t : F[ev.br].t
+  const slotIdx = F.reduce((b, f, k) => (Math.abs(f.t - slotT) < Math.abs(F[b].t - slotT) ? k : b), ev.br)
+  // At release the two phones can sit a few frames apart, which bends the 3D arm. For the Arm Slot card, draw that one
+  // frame's arm from the behind view it was measured on, keeping his bone lengths.
+  const world = scene.frames.slice()
+  if (card === 'slot' && slot && fClip && world[slotIdx]) {
+    const W = world[slotIdx].map((q) => ({ ...q }))
+    const q = fClip.frames[slot.i]
+    const [sh, el, wr] = [s.arm.sh, s.arm.el, s.arm.wr]
+    const gap = (a: number, b: number) => Math.hypot(W[a].x - W[b].x, W[a].y - W[b].y, W[a].z - W[b].z)
+    const [up, fore] = [gap(sh, el), gap(el, wr)]
+    const px = Math.hypot(q.p[wr].x - q.p[sh].x, q.p[wr].y - q.p[sh].y) || 1
+    // the arm is close to straight and mostly side-on to Phone #2 here, reaching a little toward home
+    const m = (0.9 * (up + fore)) / px
+    const put = (from: number, to: number, bone: number) => {
+      let y = (q.p[from].y - q.p[to].y) * m
+      let z = (q.p[to].x - q.p[from].x) * m
+      const flat = Math.hypot(y, z)
+      if (flat > bone) {
+        y *= bone / flat
+        z *= bone / flat
+      }
+      W[to] = { x: W[from].x + Math.sqrt(Math.max(0, bone * bone - y * y - z * z)), y: W[from].y + y, z: W[from].z + z }
+    }
+    put(sh, el, up)
+    put(el, wr, fore)
+    world[slotIdx] = W
+  }
   const val = (c: Card, k: number): number | null => {
     const f = F2[k]
     if (!f) return null
@@ -114,6 +144,13 @@ export default function MechReplay({
     const gi = frontAt(k)
     if (!B2[gi]) return null
     if (c === 'side') return steady(B2, gi, (q) => torsoLean(q, gloveX))
+    if (c === 'slot') {
+      if (k === slotIdx && slot) return slot.deg
+      const sh = B2[gi].p[s.arm.sh]
+      const wr = B2[gi].p[s.arm.wr]
+      const x = (wr.x - sh.x) * -gloveX
+      return x > 0 ? (Math.atan2(sh.y - wr.y, x) * 180) / Math.PI : null
+    }
     return steady(B2, gi, (q) => {
       const sh = q.p[s.arm.sh]
       const hm = hipMid(q)
@@ -128,6 +165,7 @@ export default function MechReplay({
     knee: [['FP', ev.fp], ['BR', ev.br]],
     stride: [['FP', ev.fp]],
     elbow: [['FP', ev.fp], ['BR', ev.br]],
+    slot: [['BR', slotIdx]],
     hips: [['PKH', ev.pkh], ['FP', ev.fp]],
   }
   const cardDef = CARDS.find((c) => c.key === card)!
@@ -164,6 +202,19 @@ export default function MechReplay({
       dot(g, a, 5, COL.Block)
       dot(g, b, 5, COL.Block)
       label(g, (a.x + b.x) / 2 - 18, Math.max(a.y, b.y) + 22, txt, COL.Block, '#0b1020')
+    } else if (card === 'slot') {
+      const sh = P(s.arm.sh)
+      const wr = P(s.arm.wr)
+      g.setLineDash([6, 6])
+      g.strokeStyle = '#fff'
+      g.lineWidth = 2
+      line(g, sh, { x: sh.x + (wr.x - sh.x), y: sh.y })
+      g.setLineDash([])
+      g.strokeStyle = COL['Arm Action']
+      g.lineWidth = 6 * scale
+      line(g, sh, wr)
+      dot(g, sh, 5, COL['Arm Action'])
+      label(g, wr.x + 8, wr.y - 6, txt, COL['Arm Action'], '#0b1020')
     } else if (card === 'elbow') {
       const sh = P(s.arm.sh)
       const h = mid(ki(23), ki(24))
@@ -459,7 +510,12 @@ export default function MechReplay({
                 aria-pressed={on}
                 onClick={() => {
                   setCard(c.key)
-                  if (mode === '3d') setView(c.cam === 'front' ? { yaw: PRESETS[1].yaw, pitch: PRESETS[1].pitch, key: 'Front' } : { yaw: PRESETS[0].yaw, pitch: PRESETS[0].pitch, key: 'Side' })
+                  if (c.key === 'slot') {
+                    // only means something at release, seen from behind
+                    setPlaying(false)
+                    setI(slotIdx)
+                  }
+                  if (mode === '3d') setView(c.key === 'slot' ? { yaw: Math.PI / 2, pitch: 0.08, key: 'Behind' } : c.cam === 'front' ? { yaw: PRESETS[1].yaw, pitch: PRESETS[1].pitch, key: 'Front' } : { yaw: PRESETS[0].yaw, pitch: PRESETS[0].pitch, key: 'Side' })
                   else if (videos?.[c.cam]) setMode(c.cam)
                 }}
                 className={`snap-start shrink-0 w-[168px] text-left rounded-2xl p-3 cursor-pointer disabled:opacity-40 ${on ? 'bg-white text-[#0b1020]' : 'bg-white/10'}`}
@@ -486,7 +542,7 @@ export default function MechReplay({
                     </span>
                   ))}
                 </div>
-                <div className={`text-[10px] font-semibold mt-1.5 ${on ? 'text-slate-500' : 'text-slate-400'}`}>90 mph avg: {c.avg}</div>
+                <div className={`text-[10px] font-semibold mt-1.5 ${on ? 'text-slate-500' : 'text-slate-400'}`}>{c.avg ? `90 mph avg: ${c.avg}` : '0° = sidearm · no mph'}</div>
               </button>
             )
           })}
