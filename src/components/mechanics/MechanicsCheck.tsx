@@ -22,12 +22,11 @@ import {
   offFrame,
   ki,
   packClip,
-  planWhy,
   sideMetrics,
   PITCH_TYPES,
   type PitchType,
   sides,
-  summarize,
+  bucketResults,
   type Clip,
   type Events,
   type MechResult,
@@ -35,7 +34,7 @@ import {
   gradeCheck,
 } from '@/lib/mechanics'
 import MechReport, { libraryFor } from './MechReport'
-import { DRILL_CARDS, buildPlan, planDrills, planOrder } from '@/lib/mechPlan'
+import { DRILL_CARDS, buildPlan, focusOf, planDrills, planWhy } from '@/lib/mechPlan'
 import MechReplay from './MechReplay'
 import AngleCheck from './AngleCheck'
 import { callApi } from '@/lib/api'
@@ -438,7 +437,8 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     setSaving(true)
     setErr(null)
     try {
-      const { bucket, ceiling, buckets } = summarize(result)
+      const { bucket, mph: ceiling } = focusOf(result)
+      const buckets = bucketResults(result.metrics)
       const fixes = buildPlan(result)
       const picks = planDrills(fixes)
       const lib = await libraryFor(picks)
@@ -448,14 +448,14 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
         p: {
           height_in: result.height_in,
           throws: result.throws,
-          bucket: bucket?.name || '',
+          bucket: bucket || '',
           ceiling_mph: ceiling,
           scores: Object.fromEntries(buckets.filter((b) => b.measured).map((b) => [b.name, { score: b.score, mph: b.mph }])),
           metrics: result.metrics,
           extras: result.extras,
           drills: result.drills,
           skeleton: result.skeleton,
-          why: planWhy(result, today()) + planOrder(fixes),
+          why: planWhy(result, today()),
           plan_drills,
         },
       })

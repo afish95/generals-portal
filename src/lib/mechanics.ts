@@ -66,9 +66,16 @@ export function bandsFor(m: MetricDef, v: number | null | undefined): Bands {
   }
 }
 
-/** mph lost vs. the elite median (0 when at or better than elite). */
+/** An elbow this low or high at foot plant is a tracking miss, not a pitcher (one real check read 22°), so it never counts. */
+const BELIEVABLE: Partial<Record<MetricKey, [number, number]>> = { shoulder_abd_fp: [45, 125] }
+export const believable = (m: MetricDef, v: number) => {
+  const b = BELIEVABLE[m.key]
+  return !b || (v >= b[0] && v <= b[1])
+}
+
+/** mph lost vs. the elite median (0 when at or better than elite). null = not seen, or not believable. */
 export function mphLost(m: MetricDef, v: number | null | undefined) {
-  if (v == null || !isFinite(v)) return null
+  if (v == null || !isFinite(v) || !believable(m, v)) return null
   const gap = m.dir === 'more' ? m.elite - v : m.dir === 'less' ? v - m.elite : Math.abs(v - m.elite)
   return Math.max(0, gap) / m.per1
 }
@@ -78,7 +85,7 @@ export function mphLost(m: MetricDef, v: number | null | undefined) {
  * better than the median earns credit. "Near" measurements (tilt, side bend, elbow height) can't beat the target.
  */
 export function mphAdded(m: MetricDef, v: number | null | undefined) {
-  if (v == null || !isFinite(v)) return null
+  if (v == null || !isFinite(v) || !believable(m, v)) return null
   const d = m.dir === 'more' ? v - m.elite : m.dir === 'less' ? m.elite - v : -Math.abs(v - m.elite)
   return d / m.per1
 }
@@ -89,6 +96,9 @@ export const mph1 = (x: number) => Math.round(x * 10) / 10
 /** mph = velo lost in this area. gain = mph above the 90 mph avg: already in his velo, so it never goes in the ceiling. */
 export type BucketResult = { name: Bucket; mph: number; gain: number; score: number; velo: number; ae: number; measured: number }
 
+/** Already at the 90 mph body speed before landing: a slow start is his style, not a leak (lab staff, Aug 2025) */
+export const fastEnough = (vals: Metrics) => (vals.cog_velo ?? 0) >= METRICS.find((m) => m.key === 'cog_velo')!.elite
+
 export function bucketResults(vals: Metrics): BucketResult[] {
   return BUCKETS.map((b) => {
     const ms = METRICS.filter((m) => m.bucket === b.name)
@@ -97,8 +107,13 @@ export function bucketResults(vals: Metrics): BucketResult[] {
     let gain = 0
     let measured = 0
     ms.forEach((m) => {
-      const l = mphLost(m, vals[m.key])
-      const a = mphAdded(m, vals[m.key])
+      let l = mphLost(m, vals[m.key])
+      let a = mphAdded(m, vals[m.key])
+      // same rule as the drill plan: a slow leg lift costs nothing when he still reaches 90 mph body speed
+      if (m.key === 'cog_pkh' && l && fastEnough(vals)) {
+        l = 0
+        a = 0
+      }
       if (l != null && a != null) {
         mph += mph1(l)
         gain += mph1(Math.max(0, a))
@@ -115,21 +130,9 @@ export function bucketResults(vals: Metrics): BucketResult[] {
 
 /** Leaks this close (mph) are a tie: phone video can't separate them */
 export const NEAR_TIE = 0.25
-/** Tie-breaker, the usual teaching order when several things are off: arm action, center of mass, trunk, lower half */
-const TEACH_ORDER: Bucket[] = ['Arm Action', 'CoG', 'Posture', 'Block']
+/** Tie-breaker (Coach, Dec 23 2026): what happens first comes first. Center of mass, trunk, front leg, then the arm. */
+const TEACH_ORDER: Bucket[] = ['CoG', 'Posture', 'Block', 'Arm Action']
 export const bucketRank = (b: Bucket) => TEACH_ORDER.indexOf(b)
-/** Areas in the order to work on them: most velo lost first, nothing weighted; near ties go by TEACH_ORDER. */
-export function focusOrder(rs: BucketResult[]): BucketResult[] {
-  const left = rs.filter((r) => r.measured > 0 && r.mph > 0)
-  const out: BucketResult[] = []
-  while (left.length) {
-    const top = Math.max(...left.map((r) => r.mph))
-    const next = left.filter((r) => top - r.mph <= NEAR_TIE).sort((a, b) => bucketRank(a.name) - bucketRank(b.name))[0]
-    out.push(next)
-    left.splice(left.indexOf(next), 1)
-  }
-  return out
-}
 
 // ---- Pose geometry (MediaPipe landmark indexes) ----
 export const LM = { nose: 0, lSh: 11, rSh: 12, lEl: 13, rEl: 14, lWr: 15, rWr: 16, lHip: 23, rHip: 24, lKn: 25, rKn: 26, lAn: 27, rAn: 28, lHeel: 29, rHeel: 30, lToe: 31, rToe: 32 }
@@ -882,24 +885,6 @@ export function unpackClip(s: SavedClip): Clip {
     }),
   }
 }
-export function summarize(r: MechResult) {
-  const buckets = bucketResults(r.metrics)
-  const bucket = focusOrder(buckets)[0] ?? null
-  return { buckets, bucket, ceiling: bucket ? bucket.mph : 0 }
-}
-/** The "why" text for the coach's draft plan goal */
-export function planWhy(r: MechResult, date: string) {
-  const { bucket } = summarize(r)
-  if (!bucket) return ''
-  const lines = METRICS.filter((m) => m.bucket === bucket.name)
-    .map((m) => ({ m, v: r.metrics[m.key], l: mphLost(m, r.metrics[m.key]) }))
-    .filter((x) => x.l != null && x.l >= 0.05)
-    .sort((a, b) => (b.l || 0) - (a.l || 0))
-    .map((x) => `${x.m.name}: ${fmt(x.m, x.v)} vs. 90 mph avg ${fmtElite(x.m)} (est. ${mphRange(x.l || 0)})`)
-  const flags = FLAGS.filter((f) => f.on(r)).map((f) => f.name)
-  return `From the ${date} Mechanics Check. ${bucket.name} costs ${mphRange(bucket.mph)}. ${lines.join('; ')}.${flags.length ? ` Flags: ${flags.join(', ')}.` : ''}`
-}
-
 // ---- Tread / ASMI / Generals checkpoints, shown inside each bucket next to Driveline's graded numbers (no mph) ----
 export type Source = 'Driveline' | 'Tread' | 'ASMI' | 'Generals'
 export type Check = { key: string; bucket: Bucket; name: string; def: string; src: Source; target: string; value: (r: MechResult) => string; status: (r: MechResult) => boolean | null; frames?: (r: MechResult) => string | null }
@@ -933,7 +918,7 @@ export type Flag = { name: string; bucket: Bucket; on: (r: MechResult) => boolea
 export const FLAGS: Flag[] = [
   // Flying Open is off: from behind, the tracker swaps his shoulders at foot plant, so chest turn can't be trusted
   { name: 'Throwing Uphill', bucket: 'Posture', on: (r) => (r.metrics.torso_tilt_fp ?? 0) < -5 && (r.metrics.shoulder_abd_fp ?? 0) > 95 },
-  { name: 'Arm Drag', bucket: 'Arm Action', on: (r) => (r.metrics.shoulder_abd_fp ?? 90) < 78 },
+  { name: 'Arm Drag', bucket: 'Arm Action', on: (r) => (r.metrics.shoulder_abd_fp ?? 90) < 78 && (r.metrics.shoulder_abd_fp ?? 90) >= BELIEVABLE.shoulder_abd_fp![0] },
   { name: 'Bad Tempo', bucket: 'CoG', on: (r) => Math.round((r.extras.pkh_br ?? 0) * 30) > 25 },
   { name: 'No Drift', bucket: 'CoG', on: (r) => r.extras.hip_drift != null && r.extras.hip_drift < 5 },
   { name: 'Front-Leg Leak', bucket: 'Block', on: (r) => r.metrics.knee_ext != null && r.metrics.knee_ext < 0 },
@@ -1059,7 +1044,8 @@ export type Quality = { grade: 'A' | 'B' | 'C'; notes: string[] }
 /** Grade a check: A and B count toward trends, C doesn't */
 export function gradeCheck(metrics: Metrics, c: { side: Clip; front: Clip }, e: { side: Events; front: Events }, slowFixed: boolean): Quality {
   const notes: string[] = []
-  const measured = METRICS.filter((m) => metrics[m.key] != null).length
+  const measured = METRICS.filter((m) => metrics[m.key] != null && believable(m, metrics[m.key]!)).length
+  const odd = METRICS.find((m) => metrics[m.key] != null && !believable(m, metrics[m.key]!))
   const offShare = (k: Clip) => (k.frames.length ? k.frames.filter((_, i) => offFrame(k, i)).length / k.frames.length : 1)
   const off = Math.max(offShare(c.side), offShare(c.front))
   const frames = Math.min(c.side.frames.length, c.front.frames.length)
@@ -1068,11 +1054,12 @@ export function gradeCheck(metrics: Metrics, c: { side: Clip; front: Clip }, e: 
   const pf = order ? F[e.side.fp].t - F[e.side.pkh].t : 0
   const sane = order && pf >= 0.2 && pf <= 1.3
   if (measured < METRICS.length) notes.push(`${measured} of ${METRICS.length} measured`)
+  if (odd) notes.push(`${odd.name.split(' · ')[0]} read ${Math.round(metrics[odd.key]!)}${odd.unit}, which isn’t believable, so it was left out`)
   if (off >= 0.1) notes.push(`body out of frame in ${Math.round(off * 100)}% of frames`)
   if (frames < 60) notes.push(`only ${frames} frames read`)
   if (!sane) notes.push('leg lift → foot plant timing looks off: check the marks')
   if (slowFixed) notes.push('Slo-Mo speed was corrected from his timing')
-  const grade: Quality['grade'] = measured >= METRICS.length - 1 && off < 0.1 && frames >= 60 && sane && !slowFixed ? 'A' : measured >= METRICS.length - 3 && off < 0.25 && frames >= 30 && sane ? 'B' : 'C'
+  const grade: Quality['grade'] = measured >= METRICS.length - 1 && off < 0.1 && frames >= 60 && sane && !slowFixed && !odd ? 'A' : measured >= METRICS.length - 3 && off < 0.25 && frames >= 30 && sane ? 'B' : 'C'
   return { grade, notes }
 }
 

@@ -44,7 +44,7 @@ export default function MechBuckets({ names, onOpen }: { names: Map<string, stri
             <div className="flex items-center gap-2 mb-2">
               <span className={`w-2.5 h-2.5 rounded-full ${DOT[b.name] || 'bg-slate-400'}`} />
               <span className="flex-1 text-[15px] font-black">
-                {b.name === 'Elite' ? 'On Track' : b.name} {b.velo > 0 && <span className="text-[11px] font-extrabold text-[#1746b8]">#{b.velo} for velo</span>}
+                {b.name === 'Elite' ? 'On Track' : b.name}
               </span>
               <span className="text-xs font-extrabold text-slate-500">{who.length}</span>
             </div>

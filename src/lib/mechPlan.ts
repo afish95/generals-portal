@@ -1,9 +1,9 @@
 // What to fix first, and how: turns one Mechanics Check into a ranked list with a short drill progression for each fix.
 // Sources are in the project docs (drill score reference, standards reference, youth manual). Never name them on screen.
-import { METRICS, NEAR_TIE, bucketRank, mphLost, type Bucket, type MechResult, type MetricKey } from '@/lib/mechanics'
+import { CHECKS, METRICS, NEAR_TIE, believable, bucketRank, fastEnough, flagsOn, fmt, fmtElite, mph1, mphLost, mphRange, type Bucket, type MechResult, type MetricKey } from '@/lib/mechanics'
 
 /** One drill as players see it. lib = names to look for in the drill library, best first. */
-export type DrillCard = { name: string; lib: string[]; goal: string; how: string[]; cues: string[]; good: string; miss: string; dose: string; care?: string }
+export type DrillCard = { name: string; lib: string[]; goal: string; how: string[]; cues: string[]; good: string; miss: string; dose: string; care?: string; /** needs the hip check first */ hip?: boolean; /** strength work, not a throw */ lift?: boolean }
 export const DRILL_CARDS = {
   step_back: {
     name: 'Step Back',
@@ -33,7 +33,7 @@ export const DRILL_CARDS = {
     cues: ['Runner’s going', 'Never stop at the top'],
     good: 'One smooth move from the walk to landing on a firm front leg.',
     miss: 'Stopping at the top of your leg lift, or crossing your feet like a crow hop.',
-    dose: '1 set · 3–5 reps each ball · 65–80% effort',
+    dose: '1 set · 3–5 reps each ball · 65–80% effort (under 70% in season)',
   },
   step_back_delivery: {
     name: 'Step-Back Delivery',
@@ -43,7 +43,7 @@ export const DRILL_CARDS = {
     cues: ['Lean into your leg lift', 'Balance point 6 inches in front of the rubber'],
     good: 'The leg lift feels a little out in front, but still under control.',
     miss: 'Falling forward when you lift. That means you’re rushing.',
-    dose: '1 set · 3–5 reps each ball · 65–80% effort',
+    dose: '1 set · 3–5 reps each ball · 65–80% effort (under 70% in season)',
   },
   rockers: {
     name: 'Rockers',
@@ -84,7 +84,7 @@ export const DRILL_CARDS = {
     good: 'Your hips open as you land and the chest is still closed.',
     miss: 'Jumping at the target, or the chest turning with the hips.',
     dose: '1 set · 6–8 reps · 50–70% effort',
-    care: 'Skip this one if you tend to jump off the back leg. Step Backs come first.',
+    care: 'Skip this one if you jump off your back leg.',
   },
   roll_in: {
     name: 'Roll-In',
@@ -95,6 +95,7 @@ export const DRILL_CARDS = {
     good: 'Your shoulders are level when you land, and the front leg holds.',
     miss: 'Planting the back foot sideways, or your chest dropping before you land.',
     dose: '1 set · 8–10 reps · 50–70% effort',
+    hip: true,
   },
   pivot_constrained: {
     name: 'Constrained Pivot Pick',
@@ -126,123 +127,173 @@ export const DRILL_CARDS = {
     miss: 'The chest turning while the arm is still down.',
     dose: '1 set · 8–10 reps · 40–60% effort',
   },
+  lasso: {
+    name: 'Lasso',
+    lib: ['Lasso', 'Lasso Drill'],
+    goal: 'Get the arm up on time without forcing it.',
+    how: ['Hold the ball with a loose arm.', 'Swing the arm up in a circle, like a lasso.', 'Let the arm arrive as your front foot lands, then throw.'],
+    cues: ['Loose arm, up on time'],
+    good: 'The hand is above the elbow when the front foot lands.',
+    miss: 'Muscling the arm up.',
+    dose: '1 set · 6–8 reps · 40–60% effort',
+  },
+  reverse_lunge: {
+    name: 'Barbell Reverse Lunge',
+    lib: ['Barbell Reverse Lunge', 'DB Reverse Lunge'],
+    goal: 'Build a front leg strong enough to stop you.',
+    how: ['Bar on your back.', 'Step straight back.', 'Float the back knee, then stand up.'],
+    cues: ['Hips and feet forward'],
+    good: 'The front knee stays still and strong.',
+    miss: 'The front knee caving in.',
+    dose: 'On lift days, as your coach programs it',
+    lift: true,
+  },
+  depth_stick: {
+    name: 'Depth Drop to Lateral Jump with Stick',
+    lib: ['Depth Drop to Lateral Jump with Stick'],
+    goal: 'Teach the front leg to stop you fast.',
+    how: ['Drop off a low box.', 'Jump sideways right away.', 'Land and freeze.'],
+    cues: ['Slam on the brakes'],
+    good: 'A quiet landing with no extra steps.',
+    miss: 'A loud landing, or the knee caving in.',
+    dose: 'On lift days, before heavy lifts · 3 each side',
+    lift: true,
+  },
 } satisfies Record<string, DrillCard>
 export type DrillKey = keyof typeof DRILL_CARDS
 
 /** One measurement or checkpoint that's off */
-type Miss = { label: string; mph: number | null; drills: DrillKey[] }
-type GroupDef = { id: string; phase: string; title: string; bucket: Bucket; why: string; next: string; note?: string; find: (r: MechResult) => Miss[] }
+type Miss = { label: string; mph: number | null }
+/** Why a fix is needed can change the drills. The coach checks these in order (Coach, Dec 23 2026). */
+export type Cause = { id: string; name: string; look: string; drills: DrillKey[]; on?: boolean }
+type GroupDef = { id: string; tab: string; phase: string; title: string; bucket: Bucket; why: string; next: string; note?: string; drills: DrillKey[]; causes?: (r: MechResult) => Cause[]; find: (r: MechResult) => Miss[] }
 
-/** mph lost on a graded measurement, if it's big enough to trust (phone video is good to about ±0.5 mph) */
-const graded = (r: MechResult, key: MetricKey, dir: 'low' | 'high' | 'any', drills: DrillKey[]): Miss[] => {
-  const m = METRICS.find((x) => x.key === key)
+const M = (k: MetricKey) => METRICS.find((x) => x.key === k)!
+/** mph lost on a graded measurement, if it's big enough to list */
+const graded = (r: MechResult, key: MetricKey, dir: 'low' | 'high'): Miss[] => {
+  const m = M(key)
   const v = r.metrics[key]
-  if (!m || v == null) return []
+  if (v == null || !believable(m, v)) return []
   if ((dir === 'low' && v >= m.elite) || (dir === 'high' && v <= m.elite)) return []
   const mph = mphLost(m, v) ?? 0
   if (mph < 0.1) return []
-  const val = m.unit === ' m/s' ? `${v.toFixed(2)} m/s` : `${Math.round(v)}${m.unit}`
-  const avg = m.unit === ' m/s' ? m.elite.toFixed(2) : `${m.elite}${m.unit}`
-  return [{ label: `${m.name.replace(' · ', ' at ')}: ${val} (90 mph avg ${avg})`, mph, drills }]
+  return [{ label: `${m.name.replace(' · ', ' at ')}: ${fmt(m, v)} (90 mph avg ${fmtElite(m)}${m.unit === ' m/s' ? ' m/s' : ''})`, mph }]
 }
 /** A checkpoint with no mph in the velo model: listed under a fix, but never moves it up */
-const check = (label: string, drills: DrillKey[]): Miss[] => [{ label, mph: null, drills }]
+const check = (label: string): Miss[] => [{ label, mph: null }]
+const noDrift = (r: MechResult) => r.extras.hip_drift != null && r.extras.hip_drift < 5
+const slowTempo = (r: MechResult) => r.extras.pkh_br != null && Math.round(r.extras.pkh_br * 30) > 25
 
 /**
- * Hips already hit 90 mph speed before landing. Then a slow start at leg lift is his style, not a leak:
- * the lab's own staff told one of our pitchers to leave it alone (Aug 2025).
+ * Drill order rules: the first drill is the main one, the rest are next steps. Step Back comes before any rocker (Coach,
+ * Dec 22). Late hips = Roll-In, then Drop Step (Coach, Dec 23).
+ * Elbow height is not here on purpose (Coach, Dec 23): the phone has read it 20° off the lab, so it's on the Watch list.
+ * When better filming matches the lab, add an 'arm' group back.
  */
-const fastEnough = (r: MechResult) => (r.metrics.cog_velo ?? 0) >= METRICS.find((m) => m.key === 'cog_velo')!.elite
-
-// Drill order rules (Coach, Dec 22): Step Back always comes before any rocker, and rockers are a rotation drill.
 const GROUPS: GroupDef[] = [
   {
-    id: 'arm',
-    phase: 'Foot Plant',
-    title: 'Arm Up on Time',
-    bucket: 'Arm Action',
-    why: 'When the front foot lands, the elbow should be near shoulder height so the turn of your chest can carry the arm.',
-    next: 'Elbow within 10° of the 90 mph average on two checks.',
-    note: 'Check the video first: this reads low when Phone #2 is above chest height.',
-    find: (r) => [...graded(r, 'shoulder_abd_fp', 'low', ['pivot_constrained', 'ten_toes', 'roll_in', 'walking']), ...graded(r, 'shoulder_abd_fp', 'high', ['pivot_constrained', 'pivot_full', 'roll_in', 'walking'])],
-  },
-  {
     id: 'load',
+    tab: 'Load',
     phase: 'Load',
     title: 'Get Moving Sooner',
     bucket: 'CoG',
     why: 'Your hips start slow at leg lift and don’t catch up by landing.',
     next: 'Body speed at the 90 mph average on two checks.',
-    find: (r) => {
-      if (fastEnough(r)) return []
-      const d = r.extras.hip_drift
-      const t = r.extras.pkh_br
-      const way: DrillKey[] = ['step_back', 'step_back_delivery', 'walking']
-      return [
-        ...graded(r, 'cog_pkh', 'low', way),
-        ...(d == null || d >= 5 ? [] : check(`Hips ${Math.max(0, d).toFixed(1)} in ahead of the rubber at leg lift (goal 6–8 in)`, way)),
-        ...(t == null || Math.round(t * 30) <= 25 ? [] : check(`Leg lift to release: ${t.toFixed(2)} s (goal 0.67–0.83 s)`, way)),
-      ]
-    },
+    drills: ['step_back', 'step_back_delivery', 'walking'],
+    find: (r) =>
+      fastEnough(r.metrics)
+        ? []
+        : [
+            ...graded(r, 'cog_pkh', 'low'),
+            ...(noDrift(r) ? check(`Hips ${Math.max(0, r.extras.hip_drift!).toFixed(1)} in ahead of the rubber at leg lift (goal 6–8 in)`) : []),
+            ...(slowTempo(r) ? check(`Leg lift to release: ${r.extras.pkh_br!.toFixed(2)} s (goal 0.67–0.83 s)`) : []),
+          ],
   },
   {
     id: 'stride',
+    tab: 'Stride',
     phase: 'Stride',
     title: 'Build Speed Down the Mound',
     bucket: 'CoG',
-    why: 'Speed down the mound is what the front leg turns into ball speed. A longer stride comes from loading and moving better, not from reaching.',
+    why: 'Speed down the mound is what the front leg turns into ball speed. A longer stride comes from moving better, not from reaching.',
     next: 'Body speed and stride length at the 90 mph average on two checks.',
-    find: (r) => [...graded(r, 'cog_velo', 'low', ['step_back', 'slide_step', 'walking']), ...graded(r, 'stride', 'low', ['step_back', 'slide_step', 'walking'])],
+    drills: ['step_back', 'slide_step', 'walking'],
+    find: (r) => [...graded(r, 'cog_velo', 'low'), ...graded(r, 'stride', 'low')],
   },
   {
     id: 'plant',
+    tab: 'Landing',
     phase: 'Foot Plant',
     title: 'Land Stacked and Closed',
     bucket: 'Posture',
-    why: 'If the chest leans or turns before the front foot lands, that movement is used up before it can help the arm.',
-    next: 'Chest up and shoulders level when the front foot lands.',
-    find: (r) => [
-      ...graded(r, 'torso_tilt_fp', 'high', ['step_back', 'foot_up_rocker', 'janitor', 'walking']),
-    ],
+    why: 'If the chest leans home before the front foot lands, that movement is used up before it can help the arm.',
+    next: 'Chest up when the front foot lands.',
+    drills: ['step_back', 'foot_up_rocker', 'janitor'],
+    find: (r) => graded(r, 'torso_tilt_fp', 'high'),
+  },
+  {
+    id: 'back',
+    tab: 'Landing',
+    phase: 'Foot Plant',
+    title: 'Don’t Lean Back',
+    bucket: 'Posture',
+    why: 'Your chest is still behind your hips when the front foot lands, so the throw goes uphill.',
+    next: 'Chest within 5° of straight up at foot plant.',
+    drills: ['walking', 'step_back_delivery'],
+    // a small lean back is normal and inside camera error, so this starts where the Throwing Uphill flag does
+    find: (r) => ((r.metrics.torso_tilt_fp ?? 0) < -5 ? graded(r, 'torso_tilt_fp', 'low') : []),
   },
   {
     id: 'turn',
+    tab: 'Turn',
     phase: 'Foot Plant to Layback',
     title: 'Let the Turn Carry Your Chest',
     bucket: 'Posture',
-    why: 'After you land, the front leg braces, the chest turns and the arm lays back. How far the chest drives forward is the result, so train what sets it up: landing stacked, with the hips on time.',
+    why: 'How far the chest drives forward is a result. Train what sets it up: landing stacked, with the hips on time.',
     next: 'Forward tilt at layback closer to the 90 mph average, without trying to lean.',
-    note: 'Don’t try to lean or bend forward. It happens on its own when the turn is right.',
-    find: (r) => graded(r, 'torso_tilt_mer', 'low', ['roll_in', 'step_back', 'rockers', 'walking']),
+    note: 'Don’t try to lean. It happens on its own when the turn is right.',
+    drills: ['roll_in', 'step_back', 'rockers'],
+    find: (r) => graded(r, 'torso_tilt_mer', 'low'),
   },
   {
     id: 'block',
+    tab: 'Front Leg',
     phase: 'Foot Plant to Release',
     title: 'Firm Up the Front Leg',
     bucket: 'Block',
-    why: 'A firm front leg stops your lower half so the chest and arm can speed up. When it’s soft, the hips are usually late, so start there.',
+    why: 'A firm front leg stops your lower half so the chest and arm can speed up.',
     next: 'Front knee straightens 10° or more from foot plant to release.',
-    find: (r) => graded(r, 'knee_ext', 'low', ['roll_in', 'step_back', 'rockers', 'walking']),
+    drills: ['roll_in', 'drop_step', 'walking'],
+    causes: (r) => {
+      const s = r.metrics.stride
+      return [
+        { id: 'hips', name: 'Late Hips', look: 'Watch the back view at foot plant. If his belt buckle still faces the side, the hips are late.', drills: ['roll_in', 'drop_step', 'walking'] },
+        { id: 'stride', name: 'Short Stride', look: s == null ? 'Stride wasn’t measured this time.' : `His stride is ${Math.round(s)}% of his height. The 90 mph average is 78%.`, drills: ['step_back', 'slide_step', 'walking'], on: s != null && s < 74.5 },
+        { id: 'strength', name: 'Strength', look: 'Hips and stride look good, but the knee still folds.', drills: ['reverse_lunge', 'depth_stick'] },
+      ]
+    },
+    find: (r) => graded(r, 'knee_ext', 'low'),
   },
 ]
 
-export type Fix = { id: string; phase: string; title: string; bucket: Bucket; why: string; next: string; note?: string; misses: string[]; mph: number; steps: { step: string; key: DrillKey; card: DrillCard }[] }
-const STEP = { 3: ['Feel It', 'Build It', 'Take It to the Mound'], 4: ['Feel It', 'Build It', 'Blend It', 'Take It to the Mound'] } as Record<number, string[]>
+export type Step = { step: string; key: DrillKey; card: DrillCard }
+export type Fix = { id: string; tab: string; phase: string; title: string; bucket: Bucket; why: string; next: string; note?: string; misses: string[]; mph: number; steps: Step[]; causes?: (Cause & { steps: Step[] })[] }
 /** Below this, phone video can't tell a real leak from camera error (good to about ±0.5 mph) */
 export const REAL_LEAK = 0.5
+/** Work on two things at most until the next check */
+export const MAX_FIXES = 2
+const stepsOf = (keys: DrillKey[]): Step[] => keys.map((key, i) => ({ step: i === 0 ? 'Main Drill' : 'Next Step', key, card: DRILL_CARDS[key] as DrillCard }))
 
 /**
- * What to work on, biggest velo leak first. Nothing is weighted. Within NEAR_TIE mph, the usual teaching order breaks
- * the tie: arm action, center of mass, trunk, lower half. Side bend never counts (Coach, Dec 22 2026):
- * phone video can't read it closely enough.
+ * The one ranking. Every screen (Focus, Fix First, the coach's buckets, the saved plan, alerts) reads this list.
+ * Biggest velo leak first, nothing weighted. Within NEAR_TIE mph, what happens first in the delivery goes first.
  */
-export function buildPlan(r: MechResult): Fix[] {
+export function rankFixes(r: MechResult): Fix[] {
   const left = GROUPS.map((g) => {
     const m = g.find(r).sort((a, b) => (b.mph ?? 0) - (a.mph ?? 0))
     const mph = m.reduce((a, x) => a + (x.mph ?? 0), 0)
-    const drills = m[0]?.drills ?? []
-    const steps = drills.map((key, i) => ({ step: STEP[drills.length][i], key, card: DRILL_CARDS[key] as DrillCard }))
-    return { id: g.id, phase: g.phase, title: g.title, bucket: g.bucket, why: g.why, next: g.next, note: g.note, misses: m.map((x) => x.label), mph, steps }
+    const causes = g.causes?.(r).map((c) => ({ ...c, steps: stepsOf(c.drills) }))
+    return { id: g.id, tab: g.tab, phase: g.phase, title: g.title, bucket: g.bucket, why: g.why, next: g.next, note: g.note, misses: m.map((x) => x.label), mph, steps: stepsOf(g.drills), causes }
   }).filter((x) => x.mph >= REAL_LEAK)
   const out: Fix[] = []
   while (left.length) {
@@ -254,14 +305,87 @@ export function buildPlan(r: MechResult): Fix[] {
   return out
 }
 
-/** The short list for the coach's draft plan: the first fix's drills, then the next fix's, up to 4 (a normal drill day) */
-export function planDrills(fixes: Fix[]): DrillKey[] {
-  return [...new Set(fixes.slice(0, 2).flatMap((f) => f.steps.map((s) => s.key)))].slice(0, 4)
+/** A C-quality read isn't good enough to hand out drills: re-film first */
+export const needsRefilm = (r: MechResult) => r.extras.quality?.grade === 'C'
+/** The drill plan: the top fixes, held back when the video needs a re-film */
+export const buildPlan = (r: MechResult): Fix[] => (needsRefilm(r) ? [] : rankFixes(r).slice(0, MAX_FIXES))
+
+/** The headline area and mph, saved with the check */
+export function focusOf(r: MechResult): { fix: Fix | null; bucket: Bucket | null; mph: number } {
+  const fix = rankFixes(r)[0] ?? null
+  return { fix, bucket: fix?.bucket ?? null, mph: mph1(fix?.mph ?? 0) }
 }
 
-/** Added to the draft plan's "why": the order to work in */
-export function planOrder(fixes: Fix[]): string {
+/** Everything else that's off: one easy drill, or watch only. Nothing red goes unanswered. */
+export type Watch = { id: string; name: string; note: string; mph: number; drill?: DrillKey; /** a real leak, waiting its turn */ later?: boolean }
+export function watchList(r: MechResult): Watch[] {
+  const ranked = rankFixes(r)
+  const plan = new Set(ranked.slice(0, MAX_FIXES).map((f) => f.id))
+  const out: Watch[] = []
+  const hold = needsRefilm(r)
+  const add = (w: Watch) => out.push(hold ? { ...w, drill: undefined } : w)
+  const off = (k: string) => CHECKS.find((c) => c.key === k)!.status(r) === false
+  ranked.slice(MAX_FIXES).forEach((f) => add({ id: f.id, name: f.title, note: `${f.misses[0]}. Comes after your first ${MAX_FIXES} fixes.`, mph: f.mph, later: true }))
+
+  // small leaks: under the ±0.5 mph the phone is good to
+  const small = (id: string, key: MetricKey, drill: DrillKey) => {
+    const g = GROUPS.find((x) => x.id === id)!
+    const l = mphLost(M(key), r.metrics[key]) ?? 0
+    if (ranked.some((f) => f.id === id) || l < 0.25 || !g.find(r).length) return
+    add({ id: key, name: M(key).name.replace(' · ', ' at '), note: `${fmt(M(key), r.metrics[key])} vs. 90 mph avg ${fmtElite(M(key))}. Too small to be sure on video.`, mph: l, drill })
+  }
+  small('stride', 'stride', 'step_back')
+  small('stride', 'cog_velo', 'step_back')
+  small('load', 'cog_pkh', 'step_back')
+  small('plant', 'torso_tilt_fp', 'step_back')
+  small('turn', 'torso_tilt_mer', 'step_back')
+  small('block', 'knee_ext', 'step_back')
+
+  // the arm: one row, whatever shows it
+  const el = r.metrics.shoulder_abd_fp
+  if (el != null && !believable(M('shoulder_abd_fp'), el)) add({ id: 'arm', name: 'Elbow Height', note: `Read ${Math.round(el)}°, which isn’t believable. Check the video, and film from chest height.`, mph: 0 })
+  else if ((el != null && el < 78) || off('hand_above')) add({ id: 'arm', name: 'Arm May Be Late', note: `${el != null ? `Elbow ${Math.round(el)}° at foot plant (goal 78–95°). ` : ''}Check the video first: this one can read low.`, mph: 0, drill: 'lasso' })
+  else if (el != null && el > 95) add({ id: 'arm', name: 'Elbow May Be High', note: `Elbow ${Math.round(el)}° at foot plant (goal 78–95°). Check the video first.`, mph: 0, drill: 'pivot_constrained' })
+
+  // a slow start only matters if he never catches up
+  if (!plan.has('load') && !ranked.some((f) => f.id === 'load')) {
+    const fast = fastEnough(r.metrics)
+    if (noDrift(r)) add({ id: 'drift', name: 'No Drift', note: `Hips ${Math.max(0, r.extras.hip_drift!).toFixed(1)} in out front at leg lift (goal 6–8). ${fast ? 'He still reaches 90 mph body speed, so leave it alone.' : 'Start home a little sooner.'}`, mph: 0, drill: fast ? undefined : 'step_back_delivery' })
+    if (slowTempo(r)) add({ id: 'tempo', name: 'Slow Tempo', note: `${r.extras.pkh_br!.toFixed(2)} s from leg lift to release (goal 0.67–0.83). ${fast ? 'He still reaches 90 mph body speed, so leave it alone.' : 'Don’t stop at the top.'}`, mph: 0, drill: fast ? undefined : 'walking' })
+  }
+  if (off('coil')) add({ id: 'coil', name: 'Little Coil', note: 'The back barely turns before foot plant. Rough read from video.', mph: 0, drill: 'pivot_constrained' })
+  const only: [string, string, string][] = [
+    ['knee_fp', 'Front Knee Bend at Landing', 'Fix the front leg and stride first.'],
+    ['stride_dir', 'Stride Direction', 'Often a mobility limit. Ask your coach before changing it.'],
+    ['forearm', 'Forearm at Foot Plant', 'Check the video.'],
+    ['pelvis_tilt', 'Belt Line at Foot Plant', 'Check the video.'],
+    ['foot_flat', 'Front Foot Not Flat', 'Check the video.'],
+  ]
+  only.forEach(([k, name, note]) => {
+    const c = CHECKS.find((x) => x.key === k)!
+    if (off(k)) add({ id: k, name, note: `${k === 'foot_flat' ? '' : `${c.value(r)} (goal ${c.target}). `}${note}`, mph: 0 })
+  })
+  return out.sort((a, b) => b.mph - a.mph || Number(!!b.drill) - Number(!!a.drill))
+}
+/** Is this flag answered by the plan, or on the Watch list? (used by tests) */
+export const unanswered = (r: MechResult): string[] => {
+  const ids = new Set([...rankFixes(r).map((f) => f.id), ...watchList(r).map((w) => w.id)])
+  const by: Record<string, string[]> = { 'Throwing Uphill': ['back', 'arm'], 'Arm Drag': ['arm'], 'Bad Tempo': ['load', 'tempo'], 'No Drift': ['load', 'drift'], 'Front-Leg Leak': ['block'] }
+  return flagsOn(r).map((f) => f.name).filter((n) => !(by[n] || []).some((i) => ids.has(i)))
+}
+
+/** The short list for the coach's draft plan: two drills from each fix, so the second fix always gets work */
+export function planDrills(fixes: Fix[]): DrillKey[] {
+  const each = fixes.length > 1 ? 2 : 4
+  return [...new Set(fixes.flatMap((f) => (f.causes?.[0].steps ?? f.steps).slice(0, each).map((s) => s.key)))].slice(0, 4)
+}
+
+/** The "why" on the coach's draft plan: what's off, and the order to work in */
+export function planWhy(r: MechResult, date: string): string {
+  if (needsRefilm(r)) return `From the ${date} Mechanics Check. The video quality was too low to pick drills. Re-film first.`
+  const fixes = buildPlan(r)
   if (!fixes.length) return ''
-  const list = fixes.slice(0, 3).map((f, i) => `${i + 1}) ${f.title} (${f.phase}): ${f.misses[0]}`)
-  return ` Work in this order: ${list.join('. ')}.`
+  const list = fixes.map((f, i) => `${i + 1}) ${f.title}, ${mphRange(f.mph)}: ${f.misses.join('; ')}`)
+  const c = fixes.find((f) => f.causes)
+  return `From the ${date} Mechanics Check. Work in this order: ${list.join('. ')}.${c ? ` Front leg: check late hips first, then stride, then strength.` : ''}${fixes.some((f) => f.steps.some((s) => s.card.hip)) ? ' Check hip rotation before Roll-Ins.' : ''}`
 }
