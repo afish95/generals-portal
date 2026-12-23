@@ -68,14 +68,16 @@ export function ReportCard({ page = false, ...p }: ReportProps & { page?: boolea
   return (
     <div className={page ? 'relative flex flex-col h-full gap-[7px] text-slate-900' : 'space-y-3 text-slate-900'}>
       <header className={`relative overflow-hidden ${page ? 'border-b-4 border-[#0b1c4d] pb-2' : wrap}`}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/icons/g-mark.png" alt="" aria-hidden="true" className={`absolute opacity-[0.07] pointer-events-none ${page ? 'h-28 right-[300px] -top-1' : 'h-36 -right-6 -top-4'}`} />
         <div className={`relative ${page ? 'flex items-end gap-4' : ''}`}>
+          <div className={`flex-1 min-w-0 flex items-center ${page ? 'gap-4' : 'flex-row-reverse gap-3'}`}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/icons/g-primary.png" alt="Generals logo" className={`shrink-0 w-auto ${page ? 'h-[92px]' : 'h-[72px]'}`} />
           <div className="flex-1 min-w-0">
             <div className="text-[12px] font-black text-[#1746b8]">Generals Baseball</div>
             <h2 className={`pc-head leading-none ${page ? 'text-[38px]' : 'text-[32px]'} text-[#0b1c4d]`}>{p.name}</h2>
             <div className="mt-1 text-[13px] font-bold text-slate-700">{size}</div>
             <div className="text-[12px] font-semibold text-slate-600">{tested.length ? <>Top third in <b className="text-slate-900">{top} of {tested.length}</b> tests, bottom third in <b className="text-slate-900">{low}</b></> : 'Rankings start once 5 players have done a test'}</div>
+          </div>
           </div>
           <div className={page ? 'text-right' : 'mt-3'}>
             <div className="text-[13px] font-black text-[#0b1c4d]">{p.title} Report Card <span className="font-semibold text-slate-500">{p.dates}</span></div>
