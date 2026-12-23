@@ -40,22 +40,23 @@ const Icon = ({ k }: { k: string }) => (
   </svg>
 )
 const ZONE = { red: '#ef6a6a', yellow: '#f5c842', green: '#3ccb6c' }
+/** The same three colors, dark enough to read as text on a light page */
+const ZONE_INK = { red: '#b91c1c', yellow: '#92600a', green: '#047857' }
 /** Banded bar with a marker: where he is, and where the 90 mph average sits */
-function BandBar({ m, v, dark = false }: { m: MetricDef; v: number | null | undefined; dark?: boolean }) {
+function BandBar({ m, v, big = false }: { m: MetricDef; v: number | null | undefined; big?: boolean }) {
   const b = bandsFor(m, v)
   const n = (x: number) => (m.unit === ' m/s' ? x.toFixed(1) : `${Math.round(x)}${m.unit}`)
-  const ink = dark ? 'text-blue-200' : 'text-slate-500'
   return (
     <div role="img" aria-label={`${m.name}: ${fmt(m, v)}, 90 mph average ${fmtElite(m)}${b.color ? `, ${b.color}` : ''}`}>
-      <div className={`relative flex gap-[3px] ${dark ? 'h-2.5' : 'h-2'}`}>
+      <div className={`relative flex gap-[3px] ${big ? 'h-2.5' : 'h-2'}`}>
         {b.zones.map((z, i) => (
           <span key={i} className={`${i === 0 ? 'rounded-l-full' : ''} ${i === b.zones.length - 1 ? 'rounded-r-full' : ''}`} style={{ flex: `${z.w} 1 0`, background: ZONE[z.color] }} />
         ))}
-        {b.pct != null && <span className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white border-2 ${dark ? 'w-2.5 h-6 border-[#0b1c4d] outline-2 outline-white' : 'w-2 h-4.5 border-slate-900'}`} style={{ left: `${Math.max(1.5, Math.min(98.5, b.pct))}%` }} />}
+        {b.pct != null && <span className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white border-2 ${big ? 'w-2.5 h-6' : 'w-2 h-4.5'} border-slate-900`} style={{ left: `${Math.max(1.5, Math.min(98.5, b.pct))}%` }} />}
       </div>
-      <div className={`relative h-4 mt-2 text-[11px] font-bold tabular-nums ${ink}`}>
+      <div className={`relative h-4 mt-2 text-[11px] font-bold tabular-nums ${big ? 'text-slate-600' : 'text-slate-500'}`}>
         <span className="absolute left-0">{n(b.lo)}</span>
-        <span className={`absolute -translate-x-1/2 whitespace-nowrap font-extrabold ${dark ? 'text-white' : 'text-slate-700'}`} style={{ left: `${b.avgPct}%` }}>
+        <span className="absolute -translate-x-1/2 whitespace-nowrap font-extrabold text-slate-700" style={{ left: `${b.avgPct}%` }}>
           90 mph avg {fmtElite(m)}
         </span>
         <span className="absolute right-0">{n(b.hi)}</span>
@@ -257,27 +258,27 @@ export default function MechReport({
               const b = bandsFor(m, v)
               const [, num, unit] = /^(-?[\d.]+|–)(.*)$/.exec(fmt(m, v)) || ['', '–', '']
               return (
-                <div key={k} className="rounded-2xl bg-[#0b1c4d] text-white px-4 pt-3 pb-2.5">
+                <div key={k} className="border-t border-slate-300/70 px-1 pt-3 pb-1.5">
                   <div className="flex items-baseline justify-between gap-2 mb-2.5">
                     <span className="text-[15px] font-extrabold">{KEY_NAME[k]}</span>
-                    <span className="text-3xl font-black tabular-nums leading-none" style={{ color: b.color ? ZONE[b.color] : '#94a3b8' }}>
+                    <span className="text-3xl font-black tabular-nums leading-none" style={{ color: b.color ? ZONE_INK[b.color] : '#64748b' }}>
                       {num}
-                      <span className="text-sm font-bold text-blue-200">{unit}</span>
+                      <span className="text-sm font-bold text-slate-600">{unit}</span>
                     </span>
                   </div>
-                  {v == null ? <div className="text-xs font-semibold text-blue-200 pb-1">Not seen in this video</div> : <BandBar m={m} v={v} dark />}
+                  {v == null ? <div className="text-xs font-semibold text-slate-600 pb-1">Not seen in this video</div> : <BandBar m={m} v={v} big />}
                 </div>
               )
             })}
             {result.extras.hand_speed != null && (
-              <div className="rounded-2xl bg-[#0b1c4d] text-white px-4 py-3 flex items-center justify-between gap-3">
+              <div className="border-t border-slate-300/70 px-1 py-3 flex items-center justify-between gap-3">
                 <span>
                   <span className="block text-[15px] font-extrabold">Peak Hand Speed</span>
-                  <span className="block text-[11px] font-semibold text-blue-200">Side-view estimate, ±2 · compare to his own checks</span>
+                  <span className="block text-[11px] font-semibold text-slate-600">Side-view estimate, ±2 · compare to his own checks</span>
                 </span>
                 <span className="text-3xl font-black tabular-nums leading-none whitespace-nowrap">
                   {Math.round(result.extras.hand_speed)}
-                  <span className="text-sm font-bold text-blue-200"> m/s</span>
+                  <span className="text-sm font-bold text-slate-600"> m/s</span>
                 </span>
               </div>
             )}
