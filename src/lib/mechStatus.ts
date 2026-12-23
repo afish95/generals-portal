@@ -1,5 +1,6 @@
 // Mechanics Check engine: who needs the coach, retest timing, velo tie-in.
 // Pure functions (no network) so the coach screen and the daily server job use the same rules.
+import { focusOf } from '@/lib/mechPlan'
 import { METRICS, dayPoints, flagImpact, flagsOn, trendOf, type MechResult, type Metrics } from '@/lib/mechanics'
 
 export type MRow = { athlete_id: string; created_at: string; bucket: string | null; ceiling_mph: number | null; metrics: Metrics; extras: MechResult['extras'] }
@@ -55,7 +56,7 @@ export function pitcherStatus(rows: MRow[], today: string): PitcherStatus | null
     if (fresh.length) needs.push({ kind: 'flag', text: `New flag: ${fresh.join(', ')}` })
   }
 
-  return { athleteId: lastRow.athlete_id, last: dayOf(lastRow.created_at), due, daysLeft, days: pts.length, focus: lastRow.bucket, needs }
+  return { athleteId: lastRow.athlete_id, last: dayOf(lastRow.created_at), due, daysLeft, days: pts.length, focus: focusOf({ metrics: lastRow.metrics || {}, extras: lastRow.extras || {} } as MechResult).bucket, needs }
 }
 
 /** All checks → status per pitcher */
