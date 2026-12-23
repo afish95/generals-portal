@@ -8,6 +8,7 @@ import { useCohorts, type CPlayer } from '@/components/stats/training/useCohorts
 import CombineReport, { ScoreKey, scoreInk, span } from './CombineReport'
 import ScheduleList from './ScheduleList'
 import ScoreEntry from './ScoreEntry'
+import TestGuide from './TestGuide'
 import { COMBINE_COLS, applyScore, keyOf, loadResults, loadScores, useSafeReads, writeScore, type Combine } from './useCombine'
 import { CATS, SCORED, TEST, TESTS, bestRows, buildReport, draftSchedule, fmtValue, prettyDay, type Best, type Day, type Raw, type Score, type TestKey } from '@/lib/combine'
 
@@ -242,8 +243,8 @@ function Station({ test, setTest, players, byKey, onDay, last, save }: { test: T
         ))}
       </section>
       <section className="bg-white rounded-3xl border border-slate-200/90 px-4 py-3 shadow-xs">
-        <div className="flex items-baseline gap-2">
-          <h3 className="flex-1 text-base font-black text-slate-900">{t.name}</h3>
+        <div className="flex items-center gap-2">
+          <h3 className="flex-1 flex items-center gap-0.5 text-base font-black text-slate-900">{t.name}<TestGuide key={test} test={test} /></h3>
           <span className="text-xs font-extrabold text-slate-500 tabular-nums">{done(test)} of {players.length} tested</span>
         </div>
         <p className="text-xs font-semibold text-slate-500 mt-0.5">{t.how}</p>

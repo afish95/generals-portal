@@ -5,7 +5,7 @@ import { Check, CloudOff, Lock } from 'lucide-react'
 import { TEST, fmtValue, parseEntry, type Best, type Raw, type TestKey } from '@/lib/combine'
 
 /** One score box. Saves on leaving the box or tapping return, which jumps to the next one. Used by players (one line per test) and coaches (one line per player). */
-export default function ScoreEntry({ title, sub, test, row, best, last, locked, confirm, onSave }: { title: string; sub?: string | null; test: TestKey; /** the score on the chosen day */ row?: Raw; best?: Best; last?: number; /** a coach entered it, so the player can't change it */ locked?: boolean; /** coaches: confirm a score the player typed */ confirm?: () => Promise<string | null>; onSave: (v: number | null, form: boolean) => Promise<string | null> }) {
+export default function ScoreEntry({ info, title, sub, test, row, best, last, locked, confirm, onSave }: { /** the (i) button */ info?: React.ReactNode; title: string; sub?: string | null; test: TestKey; /** the score on the chosen day */ row?: Raw; best?: Best; last?: number; /** a coach entered it, so the player can't change it */ locked?: boolean; /** coaches: confirm a score the player typed */ confirm?: () => Promise<string | null>; onSave: (v: number | null, form: boolean) => Promise<string | null> }) {
   const t = TEST[test]
   const shown = row?.value == null ? '' : test === 'height' ? `${Math.floor(row.value / 12)}-${+(row.value % 12).toFixed(1)}` : String(row.value)
   const [text, setText] = useState<string | null>(null)
@@ -33,7 +33,7 @@ export default function ScoreEntry({ title, sub, test, row, best, last, locked, 
   return (
     <div className="py-2 flex items-center gap-2">
       <div className="flex-1 min-w-0">
-        <div className="text-sm font-extrabold text-slate-900 truncate">{title}</div>
+        <div className="flex items-center gap-0.5 text-sm font-extrabold text-slate-900"><span className="min-w-0 truncate">{title}</span>{info}</div>
         <div className={`text-[11px] font-semibold ${msg ? 'text-red-600' : 'text-slate-500'}`} role={msg ? 'alert' : undefined}>
           {msg ?? ([locked && 'Entered by a coach', confirm && 'Player entered', older].filter(Boolean).join(' · ') || sub)}
         </div>

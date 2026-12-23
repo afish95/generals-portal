@@ -10,6 +10,7 @@ import { SCORED, TEST, TESTS, CATS, bestRows, buildReport, prettyDay, type Raw, 
 import { ReportBody, span } from './CombineReport'
 import ScheduleList from './ScheduleList'
 import ScoreEntry from './ScoreEntry'
+import TestGuide from './TestGuide'
 import { COMBINE_COLS, applyScore, loadResults, loadScores, useSafeReads, writeScore, type Combine } from './useCombine'
 
 type Tab = 'enter' | 'report' | 'schedule'
@@ -101,7 +102,6 @@ export default function StrengthCombineCard({ athleteId, name }: { athleteId: st
 
 function Sheet({ combine, name, tab, setTab, live, today, mine, best, last, athleteId, save, report, onClose }: { combine: Combine; name: string; tab: Tab; setTab: (t: Tab) => void; live: boolean; today: string; mine: Raw[]; best: ReturnType<typeof bestRows>; last: Map<string, number>; athleteId: string; save: (t: TestKey, day: string, v: number | null, form: boolean) => Promise<string | null>; report: React.ReactNode; onClose: () => void }) {
   const [day, setDay] = useState(today)
-  const [how, setHow] = useState<TestKey | null>(null)
   const due = combine.schedule.find((d) => d.date === day)?.tests ?? []
   const groups = [
     ...(due.length ? [{ key: 'due', name: day === today ? "Today's Tests" : `Tests for ${prettyDay(day)}`, tests: TESTS.filter((t) => due.includes(t.key)) }] : []),
@@ -131,7 +131,7 @@ function Sheet({ combine, name, tab, setTab, live, today, mine, best, last, athl
                 <span className="flex-1 text-sm font-extrabold">Day You Tested</span>
                 <input type="date" value={day} min={combine.starts_on} max={today} onChange={(e) => e.target.value >= combine.starts_on && e.target.value <= today && setDay(e.target.value)} className="gen-field h-10 px-3 rounded-xl border border-slate-300 text-base font-bold" />
               </label>
-              <p className="text-xs font-semibold text-slate-500 mt-2">Log only clean reps with a partner or coach watching. New to a lift? Tap Form instead of going heavy. Skip anything that hurts and tell a coach.</p>
+              <p className="text-xs font-semibold text-slate-500 mt-2">Log only clean reps with a partner or coach watching. New to a lift? Tap Form instead of going heavy. Tap the i for how to do each test. Skip anything that hurts and tell a coach.</p>
             </section>
             {groups.map((g) => (
               <section key={g.key} className={`bg-white rounded-3xl border px-4 py-3 shadow-xs ${g.key === 'due' ? 'border-[#1746b8]' : 'border-slate-200/90'}`}>
@@ -141,8 +141,8 @@ function Sheet({ combine, name, tab, setTab, live, today, mine, best, last, athl
                     const row = mine.find((r) => r.test === t.key && r.tested_on === day)
                     return (
                       <li key={`${t.key}-${day}`}>
-                        <ScoreEntry title={t.name} test={t.key} row={row} best={best.find((r) => r.test === t.key)} last={last.get(t.key)} locked={!!row?.entered_by && row.entered_by !== athleteId} onSave={(v, f) => save(t.key, day, v, f)} />
-                        {g.key === 'due' || how === t.key ? <p className="pb-2.5 -mt-1 text-xs font-semibold text-slate-600">{t.how}</p> : <button type="button" onClick={() => setHow(t.key)} className="pb-2.5 -mt-1 block text-[11px] font-extrabold text-[#1746b8] cursor-pointer">How to Test</button>}
+                        <ScoreEntry info={<TestGuide test={t.key} best={best.find((r) => r.test === t.key)?.value} />} title={t.name} test={t.key} row={row} best={best.find((r) => r.test === t.key)} last={last.get(t.key)} locked={!!row?.entered_by && row.entered_by !== athleteId} onSave={(v, f) => save(t.key, day, v, f)} />
+                        {g.key === 'due' && <p className="pb-2.5 -mt-1 text-xs font-semibold text-slate-600">{t.how}</p>}
                       </li>
                     )
                   })}
