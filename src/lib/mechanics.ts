@@ -27,6 +27,9 @@ export type MetricDef = {
   importance: Importance
   camera: 'side' | 'front'
 }
+/** Checks saved before this used hip speed and a longer stride (PR #255), so nothing in the app reads them (Coach, Dec 22 2026) */
+export const MECH_SINCE = '2026-12-23T04:52:00Z'
+
 /** Side bend isn't here on purpose (Coach, Dec 22 2026): the same pitch read 5 to 18 degrees at layback, so it's shown as a
  * checkpoint (CHECKS) and never counts toward velo, scores, the ceiling or a plan. */
 /** Graded by Driveline (mph). Torso Rotation and Counter Rot are flags only: a phone can't measure turning reliably (Tread doc, Dec 21). */
@@ -766,7 +769,7 @@ export type MechResult = {
   height_in: number
   throws: 'R' | 'L'
   metrics: Metrics
-  extras: { pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; stride_dir?: number; pelvis_tilt?: number; forearm?: number; hand_above?: boolean; foot_flat?: boolean; tilt_pkh?: number; tilt_br?: number; knee_fp?: number; missing?: Partial<Record<Bucket, string>>; velo?: number; pitch_type?: PitchType; quality?: Quality; cal?: Partial<Record<MetricKey, number>>; raw?: Record<string, number | null> }
+  extras: { pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; stride_dir?: number; pelvis_tilt?: number; forearm?: number; hand_above?: boolean; foot_flat?: boolean; tilt_pkh?: number; tilt_br?: number; knee_fp?: number; missing?: Partial<Record<Bucket, string>>; velo?: number; pitch_type?: PitchType; quality?: Quality; raw?: Record<string, number | null> }
   /** names picked when it was saved; the report rebuilds the full plan from the numbers (mechPlan.ts) */
   drills: { name: string; score: number }[]
   skeleton?: { side?: SavedClip; front?: SavedClip }

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { CloseX } from '@/components/ui'
 import { createClient } from '@/lib/supabase'
-import { unpackClip, type MechResult } from '@/lib/mechanics'
+import { MECH_SINCE, unpackClip, type MechResult } from '@/lib/mechanics'
 import MechReport from './MechReport'
 import MechReplay from './MechReplay'
 import MechProgress from './MechProgress'
@@ -24,6 +24,7 @@ export default function MechViewer({ athleteId, athleteName, initialId, onClose 
       .from('mechanics_checks')
       .select('id, created_at, height_in, throws, bucket, ceiling_mph, metrics, extras, drills')
       .eq('athlete_id', athleteId)
+      .gte('created_at', MECH_SINCE)
       .order('created_at', { ascending: false })
       .limit(20)
       .then(({ data }) => {
