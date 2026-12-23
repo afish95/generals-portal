@@ -180,6 +180,8 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
   const hold = useRef(false)
   // bring the previews into view once per pick
   const shown = useRef('')
+  // real seconds, once the Slo-Mo question is answered: one pitch in Slo-Mo is 10+ s of video but only 1-3 s of real time
+  const tooLong = !ask && !opening && [side, front].some((l) => l && l.video.duration * l.timeScale > 8)
   const picked = [side, front].map((l) => l?.url ?? '').sort().join('|')
   const place = (view: 'side' | 'front', l: Loaded) => {
     const old = cur.current[view]
@@ -212,7 +214,6 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     setOpening(true)
     try {
       const l = await open(file)
-      if (l.video.duration > 8) setErr('Long clip: trim it to one pitch in Photos for a faster, better read.')
       l.at = cur.current[view]?.at
       place(view, l)
       if (l.fps && l.fps < 90) queue.current.push({ view, l })
@@ -250,7 +251,6 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
       if (s) place('side', s)
       if (f) place('front', f)
       for (const [view, l] of [['side', s], ['front', f]] as const) if (l && l.fps && l.fps < 90) queue.current.push({ view, l })
-      if ([s, f].some((l) => l && l.video.duration > 8)) setErr('Long clip: trim it to one pitch in Photos for a faster, better read.')
       const { side: cs, front: cf } = cur.current
       if (cs && cf) next()
       else if (queue.current.length) next()
@@ -655,6 +655,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
                       .sort((x, y) => x.at - y.at)}
                     onPick={swap}
                   />
+                  {tooLong && <p className="-mt-1 mb-3 px-1 text-[13px] font-medium text-amber-800">Long clip. Trim it to one pitch in Photos for a faster, better read.</p>}
                 </div>
               )}
               {side && front && (
