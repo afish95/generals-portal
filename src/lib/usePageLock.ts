@@ -48,6 +48,11 @@ export function usePageLock(ref: RefObject<HTMLElement | null>, { hideApp = true
       : []
     hidden.forEach((c) => (c.style.visibility = 'hidden'))
 
+    // iPhones can leave a thin strip uncovered at the bottom: paint it the page's own color, so nothing else shows there
+    const root = document.documentElement
+    const was = [root.style.backgroundColor, body.style.backgroundColor]
+    if (hideApp) root.style.backgroundColor = body.style.backgroundColor = getComputedStyle(el).backgroundColor
+
     const timers: number[] = []
     // the slide settles over the keyboard animation, so check a few times
     const settleSoon = () => [0, 120, 350, 700, 1200].forEach((ms) => timers.push(window.setTimeout(settleScreen, ms)))
@@ -93,6 +98,7 @@ export function usePageLock(ref: RefObject<HTMLElement | null>, { hideApp = true
       document.removeEventListener('visibilitychange', settleSoon)
       timers.forEach(clearTimeout)
       hidden.forEach((c) => (c.style.visibility = ''))
+      if (hideApp) [root.style.backgroundColor, body.style.backgroundColor] = was
       if (--open === 0) {
         body.style.cssText = savedCss
         document.documentElement.style.removeProperty('--vvt')

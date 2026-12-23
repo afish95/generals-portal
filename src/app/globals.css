@@ -31,6 +31,20 @@ body {
   bottom: calc(-1 * var(--vvt, 0px)) !important;
 }
 
+/* iPhones can end a full-screen page a little above the bottom of the screen, so the page under it shows in a strip there.
+   A solid shadow below each one covers that strip in its own color. (Always off screen everywhere else.) */
+.fixed.inset-0 {
+  box-shadow: 0 160px 0 0 var(--under, transparent);
+}
+.fixed.inset-0.bg-\[\#f3f5f9\] { --under: #f3f5f9; }
+.fixed.inset-0.bg-\[\#f2f2f7\] { --under: #f2f2f7; }
+.fixed.inset-0.bg-\[\#eef2f7\] { --under: #eef2f7; }
+.fixed.inset-0.bg-\[\#D9DADB\] { --under: #d9dadb; }
+.fixed.inset-0.bg-\[\#0b1020\] { --under: #0b1020; }
+.fixed.inset-0.bg-\[\#0b1c4d\] { --under: #0b1c4d; }
+.fixed.inset-0.bg-slate-100 { --under: var(--color-slate-100, #f1f5f9); }
+.fixed.inset-0.bg-black { --under: #000; }
+
 /* Keep fixed bars pinned to the screen on iOS while scrolling */
 .gen-pinned {
   transform: translate3d(0, 0, 0);
