@@ -58,7 +58,7 @@ export function ReportCard({ page = false, ...p }: ReportProps & { page?: boolea
     .flatMap((r) => {
       const retest = r.first_on != null && r.first_on !== r.tested_on
       const from = retest ? r.first_value : p.last?.get(r.test)
-      return r.value != null && from != null ? [{ r, from, since: retest ? `since ${day(r.first_on!)}` : 'since last combine', g: gainOf(r.test, from, r.value, r.size) }] : []
+      return r.value != null && from != null ? [{ r, from, since: retest ? `since ${day(r.first_on!)}` : page ? 'since last' : 'since last combine', g: gainOf(r.test, from, r.value, r.size) }] : []
     })
   const big = gains.filter((x) => x.g.d > 0).sort((a, b) => b.g.pct - a.g.pct)[0]
   const [first, worst] = [tested[0], tested.length > 1 ? tested[tested.length - 1] : undefined]
@@ -284,7 +284,7 @@ function PeakPower({ rep, page, jumped }: { rep: Report; page: boolean; jumped: 
       <ul className={page ? 'mt-0.5 leading-[1.3]' : 'mt-2 space-y-1'}>
         {POWER_TIERS.map((t, i) => (
           <li key={t.label} className={`flex items-center gap-2 text-[11px] font-extrabold tabular-nums ${i === at ? 'text-[#1746b8]' : 'text-slate-500'}`}>
-            <span className="w-[5.2rem] shrink-0">{t.label} W</span>
+            <span className="w-[5.6rem] shrink-0 whitespace-nowrap">{t.label} W</span>
             <span className="flex-1 h-2 rounded-full bg-slate-200 overflow-hidden"><span className={`block h-full rounded-full ${i === at ? 'bg-[#1746b8]' : 'bg-slate-400'}`} style={{ width: `${t.mph}%` }} /></span>
             <span className="w-14 text-right">{t.mph} mph</span>
           </li>
@@ -302,7 +302,7 @@ function PeakPower({ rep, page, jumped }: { rep: Report; page: boolean; jumped: 
 function Line({ pts, color, page, empty }: { pts?: Pt[]; color: string; page: boolean; empty: string }) {
   if (!pts) return <div className="h-20" />
   if (!pts.length) return <Empty>{empty}</Empty>
-  const [W, H] = [340, page ? 74 : 130]
+  const [W, H] = [340, page ? 68 : 130]
   const v = pts.map((x) => x.v)
   const [lo, hi] = [Math.min(...v), Math.max(...v)]
   const x = (i: number) => (pts.length === 1 ? W / 2 : 26 + (i * (W - 52)) / (pts.length - 1))
