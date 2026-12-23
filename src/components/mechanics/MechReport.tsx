@@ -690,7 +690,7 @@ function DrillPlan({ fixes, lib, onClose }: { fixes: Fix[]; lib: Map<DrillKey, L
   const gated = all.some((s) => s.card.hip)
   const steps = hip === 'tight' ? all.filter((s) => !s.card.hip).map((s, i) => ({ ...s, step: i === 0 ? 'Main Drill' : s.step })) : all
   return (
-    <div className="fixed inset-0 z-[85] bg-black/50 flex items-end justify-center" onClick={onClose}>
+    <div className="gen-page fixed inset-0 z-[85] bg-black/50 flex items-end justify-center" onClick={onClose}>
       <div className="w-full max-w-lg max-h-[92vh] overflow-y-auto overscroll-contain bg-[#f2f2f7] text-slate-900 rounded-t-3xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Your Drill Plan">
         <div className="sticky top-0 z-10 bg-[#f2f2f7]/95 backdrop-blur px-4 pt-3 pb-2">
           <div className="mx-auto w-10 h-1.5 rounded-full bg-slate-300 mb-2" />

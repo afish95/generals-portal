@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useRef } from 'react'
+import { usePageLock } from '@/lib/usePageLock'
 import { createPortal } from 'react-dom'
 import { CloseX } from '@/components/ui'
 import { createClient } from '@/lib/supabase'
@@ -33,12 +34,12 @@ export default function MechViewer({ athleteId, athleteName, initialId, onClose 
         setList(rows)
         setId((cur) => cur ?? rows[0]?.id ?? null)
       })
-    document.body.style.overflow = 'hidden'
     return () => {
       off = true
-      document.body.style.overflow = ''
     }
   }, [athleteId])
+  const page = useRef<HTMLDivElement>(null)
+  usePageLock(page)
 
   // Skeletons are the heavy part: load only the one being looked at
   const [skel, setSkel] = useState<Record<number, SavedCheck['skeleton'] | null>>({})
@@ -57,8 +58,8 @@ export default function MechViewer({ athleteId, athleteName, initialId, onClose 
   const back = useMemo(() => (cur?.skeleton?.front ? { clip: unpackClip(cur.skeleton.front), ev: cur.skeleton.front.ev } : undefined), [cur?.skeleton])
 
   return createPortal(
-    <div className="fixed inset-0 z-[70] overflow-y-auto overscroll-contain bg-slate-100 text-slate-900">
-      <div className="bg-[#1746b8] text-white flex items-center gap-2 px-4 pb-1" style={{ paddingTop: 'max(12px, env(safe-area-inset-top))' }}>
+    <div ref={page} className="gen-page fixed inset-0 z-[70] overflow-y-auto overscroll-contain bg-slate-100 text-slate-900">
+      <div className="sticky top-0 z-30 bg-[#1746b8] text-white flex items-center gap-2 px-4 pb-1" style={{ paddingTop: 'max(12px, env(safe-area-inset-top))' }}>
         <div className="flex-1 flex gap-1.5 overflow-x-auto py-1">
           {(list || []).map((c) => (
             <button key={c.id} type="button" onClick={() => setId(c.id)} className={`shrink-0 px-3 h-8 rounded-full text-xs font-black cursor-pointer ${c.id === id ? 'bg-white text-[#1746b8]' : 'bg-white/15'}`}>

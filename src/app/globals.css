@@ -25,6 +25,12 @@ body {
   overscroll-behavior-y: none;
 }
 
+/* Full-screen pages: if iOS leaves the screen slid up after the keyboard closes, sit over the slide (src/lib/usePageLock.ts) */
+.gen-page {
+  top: var(--vvt, 0px) !important;
+  bottom: calc(-1 * var(--vvt, 0px)) !important;
+}
+
 /* Keep fixed bars pinned to the screen on iOS while scrolling */
 .gen-pinned {
   transform: translate3d(0, 0, 0);

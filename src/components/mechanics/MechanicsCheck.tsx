@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { usePageLock } from '@/lib/usePageLock'
 import { createPortal } from 'react-dom'
 import { ChevronLeft, ChevronRight, Lock, Undo2, Upload } from 'lucide-react'
 import { CloseX } from '@/components/ui'
@@ -147,11 +148,8 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
       }
     } catch {}
     loadPose().catch(() => {})
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.body.style.overflow = ''
-    }
   }, [key])
+  usePageLock(page)
   useEffect(() => {
     try {
       localStorage.setItem(key, JSON.stringify({ ft, inch, throws }))
@@ -480,7 +478,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
       </button>
     ) : null
   const header = (eyebrow: string, title: string, dark = false) => (
-    <div className="flex items-center px-4 pb-2" style={{ paddingTop: 'max(16px, env(safe-area-inset-top))' }}>
+    <div className={`sticky top-0 z-30 flex items-center px-4 pb-2 ${dark ? 'bg-[#0b1020]' : 'bg-slate-100'}`} style={{ paddingTop: 'max(16px, env(safe-area-inset-top))' }}>
       {backBtn(dark)}
       <div className="flex-1">
         {eyebrow && <div className={`text-[11px] font-extrabold tracking-wider ${dark ? 'text-blue-300' : 'text-[#1746b8]'}`}>{eyebrow}</div>}
@@ -493,7 +491,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
   let body: React.ReactNode = null
   const iosTop = (eyebrow: string, title: string, sub: string) => (
     <>
-      <div className="flex items-center justify-between px-4" style={{ paddingTop: 'max(14px, env(safe-area-inset-top))' }}>
+      <div className="sticky top-0 z-30 bg-[#f2f2f7] flex items-center justify-between px-4 pb-1" style={{ paddingTop: 'max(14px, env(safe-area-inset-top))' }}>
         <span className="flex items-center">
           {backBtn()}
           <span className="text-[13px] font-semibold text-[#8e8e93]">{eyebrow}</span>
@@ -759,7 +757,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
   else if ((step === 'report' || step === 'replay') && result)
     body = (
       <div className="min-h-full bg-slate-100 text-slate-900">
-        <div className="bg-[#1746b8] text-white flex items-center px-4" style={{ paddingTop: 'max(12px, env(safe-area-inset-top))' }}>
+        <div className="sticky top-0 z-30 bg-[#1746b8] text-white flex items-center px-4 pb-1" style={{ paddingTop: 'max(12px, env(safe-area-inset-top))' }}>
           {backBtn(true)}
           <div className="flex-1" />
           <CloseX onClick={requestClose} tone="dark" />
@@ -782,7 +780,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     )
 
   return createPortal(
-    <div ref={page} className="fixed inset-0 z-[70] overflow-y-auto overscroll-contain bg-slate-100">
+    <div ref={page} className="gen-page fixed inset-0 z-[70] overflow-y-auto overscroll-contain bg-slate-100">
       {body}
       {confirmX && (
         <div className="fixed inset-0 z-[95] bg-black/50 flex items-center justify-center p-8" role="alertdialog" aria-modal="true" aria-labelledby="mech-x-title">

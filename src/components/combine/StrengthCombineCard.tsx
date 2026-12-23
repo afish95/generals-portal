@@ -1,7 +1,8 @@
 'use client'
 
 import { slideTab } from '@/lib/tabSlide'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react'
+import { usePageLock } from '@/lib/usePageLock'
 import { createPortal } from 'react-dom'
 import { createClient } from '@/lib/supabase'
 import { localDate } from '@/lib/training'
@@ -105,6 +106,8 @@ export default function StrengthCombineCard({ athleteId, name, grad, position, d
 }
 
 function Sheet({ demoBoard, combine, name, tab, setTab, live, today, mine, best, last, athleteId, save, report, onClose }: { demoBoard?: BoardRow[]; combine: Combine; name: string; tab: Tab; setTab: (t: Tab) => void; live: boolean; today: string; mine: Raw[]; best: ReturnType<typeof bestRows>; last: Map<string, number>; athleteId: string; save: (t: TestKey, day: string, v: number | null, form: boolean) => Promise<string | null>; report: React.ReactNode; onClose: () => void }) {
+  const page = useRef<HTMLDivElement>(null)
+  usePageLock(page)
   const [day, setDay] = useState(today)
   const [boardDb, setBoard] = useState<BoardRow[] | null>(null)
   const board = demoBoard ?? boardDb
@@ -115,7 +118,7 @@ function Sheet({ demoBoard, combine, name, tab, setTab, live, today, mine, best,
     ...[{ key: 'body', name: 'Size' }, ...CATS].map((g) => ({ key: g.key, name: g.name, tests: TESTS.filter((t) => t.cat === g.key) })),
   ].filter((g) => g.tests.length)
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label={`${name} ${combine.name}`} className="fixed inset-0 z-[70] overflow-y-auto overscroll-contain bg-slate-100 text-slate-900">
+    <div ref={page} role="dialog" aria-modal="true" aria-label={`${name} ${combine.name}`} className="gen-page fixed inset-0 z-[70] overflow-y-auto overscroll-contain bg-slate-100 text-slate-900">
       <div className="max-w-xl mx-auto px-4 pb-[calc(env(safe-area-inset-bottom)+24px)]">
         <div className="sticky top-0 z-10 bg-slate-100 pt-[calc(env(safe-area-inset-top)+12px)] pb-3 space-y-3">
           <div className="flex items-center gap-2">
