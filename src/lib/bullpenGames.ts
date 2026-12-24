@@ -178,8 +178,8 @@ export function putSpot(type: string, hand: 'R' | 'L', i: number, seed: number):
   if (c === 'SL' || c === 'SW') return { x: g * 10, y: -12, say: 'Low, Glove Side' }
   if (c === 'CH' || c === 'SPL') return { x: -g * 6, y: -14, say: 'Low, Arm Side' }
   if (c === 'SI') return { x: -g * 8, y: -10, say: 'Low, Arm Side' }
-  if (c === 'CT') return { x: g * 9, y: -4, say: 'Off the Glove-Side Edge' }
-  return draw(seed + 99, i) < 0.5 ? { x: 0, y: 14, say: 'Up, Above the Zone' } : { x: g * 8, y: -10, say: 'Low, Glove-Side Corner' }
+  if (c === 'CT') return { x: g * 9, y: -4, say: 'Off Glove Edge' }
+  return draw(seed + 99, i) < 0.5 ? { x: 0, y: 14, say: 'Above the Zone' } : { x: g * 8, y: -10, say: 'Low Glove Corner' }
 }
 
 // ---------- Bullpen Golf ----------

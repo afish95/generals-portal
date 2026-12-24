@@ -21,6 +21,7 @@ import {
   summarize,
   type ZPitch,
 } from '@/lib/bullpen'
+import PitchLine from './PitchLine'
 import ZoneCanvas from './ZoneCanvas'
 import { ZONE_SCRIPTS } from './zoneScripts'
 import BullpenReport, { PitchLog } from './BullpenReport'
@@ -351,7 +352,7 @@ export default function IntendedZonesBullpen({
   const remaining = limit == null ? null : Math.max(0, limit - pitches.length)
   const done = limit != null && pitches.length >= limit
   const preview = target && landed ? makePitch(0, type, target, landed, null) : null
-  const hint = !target ? (prompt ? `Tap your target · ${prompt.target}` : 'Tap to place your target') : !landed ? 'Now tap where the pitch landed' : null
+  const hint = !target ? 'Tap to place your target' : !landed ? 'Now tap where the pitch landed' : null
 
   return (
     <div className="gen-play space-y-2">
@@ -386,16 +387,20 @@ export default function IntendedZonesBullpen({
         </div>
       </div>
 
-      <div className="flex items-center gap-2">
-        <div className="flex-1 min-w-0 flex gap-1.5 overflow-x-auto no-scrollbar">
-          {[...new Set([...sessionTypes, type])].map((c) => (
-            <button key={c} type="button" onClick={() => setType(c)} className={`shrink-0 h-9 px-3 rounded-xl text-xs font-extrabold border cursor-pointer ${type === c ? 'text-white border-transparent' : 'bg-white text-slate-700 border-slate-200'}`} style={type === c ? { background: pitchColor(c) } : undefined}>
-              {pitchName(c)}
-            </button>
-          ))}
+      {prompt ? (
+        <PitchLine type={type} onType={setType} text={prompt.target.replace(/ \(Zone \d+\)$/, '')} velo={velo} onVelo={setVelo} />
+      ) : (
+        <div className="flex items-center gap-2">
+          <div className="flex-1 min-w-0 flex gap-1.5 overflow-x-auto no-scrollbar">
+            {[...new Set([...sessionTypes, type])].map((c) => (
+              <button key={c} type="button" onClick={() => setType(c)} className={`shrink-0 h-9 px-3 rounded-xl text-xs font-extrabold border cursor-pointer ${type === c ? 'text-white border-transparent' : 'bg-white text-slate-700 border-slate-200'}`} style={type === c ? { background: pitchColor(c) } : undefined}>
+                {pitchName(c)}
+              </button>
+            ))}
+          </div>
+          <input inputMode="decimal" value={velo} onChange={(e) => setVelo(e.target.value.replace(/[^\d.]/g, '').slice(0, 5))} placeholder="Velo" aria-label="Velo (mph)" className="w-[72px] h-9 px-2 rounded-xl border border-slate-300 text-sm font-bold text-center shrink-0" />
         </div>
-        <input inputMode="decimal" value={velo} onChange={(e) => setVelo(e.target.value.replace(/[^\d.]/g, '').slice(0, 5))} placeholder="Velo" aria-label="Velo (mph)" className="w-[72px] h-9 px-2 rounded-xl border border-slate-300 text-sm font-bold text-center shrink-0" />
-      </div>
+      )}
 
       {error && <p className="text-xs font-bold text-red-600 text-center">{error}</p>}
       {done && <div className="rounded-xl bg-emerald-600 text-white text-xs font-extrabold text-center py-1.5">Pitch count reached · tap End Session for your report</div>}
