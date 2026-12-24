@@ -24,6 +24,8 @@ import {
   stretchClock,
   torsoLean,
   footAndNose,
+  stillClip,
+  mixUp,
   frontMetrics,
   offFrame,
   ki,
@@ -311,6 +313,12 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     }
     // Settle the clock, clean the tracks, find the moments and line up the two phones
     const r = prepareClips({ side: sa.clip, front: fa.clip }, sides(throws), { side: s.timeScale, front: f.timeScale }, { side: !!s.auto, front: !!f.auto })
+    const mix = mixUp({ side: r.clips.side, front: r.clips.front }, sides(throws))
+    if (mix) {
+      setErr(mix === 'swapped' ? 'These videos look swapped. Swap the angles below, then read them again.' : `He looks like a ${throws === 'R' ? 'lefty' : 'righty'} in this video. Go back and check Throws, or check you picked the right pitcher.`)
+      setStep('front')
+      return
+    }
     if (!r.sure) {
       // the timing doesn't clearly fit one speed: this is the only time we ask
       queue.current = f.auto ? [{ view: 'front', l: f }] : []
@@ -344,6 +352,9 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
   function quickCheck(c: { side: Clip; front: Clip }, e: { side: Events; front: Events }): Warn[] {
     const w: Warn[] = []
     const t = timing(c, e)
+    const S = c.side.frames
+    if (S[e.side.pkh] && S[e.side.pkh].t - S[0].t < 0.12) w.push({ text: 'The side video starts at leg lift. Start it while he’s still set, or body speed and stride can be off.', mark: 0 })
+    if (e.side.br >= S.length - 2) w.push({ text: 'The side video ends at release. Keep filming through the follow-through.', mark: 2 })
     if (t && t.fp_br < FP_BR_MIN) w.push({ text: `Foot Plant → Ball Release reads ${t.fp_br.toFixed(2)} s. Most pitchers are about 0.15 s. Check the FP and BR marks.`, mark: 2 })
     if (t && t.pkh_br < PKH_BR_MIN) w.push({ text: `Leg lift → release reads ${t.pkh_br.toFixed(2)} s. Normal is 0.67–0.83 s. Check the PKH mark.`, mark: 0 })
     if (t && !w.length && slowness(c.side) < 1 && t.pkh_fp / Math.max(0.01, t.fp_br) < 1.8) w.push({ text: 'Leg lift → foot plant reads too short next to foot plant → release. The slow part of the video probably starts after leg lift. In Photos, tap Edit and drag it to cover the whole pitch.', mark: 0 })
@@ -369,8 +380,8 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     const slowFixed = clock !== 1 && !usual240 && !side?.auto
     // solved again here, in case a mark moved after the corners were set
     const home = c.side.frames[e.side.fp]
-    const fit = slab && slab !== 'none' ? fitRubber({ corners: slab.corners, ...footAndNose(c.side, e.side), heightIn, W: c.side.width, H: c.side.height, flip: home.p[sd.lead.an].x < home.p[sd.back.an].x }) : null
-    const so = sideMetrics(c.side, e.side, sd, heightIn, fit)
+    const fit = slab && slab !== 'none' ? fitRubber({ corners: slab.corners, ...footAndNose(stillClip(c.side, slab.frame), e.side), heightIn, W: c.side.width, H: c.side.height, flip: home.p[sd.lead.an].x < home.p[sd.back.an].x }) : null
+    const so = sideMetrics(c.side, e.side, sd, heightIn, fit, slab && slab !== 'none' ? slab.frame : undefined)
     const spot = fit && strideOnMound(fit, c.side, e.side, sd, heightIn) != null ? { home: Math.round(fit.phone.x / 0.03048) / 10, away: Math.round(fit.phone.z / 0.03048) / 10, lens: fit.lens } : undefined
     // Only foot plant is marked on Phone #2. Release and layback there come from Phone #1's timing
     // (same delivery, lined up on foot plant), not from guessing the fastest wrist from behind.
@@ -392,7 +403,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
       return isFinite(v) ? v : 0
     }
     const fo = frontMetrics(c.front, eFront, sd, heightIn, throws, 'back', tiltAt)
-    // An impossible elbow at foot plant means the Phone #2 foot plant mark (or the person tracked) is wrong.
+    // (Behind view only checks itself here; the graded elbow comes from Phone #1.) An impossible elbow at foot plant means the Phone #2 foot plant mark (or the person tracked) is wrong.
     // Everything else timed from that mark is wrong too, so side bend is left out instead of graded.
     // Timing faster than any real delivery squeezes time and doubles every speed: leave speeds out
     const timingBad = (so.fp_br != null && so.fp_br < FP_BR_MIN) || (so.pkh_br != null && so.pkh_br < PKH_BR_MIN)
@@ -408,7 +419,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
       cog_pkh: timingBad ? undefined : ok(so.cog_pkh, -0.5, 1.2),
       torso_rot_fp: ok(fo.torso_rot_fp, -70, 90),
       counter_rot: ok(fo.counter_rot, -90, 0),
-      shoulder_abd_fp: ok(fo.shoulder_abd_fp, 20, 170),
+      shoulder_abd_fp: ok(so.shoulder_abd_fp, 20, 170),
     }
     const r: MechResult = {
       height_in: heightIn,
@@ -434,13 +445,13 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
         pitch_type: pitch,
         rubber: spot,
         quality: gradeCheck(metrics, c, { side: e.side, front: eFront }, slowFixed),
-        raw: { cog_velo: so.cog_velo ?? null, shoulder_abd_fp: fo.shoulder_abd_fp ?? null, stride: so.stride ?? null, knee_ext: so.knee_ext ?? null, torso_tilt_fp: so.torso_tilt_fp ?? null, side_bend_fp: fo.side_bend_fp ?? null, pkh_br: so.pkh_br ?? null },
+        raw: { cog_velo: so.cog_velo ?? null, shoulder_abd_fp: so.shoulder_abd_fp ?? null, stride: so.stride ?? null, knee_ext: so.knee_ext ?? null, torso_tilt_fp: so.torso_tilt_fp ?? null, side_bend_fp: fo.side_bend_fp ?? null, pkh_br: so.pkh_br ?? null },
         missing: {
           ...(metrics.cog_velo == null && {
             CoG: timingBad ? `Timing read too fast for a real delivery (leg lift → release ${so.pkh_br?.toFixed(2) ?? '–'} s, foot plant → release ${so.fp_br?.toFixed(2) ?? '–'} s), so body speed was left out. Check the PKH, FP and BR marks, and in Photos make sure the slow part covers the whole pitch.` : so.cog_velo == null ? 'His body wasn’t tracked from leg lift to foot plant in Phone Location #1.' : `Body speed read ${so.cog_velo.toFixed(1)} m/s, which isn’t possible. ${so.pkh_br != null && so.pkh_br < 0.4 ? 'The timing reads too fast: check the marks.' : 'Check the Peak Knee Height and Foot Plant marks, and that his hips stay in view on Phone Location #1.'}`,
           }),
           ...(metrics.shoulder_abd_fp == null && {
-            'Arm Action': fo.shoulder_abd_fp == null ? 'His throwing elbow wasn’t found at foot plant in Phone Location #2.' : `Elbow angle read ${Math.round(fo.shoulder_abd_fp)}°, which isn’t possible. Check the foot plant mark in Phone Location #2. Side bend was left out too, since it’s timed from the same mark.`,
+            'Arm Action': so.shoulder_abd_fp == null ? 'His throwing elbow wasn’t found at foot plant in Phone Location #1.' : `Elbow angle read ${Math.round(so.shoulder_abd_fp)}°, which isn’t possible. Check his elbow and shoulder dots at Foot Plant.`,
           }),
           ...(metrics.torso_tilt_fp == null && metrics.torso_tilt_mer == null && { Posture: 'His shoulders and hips weren’t clear at foot plant.' }),
           ...(metrics.stride == null && metrics.knee_ext == null && { Block: 'His front leg wasn’t clear at foot plant and release in Phone Location #1.' }),
@@ -603,7 +614,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
               <Row title="Distance" value="13 ft from the mound’s center line" />
               <Row title="Spot" value="3 ft toward home from the rubber" />
               <Row title="Hold" value="Sideways, hip high (about 3.5 ft)" />
-              <Row title="Zoom" value="1× · 0.5× only if space is tight" />
+              <Row title="Zoom" value="1× · 0.5× from 8 ft or more if space is tight" />
             </Group>
             <Foot>Keep teammates out of the shot. Use a tripod or lean the phone on something so it doesn't move. Example: set faded over foot plant{throws === 'L' ? ', righty shown' : ''}.</Foot>
           </>
@@ -802,7 +813,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
             ev={ev.side}
             throws={throws}
             heightIn={heightIn}
-            onMound={result.extras.rubber ? { stride: result.metrics.stride, speed: result.metrics.cog_velo } : undefined}
+            onMound={result.extras.rubber ? { stride: result.metrics.stride, speed: result.metrics.cog_velo, tilts: { fp: result.metrics.torso_tilt_fp, mer: result.metrics.torso_tilt_mer, br: result.extras.tilt_br } } : undefined}
             tilts={{ pkh: result.extras.tilt_pkh, fp: result.metrics.torso_tilt_fp, br: result.extras.tilt_br }}
             front={{ clip: clips.front, ev: ev.front }}
             videos={{ side: side ? { video: side.video, clip: clips.side, ev: ev.side } : undefined, front: front ? { video: front.video, clip: clips.front, ev: ev.front } : undefined }}

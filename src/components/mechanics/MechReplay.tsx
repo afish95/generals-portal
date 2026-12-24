@@ -6,7 +6,7 @@ import { ChevronLeft, ChevronRight, Pause, Play, RotateCw } from 'lucide-react'
 import { CloseX } from '@/components/ui'
 import { usePageLock } from '@/lib/usePageLock'
 import { paintMoment } from '@/lib/pose'
-import { BUCKETS, KEY_LEGEND, angle, armSlotAt, bodySizePx, cleanAndFilterClip, comX, hipMid, ki, merIndex, rubberPoint, shMid, sides, steady, strideAt, torsoLean, type Clip, type Events } from '@/lib/mechanics'
+import { BUCKETS, KEY_LEGEND, angle, armSlotAt, bodySizePx, cleanAndFilterClip, comX, elbowHeight, hipMid, kneeAt, ki, merIndex, rubberPoint, shMid, sides, steady, strideAt, torsoLean, type Clip, type Events } from '@/lib/mechanics'
 import { buildScene, type Scene, type V3 } from '@/lib/mechScene'
 
 const COL = Object.fromEntries(BUCKETS.map((b) => [b.name, b.color])) as Record<string, string>
@@ -25,7 +25,7 @@ const CARDS: { key: Card; name: string; cam: 'side' | 'front'; avg: string }[] =
   { key: 'side', name: 'Torso Side Bend', cam: 'front', avg: 'FP −2° · Layback 23°' },
   { key: 'knee', name: 'Front Knee', cam: 'side', avg: 'Straightens 10° FP → BR' },
   { key: 'stride', name: 'Stride', cam: 'side', avg: '78% of height' },
-  { key: 'elbow', name: 'Elbow Height', cam: 'front', avg: 'FP 84°' },
+  { key: 'elbow', name: 'Elbow Height', cam: 'side', avg: 'FP 84°' },
   { key: 'slot', name: 'Arm Slot', cam: 'front', avg: '' },
   { key: 'hips', name: 'Body Speed', cam: 'side', avg: 'PKH 0.33 · Max 2.72 m/s' },
 ]
@@ -50,7 +50,7 @@ export default function MechReplay({
   heightIn: number
   tilts: { pkh?: number; fp?: number; br?: number }
   /** Stride and body speed from the marked rubber: the live numbers are scaled to end on the report's */
-  onMound?: { stride?: number; speed?: number }
+  onMound?: { stride?: number; speed?: number; tilts?: { fp?: number; mer?: number; br?: number } }
   /** The real videos (only while the check is open; videos never leave the phone) */
   videos?: { side?: VidSrc; front?: VidSrc }
   /** The behind clip's skeleton (for side bend and elbow height), saved with every check */
@@ -150,10 +150,22 @@ export default function MechReplay({
     for (let q = ev.pkh; q <= ev.fp; q++) top = Math.max(top, speedAt(q) ?? 0)
     return top > 0.5 ? onMound.speed / top : 1
   })()
+  // Marked rubber: the report's tilts allow for the phone's spot, so ease the live number onto them between the key moments
+  const tiltGap = (k: number) => {
+    if (!onMound?.tilts) return 0
+    const at: [number, number][] = [[ev.pkh, 0]]
+    ;([[ev.fp, onMound.tilts.fp], [merIdx, onMound.tilts.mer], [ev.br, onMound.tilts.br]] as [number, number | undefined][]).forEach(([q, v]) => {
+      if (v != null && q > at[at.length - 1][0]) at.push([q, v - steady(F2, q, (f) => torsoLean(f, dirX))])
+    })
+    for (let i = 1; i < at.length; i++) if (k <= at[i][0]) return at[i - 1][1] + ((at[i][1] - at[i - 1][1]) * Math.max(0, k - at[i - 1][0])) / (at[i][0] - at[i - 1][0])
+    return at[at.length - 1][1]
+  }
   const val = (c: Card, k: number): number | null => {
     const f = F2[k]
     if (!f) return null
-    if (c === 'tilt') return steady(F2, k, (q) => torsoLean(q, dirX))
+    if (c === 'tilt') return steady(F2, k, (q) => torsoLean(q, dirX)) + tiltGap(k)
+    if (c === 'elbow') return steady(F2, k, (q) => elbowHeight(q, s))
+    if (c === 'knee' && (k === ev.fp || k === ev.br)) return kneeAt(F2, s, k, k === ev.fp ? 'fp' : 'br')
     if (c === 'knee') return steady(F2, k, (q) => angle(q.p[s.lead.hip], q.p[s.lead.kn], q.p[s.lead.an]))
     if (c === 'stride') return strideAt(f, rubber, s, H0) * strideK
     if (c === 'hips') return (speedAt(k) ?? NaN) * speedK
@@ -168,12 +180,7 @@ export default function MechReplay({
       const x = (wr.x - sh.x) * -gloveX
       return x > 0 ? (Math.atan2(sh.y - wr.y, x) * 180) / Math.PI : null
     }
-    return steady(B2, gi, (q) => {
-      const sh = q.p[s.arm.sh]
-      const hm = hipMid(q)
-      const sm = shMid(q)
-      return angle({ ...sh, x: sh.x + (hm.x - sm.x), y: sh.y + (hm.y - sm.y) }, sh, q.p[s.arm.el])
-    })
+    return null
   }
   const fmtV = (c: Card, v: number | null) => (v == null || !isFinite(v) ? '–' : c === 'stride' ? `${Math.round(v)}%` : c === 'hips' ? `${v.toFixed(2)} m/s` : `${Math.round(v)}°`)
   const moments: Record<Card, [string, number][]> = {

@@ -1,7 +1,7 @@
 // Mechanics Check: Driveline Biomech V1.5 standards (Aug 2025, their most recent model), phone-video metrics, buckets, scores and drill picks.
 // Sources: claude/driveline-biomech-score-reference.md and claude/driveline-drill-score-reference.md (project docs).
 
-import { alongStride, ankleOnMound, type RubberFit, type XY } from '@/lib/rubber'
+import { ankleOnMound, onStride, type RubberFit, type XY } from '@/lib/rubber'
 export type Bucket = 'Posture' | 'Arm Action' | 'CoG' | 'Block'
 export type Importance = 'High' | 'Med' | 'Low'
 
@@ -37,7 +37,7 @@ export const MECH_SINCE = '2026-12-23T04:52:00Z'
 export const METRICS: MetricDef[] = [
   { key: 'torso_tilt_fp', bucket: 'Posture', name: 'Torso Forward Tilt · FP', def: 'Torso lean toward home from vertical', unit: '°', elite: 1, per1: 8.7, dir: 'near', importance: 'Med', camera: 'side' },
   { key: 'torso_tilt_mer', bucket: 'Posture', name: 'Torso Forward Tilt · Layback', def: 'Torso lean toward home just before release', unit: '°', elite: 25, per1: 6.82, dir: 'more', importance: 'Med', camera: 'side' },
-  { key: 'shoulder_abd_fp', bucket: 'Arm Action', name: 'Shoulder Abduction · FP', def: 'Elbow height vs. shoulder line', unit: '°', elite: 84, per1: 25.29, dir: 'near', importance: 'Low', camera: 'front' },
+  { key: 'shoulder_abd_fp', bucket: 'Arm Action', name: 'Shoulder Abduction · FP', def: 'Elbow height vs. shoulder line', unit: '°', elite: 84, per1: 25.29, dir: 'near', importance: 'Low', camera: 'side' },
   { key: 'cog_velo', bucket: 'CoG', name: 'Max CoG Velo', def: 'Whole-body speed into FP', unit: ' m/s', elite: 2.72, per1: 0.35, dir: 'more', importance: 'Med', camera: 'side' },
   { key: 'cog_pkh', bucket: 'CoG', name: 'CoG Velo · PKH', def: 'Whole-body speed toward home at peak knee height', unit: ' m/s', elite: 0.33, per1: 0.16, dir: 'more', importance: 'Med', camera: 'side' },
   { key: 'stride', bucket: 'Block', name: 'Stride Length', def: 'Rubber to lead ankle, % of height', unit: '%', elite: 78, per1: 7, dir: 'more', importance: 'High', camera: 'side' },
@@ -143,7 +143,7 @@ export const KEEP = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30, 
 export type Pt = { x: number; y: number; z?: number; v?: number; pinned?: boolean }
 /** One analyzed frame: t = real seconds from clip start; p = KEEP joints in image px; w = world meters (side clip only) */
 /** shot = the exact picture the tracker read (this phone only, never saved) */
-export type Frame = { t: number; ct?: number; p: Pt[]; w?: Pt[]; shot?: Blob }
+export type Frame = { t: number; ct?: number; p: Pt[]; w?: Pt[]; shot?: Blob; /** how far the picture has slid since the first frame (a hand-held phone), px */ slid?: { x: number; y: number } }
 /** clock = how much the times were stretched to undo a wrong Slo-Mo speed (see clockFix, prepareClips) */
 export type Clip = { frames: Frame[]; width: number; height: number; fps: number; way?: string; clock?: number }
 export const ki = (lm: number) => KEEP.indexOf(lm)
@@ -383,6 +383,8 @@ export const stretchClock = (c: Clip, k: number): Clip => (k === 1 ? c : { ...c,
 
 /** How slow a file can play compared with real life: regular, then the Slo-Mo speeds phones export */
 const SPEEDS = [1, 1 / 2, 1 / 4, 1 / 8]
+/** Phones export Slo-Mo at 4× or 8× slow. Nothing we've seen plays 2× slow, so that has to fit much better to win */
+const RARE = (q: number) => (q === 1 / 2 ? 8 : 0)
 /** How unlike a real delivery a timing is (0 = typical). A clip read at twice or half its real speed scores about 7 or more worse. */
 const oddTiming = (F: Frame[], ev: Events, k: number) => {
   const a = ((F[ev.br]?.t ?? 0) - (F[ev.pkh]?.t ?? 0)) * k
@@ -391,7 +393,7 @@ const oddTiming = (F: Frame[], ev: Events, k: number) => {
 }
 /** Auto speed, after the marks are checked: only change it when the marks clearly fit another speed */
 export function autoClockFix(F: Frame[], ev: Events, slow: number): number {
-  const all = SPEEDS.map((q) => ({ k: q / slow, m: oddTiming(F, ev, q / slow) })).sort((x, y) => x.m - y.m)
+  const all = SPEEDS.map((q) => ({ k: q / slow, m: oddTiming(F, ev, q / slow) + RARE(q) })).sort((x, y) => x.m - y.m)
   return oddTiming(F, ev, 1) - all[0].m >= 5 && all[0].m <= 6 ? all[0].k : 1
 }
 
@@ -416,6 +418,19 @@ export const strideAt = (f: Frame, rubber: { x: number; y: number }, s: Side, Hp
 
 /** Rubber to front ankle, measured on the mound, reads this much longer than the lab's stride (3 lab pitchers: 9, 11, 6) */
 const STRIDE_MOUND = 8
+/** The clip as if the phone never moved, lined up with frame at. For measuring only: dots on a picture stay where they are */
+export function stillClip(c: Clip, at: number): Clip {
+  const o = c.frames[at]?.slid
+  if (!o) return c
+  return {
+    ...c,
+    frames: c.frames.map((f) => {
+      const x = (f.slid?.x ?? o.x) - o.x
+      const y = (f.slid?.y ?? o.y) - o.y
+      return x || y ? { ...f, p: f.p.map((q) => ({ ...q, x: q.x - x, y: q.y - y })) } : f
+    }),
+  }
+}
 /** His ankles' middle and nose while he stands tallest before leg lift: his height is the ruler for the phone's distance */
 export function footAndNose(c: Clip, ev: Events): { foot: XY; nose: XY } {
   const W = c.frames.slice(0, ev.pkh + 1)
@@ -427,12 +442,30 @@ export function footAndNose(c: Clip, ev: Events): { foot: XY; nose: XY } {
   return { foot: { x: m((f) => foot(f).x), y: m((f) => foot(f).y) }, nose: { x: m((f) => f.p[0].x), y: m((f) => f.p[0].y) } }
 }
 /** His feet on the mound (meters), when the corners make sense */
-const feetOnMound = (fit: RubberFit, c: Clip, ev: Events, s: Side) => {
+export const feetOnMound = (fit: RubberFit, c: Clip, ev: Events, s: Side) => {
   const a = c.frames[ev.fp]?.p[s.lead.an]
   if (!a || fit.off >= 7) return null
   const land = ankleOnMound(fit, a)
   const start = ankleOnMound(fit, rubberPoint(c.frames, ev, s))
   return land.x - start.x > 0.6 && land.x < 2.6 && Math.abs(start.x) < 0.5 ? { land, start } : null
+}
+/**
+ * Forward tilt with the phone's spot known. By layback he leans about 20° toward his glove side, so his shoulders are
+ * farther from the phone than his hips, and a close or angled phone turns that into 10 to 20° of missing forward tilt.
+ * Sideways lean and leftover miss vs the lab at plant, layback and release, from Jinki, Cooper and Jake.
+ */
+const LEAN = { fp: -3, mer: 20, br: 23 }
+const TILT_LAB = { fp: 0, mer: 5, br: 10 }
+/** Whole-body speed on the mound reads this much under the lab on all three (m/s) */
+const SPEED_LAB = 0.15
+const tiltOnMound = (fit: RubberFit, feet: { start: { x: number; z: number }; land: { x: number; z: number } }, heightIn: number, at: keyof typeof LEAN) => {
+  const on = onStride(fit, feet.start, feet.land)
+  const out = -Math.tan((LEAN[at] * Math.PI) / 180) * 0.27 * heightIn * 0.0254
+  return (f: Frame) => {
+    const h = on(hipMid(f))
+    const q = on(shMid(f), out)
+    return deg(Math.atan2(q.x - h.x, q.y - h.y)) + TILT_LAB[at]
+  }
 }
 /** Stride, % of height, corrected for where the phone stood. null = the corners don't make sense */
 export function strideOnMound(fit: RubberFit, c: Clip, ev: Events, s: Side, heightIn: number): number | null {
@@ -514,20 +547,36 @@ export function findEvents(c: Clip, s: Side, view: 'side' | 'front'): Events {
         break
       }
   }
-  // That's when the foot stops traveling, but it can still be coming down. Landed = ankle, heel and toe have all
-  // settled where they stay (heel strike to flat foot is about 0.03 s).
+  // That's when the foot stops traveling, but it can still be coming down. Planted = ankle, heel and toe together have
+  // slowed to about 1 m/s and are where they stay. In the lab videos that lands within about 0.01 s of the lab's plant;
+  // "close to where it stays" alone fired up to 0.03 s early, with the foot still moving 2 to 3 m/s.
   if (view === 'side') {
     const parts = [s.lead.an, s.lead.heel, s.lead.toe]
     const H0 = clipHeightPx(c, pkh)
-    const stay = F.map((_, i) => i).filter((i) => F[i].t >= F[fp].t + 0.06 && F[i].t <= F[fp].t + 0.16)
+    const slow = (i: number) => {
+      let a = i
+      let b = i
+      while (a > 0 && F[i].t - F[a].t < 0.012) a--
+      while (b < n - 1 && F[b].t - F[i].t < 0.012) b++
+      const dt = F[b].t - F[a].t || 1
+      return parts.reduce((q, k) => q + dist(F[b].p[k], F[a].p[k]), 0) / 3 / dt / H0
+    }
+    const t0 = F[fp].t
+    const stay = F.map((_, i) => i).filter((i) => F[i].t >= t0 + 0.05 && F[i].t <= t0 + 0.16)
     if (stay.length >= 3) {
       const at = parts.map((k) => ({ x: pctl(stay.map((i) => F[i].p[k].x), 0.5), y: pctl(stay.map((i) => F[i].p[k].y), 0.5) }))
-      const down = (i: number) => parts.every((k, j) => Math.abs(F[i].p[k].y - at[j].y) < 0.012 * H0 && Math.abs(F[i].p[k].x - at[j].x) < 0.04 * H0)
-      for (let i = fp; i < n && F[i].t <= F[fp].t + 0.12; i++)
-        if (down(i)) {
-          fp = i
+const there = (i: number) => parts.every((k, j) => Math.abs(F[i].p[k].y - at[j].y) < 0.014 * H0 && Math.abs(F[i].p[k].x - at[j].x) < 0.04 * H0)
+      let first = -1
+      let calm = -1
+      for (let i = fp; i < n && F[i].t <= t0 + 0.12; i++) {
+        if (there(i) && (calm < 0 || slow(i) < slow(calm))) calm = i
+        if (slow(i) < 0.5 && there(i)) {
+          first = i
           break
         }
+      }
+      if (first >= 0) fp = first
+      else if (calm >= 0) fp = calm
     }
   }
   // BR = after FP, throwing wrist fastest; from the side, once the hand is level with or past the shoulder
@@ -657,7 +706,7 @@ export function prepareClips(raw: { side: Clip; front: Clip }, s: Side, scale: {
   if (auto.side) {
     const all = SPEEDS.map((q) => {
       const r = read(q / scale.side)
-      return { k: q / scale.side, r, m: oddTiming(r.side.frames, r.ev, 1) }
+      return { k: q / scale.side, r, m: oddTiming(r.side.frames, r.ev, 1) + RARE(q) }
     }).sort((x, y) => x.m - y.m)
     k = all[0].k
     got = all[0].r
@@ -701,9 +750,51 @@ export function steady(F: Frame[], i: number, fn: (f: Frame) => number): number 
   return v.length ? v.reduce((a, b) => a + b, 0) / v.length : fn(F[i])
 }
 
-export type SideOut = { torso_tilt_mer?: number; cog_pkh?: number; stride?: number; knee_ext?: number; torso_tilt_fp?: number; cog_velo?: number; hand_speed?: number; tilt_pkh?: number; tilt_br?: number; knee_fp?: number; pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; dirX: 1 | -1 }
+/**
+ * Elbow height: angle between his torso line and his throwing upper arm (90° = level with the shoulders). Read from Phone #1:
+ * at foot plant the arm reaches back along the mound, so the side sees it. From behind it points at the phone and read
+ * 22° and 155° on real pitchers who were near 90°.
+ */
+export const elbowHeight = (f: Frame, s: Side) => {
+  const sh = f.p[s.arm.sh]
+  const h = hipMid(f)
+  const m = shMid(f)
+  return angle({ x: sh.x + (h.x - m.x), y: sh.y + (h.y - m.y) }, sh, f.p[s.arm.el])
+}
+
+/**
+ * Front knee angle at plant or release: the middle value over a short window, not one frame. In the lab videos the knee
+ * holds within 3° for 0.04 s after plant, while a phone's read can move 8° in a single frame there.
+ */
+export function kneeAt(F: Frame[], s: Side, i: number, when: 'fp' | 'br'): number {
+  const [a, b] = when === 'fp' ? [0, 0.04] : [-0.02, 0.005]
+  const v = F.filter((f) => f.t - F[i].t >= a - 1e-6 && f.t - F[i].t <= b + 1e-6).map((f) => angle(f.p[s.lead.hip], f.p[s.lead.kn], f.p[s.lead.an]))
+  return pctl(v, 0.5)
+}
+
+/** Upload mix-ups the videos themselves give away, before anything is measured. null = looks right */
+export function mixUp(c: { side: Clip; front: Clip }, s: Side): 'swapped' | 'hand' | null {
+  const spread = (k: Clip) => {
+    const x = k.frames.map((f) => hipMid(f).x)
+    return (pctl(x, 0.95) - pctl(x, 0.05)) / clipHeightPx(k)
+  }
+  // from the side he crosses the picture; from behind he mostly shrinks
+  const [a, b] = [spread(c.side), spread(c.front)]
+  if (a < 0.45 && b > a * 1.4) return 'swapped'
+  // the leg that lifts first is the front leg (after release the back leg comes up too)
+  const F = c.side.frames
+  const H = clipHeightPx(c.side)
+  const x0 = pctl(F.slice(0, Math.max(3, Math.floor(F.length * 0.1))).map((f) => hipMid(f).x), 0.5)
+  const go = F.findIndex((f) => Math.abs(hipMid(f).x - x0) > 0.25 * H)
+  const pre = F.slice(0, go > 5 ? go : Math.floor(F.length * 0.6))
+  const top = (k: number) => pctl(pre.map((f) => (hipMid(f).y - f.p[k].y) / H), 0.95)
+  return top(s.back.kn) > top(s.lead.kn) + 0.12 ? 'hand' : null
+}
+
+export type SideOut = { shoulder_abd_fp?: number;  torso_tilt_mer?: number; cog_pkh?: number; stride?: number; knee_ext?: number; torso_tilt_fp?: number; cog_velo?: number; hand_speed?: number; tilt_pkh?: number; tilt_br?: number; knee_fp?: number; pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; dirX: 1 | -1 }
 /** fit = the rubber was marked: stride and body speed are measured on the mound instead of straight off the picture */
-export function sideMetrics(c: Clip, ev: Events, s: Side, heightIn: number, fit?: RubberFit | null): SideOut {
+export function sideMetrics(c0: Clip, ev: Events, s: Side, heightIn: number, fit?: RubberFit | null, /** the frame the rubber was marked on */ at = ev.br): SideOut {
+  const c = stillClip(c0, at)
   const F = c.frames
   const fp = F[ev.fp]
   const br = F[ev.br]
@@ -712,17 +803,16 @@ export function sideMetrics(c: Clip, ev: Events, s: Side, heightIn: number, fit?
   const Hpx = bodySizePx(c, ev.pkh)
   const rubber = rubberPoint(F, ev, s)
   const pxPerIn = Hpx / heightIn
-  const knee = (f: Frame) => angle(f.p[s.lead.hip], f.p[s.lead.kn], f.p[s.lead.an])
-  const kneeFp = steady(F, ev.fp, knee)
-  const kneeBr = steady(F, ev.br, knee)
-  const tilt = (i: number) => steady(F, i, (f) => torsoLean(f, dirX))
+  const kneeFp = kneeAt(F, s, ev.fp, 'fp')
+  const kneeBr = kneeAt(F, s, ev.br, 'br')
   // Max CoG velo = fastest center-of-mass speed toward home between PKH and FP.
   // The dots jitter a few pixels frame to frame, so smooth the track (5-frame average)
   // and measure over ~0.05 s windows instead of single frames (0.1 s flattens the peak).
   const mPerPx = (heightIn * 0.0254) / Hpx
   const feet = fit ? feetOnMound(fit, c, ev, s) : null
-  const toHome = feet ? alongStride(fit!, feet.start, feet.land) : null
-  const com = F.map((f) => (toHome ? toHome({ x: comX(f), y: hipMid(f).y }) : comX(f)))
+  const tilt = (i: number, at?: keyof typeof LEAN) => steady(F, i, feet && at ? tiltOnMound(fit!, feet, heightIn, at) : (f) => torsoLean(f, dirX))
+  const toHome = feet ? onStride(fit!, feet.start, feet.land) : null
+  const com = F.map((f) => (toHome ? toHome({ x: comX(f), y: hipMid(f).y }).x : comX(f)))
   // meters per step of com, and which way is home in it
   const unit = toHome ? 1 : mPerPx
   const home = toHome ? 1 : dirX
@@ -770,15 +860,16 @@ export function sideMetrics(c: Clip, ev: Events, s: Side, heightIn: number, fit?
   return {
     dirX,
     hand_speed: hand >= 18 && hand <= 40 ? hand : undefined,
-    torso_tilt_mer: tilt(merIndex(F, ev)),
+    torso_tilt_mer: tilt(merIndex(F, ev), 'mer'),
     cog_pkh: cogPkh,
     stride: feet ? strideOnMound(fit!, c, ev, s, heightIn)! : strideAt(fp, rubber, s, Hpx),
     knee_fp: kneeFp,
+    shoulder_abd_fp: steady(F, ev.fp, (f) => elbowHeight(f, s)),
     knee_ext: kneeBr - kneeFp,
-    torso_tilt_fp: tilt(ev.fp),
+    torso_tilt_fp: tilt(ev.fp, 'fp'),
     tilt_pkh: tilt(ev.pkh),
-    tilt_br: tilt(ev.br),
-    cog_velo: vmax || undefined,
+    tilt_br: tilt(ev.br, 'br'),
+    cog_velo: vmax ? vmax + (feet ? SPEED_LAB : 0) : undefined,
     pkh_br: br.t - pkh.t,
     pkh_fp: fp.t - pkh.t,
     fp_br: br.t - fp.t,
@@ -1043,7 +1134,7 @@ export const METRIC_INFO: Record<MetricKey, { how: string; why: string; rank?: n
   counter_rot: { how: 'How far the back turns toward the hitter before foot plant (2D estimate).', why: 'Coiling stores turn that the torso can use later.' },
   torso_tilt_mer: { rank: 6, how: 'Angle of the hips-to-shoulders line vs. straight up, about 0.03 s before release (when the arm is laid back), from Phone Location #1. Positive = leaning toward home.', why: 'Between landing and layback, the front leg braces, the chest turns and the arm lays back. Forward tilt here is a result of that turn, not something to lean into. Train what comes before it.' },
   side_bend_mer: { rank: 8, how: 'Torso lean to the glove side about 0.03 s before release, from Phone Location #2.', why: 'Side bend goes with arm slot and comes from the turn. 90 mph pitchers average around 23°. It’s a result, so don’t lean on purpose: extra side bend is tied to more arm stress.' },
-  shoulder_abd_fp: { rank: 17, how: 'Angle between the torso line and the throwing upper arm at foot plant, from Phone Location #2. About 90° = elbow level with the shoulders.', why: 'An elbow near shoulder height at foot plant keeps the arm on time. Too low (arm drag) makes the arm late; too high strains the shoulder.' },
+  shoulder_abd_fp: { rank: 17, how: 'Angle between the torso line and the throwing upper arm at foot plant, from Phone Location #1. About 90° = elbow level with the shoulders.', why: 'An elbow near shoulder height at foot plant keeps the arm on time. Too low (arm drag) makes the arm late; too high strains the shoulder.' },
   cog_pkh: { rank: 12, how: 'Speed of the whole body (every part weighted by its share of body weight) toward home right at peak knee height, from Phone Location #1, sized by his height.', why: '90 mph pitchers are already moving toward home at the top of the leg lift instead of pausing. Stopping at the top throws away momentum.' },
   cog_velo: { rank: 13, how: 'Fastest the whole body (every part weighted by its share of body weight) moves toward home between leg lift and foot plant, from Phone Location #1, sized by his height.', why: 'More speed down the mound is more energy for the front leg to turn into arm speed.' },
   stride: { rank: 5, how: 'Distance from the back ankle at the rubber to the front ankle at foot plant, as a % of his height, from Phone Location #1.', why: 'A longer stride gives the body more distance to build speed and puts the release closer to home. It’s the most accurate measurement on phone video.' },

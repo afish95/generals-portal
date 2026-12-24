@@ -1,4 +1,5 @@
 // On-device pose detection for Mechanics Check (Google MediaPipe Pose, loaded from a CDN; free, runs on the phone).
+import { steadycam } from '@/lib/steadycam'
 import { KEEP, findEvents, sides, type Clip, type Frame } from '@/lib/mechanics'
 
 const VER = '0.10.14'
@@ -203,10 +204,15 @@ export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number
   let checked = 0
   /** Read one moment of the video; returns the pitcher's frame, if he was found */
   const shots: Promise<void>[] = []
+  const steady = steadycam()
+  let slide = { x: 0, y: 0 }
   const readAt = async (t: number, gap: number, keep = true): Promise<Frame | null> => {
     await seek(v, t)
     way.draw()
     tried++
+    if (keep) {
+      slide = steady(og, way.out.width, way.out.height)
+    }
     // all-black frame = the phone didn't decode it. Reading pixels back is slow, so only spot-check.
     if (tried <= 4 || tried % 30 === 0) {
       checked++
@@ -239,6 +245,7 @@ export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number
       const fr: Frame = {
         t: v.currentTime * opts.timeScale,
         ct: v.currentTime,
+        slid: keep ? { x: (slide.x * OW) / way.out.width, y: (slide.y * OH) / way.out.height } : undefined,
         p: KEEP.map((i) => ({ x: L[i].x * OW, y: L[i].y * OH, v: L[i].visibility })),
         w: opts.world && Wl ? KEEP.map((i) => ({ x: Wl[i].x, y: Wl[i].y, z: Wl[i].z })) : undefined,
       }
