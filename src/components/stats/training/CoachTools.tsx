@@ -2,15 +2,16 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { BellRing, CalendarPlus, ChevronDown, ChevronRight, Play, Target, Trash2, Users, X } from 'lucide-react'
+import { BellRing, CalendarPlus, ChevronDown, ChevronRight, Play, Trash2, Users, X } from 'lucide-react'
 import BullpenReportSheet from '@/components/bullpen/BullpenReportSheet'
 import MechanicsCheck from '@/components/mechanics/MechanicsCheck'
 import MechViewer from '@/components/mechanics/MechViewer'
 import LogOpener from '@/components/training/LogOpener'
 import MechCard from '@/components/training/MechCard'
+import ToolTile, { ToolArt, ToolGrid, shortTool } from '@/components/training/ToolTile'
 import ToolRunnerSheet from '@/components/training/ToolRunnerSheet'
 import { CloseX } from '@/components/ui'
-import { gameInfo, type GameKey } from '@/lib/bullpenGames'
+import type { GameKey } from '@/lib/bullpenGames'
 import { loadLogs, type LogRow } from '@/lib/logFeed'
 import { notifyPlayers } from '@/lib/notify'
 import { useNotifyDefault } from '@/lib/notifyDefaults'
@@ -44,6 +45,8 @@ export default function CoachTools({ initialPlayer = '' }: { initialPlayer?: str
   const [names, setNames] = useState<Map<string, string>>(new Map())
   const [key, setKey] = useState(0)
   const [ask, setAsk] = useState<Ask | null>(null)
+  /** The tile that was tapped */
+  const [tool, setTool] = useState<Script | null>(null)
   /** From a Player Card link: every tool here is for him until it's cleared */
   const [forId, setForId] = useState(initialPlayer)
   const [go, setGo] = useState<{ ask: Ask; player?: CPlayer } | null>(null)
@@ -101,43 +104,28 @@ export default function CoachTools({ initialPlayer = '' }: { initialPlayer?: str
           <CloseX onClick={() => setForId('')} label="Show everyone" />
         </div>
       )}
-      <section className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs space-y-2.5">
-        <MechCard line={used('mech')} reports="Reports" onStart={() => start({ do: 'check' })} onReports={() => start({ do: 'reports' })} />
-        {scripts === null ? (
-          <div className="h-40 rounded-2xl bg-slate-50 animate-pulse" />
-        ) : (
-          <ul className="space-y-2.5">
-            {scripts.map((t) => (
-              <li key={t.id} className="rounded-2xl border border-amber-200 bg-amber-50/40 p-3.5">
-                <div className="flex items-start gap-3">
-                  <span className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
-                    <Target className="w-4 h-4" />
-                  </span>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-700">
-                      {t.category} · {t.game ? `${gameInfo(t.game).pick.start} ${gameInfo(t.game).pick.label}` : `${t.pitch_count} pitches`}
-                    </div>
-                    <div className="text-sm font-extrabold text-slate-900">{t.title}</div>
-                    <div className="text-[11px] font-semibold text-slate-500 mt-0.5">{used(String(t.id))}</div>
-                  </div>
-                </div>
-                <div className="flex gap-2 mt-3">
-                  <button type="button" onClick={() => start({ do: 'run', script: t })} className="flex-1 h-10 rounded-xl bg-[#1746b8] text-white text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer">
-                    <Play className="w-3.5 h-3.5" /> Start Live
-                  </button>
-                  <button type="button" onClick={() => start({ do: 'schedule', script: t })} className="flex-1 h-10 rounded-xl bg-white border border-slate-300 text-slate-700 text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer">
-                    <CalendarPlus className="w-3.5 h-3.5" /> Schedule
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <MechCard line={used('mech')} reports="Reports" onStart={() => start({ do: 'check' })} onReports={() => start({ do: 'reports' })} />
+      {scripts === null ? (
+        <div className="h-64 rounded-3xl bg-white/60 animate-pulse" />
+      ) : (
+        <ToolGrid>
+          {scripts.map((t) => (
+            <ToolTile key={t.id} title={shortTool(t.title)} game={t.game} line={used(String(t.id))} onOpen={() => setTool(t)} />
+          ))}
+        </ToolGrid>
+      )}
 
       <ScheduledTools key={`s${key}`} />
       <ToolLog rows={logs && logs.filter((r) => names.has(r.athlete) && (!him || r.athlete === him.id))} scripts={scripts || []} names={names} />
 
+      {tool && (
+        <ToolActions
+          tool={tool}
+          onRun={() => (setTool(null), start({ do: 'run', script: tool }))}
+          onSchedule={() => (setTool(null), start({ do: 'schedule', script: tool }))}
+          onClose={() => setTool(null)}
+        />
+      )}
       {ask && (
         <PickPlayer
           title={ask.script?.title ?? 'Mechanics Check'}
@@ -176,6 +164,35 @@ export default function CoachTools({ initialPlayer = '' }: { initialPlayer?: str
         />
       )}
     </div>
+  )
+}
+
+/** A tapped tile: what it is, then run it now or put it on the schedule */
+function ToolActions({ tool, onRun, onSchedule, onClose }: { tool: Script; onRun: () => void; onSchedule: () => void; onClose: () => void }) {
+  const page = useRef<HTMLDivElement>(null)
+  usePageLock(page, { hideApp: false })
+  return createPortal(
+    <div ref={page} className="gen-page gen-dim-in fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label={tool.title} onClick={(e) => e.stopPropagation()} className="gen-wipe-up w-full max-w-md bg-white text-slate-900 rounded-t-3xl sm:rounded-3xl p-5 pb-[calc(env(safe-area-inset-bottom)+20px)] space-y-4">
+        <div className="flex items-start gap-3">
+          <ToolArt game={tool.game} className="w-20 h-16 shrink-0 rounded-2xl overflow-hidden" />
+          <div className="flex-1 min-w-0">
+            <h2 className="text-lg font-black leading-tight">{tool.title}</h2>
+            {tool.description && <p className="text-xs font-semibold text-slate-600 mt-1">{tool.description}</p>}
+          </div>
+          <CloseX onClick={onClose} />
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" onClick={onRun} className="h-12 rounded-2xl bg-[#1746b8] text-white text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer">
+            <Play className="w-4 h-4" /> Start Live
+          </button>
+          <button type="button" onClick={onSchedule} className="h-12 rounded-2xl bg-white border border-slate-300 text-slate-700 text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer">
+            <CalendarPlus className="w-4 h-4" /> Schedule
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
   )
 }
 
