@@ -7,10 +7,12 @@ import { ChevronLeft, ChevronRight, Lock, Undo2, Upload } from 'lucide-react'
 import { CloseX } from '@/components/ui'
 import { createClient } from '@/lib/supabase'
 import { notifySaved } from '@/lib/feedback'
+import { fpsOf, frameTimes } from '@/lib/mp4Times'
 import { analyzeClip, loadPose, paintMoment, probeFps, videoFromFile, type Analyzed, type Diagnosis } from '@/lib/pose'
 import {
   clipHeightPx,
   MECH_SINCE,
+  autoClockFix,
   clockFix,
   FP_BR_MIN,
   PKH_BR_MIN,
@@ -42,7 +44,7 @@ import { callApi } from '@/lib/api'
 import { BehindPhoto, ChestSidePhoto, Foot, Group, MoundMap, Row } from './SetupGuides'
 
 type Step = 'setup' | 'side' | 'front' | 'analyzing' | 'fix' | 'mark' | 'report' | 'replay'
-type Loaded = { file: File; url: string; video: HTMLVideoElement; fps: number; timeScale: number; /** pick order, so the previews stay put when the angles are swapped */ at?: number }
+type Loaded = { file: File; url: string; video: HTMLVideoElement; fps: number; /** when each picture shows, from the file */ cuts?: number[] | null; timeScale: number; /** speed not known yet: worked out from the delivery */ auto?: boolean; /** pick order, so the previews stay put when the angles are swapped */ at?: number }
 const MARKS: { view: 'side' | 'front'; ev: keyof Events; label: string; full: string; cam: string }[] = [
   { view: 'side', ev: 'pkh', label: 'PKH', full: 'Peak Knee Height', cam: 'Phone Location #1' },
   { view: 'side', ev: 'fp', label: 'FP', full: 'Foot Plant', cam: 'Phone Location #1' },
@@ -199,8 +201,12 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
   }
   const open = async (file: File): Promise<Loaded> => {
     const video = await videoFromFile(file)
-    const fps = await probeFps(video)
-    return { file, url: video.src, video, fps, timeScale: 1 }
+    const cuts = await frameTimes(file)
+    const fps = cuts ? fpsOf(cuts) : await probeFps(video)
+    // Files of 90 fps or more play in real time. Slower ones can be regular or a Slo-Mo export, and the file doesn't say
+    // which: start from a guess by length (one pitch is a few seconds) and let the delivery's timing settle it.
+    const auto = fps < 90
+    return { file, url: video.src, video, fps, cuts, auto, timeScale: auto && video.duration > 5 ? 0.25 : 1 }
   }
   /** One video for one spot (re-upload from Fix a Video) */
   async function pick(view: 'side' | 'front', file: File) {
@@ -211,7 +217,6 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
       const l = await open(file)
       l.at = cur.current[view]?.at
       place(view, l)
-      if (l.fps && l.fps < 90) queue.current.push({ view, l })
       next()
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'This video could not be opened.')
@@ -245,10 +250,8 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
       if (f) f.at = ((s ?? cur.current.side)?.at ?? 0) + 1
       if (s) place('side', s)
       if (f) place('front', f)
-      for (const [view, l] of [['side', s], ['front', f]] as const) if (l && l.fps && l.fps < 90) queue.current.push({ view, l })
       const { side: cs, front: cf } = cur.current
       if (cs && cf) next()
-      else if (queue.current.length) next()
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'This video could not be opened.')
     } finally {
@@ -265,7 +268,8 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
   /** Slo-Mo question answer: 240 or 120 = filmed in Slo-Mo; null = regular video, read it at its own speed */
   function slowed(rate: number | null) {
     if (!ask) return
-    const apply = (x: Loaded) => (rate == null ? x : { ...x, timeScale: x.fps / rate })
+    const apply = (x: Loaded): Loaded => ({ ...x, auto: false, timeScale: rate == null ? 1 : (x.fps || 30) / rate })
+    done.current.clear() // read again at the right speed
     place(ask.view, apply(ask.l))
     // same answer for the other video when it plays at the same speed
     queue.current = queue.current.filter((q) => {
@@ -286,7 +290,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     const read = async (l: Loaded, world: boolean, label: string, base: number) => {
       const hit = done.current.get(l.url)
       if (hit) return hit
-      const r = await analyzeClip(l.video, { timeScale: l.timeScale, fps: l.fps, world, throws, onProgress: (p) => setProgress({ label, p: base + p / 2 }) })
+      const r = await analyzeClip(l.video, { timeScale: l.timeScale, auto: l.auto, cuts: l.cuts, fps: l.fps, world, throws, onProgress: (p) => setProgress({ label, p: base + p / 2 }) })
       if (r.diag.ok) done.current.set(l.url, r)
       return r
     }
@@ -298,7 +302,14 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
       return
     }
     // Settle the clock, clean the tracks, find the moments and line up the two phones
-    const r = prepareClips({ side: sa.clip, front: fa.clip }, sides(throws), { side: s.timeScale, front: f.timeScale })
+    const r = prepareClips({ side: sa.clip, front: fa.clip }, sides(throws), { side: s.timeScale, front: f.timeScale }, { side: !!s.auto, front: !!f.auto })
+    if (!r.sure) {
+      // the timing doesn't clearly fit one speed: this is the only time we ask
+      queue.current = f.auto ? [{ view: 'front', l: f }] : []
+      setStep('front')
+      setAsk({ view: 'side', l: s })
+      return
+    }
     frontTouched.current = false
     offset.current = r.offset
     setClips(r.clips)
@@ -309,6 +320,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
 
   /** How slowed-down the side clip still counts as, after any clock fix already applied */
   const slowness = (k: Clip) => (side?.timeScale ?? 1) * (k.clock || 1)
+  const fixFor = (S: Clip['frames'], e: Events, k: Clip) => (side?.auto ? autoClockFix(S, e, slowness(k)) : clockFix(S, e, slowness(k)))
   // Leg lift → release and foot plant → release in real seconds (same Slo-Mo fix as finish)
   function timing(c: { side: Clip; front: Clip }, e: { side: Events; front: Events }) {
     const S = c.side.frames
@@ -316,15 +328,15 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     const fp = S[e.side.fp]
     const br = S[e.side.br]
     if (!pk || !fp || !br) return null
-    const k = clockFix(S, e.side, slowness(c.side))
+    const k = fixFor(S, e.side, c.side)
     return { pkh_br: (br.t - pk.t) * k, pkh_fp: (fp.t - pk.t) * k, fp_br: (br.t - fp.t) * k }
   }
   // Instant check before Read Videos: catch impossible readings while the marks can still be fixed
   function quickCheck(c: { side: Clip; front: Clip }, e: { side: Events; front: Events }): Warn[] {
     const w: Warn[] = []
     const t = timing(c, e)
-    if (t && t.fp_br < FP_BR_MIN) w.push({ text: `Foot Plant → Ball Release reads ${t.fp_br.toFixed(2)} s. Most pitchers are about 0.15 s. Check the FP and BR marks, then the Slo-Mo answer.`, mark: 2 })
-    if (t && t.pkh_br < PKH_BR_MIN) w.push({ text: `Leg lift → release reads ${t.pkh_br.toFixed(2)} s. Normal is 0.67–0.83 s. Check the PKH mark, then the Slo-Mo answer.`, mark: 0 })
+    if (t && t.fp_br < FP_BR_MIN) w.push({ text: `Foot Plant → Ball Release reads ${t.fp_br.toFixed(2)} s. Most pitchers are about 0.15 s. Check the FP and BR marks.`, mark: 2 })
+    if (t && t.pkh_br < PKH_BR_MIN) w.push({ text: `Leg lift → release reads ${t.pkh_br.toFixed(2)} s. Normal is 0.67–0.83 s. Check the PKH mark.`, mark: 0 })
     if (t && !w.length && slowness(c.side) < 1 && t.pkh_fp / Math.max(0.01, t.fp_br) < 1.8) w.push({ text: 'Leg lift → foot plant reads too short next to foot plant → release. The slow part of the video probably starts after leg lift. In Photos, tap Edit and drag it to cover the whole pitch.', mark: 0 })
     const el = frontMetrics(c.front, e.front, sides(throws), heightIn, throws, 'back').shoulder_abd_fp
     if (el != null && (el < 20 || el > 170)) w.push({ text: `Elbow at foot plant reads ${Math.round(el)}° from behind, which isn’t possible. Move Foot Plant · Behind to the frame where his front foot lands.`, mark: 3 })
@@ -334,9 +346,9 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
   function finish(c: { side: Clip; front: Clip }, e: { side: Events; front: Events }) {
     const sd = sides(throws)
     // The clip can play faster than the Slo-Mo answer says (see clockFix): undo it so speed and timing come out right
-    const k = clockFix(c.side.frames, e.side, slowness(c.side))
+    const k = fixFor(c.side.frames, e.side, c.side)
     if (k !== 1) {
-      const both = Math.abs((front?.timeScale ?? 1) - (side?.timeScale ?? 1)) < 0.01
+      const both = Math.abs((front?.timeScale ?? 1) * (c.front.clock || 1) - slowness(c.side)) < 0.01
       c = { side: stretchClock(c.side, k), front: both ? stretchClock(c.front, k) : c.front }
       offset.current *= k
       setClips(c)
@@ -345,7 +357,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     // expected and doesn't lower the grade. Any other correction still does.
     const clock = c.side.clock || 1
     const usual240 = clock === 2 && Math.abs((side?.timeScale ?? 1) - 0.125) < 0.005
-    const slowFixed = clock !== 1 && !usual240
+    const slowFixed = clock !== 1 && !usual240 && !side?.auto
     const so = sideMetrics(c.side, e.side, sd, heightIn)
     // Only foot plant is marked on Phone #2. Release and layback there come from Phone #1's timing
     // (same delivery, lined up on foot plant), not from guessing the fastest wrist from behind.
@@ -411,7 +423,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
         raw: { cog_velo: so.cog_velo ?? null, shoulder_abd_fp: fo.shoulder_abd_fp ?? null, stride: so.stride ?? null, knee_ext: so.knee_ext ?? null, torso_tilt_fp: so.torso_tilt_fp ?? null, side_bend_fp: fo.side_bend_fp ?? null, pkh_br: so.pkh_br ?? null },
         missing: {
           ...(metrics.cog_velo == null && {
-            CoG: timingBad ? `Timing read too fast for a real delivery (leg lift → release ${so.pkh_br?.toFixed(2) ?? '–'} s, foot plant → release ${so.fp_br?.toFixed(2) ?? '–'} s), so body speed was left out. Check the Slo-Mo answer and the PKH, FP and BR marks, and in Photos make sure the slow part covers the whole pitch.` : so.cog_velo == null ? 'His body wasn’t tracked from leg lift to foot plant in Phone Location #1.' : `Body speed read ${so.cog_velo.toFixed(1)} m/s, which isn’t possible. ${so.pkh_br != null && so.pkh_br < 0.4 ? 'The timing reads too fast: check the Slo-Mo answer.' : 'Check the Peak Knee Height and Foot Plant marks, and that his hips stay in view on Phone Location #1.'}`,
+            CoG: timingBad ? `Timing read too fast for a real delivery (leg lift → release ${so.pkh_br?.toFixed(2) ?? '–'} s, foot plant → release ${so.fp_br?.toFixed(2) ?? '–'} s), so body speed was left out. Check the PKH, FP and BR marks, and in Photos make sure the slow part covers the whole pitch.` : so.cog_velo == null ? 'His body wasn’t tracked from leg lift to foot plant in Phone Location #1.' : `Body speed read ${so.cog_velo.toFixed(1)} m/s, which isn’t possible. ${so.pkh_br != null && so.pkh_br < 0.4 ? 'The timing reads too fast: check the marks.' : 'Check the Peak Knee Height and Foot Plant marks, and that his hips stay in view on Phone Location #1.'}`,
           }),
           ...(metrics.shoulder_abd_fp == null && {
             'Arm Action': fo.shoulder_abd_fp == null ? 'His throwing elbow wasn’t found at foot plant in Phone Location #2.' : `Elbow angle read ${Math.round(fo.shoulder_abd_fp)}°, which isn’t possible. Check the foot plant mark in Phone Location #2. Side bend was left out too, since it’s timed from the same mark.`,
@@ -805,7 +817,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
           <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 text-slate-900">
             <div className="text-lg font-black">Was This Filmed in Slo-Mo?</div>
             <p className="text-sm font-semibold text-slate-600 mt-1">
-              {queue.current.some((q) => q.l.fps === ask.l.fps) ? 'Both videos play' : `The ${ask.view === 'side' ? 'Phone Location #1' : 'Phone Location #2'} video plays`} at {ask.l.fps} fps. Pick how it was filmed so the timing comes out right.
+              {queue.current.some((q) => q.l.fps === ask.l.fps) ? 'Both videos play' : `The ${ask.view === 'side' ? 'Phone Location #1' : 'Phone Location #2'} video plays`} at {ask.l.fps || 30} fps, and the app couldn’t tell from the pitch.
             </p>
             <div className="grid grid-cols-3 gap-2 mt-4">
               <button type="button" onClick={() => slowed(240)} className="h-12 rounded-xl bg-[#1746b8] text-white font-black cursor-pointer">
