@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { CalendarPlus, ChevronDown, ChevronRight, Play, Target } from 'lucide-react'
+import { ChevronDown, ChevronRight, Play, Target } from 'lucide-react'
 import BullpenReportSheet from '@/components/bullpen/BullpenReportSheet'
 import { fmtScore, scoreColor } from '@/lib/bullpen'
 import { createClient } from '@/lib/supabase'
@@ -10,11 +10,12 @@ import { MECH_SINCE, type MechResult } from '@/lib/mechanics'
 import { focusOf } from '@/lib/mechPlan'
 import MechanicsCheck from '@/components/mechanics/MechanicsCheck'
 import MechViewer from '@/components/mechanics/MechViewer'
+import MechCard from './MechCard'
 
 type Script = { id: number; title: string; category: string; pitch_count: number; description: string | null; ab_pitches: number | null }
 type Session = { id: number; session_date: string; avg_miss: number | null; bullpen_score: number | null; script_id: number | null; total_pitches: number; strikes_count: number; intended_hits_count: number; batters_faced: number | null; aheads_count: number | null; created_at: string }
 
-export default function TrainingTools({ athleteId, refreshKey = 0, onStart, onAssign, coach = false }: { athleteId: string; refreshKey?: number; onStart: (scriptId: number, title: string) => void; /** Coaches: schedule this tool for the player */ onAssign?: (scriptId: number, title: string) => void; coach?: boolean }) {
+export default function TrainingTools({ athleteId, refreshKey = 0, onStart }: { athleteId: string; refreshKey?: number; onStart: (scriptId: number, title: string) => void}) {
   const [scripts, setScripts] = useState<Script[] | null>(null)
   const [sessions, setSessions] = useState<Session[]>([])
   const [open, setOpen] = useState<number | null>(null)
@@ -63,43 +64,20 @@ export default function TrainingTools({ athleteId, refreshKey = 0, onStart, onAs
   return (
     <section className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs space-y-3">
       <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Training Tools</div>
-      <p className="text-xs text-slate-500 -mt-1">{coach ? 'Run one live for this player now, or schedule it for a day and it shows in their Day Plan.' : 'Start a bullpen game or command drill on your own. Your coach can also add these to your day plan.'}</p>
-      <div className="rounded-3xl overflow-hidden bg-gradient-to-br from-[#1746b8] to-[#0b1c4d] text-white">
-        <div className="flex items-center gap-3.5 p-4">
-          <svg width="56" height="56" viewBox="0 0 64 64" aria-hidden="true" className="shrink-0 rounded-2xl bg-white/12">
-            <g stroke="#fff" strokeWidth="4" strokeLinecap="round" fill="none">
-              <circle cx="34" cy="14" r="5" fill="#fff" />
-              <path d="M33 20 L31 34" />
-              <path d="M31 34 L44 40 L48 52" />
-              <path d="M31 34 L20 44 L10 50" />
-              <path d="M26 22 L16 22 L14 12" />
-              <path d="M38 22 L50 24" />
-            </g>
-            <circle cx="31" cy="34" r="3.5" fill="#ffd447" />
-            <circle cx="44" cy="40" r="3.5" fill="#ffd447" />
-            <circle cx="48" cy="52" r="3.5" fill="#ffd447" />
-          </svg>
-          <div className="flex-1 min-w-0">
-            <div className="text-lg font-black">Mechanics Check</div>
-            <div className="text-[11px] font-extrabold text-blue-200 mt-0.5">
-              {lastMech
-                ? (() => {
-                    const left = 21 - Math.floor((Date.now() - Date.parse(lastMech.created_at)) / 86400000)
-                    return `${lastMech.bucket ? `Focus ${lastMech.bucket}` : 'On track'} · ${left > 0 ? `Retest in ${left} day${left === 1 ? '' : 's'}` : 'Retest due now'}`
-                  })()
-                : '3 pitches · 2 phones · ~10 min'}
-            </div>
-          </div>
-        </div>
-        <div className="flex gap-2 px-4 pb-4">
-          <button type="button" onClick={() => setMech('new')} className="flex-1 h-11 rounded-2xl bg-white text-[#1746b8] text-sm font-black cursor-pointer">
-            Start
-          </button>
-          <button type="button" disabled={!lastMech} onClick={() => setMech('view')} className="flex-1 h-11 rounded-2xl border-[1.5px] border-white/50 text-white text-sm font-extrabold cursor-pointer disabled:opacity-40">
-            Last Report
-          </button>
-        </div>
-      </div>
+      <p className="text-xs text-slate-500 -mt-1">Start a bullpen game or command drill on your own. Your coach can also add these to your day plan.</p>
+      <MechCard
+        line={
+          lastMech
+            ? (() => {
+                const left = 21 - Math.floor((Date.now() - Date.parse(lastMech.created_at)) / 86400000)
+                return `${lastMech.bucket ? `Focus ${lastMech.bucket}` : 'On track'} · ${left > 0 ? `Retest in ${left} day${left === 1 ? '' : 's'}` : 'Retest due now'}`
+              })()
+            : '3 pitches · 2 phones · ~10 min'
+        }
+        reports="Last Report"
+        onStart={() => setMech('new')}
+        onReports={lastMech ? () => setMech('view') : undefined}
+      />
       <ul className="space-y-2.5">
         {scripts.map((t) => {
           const mine = sessions.filter((s) => s.script_id === t.id)
@@ -129,13 +107,8 @@ export default function TrainingTools({ athleteId, refreshKey = 0, onStart, onAs
                     onClick={() => onStart(t.id, t.title)}
                     className="px-3 py-2 rounded-xl bg-[#1746b8] text-white text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer"
                   >
-                    <Play className="w-3.5 h-3.5" /> {onAssign ? 'Start Live' : 'Start'}
+                    <Play className="w-3.5 h-3.5" /> Start
                   </button>
-                  {onAssign && (
-                    <button type="button" onClick={() => onAssign(t.id, t.title)} className="px-3 py-2 rounded-xl bg-white border border-slate-300 text-slate-700 text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer">
-                      <CalendarPlus className="w-3.5 h-3.5" /> Schedule
-                    </button>
-                  )}
                 </div>
               </div>
               {open === t.id && mine.length > 0 && (
