@@ -12,6 +12,7 @@ import { localDate, prettyDate } from '@/lib/training'
 import BullpenReport, { PitchLog } from './BullpenReport'
 import { loadZonePitches } from './BullpenReportSheet'
 import GameReport from './GameReport'
+import { ClimbBar, ClimbCall, climbSky } from './KeizerClimb'
 import ZoneCanvas from './ZoneCanvas'
 
 type Past = { id: number; session_date: string; total_pitches: number; avg_miss: number | null; game: GameResult }
@@ -48,6 +49,8 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
   const [velo, setVelo] = useState('')
   const [flash, setFlash] = useState(false)
   const [task, setTask] = useState<string | null>(null)
+  /** Keizer Pen: the full-screen call */
+  const [call, setCall] = useState(false)
   const [saving, setSaving] = useState(false)
   const timer = useRef(0)
   // report
@@ -133,7 +136,9 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
     setPitches(next)
     reset()
     setVelo('')
-    const ev = g.live(next, o, type).event
+    const now = g.live(next, o, type)
+    if (now.climb) setCall(now.done || next.length % 5 === 0)
+    const ev = now.event
     if (ev) {
       setFlash(true)
       if (ev.tone === 'gold' || ev.tone === 'good') buzz()
@@ -146,6 +151,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
     setPitches((p) => p.slice(0, -1))
     setFlash(false)
     setTask(null)
+    setCall(false)
     reset()
   }
 
@@ -331,7 +337,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
         </button>
       </div>
 
-      <div className="grid grid-cols-5 gap-1.5 text-center">
+      {live.climb ? <ClimbBar c={live.climb} /> : <div className="grid grid-cols-5 gap-1.5 text-center">
         {live.tiles.map(([l, v]) => (
           <div key={l} className="rounded-xl bg-white border border-slate-200 py-1.5">
             <div className="text-[15px] font-black text-slate-900 tabular-nums leading-tight">{v}</div>
@@ -342,7 +348,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
           <div className="text-[15px] font-black tabular-nums leading-tight text-[#ffd447]">{live.big[1]}</div>
           <div className="text-[10px] font-bold text-slate-300">{live.big[0]}</div>
         </div>
-      </div>
+      </div>}
 
       <div className="flex items-center gap-2">
         <div className="flex-1 min-w-0 flex gap-1.5 overflow-x-auto no-scrollbar">
@@ -372,7 +378,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
         )}
       </div>
 
-      <section className="gen-play-zone bg-slate-900 rounded-3xl px-2 pt-2 pb-1.5">
+      <section className="gen-play-zone bg-slate-900 rounded-3xl px-2 pt-2 pb-1.5" style={live.climb ? { background: `linear-gradient(rgb(11 16 38 / .74),rgb(11 16 38 / .74)),${climbSky(live.climb.level)}` } : undefined}>
         <div className="text-center text-[11px] font-extrabold uppercase tracking-wider text-slate-300 h-4 mb-1 truncate px-2">
           {preview ? (
             <span>
@@ -414,6 +420,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
         </section>
       )}
 
+      {call && live.climb && <ClimbCall key={pitches.length} c={live.climb} onClose={() => setCall(false)} />}
       {task && (
         <div role="dialog" aria-modal="true" aria-label={task} className="gen-dim-in fixed inset-0 z-[70] bg-red-600 text-white flex flex-col items-center justify-center p-8 text-center">
           <div className="text-sm font-black uppercase tracking-widest text-red-100">Pressure</div>
