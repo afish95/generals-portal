@@ -13,6 +13,7 @@ import ThoughtPopup from '@/components/ThoughtPopup'
 import NotificationPrompt from '@/components/NotificationPrompt'
 import { PlayerCardHost } from '@/components/player/PlayerCardHost'
 import PullToRefresh from '@/components/PullToRefresh'
+import AppUpdate from './AppUpdate'
 import NavProgress from '@/components/motion/NavProgress'
 import { installFeedback } from '@/lib/feedback'
 import OfflineStatus, { signOutSafely } from '@/components/OfflineStatus'
@@ -416,6 +417,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         {!viewing && <ThoughtPopup userId={profile.id} />}
         {!viewing && <NotificationPrompt role={realIsParent ? 'parent' : realIsCoach ? 'coach' : 'player'} />}
         <PullToRefresh />
+        <AppUpdate hold={viewing} />
         <NavProgress />
         {deskCoach && (
           <DesktopSidebar

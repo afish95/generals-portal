@@ -322,7 +322,21 @@ function safeParse(s: string): unknown {
 }
 
 // ----- the fetch used by the Supabase client -----
+let saving = 0
+/** A save or upload is on its way right now */
+export const isSaving = () => saving > 0
 export async function offlineFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const m = (init?.method || (input instanceof Request ? input.method : 'GET')).toUpperCase()
+  if (m === 'GET' || m === 'HEAD') return sendOrSave(input, init)
+  saving++
+  try {
+    return await sendOrSave(input, init)
+  } finally {
+    saving--
+  }
+}
+
+async function sendOrSave(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   if (!isBrowser()) return rawFetch(input, init)
   const req = new Request(input, init)
   const url = new URL(req.url)
