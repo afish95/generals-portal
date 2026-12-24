@@ -27,6 +27,8 @@ export type Live = {
   ring: number
   /** the parts of the zone that count for this pitch */
   areas?: Area[]
+  /** a circle in the middle of the zone counts, radius in inches */
+  disc?: number
   /** the app calls the pitch type */
   type?: string
   event?: GameEvent
@@ -195,6 +197,8 @@ const KEIZER: KStep[] = [
   ...([1, 2] as const).flatMap((series) => (['Box', 'Glove or Arm', 'Bury'] as const).map((name) => ({ series, need: 2, name }))),
 ]
 export const KEIZER_TRIES = 8
+/** Box: a 16″ circle in the very middle (Coach), inches from center */
+const BOX_R = 8
 const W = ZONE_HALF_W
 const HH = ZONE_HALF_H
 /** Glove side is right from the catcher for a righty */
@@ -226,7 +230,7 @@ const keizer = (ps: GPitch[], o: Opts) => {
     const areas = kAreas(s, o.hand)
     // glove or arm: he picked a side with his target
     const want = areas.length > 1 ? areas.filter((q) => Math.sign(mid(q).x) === Math.sign(p.target_x || 1)) : areas
-    const hit = want.some((q) => inside(q, a))
+    const hit = s.name === 'Box' ? Math.hypot(a.x, a.y) <= BOX_R + BALL_R : want.some((q) => inside(q, a))
     if (hit) s.hits++
     s.end = onString(a) ? 'string' : s.hits >= s.need ? 'done' : s.n >= KEIZER_TRIES ? 'out' : null
     ev = s.end === 'string' ? { text: 'Hit a string! Skip ahead', tone: 'gold' } : s.end === 'done' ? { text: `${s.name} done in ${s.n}`, tone: 'good' } : s.end === 'out' ? { text: '8 tries. Move on', tone: 'bad' } : hit ? { text: `Yes! ${s.need - s.hits} more`, tone: 'good' } : { text: 'No', tone: 'bad' }
@@ -376,7 +380,8 @@ export const GAMES: Record<SoloKey, Game> = {
         call: `${pitchName(type)} · ${s.need} ${s.name}`,
         ...(spots.length > 1 ? { spots } : { target: { x: spots[0].x, y: spots[0].y } }),
         ring: 4,
-        areas: done ? [] : areas,
+        areas: done || s.name === 'Box' ? [] : areas,
+        disc: !done && s.name === 'Box' ? BOX_R : undefined,
         type,
         event: k.ev,
         done,

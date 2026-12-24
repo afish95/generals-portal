@@ -55,6 +55,7 @@ export default function ZoneCanvas({
   ring = 4,
   spots,
   areas,
+  disc,
   room = 420,
 }: {
   target: Pt | null
@@ -72,6 +73,8 @@ export default function ZoneCanvas({
   spots?: (Pt & { done: boolean })[]
   /** Bullpen Games: what counts for this pitch, [left, right, bottom, top] inches */
   areas?: [number, number, number, number][]
+  /** Same, as a circle in the middle of the zone: radius in inches */
+  disc?: number
   /** Screen height used by everything around it, px */
   room?: number
 }) {
@@ -133,6 +136,7 @@ export default function ZoneCanvas({
       {areas?.map(([l, r, b, t]) => (
         <rect key={`${l},${b}`} x={l} y={-t} width={r - l} height={t - b} rx="0.6" fill="#ffd447" fillOpacity="0.2" stroke="#ffd447" strokeWidth="0.6" pointerEvents="none" />
       ))}
+      {disc && <circle r={disc} fill="#ffd447" fillOpacity="0.2" stroke="#ffd447" strokeWidth="0.6" pointerEvents="none" />}
       {/* home plate */}
       <path d={`M -8.5 ${-GROUND} L 8.5 ${-GROUND} L 8.5 ${-GROUND + 1.7} L 0 ${-GROUND + 3.5} L -8.5 ${-GROUND + 1.7} Z`} fill="#e2e8f0" fillOpacity="0.15" stroke="#cbd5e1" strokeWidth="0.4" pointerEvents="none" />
       {showHistory &&
