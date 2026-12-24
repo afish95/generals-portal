@@ -89,6 +89,21 @@ export async function libraryFor(keys: DrillKey[]): Promise<Map<DrillKey, Lib>> 
   return out
 }
 
+/** One way to throw harder. The mph ranges are Coach's rule of thumb, not measured for this player */
+function Gain({ name, how, mph }: { name: string; how: string; mph: string }) {
+  return (
+    <div className="flex items-center gap-3">
+      <div className="flex-1 leading-tight">
+        <div className="text-sm font-extrabold">{name}</div>
+        <div className="text-[11px] font-semibold text-blue-100 mt-0.5">{how}</div>
+      </div>
+      <div className="text-base font-black tabular-nums whitespace-nowrap">
+        {mph} <span className="text-[10px]">mph</span>
+      </div>
+    </div>
+  )
+}
+
 export default function MechReport({
   result,
   name,
@@ -188,7 +203,7 @@ export default function MechReport({
                     <>
                       <span className="pb-1.5 text-blue-200 font-black">→</span>
                       <div className="flex-1">
-                        <div className="text-[10px] font-extrabold tracking-wider text-blue-200">CEILING · MEASURED</div>
+                        <div className="text-[10px] font-extrabold tracking-wider text-blue-200">TODAY’S CEILING</div>
                         <div className="text-2xl font-black tabular-nums">
                           ~{mph1(v + total).toFixed(1).replace('.0', '')} <span className="text-xs">mph</span>
                         </div>
@@ -205,7 +220,7 @@ export default function MechReport({
                 </div>
               ) : onVelo ? (
                 <label className="flex items-center gap-3">
-                  <span className="flex-1 text-sm font-extrabold">Pitch velo<span className="block text-[11px] font-semibold text-blue-200">Adds now vs. ceiling</span></span>
+                  <span className="flex-1 text-sm font-extrabold">Pitch velo<span className="block text-[11px] font-semibold text-blue-200">Shows today’s ceiling</span></span>
                   <input
                     type="number"
                     inputMode="decimal"
@@ -224,7 +239,15 @@ export default function MechReport({
               ) : (
                 <div className="text-sm font-extrabold">All measured areas: {mphLoss(total)} mph</div>
               )}
-              {v && fb ? <div className="mt-1.5 text-[11px] font-semibold text-blue-100">If the {METRICS.length} graded mechanics reach the 90 mph avg (all areas {mphLoss(total)} mph). Not a lab ceiling.</div> : null}
+              {v && fb ? (
+                <>
+                  <div className="mt-1.5 text-[13px] font-semibold text-white leading-snug">What your body could throw today if every mechanic hit the 90 mph average.</div>
+                  <div className="mt-2.5 pt-2.5 border-t border-white/20 space-y-2">
+                    {total > 0 && <Gain name="Fix Your Worst Areas" how="Gets you closer to today’s ceiling" mph={total > 1 ? `+1–${Math.min(3, total).toFixed(1).replace('.0', '')}` : `Up to +${total.toFixed(1)}`} />}
+                    <Gain name="Get Stronger" how="Raises the floor. More force into the ball" mph="+3–6" />
+                  </div>
+                </>
+              ) : null}
             </div>
           )
         })()}
