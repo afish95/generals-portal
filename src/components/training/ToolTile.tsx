@@ -187,7 +187,7 @@ function ToolTile({ title, game, line: note, goal, onOpen }: { title: string; ga
     <button type="button" onClick={onOpen} aria-label={`${title}. ${note}${hasTwo(game) ? '. 2 player' : ''}`} className="w-full h-full flex flex-col text-left rounded-3xl overflow-hidden bg-white border border-slate-200/90 shadow-xs cursor-pointer">
       <span className="relative block w-full">
         <ToolArt game={game} className="w-full h-24 sm:h-32 py-1.5" />
-        {hasTwo(game) && <span className="absolute top-2 left-2.5 h-[22px] px-1.5 rounded-lg border-2 border-white text-white text-[12px] sm:text-sm sm:h-7 sm:px-2 font-black leading-none flex items-center">2P</span>}
+        {hasTwo(game) && <span className="absolute top-2 left-2.5 h-[22px] px-1.5 rounded-lg border-2 border-white text-white text-[12px] sm:text-sm sm:h-7 sm:px-2 font-black leading-none flex items-center">{game === 'ninepocket' ? '2P+' : '2P'}</span>}
         <GoalIcon goal={goal} className="absolute top-2.5 right-3 w-[18px] h-[18px] sm:w-6 sm:h-6 text-white" />
       </span>
       <span className="block px-3.5 pt-2.5 pb-3">

@@ -5,7 +5,7 @@ import { drawPlay, playLen, totalLen, type Play } from '@/lib/ballparkFx'
 import ScoreBug, { type Bug } from './ScoreBug'
 
 /** Full-screen play, like a video game. Tap to skip. */
-export default function PlayFx({ play, before, after, names, limit, onDone }: { play: Play; before: Bug; after: Bug; names: [string, string]; limit: number; onDone: () => void }) {
+export default function PlayFx({ play, before, after, names, limit, notes, onDone }: { play: Play; before: Bug; after: Bug; names: [string, string]; limit: number; notes?: [string, string]; onDone: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const done = useRef(onDone)
   const [landed, setLanded] = useState(false)
@@ -65,7 +65,7 @@ export default function PlayFx({ play, before, after, names, limit, onDone }: { 
     <div className="fixed inset-0 z-[80] bg-[#3aa0ea] cursor-pointer" onClick={onDone} role="dialog" aria-modal="true" aria-label="Tap to skip">
       <canvas ref={ref} className="absolute inset-0 w-full h-full" />
       <div className="gen-bug absolute inset-x-3 max-w-lg mx-auto" style={{ bottom: 'calc(env(safe-area-inset-bottom) + 28px)' }}>
-        {!half && <ScoreBug s={landed ? after : before} names={names} limit={limit} big />}
+        {!half && <ScoreBug s={landed ? after : before} names={names} limit={limit} notes={notes} big />}
       </div>
     </div>
   )

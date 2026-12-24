@@ -4,7 +4,7 @@ export const TEAM = ['#1746b8', '#c81e1e'] as const
 export type Bug = { inning: number; side: 0 | 1; outs: number; bases: [boolean, boolean, boolean]; runs: [number, number]; thrown: [number, number] }
 
 /** The TV score box: teams, runs, runners on, inning and outs */
-export default function ScoreBug({ s, names, limit, done, big }: { s: Bug; names: [string, string]; limit: number; done?: boolean; big?: boolean }) {
+export default function ScoreBug({ s, names, limit, notes, done, big }: { s: Bug; names: [string, string]; limit: number; /** in place of pitches left */ notes?: [string, string]; done?: boolean; big?: boolean }) {
   const row = big ? 'h-9 text-lg' : 'h-6 text-[13px]'
   return (
     <div className={`flex items-stretch overflow-hidden rounded-xl bg-[#0a1230] text-white ${big ? 'shadow-2xl ring-2 ring-white/20' : ''}`} role="img" aria-label={`${names[0]} ${s.runs[0]}, ${names[1]} ${s.runs[1]}. ${done ? 'Final' : `${s.side ? 'Bottom' : 'Top'} ${s.inning}, ${s.outs} out, runners on ${s.bases.map((b, i) => (b ? ['first', 'second', 'third'][i] : '')).filter(Boolean).join(' and ') || 'none'}`}`}>
@@ -13,7 +13,7 @@ export default function ScoreBug({ s, names, limit, done, big }: { s: Bug; names
           <div key={i} className={`flex items-center font-black ${row}`} style={{ background: `linear-gradient(90deg, ${TEAM[i]}, ${TEAM[i]}99)` }}>
             <span className={`w-1.5 self-stretch ${!done && s.side === i ? 'bg-[#ffd447]' : 'bg-transparent'}`} />
             <span className="flex-1 min-w-0 truncate uppercase italic pl-2">{names[i]}</span>
-            <span className="text-[10px] font-bold text-white/80 tabular-nums pr-2">{Math.max(0, limit - s.thrown[i])} left</span>
+            <span className="text-[10px] font-bold text-white/80 tabular-nums pr-2">{notes ? notes[i] : `${Math.max(0, limit - s.thrown[i])} left`}</span>
             <span key={s.runs[i]} className={`${big ? 'w-12 text-2xl' : 'w-9 text-[17px]'} self-stretch flex items-center justify-center bg-white text-[#0a1230] tabular-nums animate-gen-pop`}>{s.runs[i]}</span>
           </div>
         ))}
