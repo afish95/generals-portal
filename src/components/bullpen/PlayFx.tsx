@@ -19,11 +19,13 @@ export default function PlayFx({ play, before, after, names, limit, onDone }: { 
     if (!cv || !c) return done.current()
     let W = 0
     let H = 0
+    let most = 2
     // the phone can be turned mid-play
     const size = () => {
       W = window.innerWidth
       H = window.innerHeight
-      const dpr = Math.min(2, window.devicePixelRatio || 1)
+      // sharp on phones, a little softer on big tablets so it stays smooth
+      const dpr = Math.max(1, Math.min(most, window.devicePixelRatio || 1, Math.sqrt(2_400_000 / (W * H))))
       cv.width = W * dpr
       cv.height = H * dpr
       c.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -35,10 +37,18 @@ export default function PlayFx({ play, before, after, names, limit, onDone }: { 
     const end = still ? 1.4 : totalLen(play)
     const score = play.kind === 'HR' ? 3.6 : play.kind === 'OUT' ? 0.8 : 1.2
     let raf = 0
+    let n = 0
+    let at = 0
     let t0 = 0
     const frame = (now: number) => {
       if (!t0) t0 = now
       const t = (now - t0) / 1000
+      // an older phone falling behind: draw a little softer so it stays smooth
+      if (++n === 4) at = now
+      if (n === 16 && most > 1 && (now - at) / 12 > 24) {
+        most = 1
+        size()
+      }
       if (t >= end) return done.current()
       if (still || t > score) setLanded(true)
       if (!still && (play.next || play.final) && t > playLen(play)) setHalf(true)
@@ -52,7 +62,7 @@ export default function PlayFx({ play, before, after, names, limit, onDone }: { 
     }
   }, [play])
   return (
-    <div className="fixed inset-0 z-[80] bg-[#040a24] cursor-pointer" onClick={onDone} role="dialog" aria-modal="true" aria-label="Tap to skip">
+    <div className="fixed inset-0 z-[80] bg-[#3aa0ea] cursor-pointer" onClick={onDone} role="dialog" aria-modal="true" aria-label="Tap to skip">
       <canvas ref={ref} className="absolute inset-0 w-full h-full" />
       <div className="gen-bug absolute inset-x-3 max-w-lg mx-auto" style={{ bottom: 'calc(env(safe-area-inset-bottom) + 28px)' }}>
         {!half && <ScoreBug s={landed ? after : before} names={names} limit={limit} big />}
