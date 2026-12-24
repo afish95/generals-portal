@@ -452,11 +452,14 @@ export const feetOnMound = (fit: RubberFit, c: Clip, ev: Events, s: Side) => {
 /**
  * Forward tilt with the phone's spot known. By layback he leans about 20° toward his glove side, so his shoulders are
  * farther from the phone than his hips, and a close or angled phone turns that into 10 to 20° of missing forward tilt.
- * Sideways lean and leftover miss vs the lab at plant, layback and release, from Jinki, Cooper and Jake.
+ * Sideways lean and leftover miss vs the lab at plant, layback and release, from Jinki, Cooper and Jake
+ * (plant also from Nick, who wasn't used to set anything else here).
  */
 const LEAN = { fp: -3, mer: 20, br: 23 }
-const TILT_LAB = { fp: 0, mer: 5, br: 10 }
-/** Whole-body speed on the mound reads this much under the lab on all three (m/s) */
+const TILT_LAB = { fp: 3, mer: 5, br: 10 }
+/**
+ * Whole-body speed on the mound, added to reach the lab's scale (m/s). Four lab pitchers without it: -0.31, -0.21, -0.22, +0.11.
+ */
 const SPEED_LAB = 0.15
 const tiltOnMound = (fit: RubberFit, feet: { start: { x: number; z: number }; land: { x: number; z: number } }, heightIn: number, at: keyof typeof LEAN) => {
   const on = onStride(fit, feet.start, feet.land)
@@ -842,11 +845,12 @@ export function sideMetrics(c0: Clip, ev: Events, s: Side, heightIn: number, fit
   }
   speeds.sort((a, b) => a - b)
   const vmax = speeds.length ? speeds[Math.min(speeds.length - 1, Math.floor(speeds.length * 0.95))] : 0
-  // Center-of-mass speed toward home right at peak knee height (±0.05 s, smoothed track)
+  // Center-of-mass speed toward home around peak knee height, from 0.05 s before to 0.075 s after. It rises and falls by
+  // 0.3 m/s inside that stretch on the lab pitchers, so a shorter look depends on luck.
   let pa = ev.pkh
   let pb = ev.pkh
   while (pa > 0 && F[ev.pkh].t - F[pa].t < 0.05) pa--
-  while (pb < F.length - 1 && F[pb].t - F[ev.pkh].t < 0.05) pb++
+  while (pb < F.length - 1 && F[pb].t - F[ev.pkh].t < 0.075) pb++
   const pdt = F[pb].t - F[pa].t
   const cogPkh = pdt > 0.03 ? ((hx[pb] - hx[pa]) * home * unit) / pdt : undefined
   // Peak hand speed: the wrist's fastest ~1/60 s from foot plant to just after release (side view, so an estimate). Under 18 m/s means the arm was lost in the blur.
