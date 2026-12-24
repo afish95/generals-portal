@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase'
 import { prettyDate } from '@/lib/training'
 import type { ZPitch } from '@/lib/bullpen'
 import BullpenReport from './BullpenReport'
+import TapReport, { type TapPitch } from './TapReport'
 
 type Sess = { session_title: string | null; session_date: string; player_id: string; total_pitches: number; strikes_count: number; batters_faced: number | null; aheads_count: number | null }
 
@@ -23,7 +24,7 @@ export async function loadZonePitches(sessionId: number): Promise<ZPitch[]> {
 
 /** Full-screen bullpen report: the same view a player gets from Recent Sessions. */
 export default function BullpenReportSheet({ sessionId, onClose }: { sessionId: number; onClose: () => void }) {
-  const [data, setData] = useState<{ s: Sess; ps: ZPitch[]; player: string } | null | 'missing'>(null)
+  const [data, setData] = useState<{ s: Sess; ps: ZPitch[]; taps: TapPitch[]; player: string } | null | 'missing'>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -32,7 +33,9 @@ export default function BullpenReportSheet({ sessionId, onClose }: { sessionId: 
       const { data: s } = await sb.from('bullpen_sessions').select('session_title, session_date, player_id, total_pitches, strikes_count, batters_faced, aheads_count').eq('id', sessionId).maybeSingle()
       if (!s) return !cancelled && setData('missing')
       const [ps, { data: prof }] = await Promise.all([loadZonePitches(sessionId), sb.from('profiles').select('full_name').eq('id', (s as Sess).player_id).maybeSingle()])
-      if (!cancelled) setData({ s: s as Sess, ps, player: (prof as { full_name: string } | null)?.full_name ?? '' })
+      // the other tools log zones by tap, not inches
+      const { data: tp } = ps.length ? { data: [] } : await sb.from('bullpen_pitches').select('pitch_number, pitch_type, intended_zone, actual_zone, is_strike, is_intended_hit, velocity_mph, at_bat').eq('session_id', sessionId).not('actual_zone', 'is', null).order('pitch_number')
+      if (!cancelled) setData({ s: s as Sess, ps, taps: (tp as TapPitch[]) || [], player: (prof as { full_name: string } | null)?.full_name ?? '' })
     })()
     return () => {
       cancelled = true
@@ -71,6 +74,8 @@ export default function BullpenReportSheet({ sessionId, onClose }: { sessionId: 
           <p className="text-sm font-bold text-slate-500 py-8 text-center">Session not found.</p>
         ) : data.ps.length ? (
           <BullpenReport ps={data.ps} title={title} date={date} onPrint={() => window.open(`/bullpen-print?session=${sessionId}`, '_blank')} />
+        ) : data.taps.length ? (
+          <TapReport ps={data.taps} date={date} ahead={s!.batters_faced ? { faced: s!.batters_faced, won: s!.aheads_count ?? 0 } : undefined} />
         ) : (
           <div className="bg-white rounded-3xl border border-slate-200/90 p-5 text-center space-y-1">
             <div className="text-xs font-bold text-slate-500">{date}</div>
