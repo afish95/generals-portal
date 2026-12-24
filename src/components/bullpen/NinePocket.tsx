@@ -17,7 +17,7 @@ import GameReport from './GameReport'
 import PlayFx from './PlayFx'
 import ScoreBug, { TEAM, type Bug } from './ScoreBug'
 import ZoneCanvas from './ZoneCanvas'
-import type { Play } from '@/lib/ballparkFx'
+import type { Play as FxPlay } from '@/lib/ballparkFx'
 
 type Mate = { id: string; full_name: string }
 type Past = { id: number; session_date: string; total_pitches: number; avg_miss: number | null; game: GameResult }
@@ -50,7 +50,7 @@ export default function NinePocket({ scriptId, playerId, workoutId, onSaved, onD
   const [type, setType] = useState<[string, string]>(['FB', 'FB'])
   const [velo, setVelo] = useState('')
   const [flash, setFlash] = useState(false)
-  const [fx, setFx] = useState<{ play: Play; before: Bug; after: Bug } | null>(null)
+  const [fx, setFx] = useState<{ play: FxPlay; before: Bug; after: Bug } | null>(null)
   const [saving, setSaving] = useState(false)
   const [show, setShow] = useState<0 | 1>(0)
   const [note, setNote] = useState<'unsaved' | 'queued' | null>(null)
@@ -409,7 +409,7 @@ export default function NinePocket({ scriptId, playerId, workoutId, onSaved, onD
 const score = (s: NState, n: [string, string]) => (s.runs[0] === s.runs[1] ? `Tie game, ${s.runs[0]}–${s.runs[1]}` : `${n[s.runs[0] > s.runs[1] ? 0 : 1]} wins ${Math.max(...s.runs)}–${Math.min(...s.runs)}`)
 
 /** What the animation needs to know about the pitch that was just saved */
-function toPlay(b: NState, a: NState, call: Call, x: number, seed: number, names: [string, string]): Play {
+function toPlay(b: NState, a: NState, call: Call, x: number, seed: number, names: [string, string]): FxPlay {
   const last = a.last!
   const hit = last.tone !== 'bad'
   const n = call === '1B' ? 1 : call === 'HR' ? 4 : 2
