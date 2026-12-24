@@ -50,6 +50,7 @@ import MechReport, { libraryFor } from './MechReport'
 import { DRILL_CARDS, buildPlan, focusOf, planDrills, planWhy } from '@/lib/mechPlan'
 import MechReplay from './MechReplay'
 import AngleCheck from './AngleCheck'
+import { picSize } from './usePicView'
 import { callApi } from '@/lib/api'
 import { BehindPhoto, ChestSidePhoto, Foot, Group, MoundMap, Row } from './SetupGuides'
 
@@ -1141,8 +1142,9 @@ function MarkStep({
         <>
       <div
         ref={box}
-        className="relative mx-3.5 mt-3 rounded-2xl overflow-hidden bg-black touch-none select-none"
-        style={{ aspectRatio: `${clip.width} / ${clip.height}`, maxHeight: '58vh' }}
+        className="relative mx-auto mt-3 rounded-2xl overflow-hidden bg-black touch-none select-none"
+        // never taller than the screen has room for, and never stretched: the dots have to sit on the body
+        style={picSize(clip.width / clip.height)}
         onPointerDown={zDown}
         onPointerMove={zMove}
         onPointerUp={zUp}

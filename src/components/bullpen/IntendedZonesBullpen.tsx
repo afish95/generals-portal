@@ -354,14 +354,14 @@ export default function IntendedZonesBullpen({
   const hint = !target ? (prompt ? `Tap your target · ${prompt.target}` : 'Tap to place your target') : !landed ? 'Now tap where the pitch landed' : null
 
   return (
-    <div className="space-y-2">
+    <div className="gen-play space-y-2">
       <div className="flex items-center gap-2">
         <button type="button" onClick={() => (pitches.length && !confirm('Leave this session? Pitches not saved will be lost.') ? null : setPhase('setup'))} className="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center cursor-pointer" aria-label="Back to setup">
           <ChevronLeft className="w-4 h-4 text-slate-600" />
         </button>
         <div className="flex-1 min-w-0">
           <div className="text-[10px] font-extrabold uppercase tracking-wider text-red-600">Live · {mode === 'scripted' ? 'Scripted' : 'Free'}</div>
-          <div className="text-sm font-black text-slate-900 truncate">{mode === 'scripted' && script ? script.title : TITLE}</div>
+          <div className="text-sm font-black text-slate-900 truncate">{mode === 'scripted' && script ? script.title : 'Intended Zones'}</div>
         </div>
         <button type="button" onClick={finish} disabled={saving} className={`h-9 px-3 rounded-xl text-xs font-extrabold flex items-center gap-1 cursor-pointer disabled:opacity-50 ${done ? 'bg-[#1746b8] text-white' : 'bg-white border border-slate-200 text-slate-700'}`}>
           <Flag className="w-3.5 h-3.5" /> {saving ? 'Saving…' : 'End Session'}
@@ -400,7 +400,7 @@ export default function IntendedZonesBullpen({
       {error && <p className="text-xs font-bold text-red-600 text-center">{error}</p>}
       {done && <div className="rounded-xl bg-emerald-600 text-white text-xs font-extrabold text-center py-1.5">Pitch count reached · tap End Session for your report</div>}
 
-      <section className="bg-slate-900 rounded-3xl px-2 pt-2 pb-1.5">
+      <section className="gen-play-zone bg-slate-900 rounded-3xl px-2 pt-2 pb-1.5">
         <div className="text-center text-[11px] font-extrabold uppercase tracking-wider text-slate-300 h-4 mb-1 truncate px-2">
           {hint ? (
             hint
@@ -415,7 +415,7 @@ export default function IntendedZonesBullpen({
         <div className="text-center text-[9px] font-bold text-slate-500 mt-0.5">Catcher&apos;s view · ring = 8″ target</div>
       </section>
 
-      <div className="grid grid-cols-[1fr_2fr] gap-2">
+      <div data-play-end className="gen-play-end grid grid-cols-[1fr_2fr] gap-2">
         <button type="button" onClick={resetGrid} className="h-12 rounded-2xl bg-white border border-slate-200 text-sm font-extrabold text-slate-700 flex items-center justify-center gap-1.5 cursor-pointer">
           <RotateCcw className="w-4 h-4" /> Reset
         </button>
@@ -425,7 +425,7 @@ export default function IntendedZonesBullpen({
       </div>
 
       {pitches.length > 0 && (
-        <section className={card}>
+        <section className={`${card} gen-play-more`}>
           <div className="flex items-center justify-between mb-1">
             <div className={h}>This Session</div>
             <button type="button" onClick={undo} className="text-[11px] font-extrabold text-slate-500 flex items-center gap-1 cursor-pointer">

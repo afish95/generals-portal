@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { paintMoment } from '@/lib/pose'
 import { footAndNose, oddStride, rubberPoint, sideMetrics, sides, stillClip, strideOnMound, type Clip, type Events } from '@/lib/mechanics'
 import { fitRubber, oddCorners, orderCorners, type RubberFit, type XY } from '@/lib/rubber'
-import { usePicView } from './usePicView'
+import { picSize, usePicView } from './usePicView'
 import ZoomNote from './ZoomNote'
 import { lastSpot } from './proof'
 import { findRubber, rubberMove, snapRubber, type Pic } from '@/lib/rubberFind'
@@ -147,7 +147,7 @@ export default function RubberStep({ clip, ev, video, throws, heightIn, value, o
 
   return (
     <>
-      <div {...look.on} className="relative mx-3.5 mt-3 rounded-2xl overflow-hidden bg-black touch-none select-none" style={{ aspectRatio: '4 / 3' }}>
+      <div {...look.on} className="relative mx-auto mt-3 rounded-2xl overflow-hidden bg-black touch-none select-none" style={picSize(4 / 3)}>
         <canvas ref={cv} width={960} height={720} className="absolute inset-0 w-full h-full" aria-hidden="true" />
         <svg ref={svg} viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} className="absolute inset-0 w-full h-full touch-none" onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
           {loop.length === 4 && <polygon points={loop.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke="#ffd447" strokeWidth={r * 0.18} />}

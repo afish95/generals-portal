@@ -252,7 +252,7 @@ export const GAMES: Record<SoloKey, Game> = {
     show: (v) => (v > 14 ? '–' : inch(v)),
     live: (ps, o) => {
       const s = shrink(ps)
-      return { tiles: [['Left', String(Math.max(0, o.n - ps.length))], ['Hits', String(s.hits)], ['Smallest Hit', s.small ? inch(s.small) : '–'], ['Best Held', s.held ? inch(s.held) : '–']], big: ['Ring', inch(s.ring)], call: `Land it within ${inch(s.ring)}`, ring: s.ring, event: s.ev, done: ps.length >= o.n }
+      return { tiles: [['Left', String(Math.max(0, o.n - ps.length))], ['Hits', String(s.hits)], ['Smallest', s.small ? inch(s.small) : '–'], ['Best Held', s.held ? inch(s.held) : '–']], big: ['Ring', inch(s.ring)], call: `Land it within ${inch(s.ring)}`, ring: s.ring, event: s.ev, done: ps.length >= o.n }
     },
     result: (ps) => {
       const s = shrink(ps)

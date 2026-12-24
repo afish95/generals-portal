@@ -17,12 +17,19 @@ export default function PlayFx({ play, before, after, names, limit, onDone }: { 
     const cv = ref.current
     const c = cv?.getContext('2d')
     if (!cv || !c) return done.current()
-    const W = window.innerWidth
-    const H = window.innerHeight
-    const dpr = Math.min(2, window.devicePixelRatio || 1)
-    cv.width = W * dpr
-    cv.height = H * dpr
-    c.setTransform(dpr, 0, 0, dpr, 0, 0)
+    let W = 0
+    let H = 0
+    // the phone can be turned mid-play
+    const size = () => {
+      W = window.innerWidth
+      H = window.innerHeight
+      const dpr = Math.min(2, window.devicePixelRatio || 1)
+      cv.width = W * dpr
+      cv.height = H * dpr
+      c.setTransform(dpr, 0, 0, dpr, 0, 0)
+    }
+    size()
+    window.addEventListener('resize', size)
     // motion turned off on this phone: one still picture of the result
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const end = still ? 1.4 : totalLen(play)
@@ -39,12 +46,15 @@ export default function PlayFx({ play, before, after, names, limit, onDone }: { 
       raf = requestAnimationFrame(frame)
     }
     raf = requestAnimationFrame(frame)
-    return () => cancelAnimationFrame(raf)
+    return () => {
+      cancelAnimationFrame(raf)
+      window.removeEventListener('resize', size)
+    }
   }, [play])
   return (
     <div className="fixed inset-0 z-[80] bg-[#040a24] cursor-pointer" onClick={onDone} role="dialog" aria-modal="true" aria-label="Tap to skip">
       <canvas ref={ref} className="absolute inset-0 w-full h-full" />
-      <div className="absolute inset-x-3" style={{ bottom: 'calc(env(safe-area-inset-bottom) + 28px)' }}>
+      <div className="gen-bug absolute inset-x-3 max-w-lg mx-auto" style={{ bottom: 'calc(env(safe-area-inset-bottom) + 28px)' }}>
         {!half && <ScoreBug s={landed ? after : before} names={names} limit={limit} big />}
       </div>
     </div>
