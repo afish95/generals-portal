@@ -1,6 +1,7 @@
 // Mechanics Check: Driveline Biomech V1.5 standards (Aug 2025, their most recent model), phone-video metrics, buckets, scores and drill picks.
 // Sources: claude/driveline-biomech-score-reference.md and claude/driveline-drill-score-reference.md (project docs).
 
+import { alongStride, ankleOnMound, type RubberFit, type XY } from '@/lib/rubber'
 export type Bucket = 'Posture' | 'Arm Action' | 'CoG' | 'Block'
 export type Importance = 'High' | 'Med' | 'Low'
 
@@ -413,6 +414,32 @@ const STRIDE_LAB = 7.5
 /** Stride so far in a frame, % of height, on the lab's scale: rubber to lead ankle, straight line (follows the mound's slope) */
 export const strideAt = (f: Frame, rubber: { x: number; y: number }, s: Side, Hpx: number) => Math.max(0, (Math.hypot(f.p[s.lead.an].x - rubber.x, f.p[s.lead.an].y - rubber.y) / Hpx) * 100 - STRIDE_LAB)
 
+/** Rubber to front ankle, measured on the mound, reads this much longer than the lab's stride (3 lab pitchers: 9, 11, 6) */
+const STRIDE_MOUND = 8
+/** His ankles' middle and nose while he stands tallest before leg lift: his height is the ruler for the phone's distance */
+export function footAndNose(c: Clip, ev: Events): { foot: XY; nose: XY } {
+  const W = c.frames.slice(0, ev.pkh + 1)
+  const foot = (f: Frame) => mid(f.p[ki(27)], f.p[ki(28)])
+  // both feet down: the ankles are closest to level
+  const flat = [...W].sort((a, b) => Math.abs(a.p[ki(27)].y - a.p[ki(28)].y) - Math.abs(b.p[ki(27)].y - b.p[ki(28)].y)).slice(0, Math.max(3, Math.ceil(W.length * 0.4)))
+  const tall = flat.sort((a, b) => foot(b).y - b.p[0].y - (foot(a).y - a.p[0].y)).slice(0, Math.max(3, Math.ceil(flat.length * 0.5)))
+  const m = (g: (f: Frame) => number) => pctl(tall.map(g), 0.5)
+  return { foot: { x: m((f) => foot(f).x), y: m((f) => foot(f).y) }, nose: { x: m((f) => f.p[0].x), y: m((f) => f.p[0].y) } }
+}
+/** His feet on the mound (meters), when the corners make sense */
+const feetOnMound = (fit: RubberFit, c: Clip, ev: Events, s: Side) => {
+  const a = c.frames[ev.fp]?.p[s.lead.an]
+  if (!a || fit.off >= 7) return null
+  const land = ankleOnMound(fit, a)
+  const start = ankleOnMound(fit, rubberPoint(c.frames, ev, s))
+  return land.x - start.x > 0.6 && land.x < 2.6 && Math.abs(start.x) < 0.5 ? { land, start } : null
+}
+/** Stride, % of height, corrected for where the phone stood. null = the corners don't make sense */
+export function strideOnMound(fit: RubberFit, c: Clip, ev: Events, s: Side, heightIn: number): number | null {
+  const feet = feetOnMound(fit, c, ev, s)
+  return feet ? (100 * feet.land.x) / (heightIn * 0.0254) - STRIDE_MOUND : null
+}
+
 /** Speed of a joint in px/s at each frame, over the frames on either side */
 const speedOf = (F: Frame[], k: number) =>
   F.map((_, i) => {
@@ -675,7 +702,8 @@ export function steady(F: Frame[], i: number, fn: (f: Frame) => number): number 
 }
 
 export type SideOut = { torso_tilt_mer?: number; cog_pkh?: number; stride?: number; knee_ext?: number; torso_tilt_fp?: number; cog_velo?: number; hand_speed?: number; tilt_pkh?: number; tilt_br?: number; knee_fp?: number; pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; dirX: 1 | -1 }
-export function sideMetrics(c: Clip, ev: Events, s: Side, heightIn: number): SideOut {
+/** fit = the rubber was marked: stride and body speed are measured on the mound instead of straight off the picture */
+export function sideMetrics(c: Clip, ev: Events, s: Side, heightIn: number, fit?: RubberFit | null): SideOut {
   const F = c.frames
   const fp = F[ev.fp]
   const br = F[ev.br]
@@ -692,11 +720,17 @@ export function sideMetrics(c: Clip, ev: Events, s: Side, heightIn: number): Sid
   // The dots jitter a few pixels frame to frame, so smooth the track (5-frame average)
   // and measure over ~0.05 s windows instead of single frames (0.1 s flattens the peak).
   const mPerPx = (heightIn * 0.0254) / Hpx
+  const feet = fit ? feetOnMound(fit, c, ev, s) : null
+  const toHome = feet ? alongStride(fit!, feet.start, feet.land) : null
+  const com = F.map((f) => (toHome ? toHome({ x: comX(f), y: hipMid(f).y }) : comX(f)))
+  // meters per step of com, and which way is home in it
+  const unit = toHome ? 1 : mPerPx
+  const home = toHome ? 1 : dirX
   const hx = F.map((_, i) => {
     let sum = 0
     let n = 0
     for (let k = Math.max(0, i - 2); k <= Math.min(F.length - 1, i + 2); k++) {
-      sum += comX(F[k])
+      sum += com[k]
       n++
     }
     return sum / n
@@ -714,7 +748,7 @@ export function sideMetrics(c: Clip, ev: Events, s: Side, heightIn: number): Sid
       if (jump[j]) bad = true
     }
     const dt = F[j].t - F[i].t
-    if (dt >= 0.045 && !bad) speeds.push((Math.abs(hx[j] - hx[i]) * mPerPx) / dt)
+    if (dt >= 0.045 && !bad) speeds.push((Math.abs(hx[j] - hx[i]) * unit) / dt)
   }
   speeds.sort((a, b) => a - b)
   const vmax = speeds.length ? speeds[Math.min(speeds.length - 1, Math.floor(speeds.length * 0.95))] : 0
@@ -724,7 +758,7 @@ export function sideMetrics(c: Clip, ev: Events, s: Side, heightIn: number): Sid
   while (pa > 0 && F[ev.pkh].t - F[pa].t < 0.05) pa--
   while (pb < F.length - 1 && F[pb].t - F[ev.pkh].t < 0.05) pb++
   const pdt = F[pb].t - F[pa].t
-  const cogPkh = pdt > 0.03 ? ((hx[pb] - hx[pa]) * dirX * mPerPx) / pdt : undefined
+  const cogPkh = pdt > 0.03 ? ((hx[pb] - hx[pa]) * home * unit) / pdt : undefined
   // Peak hand speed: the wrist's fastest ~1/60 s from foot plant to just after release (side view, so an estimate). Under 18 m/s means the arm was lost in the blur.
   let hand = 0
   for (let i = ev.fp; i < F.length && F[i].t <= br.t + 0.03; i++) {
@@ -738,7 +772,7 @@ export function sideMetrics(c: Clip, ev: Events, s: Side, heightIn: number): Sid
     hand_speed: hand >= 18 && hand <= 40 ? hand : undefined,
     torso_tilt_mer: tilt(merIndex(F, ev)),
     cog_pkh: cogPkh,
-    stride: strideAt(fp, rubber, s, Hpx),
+    stride: feet ? strideOnMound(fit!, c, ev, s, heightIn)! : strideAt(fp, rubber, s, Hpx),
     knee_fp: kneeFp,
     knee_ext: kneeBr - kneeFp,
     torso_tilt_fp: tilt(ev.fp),
@@ -872,7 +906,7 @@ export type MechResult = {
   height_in: number
   throws: 'R' | 'L'
   metrics: Metrics
-  extras: { arm_slot?: number; hand_speed?: number; pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; stride_dir?: number; pelvis_tilt?: number; forearm?: number; hand_above?: boolean; foot_flat?: boolean; tilt_pkh?: number; tilt_br?: number; knee_fp?: number; missing?: Partial<Record<Bucket, string>>; velo?: number; pitch_type?: PitchType; quality?: Quality; raw?: Record<string, number | null> }
+  extras: { arm_slot?: number; hand_speed?: number; pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; stride_dir?: number; pelvis_tilt?: number; forearm?: number; hand_above?: boolean; foot_flat?: boolean; tilt_pkh?: number; tilt_br?: number; knee_fp?: number; missing?: Partial<Record<Bucket, string>>; velo?: number; pitch_type?: PitchType; quality?: Quality; /** rubber corners marked: phone spot in feet (toward home from the rubber, away from the line) and lens */ rubber?: { home: number; away: number; lens: number }; raw?: Record<string, number | null> }
   /** names picked when it was saved; the report rebuilds the full plan from the numbers (mechPlan.ts) */
   drills: { name: string; score: number }[]
   skeleton?: { side?: SavedClip; front?: SavedClip }

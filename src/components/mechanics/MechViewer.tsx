@@ -87,6 +87,7 @@ export default function MechViewer({ athleteId, athleteName, initialId, onClose 
           front={back}
           throws={cur.throws}
           heightIn={cur.height_in}
+          onMound={cur.extras.rubber ? { stride: cur.metrics.stride, speed: cur.metrics.cog_velo } : undefined}
           tilts={{ pkh: cur.extras.tilt_pkh, fp: cur.metrics.torso_tilt_fp, br: cur.extras.tilt_br }}
           onClose={() => setReplay(false)}
         />

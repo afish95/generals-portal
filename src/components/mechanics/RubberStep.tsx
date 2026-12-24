@@ -1,0 +1,158 @@
+'use client'
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { paintMoment } from '@/lib/pose'
+import { footAndNose, rubberPoint, sides, strideOnMound, type Clip, type Events } from '@/lib/mechanics'
+import { fitRubber, orderCorners, type RubberFit, type XY } from '@/lib/rubber'
+import { findRubber, snapRubber, type Pic } from '@/lib/rubberFind'
+
+export type RubberMark = { corners: XY[]; frame: number; fit: RubberFit | null }
+
+/** Step 5: the rubber's four corners in the side video. The app finds them; drag any that are off. */
+export default function RubberStep({ clip, ev, video, throws, heightIn, value, onChange }: { clip: Clip; ev: Events; video: HTMLVideoElement; throws: 'R' | 'L'; heightIn: number; value: RubberMark | null; onChange: (r: RubberMark | null) => void }) {
+  const W = clip.width
+  const H = clip.height
+  const s = sides(throws)
+  const F = clip.frames
+  // his back foot is off the rubber by release
+  const [frame, setFrame] = useState(value?.frame ?? ev.br)
+  const full = useRef<HTMLCanvasElement | null>(null)
+  const pic = useRef<Pic | null>(null)
+  const cv = useRef<HTMLCanvasElement | null>(null)
+  const svg = useRef<SVGSVGElement | null>(null)
+  const drag = useRef<{ k: number; x: number; y: number; at: XY } | null>(null)
+  const [found, setFound] = useState(true)
+  const near = rubberPoint(F, ev, s)
+  const viewOf = (q: XY[] | null) => {
+    const cx = q ? q.reduce((t, p) => t + p.x, 0) / 4 : near.x
+    const cy = q ? q.reduce((t, p) => t + p.y, 0) / 4 : near.y + H * 0.06
+    const size = q ? Math.max(...q.map((p) => p.x)) - Math.min(...q.map((p) => p.x)) : W * 0.16
+    const w = Math.min(W, Math.max(W * 0.14, size * 1.7))
+    const h = w * 0.75
+    return { x: Math.max(0, Math.min(W - w, cx - w / 2)), y: Math.max(0, Math.min(H - h, cy - h / 2)), w, h }
+  }
+  const [box, setBox] = useState(() => viewOf(value?.corners ?? null))
+  const corners = value?.corners ?? null
+
+  const put = useCallback(
+    (q: XY[], at: number) => {
+      const o = footAndNose(clip, ev)
+      const flip = F[ev.fp].p[s.lead.an].x < F[ev.fp].p[s.back.an].x
+      onChange({ corners: q, frame: at, fit: fitRubber({ corners: q, ...o, heightIn, W, H, flip }) })
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [clip, ev, heightIn],
+  )
+
+  // The real picture at full size: found corners once, then only repainted
+  const draw = useCallback(() => {
+    const c = cv.current
+    if (!c || !full.current) return
+    const g = c.getContext('2d')
+    g?.drawImage(full.current, box.x, box.y, box.w, box.h, 0, 0, c.width, c.height)
+  }, [box])
+  const latest = useRef(value)
+  useEffect(() => {
+    latest.current = value
+  }, [value])
+  useEffect(() => {
+    const f = F[frame]
+    if (!f) return
+    let off = false
+    const c = full.current || document.createElement('canvas')
+    full.current = c
+    c.width = W
+    c.height = H
+    // straight from the video: the kept pictures are smaller
+    paintMoment({ ct: f.ct }, video, clip.way, c, () => off).then(() => {
+      if (off) return
+      const g = c.getContext('2d', { willReadFrequently: true })
+      if (!g) return
+      pic.current = g.getImageData(0, 0, W, H)
+      if (!latest.current) {
+        const q = findRubber(pic.current, near)
+        setFound(!!q)
+        const w = W * 0.035
+        const start = q ?? [{ x: near.x - w, y: near.y }, { x: near.x + w, y: near.y }, { x: near.x + w, y: near.y + w * 1.6 }, { x: near.x - w, y: near.y + w * 1.6 }]
+        setBox(viewOf(q))
+        put(start, frame)
+      } else draw()
+    })
+    return () => {
+      off = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [frame, video])
+  useEffect(draw, [draw])
+
+  const down = (e: React.PointerEvent, k: number) => {
+    ;(e.target as Element).setPointerCapture?.(e.pointerId)
+    drag.current = { k, x: e.clientX, y: e.clientY, at: corners![k] }
+  }
+  // the dot moves as far as the finger does, so the finger never has to cover it
+  const move = (e: React.PointerEvent) => {
+    const d = drag.current
+    if (!d || !corners || !value) return
+    const r = svg.current!.getBoundingClientRect()
+    const k = box.w / r.width
+    const to = { x: d.at.x + (e.clientX - d.x) * k, y: d.at.y + (e.clientY - d.y) * k }
+    onChange({ ...value, corners: corners.map((p, i) => (i === d.k ? to : p)) })
+  }
+  const up = () => {
+    if (!drag.current || !corners) return
+    drag.current = null
+    setFound(true)
+    put(pic.current ? snapRubber(pic.current, corners) : corners, frame)
+  }
+  const fit = value?.fit
+  const stride = fit ? strideOnMound(fit, clip, ev, s, heightIn) : null
+  const ok = !!fit && fit.off < 7 && stride != null
+  const loop = corners ? orderCorners(corners, false) : []
+  const r = box.w / 32
+  const step = (d: number) => setFrame(Math.max(0, Math.min(F.length - 1, frame + d)))
+  const ft = (m: number) => (m / 0.3048).toFixed(0)
+
+  return (
+    <>
+      <div className="relative mx-3.5 mt-3 rounded-2xl overflow-hidden bg-black touch-none select-none" style={{ aspectRatio: '4 / 3' }}>
+        <canvas ref={cv} width={960} height={720} className="absolute inset-0 w-full h-full" aria-hidden="true" />
+        <svg ref={svg} viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} className="absolute inset-0 w-full h-full touch-none" onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+          {loop.length === 4 && <polygon points={loop.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke="#ffd447" strokeWidth={r * 0.18} />}
+          {(corners || []).map((p, k) => (
+            <g key={k} onPointerDown={(e) => down(e, k)} style={{ cursor: 'grab' }}>
+              <circle cx={p.x} cy={p.y} r={r * 2.4} fill="transparent" />
+              <circle cx={p.x} cy={p.y} r={r * 0.85} fill="rgba(23,70,184,.25)" stroke="#fff" strokeWidth={r * 0.22} />
+              <circle cx={p.x} cy={p.y} r={r * 0.16} fill="#fff" />
+            </g>
+          ))}
+        </svg>
+        <div className="absolute left-3 top-3 px-2.5 py-1 rounded-full bg-black/60 text-xs font-black pointer-events-none">Rubber Corners · Phone Location #1</div>
+      </div>
+      <div className="flex items-center justify-center gap-3 mt-3">
+        <button type="button" aria-label="Back one frame" onClick={() => step(-1)} className="w-12 h-12 rounded-xl bg-white/10 flex items-center justify-center cursor-pointer">
+          <ChevronLeft className="w-5 h-5" />
+        </button>
+        <span className="text-xs font-extrabold text-slate-300 w-44 text-center">{found ? 'Drag any dot that’s off a corner' : 'Drag a dot to each corner'}</span>
+        <button type="button" aria-label="Forward one frame" onClick={() => step(1)} className="w-12 h-12 rounded-xl bg-white/10 flex items-center justify-center cursor-pointer">
+          <ChevronRight className="w-5 h-5" />
+        </button>
+      </div>
+      <div className={`mx-3.5 mt-3 rounded-2xl px-4 py-3 flex items-center gap-3 ${ok ? 'bg-emerald-500/20' : 'bg-amber-400/15 border border-amber-300/50'}`}>
+        {ok ? (
+          <>
+            <div className="flex-1">
+              <div className="text-sm font-black">Stride {Math.round(stride!)}%</div>
+              <div className="text-xs font-bold text-slate-300 mt-0.5">
+                Phone was {ft(fit!.phone.z)} ft away{fit!.phone.x < -0.3 ? ` and ${ft(-fit!.phone.x)} ft behind the rubber. Film from in front of it` : ''}
+              </div>
+            </div>
+            <span className="text-lg font-black text-emerald-300">✓</span>
+          </>
+        ) : (
+          <div className="text-xs font-extrabold text-amber-100">The dots don’t match a rubber yet.</div>
+        )}
+      </div>
+    </>
+  )
+}
