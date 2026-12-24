@@ -245,8 +245,8 @@ export default function LibraryTree({
   const iconBtn = (on = false) => `w-11 h-11 shrink-0 rounded-xl border flex items-center justify-center cursor-pointer ${on ? 'bg-[#1746b8] border-[#1746b8] text-white' : 'bg-white border-slate-200 text-slate-600'}`
   return (
     <div className="space-y-3">
-      <div className="flex gap-2">
-        <div className="relative flex-1 min-w-0">
+      <div className="flex flex-wrap gap-2">
+        <div className="relative min-w-0 basis-full sm:basis-0 sm:flex-1">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={`Search ${noun.toLowerCase()}s…`} className={`${inputClass} pl-9 pr-9`} />
           {query && (
@@ -259,8 +259,8 @@ export default function LibraryTree({
         <button type="button" onClick={() => newFolder(null)} aria-label="New Folder" title="New Folder" className={iconBtn()}>
           <FolderPlus className="w-5 h-5" />
         </button>
-        <button type="button" onClick={() => onNew(null)} className="min-h-11 shrink-0 px-4 rounded-full bg-[#1746b8] text-white text-[15px] font-semibold flex items-center gap-1.5 cursor-pointer">
-          <Plus className="w-4 h-4" /> <span className="hidden sm:inline">New {noun}</span><span className="sm:hidden">New</span>
+        <button type="button" onClick={() => onNew(null)} className="min-h-11 flex-1 sm:flex-none px-4 rounded-full bg-[#1746b8] text-white text-[15px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer">
+          <Plus className="w-4 h-4" /> New {noun}
         </button>
       </div>
 
@@ -286,7 +286,7 @@ export default function LibraryTree({
             )}
           </div>
           <label className="shrink-0 flex flex-col text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-            Sort
+            <span className="sr-only sm:not-sr-only">Sort</span>
             <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} className="mt-0.5 min-h-9 px-2 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-700 normal-case tracking-normal">
               <option value="folder">Folder</option>
               <option value="name">Name A–Z</option>

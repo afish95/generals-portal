@@ -95,9 +95,9 @@ export default function BodyWeightCard({ athleteId, date }: { athleteId: string;
           value={value}
           onChange={(e) => setValue(e.target.value.replace(/[^0-9.]/g, ''))}
           placeholder={isToday ? 'Today’s weight (lb)' : `Weight for ${prettyDate(day, { month: 'short', day: 'numeric' })} (lb)`}
-          className="flex-1 px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-base font-bold text-slate-900"
+          className="flex-1 min-w-0 px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-base font-bold text-slate-900"
         />
-        <button type="button" onClick={save} disabled={saving} className="px-4 rounded-xl bg-[#1746b8] text-white text-sm font-extrabold disabled:opacity-60 cursor-pointer">
+        <button type="button" onClick={save} disabled={saving} className="shrink-0 px-4 rounded-xl bg-[#1746b8] text-white text-sm font-extrabold disabled:opacity-60 cursor-pointer">
           {saving ? '…' : 'Log'}
         </button>
       </div>}

@@ -47,13 +47,13 @@ export default function BenchmarkPage() {
 
   return (
     <div className="space-y-4 max-w-4xl">
-      <div className="flex items-center gap-2">
-        <Link href="/other" aria-label="Back to Other" className="w-10 h-10 rounded-2xl bg-white border border-slate-200 flex items-center justify-center lg:hidden">
+      <div className="flex items-center gap-2 min-[400px]:gap-3">
+        <Link href="/other" aria-label="Back to Other" className="w-10 h-10 shrink-0 rounded-2xl bg-white border border-slate-200 flex items-center justify-center lg:hidden">
           <ChevronLeft className="w-5 h-5 text-slate-600" />
         </Link>
         {athlete && <PlayerPhoto id={athlete.id} name={athlete.full_name} size={48} />}
         <div className="flex-1 min-w-0">
-          <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">Benchmark Report</h1>
+          <h1 className="text-lg min-[430px]:text-2xl font-extrabold text-slate-900 tracking-tight">Benchmark Report</h1>
           <p className="text-xs font-semibold text-slate-500">
             {athlete ? `${athlete.full_name}${athlete.grad_year ? ` · Class of ${athlete.grad_year}` : ''} · ${LEVEL_LABEL[mine]}` : 'Pick a player'}
           </p>
@@ -63,7 +63,7 @@ export default function BenchmarkPage() {
             href={`/benchmark-print?athlete=${athlete.id}&kind=${kind}&vs=${compare}`}
             className="px-3.5 py-2.5 rounded-2xl bg-[#1746b8] text-white text-xs font-extrabold flex items-center gap-1.5 shrink-0"
           >
-            <FileDown className="w-4 h-4" /> Export 1-page
+            <FileDown className="w-4 h-4" /> <span className="hidden min-[500px]:inline">Export 1-page</span><span className="min-[500px]:hidden">Export</span>
           </a>
         )}
       </div>

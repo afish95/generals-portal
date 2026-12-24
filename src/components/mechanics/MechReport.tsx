@@ -253,7 +253,7 @@ export default function MechReport({
       <div className="px-3.5 pt-3.5 space-y-3">
         {mode === 'simple' && (
           <section className="space-y-2" aria-label="Key numbers">
-            <div className="flex items-center justify-between px-1">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1">
               <span className="text-[11px] font-black tracking-wider text-slate-600">KEY NUMBERS</span>
               <span className="flex items-center gap-2.5 text-[10px] font-bold text-slate-600">
                 {([['green', 'At avg +'], ['yellow', 'Up to 1 mph short'], ['red', '1+ short']] as const).map(([c, t]) => (

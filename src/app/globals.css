@@ -21,6 +21,8 @@
 
 /* The strip under the home bar, readable from code (ZoneCanvas) */
 :root { --safe-b: env(safe-area-inset-bottom, 0px); }
+/* Width of the coach side menu. The menu sets its own; everyone else has none, so their sheets fill the screen. */
+:root { --side-w: 0px; }
 
 /* iPhone: no rubber-band bounce past the top/bottom of the page (it dragged the fixed footer and header around) */
 html,
@@ -133,6 +135,17 @@ body {
 .gen-head-fill { opacity: var(--p, 0); }
 .gen-head-amber { transform: translateY(calc(var(--p, 0) * -36px)); }
 .gen-head-bar, .gen-head-text, .gen-head-icon, .gen-head-fill, .gen-head-amber { transition: opacity 90ms linear, transform 90ms linear; will-change: opacity, transform; }
+
+/* A text box shrinks to fit its row on small phones instead of pushing the button beside it off the screen */
+@layer base {
+  input, textarea, select { min-width: 0; }
+}
+/* narrow phones: more room for the date and the chosen option */
+@media (max-width: 400px) {
+  .gen-field:is(input[type='date'], input[type='time'], select) { padding-inline: 0.5rem; font-size: 0.875rem; }
+  input[type='date']::-webkit-calendar-picker-indicator, input[type='time']::-webkit-calendar-picker-indicator { margin-inline-start: 0; }
+  select.gen-field { padding-right: 1.6rem !important; background-position: right 0.4rem center; text-overflow: ellipsis; }
+}
 
 /* Date, time and dropdown pickers: same height and width everywhere so side-by-side fields line up (iOS gives date inputs their own size). */
 input[type='date'],

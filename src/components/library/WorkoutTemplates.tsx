@@ -333,7 +333,7 @@ export function TemplateSheet({
     <SheetFrame title={template ? template.name : 'New Workout'} subtitle="A stack of progressions, done in order" onClose={() => onClose(false)}>
       <section className="bg-white rounded-2xl border border-slate-200 p-3 space-y-2">
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Workout name (e.g. Throwing Day – Medium (W1))" className={inputSm} />
-        <div className="grid grid-cols-4 gap-1 p-0.5 rounded-lg bg-slate-100">
+        <div className="grid grid-cols-5 gap-1 p-0.5 rounded-lg bg-slate-100">
           {TEMPLATE_KINDS.map((k) => (
             <button key={k.key} type="button" onClick={() => setKind(k.key)} className={`py-1.5 rounded-md text-[11px] font-extrabold cursor-pointer ${kind === k.key ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-500'}`}>
               {k.label}

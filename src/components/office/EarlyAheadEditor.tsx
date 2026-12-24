@@ -88,7 +88,7 @@ export default function EarlyAheadEditor() {
           <p className="text-[11px] font-semibold text-slate-500 mt-0.5">Enter counts. E% = Early ÷ BF, A% = Ahead ÷ BF. These feed E+A% and Pitcher Score.</p>
         </div>
         {seasons.length > 1 && (
-          <select value={season ? `${season.year} ${season.type}` : ''} onChange={(e) => setSeason(seasons.find((s) => `${s.year} ${s.type}` === e.target.value) ?? null)} className="px-2 py-1.5 rounded-lg border border-slate-200 text-xs font-bold">
+          <select value={season ? `${season.year} ${season.type}` : ''} onChange={(e) => setSeason(seasons.find((s) => `${s.year} ${s.type}` === e.target.value) ?? null)} className="shrink-0 px-2 py-1.5 rounded-lg border border-slate-200 text-xs font-bold">
             {seasons.map((s) => <option key={`${s.year} ${s.type}`} value={`${s.year} ${s.type}`}>{s.year} {s.type}</option>)}
           </select>
         )}
@@ -98,11 +98,11 @@ export default function EarlyAheadEditor() {
           <thead>
             <tr className="text-slate-500 text-left">
               <th className="py-1.5 font-extrabold">Pitcher</th>
-              <th className="py-1.5 font-extrabold text-right">BF</th>
+              <th className="py-1.5 pr-2 font-extrabold text-right">BF</th>
               <th className="py-1.5 font-extrabold text-center">Early</th>
               <th className="py-1.5 font-extrabold text-center">Ahead</th>
               <th className="py-1.5 font-extrabold text-right">E+A%</th>
-              <th className="py-1.5 font-extrabold text-right">Score</th>
+              <th className="py-1.5 pl-2 font-extrabold text-right">Score</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -114,12 +114,12 @@ export default function EarlyAheadEditor() {
               return (
                 <tr key={r.name}>
                   <td className="py-1.5 font-bold text-slate-900 whitespace-nowrap pr-2">{r.name}</td>
-                  <td className="py-1.5 text-right tabular-nums text-slate-600">{r.bf ?? '–'}</td>
+                  <td className="py-1.5 pr-2 text-right tabular-nums text-slate-600">{r.bf ?? '–'}</td>
                   <td className="py-1.5 text-center">
-                    <input inputMode="numeric" value={r.early} onChange={(e) => set(i, 'early', e.target.value)} aria-label={`${r.name} early`} className="w-16 px-2 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-center font-bold" />
+                    <input inputMode="numeric" value={r.early} onChange={(e) => set(i, 'early', e.target.value)} aria-label={`${r.name} early`} className="w-12 sm:w-16 px-1 sm:px-2 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-center font-bold" />
                   </td>
                   <td className="py-1.5 text-center">
-                    <input inputMode="numeric" value={r.ahead} onChange={(e) => set(i, 'ahead', e.target.value)} aria-label={`${r.name} ahead`} className="w-16 px-2 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-center font-bold" />
+                    <input inputMode="numeric" value={r.ahead} onChange={(e) => set(i, 'ahead', e.target.value)} aria-label={`${r.name} ahead`} className="w-12 sm:w-16 px-1 sm:px-2 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-center font-bold" />
                   </td>
                   <td className="py-1.5 text-right tabular-nums font-bold">{eaPct == null ? '–' : `${eaPct.toFixed(1)}%`}</td>
                   <td className="py-1.5 text-right tabular-nums font-bold text-[#1746b8]">{score == null ? '–' : score.toFixed(1)}</td>

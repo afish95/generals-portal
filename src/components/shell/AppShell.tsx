@@ -2,7 +2,7 @@
 
 import { slideTab } from '@/lib/tabSlide'
 import GlassTabBar from '@/components/shell/GlassTabBar'
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { House, MessageCircle, Calendar, Target, TrendingUp, LayoutGrid, ClipboardList, Eye, X, CalendarDays, UserRound, ChevronsLeft, ChevronsRight } from 'lucide-react'
@@ -439,7 +439,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           style={{ paddingTop: 'env(safe-area-inset-top)' }}
         >
           <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-[#1746b8] to-[#1e54d4] shadow-md gen-head-bar" />
-          <div className="relative max-w-xl mx-auto px-4 py-3.5 flex items-center gap-3">
+          <div className="relative max-w-xl min-[700px]:max-w-3xl lg:max-w-4xl mx-auto px-4 py-3.5 flex items-center gap-3">
             <Link href="/" aria-label="Home" className={`${compact ? "pointer-events-none" : "pointer-events-auto"} shrink-0 flex items-center gen-head-text`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/icons/g-mark.png?v=1" alt="Generals Baseball" className="w-12 h-12 object-contain" />
@@ -487,7 +487,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </div>
           {viewing && viewed && (
             <div className="relative bg-amber-400 text-amber-950 pointer-events-auto gen-head-amber">
-              <div className="max-w-xl mx-auto px-4 py-2 flex items-center gap-2">
+              <div className="max-w-xl min-[700px]:max-w-3xl lg:max-w-4xl mx-auto px-4 py-2 flex items-center gap-2">
                 <Eye className="w-4 h-4 shrink-0" />
                 <div className="min-w-0 flex-1">
                   <div className="text-[10px] font-extrabold uppercase tracking-wider leading-none">{parentPreview ? 'Parent View' : 'Player View'} · Read-Only</div>
@@ -518,7 +518,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <main
           id="gen-page"
           key={viewing && viewed ? `view-${viewMode}-${viewed.id}` : 'self'}
-          className={'gen-band ' + (deskCoach ? 'max-w-xl mx-auto px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+104px)] lg:max-w-none lg:mx-0 lg:ml-[var(--side-w,220px)] lg:px-0 lg:pt-0 lg:pb-12' : 'max-w-xl mx-auto px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+104px)]')}
+          className={'gen-band ' + (deskCoach ? 'max-w-xl min-[700px]:max-w-3xl mx-auto px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+104px)] lg:max-w-none lg:mx-0 lg:ml-[var(--side-w,220px)] lg:px-0 lg:pt-0 lg:pb-12' : 'max-w-xl min-[700px]:max-w-3xl lg:max-w-4xl mx-auto px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+104px)]')}
         >
           {deskCoach && <DesktopTopBar pathname={pathname} subnav={subnav} />}
           <div className={deskCoach ? 'lg:px-8 lg:pt-6' : ''}>
@@ -582,8 +582,10 @@ function DesktopSidebar({ pathname, unread, name, onViewAs, onSignOut }: { pathn
       setMini(localStorage.getItem(SIDE_KEY) === '1')
     } catch {}
   }, [])
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.style.setProperty('--side-w', mini ? '64px' : '220px')
+    // no menu (players, parents, staff, Player View): sheets use the whole screen
+    return () => document.documentElement.style.setProperty('--side-w', '0px')
   }, [mini])
   const toggle = () =>
     setMini((v) => {

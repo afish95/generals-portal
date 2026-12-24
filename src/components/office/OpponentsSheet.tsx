@@ -73,7 +73,7 @@ export default function OpponentsSheet({ onClose }: { onClose: () => void }) {
                 </span>
                 <input type="file" accept="image/*" className="hidden" onChange={(e) => upload(o, e.target.files?.[0])} />
               </label>
-              <div className="flex-1 min-w-0 grid grid-cols-[1fr_4rem] gap-1.5">
+              <div className="flex-1 min-w-0 grid grid-cols-[minmax(0,1fr)_3.5rem] sm:grid-cols-[minmax(0,1fr)_4rem] gap-1.5">
                 <input defaultValue={o.name} onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== o.name && patch(o, { name: e.target.value.trim() })} className="px-2 py-1.5 rounded-lg border border-slate-200 text-sm font-bold" />
                 <input defaultValue={o.short || ''} maxLength={4} onBlur={(e) => e.target.value !== (o.short || '') && patch(o, { short: e.target.value.trim() || null })} placeholder="ABC" className="px-2 py-1.5 rounded-lg border border-slate-200 text-sm font-black text-center uppercase" />
                 <div className="col-span-2 flex items-center gap-2 text-[11px] font-semibold text-slate-500">
