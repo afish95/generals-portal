@@ -470,6 +470,43 @@ const tiltOnMound = (fit: RubberFit, feet: { start: { x: number; z: number }; la
     return deg(Math.atan2(q.x - h.x, q.y - h.y)) + TILT_LAB[at]
   }
 }
+/** Shoulder, elbow and wrist set by hand on one side-view frame */
+export type ArmTap = { frame: number; sh: XY; el: XY; wr: XY }
+/** elbow = inches the elbow is toward home from the throwing shoulder */
+export type Layback = { deg: number; elbow: number; push: boolean }
+/** Driveline's 90+ mph average is 186° and 1 mph is worth 6°; Tread's peak is about 180°. Both put the line here */
+export const LAYBACK_GOAL = 180
+/** Read this way off the lab videos: Nick 177 (lab 173), Cooper 189 (194), Jinki 193 (192), Jake 194 (193) */
+export const LAYBACK_OFF = 5
+/** Dots set on the four lab pitchers put the elbow 0 to 5 in ahead, and none of them push; well past that is pushing */
+const PUSH_IN = 8
+/**
+ * Layback from hand-set dots: at full layback the upper arm points at Phone #1, so the forearm's tilt back from his trunk
+ * is his shoulder turn. 90° = forearm along the trunk line, 180° = straight back.
+ */
+export function laybackAt(c0: Clip, ev: Events, s: Side, heightIn: number, tap: ArmTap, fit?: RubberFit | null): Layback | null {
+  const c = stillClip(c0, tap.frame)
+  const F = c.frames
+  const f = F[tap.frame]
+  if (!f) return null
+  const feet = fit ? feetOnMound(fit, stillClip(c0, ev.br), ev, s) : null
+  // without the rubber the phone's spot is unknown, and the angle can read 20° low
+  if (!fit || !feet) return null
+  // the corners were set near release: line this frame up with that one
+  const a = c0.frames[tap.frame].slid
+  const b = c0.frames[ev.br].slid
+  const move = (p: XY) => ({ x: p.x - (a && b ? a.x - b.x : 0), y: p.y - (a && b ? a.y - b.y : 0) })
+  const real = onStride(fit, feet.start, feet.land)
+  const lean = tiltOnMound(fit, feet, heightIn, 'mer')({ ...f, p: f.p.map((q) => ({ ...q, ...move(q) })) }) - TILT_LAB.mer
+  // home = +x, up = +y, meters; at layback the elbow is about 8 in nearer the phone than the shoulder
+  const [q, e, w] = [real(move(tap.sh), -0.05), real(move(tap.el), 0.15), real(move(tap.wr), 0.15)]
+  const fore = Math.hypot(w.x - e.x, w.y - e.y)
+  // a forearm is about 15% of his height; anything far off isn't his arm at layback
+  if (fore < 0.08 * heightIn * 0.0254 || fore > 0.3 * heightIn * 0.0254) return null
+  const d = 90 + deg(Math.atan2(-(w.x - e.x), w.y - e.y)) + lean
+  const elbow = (e.x - q.x) / 0.0254
+  return d >= 100 && d <= 230 ? { deg: d, elbow, push: elbow > PUSH_IN } : null
+}
 /** Stride, % of height, corrected for where the phone stood. null = the corners don't make sense */
 export function strideOnMound(fit: RubberFit, c: Clip, ev: Events, s: Side, heightIn: number): number | null {
   const feet = feetOnMound(fit, c, ev, s)
@@ -794,7 +831,7 @@ export function mixUp(c: { side: Clip; front: Clip }, s: Side): 'swapped' | 'han
   return top(s.back.kn) > top(s.lead.kn) + 0.12 ? 'hand' : null
 }
 
-export type SideOut = { shoulder_abd_fp?: number;  torso_tilt_mer?: number; cog_pkh?: number; stride?: number; knee_ext?: number; torso_tilt_fp?: number; cog_velo?: number; hand_speed?: number; tilt_pkh?: number; tilt_br?: number; knee_fp?: number; pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; dirX: 1 | -1 }
+export type SideOut = { hand_above?: boolean; shoulder_abd_fp?: number;  torso_tilt_mer?: number; cog_pkh?: number; stride?: number; knee_ext?: number; torso_tilt_fp?: number; cog_velo?: number; hand_speed?: number; tilt_pkh?: number; tilt_br?: number; knee_fp?: number; pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; dirX: 1 | -1 }
 /** fit = the rubber was marked: stride and body speed are measured on the mound instead of straight off the picture */
 export function sideMetrics(c0: Clip, ev: Events, s: Side, heightIn: number, fit?: RubberFit | null, /** the frame the rubber was marked on */ at = ev.br): SideOut {
   const c = stillClip(c0, at)
@@ -869,6 +906,7 @@ export function sideMetrics(c0: Clip, ev: Events, s: Side, heightIn: number, fit
     stride: feet ? strideOnMound(fit!, c, ev, s, heightIn)! : strideAt(fp, rubber, s, Hpx),
     knee_fp: kneeFp,
     shoulder_abd_fp: steady(F, ev.fp, (f) => elbowHeight(f, s)),
+    hand_above: fp.p[s.arm.wr].y < fp.p[s.arm.el].y,
     knee_ext: kneeBr - kneeFp,
     torso_tilt_fp: tilt(ev.fp, 'fp'),
     tilt_pkh: tilt(ev.pkh),
@@ -1001,7 +1039,7 @@ export type MechResult = {
   height_in: number
   throws: 'R' | 'L'
   metrics: Metrics
-  extras: { arm_slot?: number; hand_speed?: number; pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; stride_dir?: number; pelvis_tilt?: number; forearm?: number; hand_above?: boolean; foot_flat?: boolean; tilt_pkh?: number; tilt_br?: number; knee_fp?: number; missing?: Partial<Record<Bucket, string>>; velo?: number; pitch_type?: PitchType; quality?: Quality; /** rubber corners marked: phone spot in feet (toward home from the rubber, away from the line) and lens */ rubber?: { home: number; away: number; lens: number }; raw?: Record<string, number | null> }
+  extras: { arm_slot?: number; hand_speed?: number; pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; stride_dir?: number; pelvis_tilt?: number; forearm?: number; hand_above?: boolean; foot_flat?: boolean; tilt_pkh?: number; tilt_br?: number; knee_fp?: number; missing?: Partial<Record<Bucket, string>>; velo?: number; pitch_type?: PitchType; quality?: Quality; /** set by hand on the side video */ layback?: Layback; /** rubber corners marked: phone spot in feet (toward home from the rubber, away from the line) and lens */ rubber?: { home: number; away: number; lens: number }; raw?: Record<string, number | null> }
   /** names picked when it was saved; the report rebuilds the full plan from the numbers (mechPlan.ts) */
   drills: { name: string; score: number }[]
   skeleton?: { side?: SavedClip; front?: SavedClip }
@@ -1068,7 +1106,8 @@ export const CHECKS: Check[] = [
   { key: 'coil', bucket: 'Posture', name: 'Torso Counter Rot (Coil)', def: 'Back turned toward the hitter before FP (2D estimate)', src: 'Driveline', target: 'Shown', value: (r) => (has(r.metrics.counter_rot) ? (r.metrics.counter_rot! <= -30 ? 'Shown' : 'Little') : 'None'), status: (r) => (r.metrics.counter_rot == null ? false : r.metrics.counter_rot <= -30) },
   { key: 'pelvis_tilt', bucket: 'Posture', name: 'Pelvis Side Tilt · FP', def: 'Belt line vs. level', src: 'Generals', target: 'Level', value: (r) => num(r.extras.pelvis_tilt == null ? undefined : Math.abs(r.extras.pelvis_tilt), 0, '°'), status: (r) => (has(r.extras.pelvis_tilt) ? Math.abs(r.extras.pelvis_tilt!) <= 8 : null) },
   { key: 'hand_above', bucket: 'Arm Action', name: 'Hand Above Elbow · FP', def: 'Forearm up at FP', src: 'Tread', target: 'Yes', value: (r) => yn(r.extras.hand_above), status: (r) => (r.extras.hand_above == null ? null : r.extras.hand_above) },
-  { key: 'forearm', bucket: 'Arm Action', name: 'Forearm Angle · FP', def: 'Forearm from vertical (shoulder ER ~45°)', src: 'ASMI', target: '25–65°', value: (r) => num(r.extras.forearm, 0, '°'), status: (r) => (has(r.extras.forearm) ? r.extras.forearm! >= 25 && r.extras.forearm! <= 65 : null) },
+  { key: 'layback', bucket: 'Arm Action', name: 'Layback', def: 'How far the forearm lays back (set by hand)', src: 'Driveline', target: `${LAYBACK_GOAL}°+`, value: (r) => (r.extras.layback ? `${Math.round(r.extras.layback.deg - LAYBACK_OFF)}–${Math.round(r.extras.layback.deg + LAYBACK_OFF)}°` : '–'), status: (r) => (!r.extras.layback ? null : r.extras.layback.deg >= LAYBACK_GOAL ? true : r.extras.layback.deg + LAYBACK_OFF < LAYBACK_GOAL ? false : null) },
+  { key: 'elbow_line', bucket: 'Arm Action', name: 'Elbow at Layback', def: 'Elbow vs. shoulder at full layback', src: 'Tread', target: 'In Line', value: (r) => (r.extras.layback ? (r.extras.layback.push ? 'In Front' : 'In Line') : '–'), status: (r) => (r.extras.layback ? !r.extras.layback.push : null) },
   { key: 'arm_slot', bucket: 'Arm Action', name: 'Arm Slot · BR', def: 'Shoulder to hand at release (0° = sidearm)', src: 'Generals', target: 'Info', value: (r) => (has(r.extras.arm_slot) ? `${Math.round(r.extras.arm_slot!)}° ${slotName(r.extras.arm_slot!)}` : '–'), status: () => null },
   { key: 'hand_speed', bucket: 'Arm Action', name: 'Peak Hand Speed', def: 'Fastest wrist speed near release (side-view estimate)', src: 'Generals', target: 'Info', value: (r) => num(r.extras.hand_speed, 0, ' m/s'), status: () => null },
   { key: 'tempo', bucket: 'CoG', name: 'Tempo · PKH → BR', def: 'Peak knee height to ball release', src: 'Tread', target: '0.67–0.83 s', value: (r) => num(r.extras.pkh_br, 2, ' s'), status: (r) => (has(r.extras.pkh_br) ? Math.round(r.extras.pkh_br! * 30) <= 25 : null), frames: (r) => frameCount(r.extras.pkh_br, 30, '20–25') },
@@ -1102,7 +1141,7 @@ export function flagImpact(f: Flag, r: MechResult): { level: 'big' | 'small' | '
 export const LOOK_FOR: [string, string[]][] = [
   ['LEG LIFT', ['Back Hip Load', 'Back Hip Hinge', 'Pelvic Tilt']],
   ['SEPARATION', ['Glove Break', 'Thumb Down', 'Scap Retraction', 'Forearm Pronation', 'Glove Disconnect']],
-  ['FP → BR', ['Layback (~180°)', 'Lead Hip Pullback', 'Hip-Shoulder Separation (29–36°)']],
+  ['FP → BR', ['Lead Hip Pullback', 'Hip-Shoulder Separation (29–36°)']],
   ['POST-THROW', ['Arm Decel', 'Weight Inside Lead Foot', 'Glove Arm Clears']],
 ]
 
@@ -1154,7 +1193,8 @@ export const CHECK_INFO: Record<string, string> = {
   coil: 'Shows whether the back turns toward the hitter before foot plant. A little coil stores turn the torso can use.',
   pelvis_tilt: 'A belt line that tips a lot at foot plant often means the front hip collapsed or he landed on a heel.',
   hand_above: 'The throwing hand above the elbow at foot plant means the arm is up and on time.',
-  forearm: 'Forearm angle at foot plant shows how far the arm has turned back. Most good arms sit between 25° and 65°.',
+  layback: '90 mph pitchers average 186°, and about 6° is worth 1 mph. It comes from the shoulder, the scap and the upper back, and from the arm being on time. Don’t force it or stretch for it. No mph here yet: it’s good to about 5°.',
+  elbow_line: 'At full layback the elbow should be in line with the shoulders. An elbow well in front means he’s pushing the ball.',
   tempo: 'Time from peak knee height to release. Faster throwers usually get there in 0.67–0.83 seconds; slower can mean a pause or a slow stride.',
   drift: 'How far the hips are in front of the back ankle (at the rubber) when the knee peaks. Getting 6–8 in out front starts momentum instead of standing still at the top.',
   stride_time: 'Time from peak knee height to foot plant. For reference.',

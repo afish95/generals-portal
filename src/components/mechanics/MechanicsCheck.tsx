@@ -8,6 +8,7 @@ import { CloseX } from '@/components/ui'
 import { createClient } from '@/lib/supabase'
 import { notifySaved } from '@/lib/feedback'
 import { fitRubber } from '@/lib/rubber'
+import LaybackStep, { type LaybackMark } from './LaybackStep'
 import RubberStep, { type RubberMark } from './RubberStep'
 import { fpsOf, frameTimes } from '@/lib/mp4Times'
 import { analyzeClip, loadPose, paintMoment, probeFps, videoFromFile, type Analyzed, type Diagnosis } from '@/lib/pose'
@@ -24,6 +25,7 @@ import {
   stretchClock,
   torsoLean,
   footAndNose,
+  laybackAt,
   stillClip,
   mixUp,
   frontMetrics,
@@ -59,6 +61,8 @@ const MARKS: { view: 'side' | 'front'; ev: keyof Events; label: string; full: st
 ]
 /** The step after the key moments: the rubber's corners */
 const RUBBER_MARK = MARKS.length
+/** Last: his arm at full layback */
+const LAY_MARK = RUBBER_MARK + 1
 type Warn = { text: string; mark: number }
 const today = () => new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 const ok = (v: number | undefined, lo: number, hi: number) => (v != null && isFinite(v) && v >= lo && v <= hi ? v : undefined)
@@ -90,6 +94,8 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
   const [mark, setMark] = useState(0)
   /** Step 5: null = not looked at yet, 'none' = rubber not in the video */
   const [rubber, setRubber] = useState<RubberMark | 'none' | null>(null)
+  /** Step 6: the arm at full layback, set by hand */
+  const [lay, setLay] = useState<LaybackMark | null>(null)
   const [result, setResult] = useState<MechResult | null>(null)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -332,6 +338,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     setEv(r.ev)
     setMark(0)
     setRubber(null)
+    setLay(null)
     setStep('mark')
   }
 
@@ -363,7 +370,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     return w
   }
 
-  function finish(c: { side: Clip; front: Clip }, e: { side: Events; front: Events }, slab = rubber) {
+  function finish(c: { side: Clip; front: Clip }, e: { side: Events; front: Events }, slab = rubber, arm = lay) {
     const sd = sides(throws)
     // The clip can play faster than the Slo-Mo answer says (see clockFix): undo it so speed and timing come out right
     const k = fixFor(c.side.frames, e.side, c.side)
@@ -433,8 +440,8 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
         hip_drop: ok(so.hip_drop, -30, 30),
         stride_dir: ok(fo.stride_dir, -30, 30),
         pelvis_tilt: ok(fo.pelvis_tilt, -45, 45),
-        forearm: ok(fo.forearm, 0, 180),
-        hand_above: fo.hand_above,
+        hand_above: so.hand_above,
+        layback: arm?.touched ? (laybackAt(c.side, e.side, sd, heightIn, arm, fit) ?? undefined) : undefined,
         foot_flat: fo.foot_flat,
         arm_slot: fo.arm_slot,
         hand_speed: timingBad ? undefined : so.hand_speed,
@@ -781,7 +788,9 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
         header={header('', 'Mark Video', true)}
         rubber={rubber}
         onRubber={setRubber}
-        warns={mark === RUBBER_MARK ? quickCheck(clips, ev) : []}
+        lay={lay}
+        onLay={setLay}
+        warns={mark === LAY_MARK ? quickCheck(clips, ev) : []}
         onChange={(c, e) => {
           let n = e
           if (e.front !== ev.front || c.front !== clips.front) frontTouched.current = true
@@ -789,10 +798,16 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
           setClips(c)
           setEv(n)
         }}
-        onNext={() => (mark < RUBBER_MARK ? setMark(mark + 1) : finish(clips, ev))}
+        onNext={() => (mark < LAY_MARK ? setMark(mark + 1) : finish(clips, ev))}
         onSkip={() => {
-          setRubber('none')
-          finish(clips, ev, null)
+          if (mark === LAY_MARK) {
+            setLay(null)
+            finish(clips, ev, rubber, null)
+          } else {
+            // layback needs the rubber too
+            setRubber('none')
+            finish(clips, ev, null, null)
+          }
         }}
         onJump={setMark}
       />
@@ -882,6 +897,8 @@ function MarkStep({
   warns,
   rubber,
   onRubber,
+  lay,
+  onLay,
   onChange,
   onNext,
   onSkip,
@@ -897,13 +914,16 @@ function MarkStep({
   warns: Warn[]
   rubber: RubberMark | 'none' | null
   onRubber: (r: RubberMark | 'none' | null) => void
+  lay: LaybackMark | null
+  onLay: (m: LaybackMark) => void
   onChange: (c: { side: Clip; front: Clip }, e: { side: Events; front: Events }) => void
   onNext: () => void
   onSkip: () => void
   onJump: (k: number) => void
 }) {
   const onSlab = mark === RUBBER_MARK
-  const m = MARKS[onSlab ? 1 : mark]
+  const onLayback = mark === LAY_MARK
+  const m = MARKS[onSlab || onLayback ? 1 : mark]
   const clip = clips[m.view]
   const idx = ev[m.view][m.ev]
   const f = clip.frames[idx]
@@ -987,7 +1007,7 @@ function MarkStep({
     return () => {
       off = true
     }
-  }, [f?.ct, vid, clip.way, onSlab])
+  }, [f?.ct, vid, clip.way, onSlab, onLayback])
 
   // Phone #2: show Phone #1's foot plant beside it, so both marks are the same moment
   const refCvs = useRef<HTMLCanvasElement | null>(null)
@@ -1066,7 +1086,7 @@ function MarkStep({
   return (
     <div className="min-h-full flex flex-col bg-[#0b1020] text-white">
       {header}
-      <div className="grid grid-cols-5 gap-1.5 px-3.5">
+      <div className="grid grid-cols-3 gap-1.5 px-3.5">
         {MARKS.map((x, k) => (
           <button
             key={k}
@@ -1088,8 +1108,19 @@ function MarkStep({
           <div className="text-[11px] font-black">{done(RUBBER_MARK) ? '✓ ' : ''}RUB</div>
           <div className="text-[11px] font-bold leading-tight mt-0.5">Rubber Corners</div>
         </button>
+        <button
+          type="button"
+          onClick={() => onJump(LAY_MARK)}
+          aria-current={onLayback ? 'step' : undefined}
+          className={`rounded-xl px-1 py-2 text-center cursor-pointer ${onLayback ? 'bg-[#ffd447] text-[#1a1a1a]' : done(LAY_MARK) ? 'bg-emerald-500/20 text-slate-100' : 'bg-white/10 text-slate-300'}`}
+        >
+          <div className="text-[11px] font-black">{done(LAY_MARK) ? '✓ ' : ''}LAY</div>
+          <div className="text-[11px] font-bold leading-tight mt-0.5">Layback</div>
+        </button>
       </div>
-      {onSlab ? (
+      {onLayback ? (
+        <LaybackStep clip={clips.side} ev={ev.side} video={loaded.side.video} throws={throws} heightIn={heightIn} fit={rubber && rubber !== 'none' ? rubber.fit : null} value={lay} onChange={onLay} />
+      ) : onSlab ? (
         <RubberStep clip={clips.side} ev={ev.side} video={loaded.side.video} throws={throws} heightIn={heightIn} value={rubber === 'none' ? null : rubber} onChange={onRubber} />
       ) : (
         <>
@@ -1231,12 +1262,12 @@ function MarkStep({
         </div>
       )}
       <div className="mt-auto p-3.5 flex gap-2" style={{ paddingBottom: 'max(14px, env(safe-area-inset-bottom))' }}>
-        <button type="button" onClick={onNext} className={`flex-1 h-12 rounded-2xl text-[15px] font-extrabold cursor-pointer ${warns.length ? 'bg-white/15' : 'bg-[#1746b8]'}`}>
+        <button type="button" onClick={onNext} disabled={onLayback && !!rubber && rubber !== 'none' && !lay?.touched} className={`flex-1 h-12 rounded-2xl text-[15px] font-extrabold cursor-pointer disabled:opacity-40 disabled:cursor-default ${warns.length ? 'bg-white/15' : 'bg-[#1746b8]'}`}>
           {warns.length ? 'Read Videos Anyway' : 'Looks Right ✓'}
         </button>
-        {onSlab && (
+        {(onSlab || onLayback) && (
           <button type="button" onClick={onSkip} className="h-12 px-4 rounded-2xl bg-white/10 text-[13px] font-extrabold cursor-pointer">
-            Rubber Not in View
+            {onSlab ? 'Rubber Not in View' : 'Arm Too Blurry'}
           </button>
         )}
       </div>
