@@ -6,6 +6,7 @@ import { clientKey } from '@/lib/offline'
 import { localDate } from '@/lib/training'
 import IntendedZonesBullpen, { INTENDED_ZONES_SCRIPT_ID } from '@/components/bullpen/IntendedZonesBullpen'
 import BullpenGame from '@/components/bullpen/BullpenGame'
+import NinePocket from '@/components/bullpen/NinePocket'
 import type { GameKey } from '@/lib/bullpenGames'
 import { Target, CheckCircle2, RotateCcw, Save, Play, ChevronRight, Award } from 'lucide-react'
 
@@ -127,7 +128,8 @@ function GameOrScript(props: { playerId: string; startScriptId?: number; workout
     }
   }, [id])
   if (game === undefined) return <div className="h-64 rounded-3xl bg-white/60 animate-pulse" />
-  if (game && id) return <BullpenGame game={game} scriptId={id} playerId={props.playerId} workoutId={props.workoutId} onSaved={(sid) => props.onSaved?.(sid, true)} onDone={props.onDone} />
+  if (game === 'ninepocket' && id) return <NinePocket scriptId={id} playerId={props.playerId} workoutId={props.workoutId} onSaved={(sid) => props.onSaved?.(sid, true)} onDone={props.onDone} />
+  if (game && game !== 'ninepocket' && id) return <BullpenGame game={game} scriptId={id} playerId={props.playerId} workoutId={props.workoutId} onSaved={(sid) => props.onSaved?.(sid, true)} onDone={props.onDone} />
   return <ScriptRunner {...props} />
 }
 

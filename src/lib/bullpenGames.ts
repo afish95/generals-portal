@@ -2,13 +2,17 @@
  * Bullpen Games: the rules only. Every game plays on the Intended Zones screen (target, then where it landed) and is worked
  * out again from the list of pitches each time, so Undo always works and nothing can drift.
  */
-import { ZONE_HALF_H, ZONE_HALF_W, byType, fmt1, missDir, pitchCode, summarize, type ZPitch } from './bullpen'
+import { NINE } from './ninePocket'
+import { BALL_R, ZONE_HALF_H, ZONE_HALF_W, byType, fmt1, missDir, pitchCode, pitchName, summarize, type ZPitch } from './bullpen'
 
-export type GameKey = 'shrink' | 'corners' | 'race2k' | 'putaway' | 'golf' | 'pressure'
+export type SoloKey = 'shrink' | 'corners' | 'race2k' | 'putaway' | 'golf' | 'pressure' | 'keizer'
+export type GameKey = SoloKey | 'ninepocket'
 export type GPitch = ZPitch & { at_bat?: number | null; delivery?: 'Windup' | 'Stretch' | null; hold_s?: number | null }
-export type Opts = { n: number; hand: 'R' | 'L'; seed: number; /** Race to 2K: what a lost batter costs */ penalty?: string | null }
+export type Opts = { n: number; hand: 'R' | 'L'; seed: number; /** Race to 2K: what a lost batter costs */ penalty?: string | null; /** Keizer Pen: fastball, 2nd pitch, 3rd pitch */ types?: string[] }
 type XY = { x: number; y: number }
 export type Tone = 'good' | 'ok' | 'bad' | 'gold'
+/** Inches, catcher's view: left, right, bottom, top */
+export type Area = [number, number, number, number]
 export type GameEvent = { text: string; tone: Tone; /** he has to do this before the next pitch */ task?: string }
 export type Live = {
   tiles: [string, string][]
@@ -21,6 +25,10 @@ export type Live = {
   spots?: (XY & { done: boolean; label: string })[]
   /** how close counts, inches */
   ring: number
+  /** the parts of the zone that count for this pitch */
+  areas?: Area[]
+  /** the app calls the pitch type */
+  type?: string
   event?: GameEvent
   done: boolean
 }
@@ -28,7 +36,7 @@ export type Live = {
 export type GameResult = { key: GameKey; big: string; label: string; value: number; won: boolean | null; goal: string; board: boolean; lines: [string, string][]; next: string; card?: { l: string; v: string; t: Tone }[]; tasks?: number }
 
 export type Game = {
-  key: GameKey
+  key: SoloKey
   title: string
   goal: string
   rules: string[]
@@ -123,6 +131,7 @@ const firstPitches = (ps: GPitch[], o: Opts) => {
 }
 /** Which at-bat each pitch belongs to, for saving */
 export function atBats(key: GameKey, ps: GPitch[], o: Opts): (number | null)[] {
+  if (key === 'keizer') return ps.map((_, i) => keizer(ps.slice(0, i), o).at + 1)
   if (key !== 'race2k' && key !== 'putaway') return ps.map(() => null)
   return ps.map((_, i) => (key === 'race2k' ? race(ps.slice(0, i), o).abs.length : putaway(ps.slice(0, i), o).abs.length) + 1)
 }
@@ -176,7 +185,59 @@ const holeTone = (s: number): Tone => (s === -2 ? 'gold' : s === -1 ? 'good' : s
 export const PRESSURE_GOAL = 62
 const JUMPS = '3 Squat Jumps'
 
-export const GAMES: Record<GameKey, Game> = {
+// ---------- Keizer Pen (Coach's sheet) ----------
+type KStep = { series: 0 | 1 | 2; need: number; name: 'Box' | 'Glove' | 'Arm' | 'Glove or Arm' | 'Up' | 'Bury' }
+const KEIZER: KStep[] = [
+  { series: 0, need: 3, name: 'Box' },
+  { series: 0, need: 2, name: 'Glove' },
+  { series: 0, need: 2, name: 'Arm' },
+  { series: 0, need: 2, name: 'Up' },
+  ...([1, 2] as const).flatMap((series) => (['Box', 'Glove or Arm', 'Bury'] as const).map((name) => ({ series, need: 2, name }))),
+]
+export const KEIZER_TRIES = 8
+const W = ZONE_HALF_W
+const HH = ZONE_HALF_H
+/** Glove side is right from the catcher for a righty */
+const half = (g: 1 | -1): Area => (g === 1 ? [0, W, -HH, HH] : [-W, 0, -HH, HH])
+const kAreas = (s: KStep, hand: 'R' | 'L'): Area[] => {
+  const g = hand === 'R' ? 1 : -1
+  if (s.name === 'Glove') return [half(g)]
+  if (s.name === 'Arm') return [half(-g as 1 | -1)]
+  if (s.name === 'Glove or Arm') return [half(1), half(-1)]
+  // up: top third and the 4″ above it. Bury: under the knees, down to the dirt
+  if (s.name === 'Up') return [[-W, W, HH / 3, HH + 4]]
+  if (s.name === 'Bury') return [[-W - 4, W + 4, -HH - 18, -HH]]
+  return [[-W, W, -HH, HH]]
+}
+const mid = ([l, r, b, t]: Area): XY => ({ x: (l + r) / 2, y: (b + t) / 2 })
+const kSpot = (s: KStep, a: Area): XY => (s.name === 'Bury' ? { x: 0, y: -HH - 5 } : s.name === 'Up' ? { x: 0, y: 10 } : s.name === 'Box' ? { x: 0, y: 0 } : { x: Math.sign(mid(a).x) * 5.7, y: 0 })
+const inside = ([l, r, b, t]: Area, p: XY) => p.x >= l - BALL_R && p.x <= r + BALL_R && p.y >= b - BALL_R && p.y <= t + BALL_R
+/** The ball touched the outline of the zone: the strings */
+export const onString = (p: XY) => inside([-W, W, -HH, HH], p) && !(Math.abs(p.x) < W - BALL_R && Math.abs(p.y) < HH - BALL_R)
+const keizer = (ps: GPitch[], o: Opts) => {
+  const steps = KEIZER.map((s) => ({ ...s, hits: 0, n: 0, end: null as 'done' | 'string' | 'out' | null }))
+  let at = 0
+  let ev: GameEvent | undefined
+  for (const p of ps) {
+    const s = steps[at]
+    if (!s) break
+    s.n++
+    const a = { x: p.actual_x, y: p.actual_y }
+    const areas = kAreas(s, o.hand)
+    // glove or arm: he picked a side with his target
+    const want = areas.length > 1 ? areas.filter((q) => Math.sign(mid(q).x) === Math.sign(p.target_x || 1)) : areas
+    const hit = want.some((q) => inside(q, a))
+    if (hit) s.hits++
+    s.end = onString(a) ? 'string' : s.hits >= s.need ? 'done' : s.n >= KEIZER_TRIES ? 'out' : null
+    ev = s.end === 'string' ? { text: 'Hit a string! Skip ahead', tone: 'gold' } : s.end === 'done' ? { text: `${s.name} done in ${s.n}`, tone: 'good' } : s.end === 'out' ? { text: '8 tries. Move on', tone: 'bad' } : hit ? { text: `Yes! ${s.need - s.hits} more`, tone: 'good' } : { text: 'No', tone: 'bad' }
+    if (s.end) at++
+  }
+  return { steps, at, ev }
+}
+const GRADES: [number, string][] = [[23, 'State Champs'], [28, 'Semifinals'], [33, 'Quarterfinals'], [38, 'Made the Playoffs'], [999, 'Didn’t Make It']]
+const grade = (n: number) => GRADES.find(([max]) => n <= max)![1]
+
+export const GAMES: Record<SoloKey, Game> = {
   shrink: {
     key: 'shrink',
     title: 'Shrink the Ring',
@@ -294,6 +355,51 @@ export const GAMES: Record<GameKey, Game> = {
       return { big: par(t), label: `Through ${ps.length}`, value: t, won: t <= 0, goal: 'Goal: even par', lines: [['Eagles', c(-2)], ['Birdies', c(-1)], ['Pars', c(0)], ['Bogeys', c(1)], ['Doubles', c(2)]], card: h.map((x, i) => ({ l: String(i + 1), v: par(x), t: holeTone(x) })) }
     },
   },
+  keizer: {
+    key: 'keizer',
+    title: 'Keizer Pen',
+    goal: 'Finish all 10 steps in the fewest pitches.',
+    rules: ['Hit the lit-up area enough times to move on.', `${KEIZER_TRIES} tries, then you move on anyway.`, 'Hit a string (the edge of the zone) and skip ahead.'],
+    pick: { label: 'Steps', options: [10], start: 10 },
+    better: 'low',
+    show: (v) => (v >= 99 ? '–' : `${v} pitches`),
+    live: (ps, o) => {
+      const k = keizer(ps, o)
+      const done = k.at >= k.steps.length
+      const s = k.steps[Math.min(k.at, k.steps.length - 1)]
+      const type = (o.types || ['FB', 'CH', 'CB'])[s.series]
+      const areas = kAreas(s, o.hand)
+      const spots = areas.map((a) => ({ ...kSpot(s, a), done: false, label: '' }))
+      return {
+        tiles: [['Step', `${Math.min(10, k.at + 1)}/10`], ['Hits', `${s.hits}/${s.need}`], ['Try', `${Math.min(KEIZER_TRIES, s.n + 1)}/${KEIZER_TRIES}`], ['Strings', String(k.steps.filter((x) => x.end === 'string').length)]],
+        big: ['Pitches', String(ps.length)],
+        call: `${pitchName(type)} · ${s.need} ${s.name}`,
+        ...(spots.length > 1 ? { spots } : { target: { x: spots[0].x, y: spots[0].y } }),
+        ring: 4,
+        areas: done ? [] : areas,
+        type,
+        event: k.ev,
+        done,
+      }
+    },
+    result: (ps, o) => {
+      const k = keizer(ps, o)
+      const fin = k.at >= k.steps.length
+      const names = (o.types || ['FB', 'CH', 'CB']).map(pitchName)
+      return {
+        big: String(ps.length),
+        label: fin ? grade(ps.length) : `Pitches · Stopped at Step ${k.at + 1}`,
+        value: fin ? ps.length : 99,
+        won: fin && ps.length <= 38,
+        goal: 'Goal: 38 pitches or fewer',
+        lines: [...k.steps.filter((s) => s.n).map((s) => [`${names[s.series]} · ${s.need} ${s.name}`, s.end === 'string' ? `String in ${s.n}` : s.end === 'done' ? `✓ in ${s.n}` : s.end === 'out' ? `${s.hits} of ${s.need}` : '–'] as [string, string])],
+      }
+    },
+    next: (ps, o) => {
+      const s = keizer(ps, o).steps.filter((x) => x.end).sort((a, b) => b.n - b.need - (a.n - a.need))[0]
+      return s && s.n - s.need >= 3 ? `${pitchName((o.types || ['FB', 'CH', 'CB'])[s.series])} · ${s.name}: it took ${s.n} pitches, your most today.` : null
+    },
+  },
   pressure: {
     key: 'pressure',
     title: 'Pressure Pen',
@@ -324,6 +430,10 @@ export const GAMES: Record<GameKey, Game> = {
     },
   },
 }
+
+/** What the tool lists need to know about any game */
+export const gameInfo = (k: GameKey): Pick<Game, 'better' | 'show'> & { pick: { label: string; start: number } } =>
+  k === 'ninepocket' ? { better: 'high', show: (v) => `${v} ${v === 1 ? 'run' : 'runs'}`, pick: NINE.pick } : GAMES[k]
 
 /** One thing to work on: the game's own read first, then the pitch that missed most, then where he misses. */
 export function workOn(g: Game, ps: GPitch[], o: Opts): string {
