@@ -10,6 +10,7 @@ export type NPitch = GPitch & { side: 0 | 1; call: Call }
 type XY = { x: number; y: number }
 export const INNINGS = 7
 export const NINE = { title: '9-Pocket Baseball', pick: { label: 'Pitches Each', options: [20, 30, 40], start: 30 } }
+export const TEAM_LIMITS = [30, 60, 90]
 export const CALLS: { call: Call; name: string; how: string }[] = [
   { call: '1B', name: 'Single', how: 'Any pocket' },
   { call: 'Row', name: 'Double', how: 'Call a row' },
@@ -51,6 +52,14 @@ export function callArea(call: Call, m: XY): [number, number, number, number] {
   const row = call === 'Row' || call === 'HR'
   return [col ? L + c * W3 : L, col ? L + (c + 1) * W3 : -L, row ? T - (r + 1) * H3 : -T, row ? T - r * H3 : T]
 }
+/** Everything he could pick for this call */
+export const choices = (call: Call): XY[] => {
+  const i = [0, 1, 2]
+  if (call === '1B') return [{ x: 0, y: 0 }]
+  if (call === 'Row') return i.map((r) => ({ x: 0, y: (1 - r) * H3 }))
+  if (call === 'Col') return i.map((c) => ({ x: (c - 1) * W3, y: 0 }))
+  return i.flatMap((r) => i.map((c) => ({ x: (c - 1) * W3, y: (1 - r) * H3 })))
+}
 export const callName = (call: Call, m: XY) => (call === '1B' ? 'Single · Any Pocket' : call === 'Row' ? `Double · ${ROWS[rowOf(m.y)]} Row` : call === 'Col' ? `Double · ${COLS[colOf(m.x)]} Column` : `Homer · Pocket ${pockets('HR', m)[0]}`)
 
 /** Any part of the ball touching the called pocket counts, same as a strike */
@@ -74,7 +83,7 @@ export type NState = {
   hits: [number, number]
   done: boolean
   /** what the last pitch did */
-  last: { text: string; tone: 'gold' | 'good' | 'bad'; runs: number; flip: boolean } | null
+  last: { text: string; tone: 'gold' | 'good' | 'bad'; runs: number; flip: boolean; /** the board right after the pitch, before the sides switch */ after: Pick<NState, 'inning' | 'side' | 'outs' | 'bases' | 'runs' | 'thrown'> } | null
   /** inning each pitch was thrown in */
   innings: number[]
 }
@@ -122,8 +131,9 @@ export function playNine(ps: Pick<NPitch, 'side' | 'call' | 'target_x' | 'target
       s.runs[k] += got
     } else s.outs++
     s.line[k][s.inning - 1] = (s.line[k][s.inning - 1] ?? 0) + got
+    const after = { inning: s.inning, side: k, outs: s.outs, bases: [...s.bases] as NState['bases'], runs: [...s.runs] as [number, number], thrown: [...s.thrown] as [number, number] }
     const name = p.call === '1B' ? 'Single' : p.call === 'HR' ? 'Home Run' : 'Double'
-    s.last = hit ? { text: `${name}!${got ? ` ${got} ${got === 1 ? 'run' : 'runs'} in` : ''}`, tone: p.call === 'HR' ? 'gold' : 'good', runs: got, flip: false } : { text: s.outs >= 3 ? '3 outs.' : `Missed. ${s.outs} out`, tone: 'bad', runs: 0, flip: false }
+    s.last = hit ? { text: `${name}!${got ? ` ${got} ${got === 1 ? 'run' : 'runs'} in` : ''}`, tone: p.call === 'HR' ? 'gold' : 'good', runs: got, flip: false, after } : { text: s.outs >= 3 ? '3 outs.' : `Missed. ${s.outs} out`, tone: 'bad', runs: 0, flip: false, after }
     if (s.outs >= 3 || !left(k)) {
       s.last.flip = true
       flip()

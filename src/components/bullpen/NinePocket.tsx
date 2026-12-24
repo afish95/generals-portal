@@ -6,7 +6,7 @@ import { CloseX } from '@/components/ui'
 import { buzz } from '@/components/points/PointBurst'
 import { HIT_TARGET_IN, PITCH_TYPES, fmt1, makePitch, pitchColor, summarize } from '@/lib/bullpen'
 import { deliveryFor, type DeliveryMode, type GPitch, type GameResult } from '@/lib/bullpenGames'
-import { CALLS, INNINGS, NINE, callArea, callName, mittFor, nineResult, playNine, type Call, type NPitch, type NState } from '@/lib/ninePocket'
+import { CALLS, INNINGS, NINE, TEAM_LIMITS, callArea, choices, callName, mittFor, nineResult, playNine, type Call, type NPitch, type NState } from '@/lib/ninePocket'
 import { clientKey } from '@/lib/offline'
 import { createClient } from '@/lib/supabase'
 import { localDate, prettyDate } from '@/lib/training'
@@ -14,7 +14,10 @@ import { Pick } from './BullpenGame'
 import BullpenReport from './BullpenReport'
 import { loadZonePitches } from './BullpenReportSheet'
 import GameReport from './GameReport'
+import PlayFx from './PlayFx'
+import ScoreBug, { TEAM, type Bug } from './ScoreBug'
 import ZoneCanvas from './ZoneCanvas'
+import type { Play } from '@/lib/ballparkFx'
 
 type Mate = { id: string; full_name: string }
 type Past = { id: number; session_date: string; total_pitches: number; avg_miss: number | null; game: GameResult }
@@ -22,6 +25,8 @@ const card = 'bg-white rounded-3xl border border-slate-200/90 shadow-xs p-4'
 const h = 'text-[11px] font-extrabold uppercase tracking-wider text-slate-400'
 const TONE = { gold: 'bg-[#ffd447] text-[#1a1a1a]', good: 'bg-emerald-600 text-white', bad: 'bg-red-600 text-white' }
 const first = (n: string) => n.split(' ')[0]
+/** First names, plus a last initial when both share one */
+const shorten = ([a, b]: [string, string]): [string, string] => (first(a) === first(b) ? [a, b].map((n) => `${first(n)} ${n.split(' ')[1]?.[0] ?? ''}`.trim()) as [string, string] : [first(a), first(b)])
 const RULES = ['Call your hit, then throw it.', 'Single: any pocket. Double: a row or column. Homer: one pocket.', 'Miss and it’s an out. 3 outs, switch.', 'Out of pitches and you’re done hitting.']
 
 /** 9-Pocket Baseball: two pitchers trade half-innings on one phone. Each one gets his own saved report. */
@@ -29,6 +34,8 @@ export default function NinePocket({ scriptId, playerId, workoutId, onSaved, onD
   const [phase, setPhase] = useState<'setup' | 'live' | 'report'>('setup')
   const [mates, setMates] = useState<Mate[]>([])
   const [me, setMe] = useState('You')
+  const [mode, setMode] = useState<'players' | 'teams'>('players')
+  const [teams, setTeams] = useState<[string, string]>(['Team 1', 'Team 2'])
   const [vs, setVs] = useState('guest')
   const [up, setUp] = useState<'me' | 'vs'>('me')
   const [limit, setLimit] = useState(NINE.pick.start)
@@ -43,6 +50,7 @@ export default function NinePocket({ scriptId, playerId, workoutId, onSaved, onD
   const [type, setType] = useState<[string, string]>(['FB', 'FB'])
   const [velo, setVelo] = useState('')
   const [flash, setFlash] = useState(false)
+  const [fx, setFx] = useState<{ play: Play; before: Bug; after: Bug } | null>(null)
   const [saving, setSaving] = useState(false)
   const [show, setShow] = useState<0 | 1>(0)
   const [note, setNote] = useState<'unsaved' | 'queued' | null>(null)
@@ -74,8 +82,10 @@ export default function NinePocket({ scriptId, playerId, workoutId, onSaved, onD
   }, [playerId, scriptId, again])
 
   const them = vs === 'guest' ? 'Guest' : mates.find((m) => m.id === vs)?.full_name || 'Guest'
-  const names: [string, string] = up === 'me' ? [me, them] : [them, me]
-  const ids: [string | null, string | null] = up === 'me' ? [playerId, vs === 'guest' ? null : vs] : [vs === 'guest' ? null : vs, playerId]
+  const tm = mode === 'teams'
+  const names: [string, string] = tm ? [teams[0].trim() || 'Team 1', teams[1].trim() || 'Team 2'] : up === 'me' ? [me, them] : [them, me]
+  const short = tm ? names : shorten(names)
+  const ids: [string | null, string | null] = tm ? [null, null] : up === 'me' ? [playerId, vs === 'guest' ? null : vs] : [vs === 'guest' ? null : vs, playerId]
   const s = useMemo(() => playNine(pitches, limit), [pitches, limit])
   const k = s.side
   const target = aim && mittFor(call, aim)
@@ -103,7 +113,9 @@ export default function NinePocket({ scriptId, playerId, workoutId, onSaved, onD
     setPitches(next)
     reset()
     setVelo('')
-    if (playNine(next, limit).last?.tone !== 'bad') buzz()
+    const n = playNine(next, limit)
+    if (n.last!.tone !== 'bad') buzz()
+    setFx({ play: toPlay(s, n, call, landed.x, seed + next.length, short), before: s, after: n.last!.after })
     setFlash(true)
     clearTimeout(timer.current)
     timer.current = window.setTimeout(() => setFlash(false), 2200)
@@ -142,10 +154,11 @@ export default function NinePocket({ scriptId, playerId, workoutId, onSaved, onD
           pitches: ps.map(({ side: _s, call: c, ...p }, i) => ({ ...p, prompt_label: callName(c, { x: p.target_x, y: p.target_y }), is_intended_hit: p.miss_in <= HIT_TARGET_IN, at_bat: inn[i] })),
         }
       })
-    const { data, error } = await createClient().rpc('save_nine_pocket', { p_key: clientKey(), p_games: games })
+    // a team game isn't one pitcher's work, so it doesn't go on anybody's record
+    const { data, error } = games.length ? await createClient().rpc('save_nine_pocket', { p_key: clientKey(), p_games: games }) : { data: null, error: null }
     setSaving(false)
-    setNote(error ? 'unsaved' : data == null ? 'queued' : null)
-    setShow(up === 'me' ? 0 : 1)
+    setNote(error ? 'unsaved' : games.length && data == null ? 'queued' : null)
+    setShow(tm || up === 'me' ? 0 : 1)
     setPhase('report')
     if (!error && data != null) onSaved?.(data as number)
   }
@@ -165,7 +178,7 @@ export default function NinePocket({ scriptId, playerId, workoutId, onSaved, onD
         {note === 'unsaved' && !old && <div className="rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold px-3 py-2.5">Not saved. Player View is read-only, or the connection dropped.</div>}
         {!old && (
           <>
-            <Box s={s} names={names} />
+            <Box s={s} names={short} />
             <div className="grid grid-cols-2 gap-2">
               {([0, 1] as const).map((i) => (
                 <button key={i} type="button" aria-pressed={show === i} onClick={() => setShow(i)} className={`py-2.5 rounded-2xl text-sm font-extrabold border truncate px-2 cursor-pointer ${show === i ? 'bg-[#1746b8] text-white border-[#1746b8]' : 'bg-white text-slate-700 border-slate-200'}`}>
@@ -193,7 +206,7 @@ export default function NinePocket({ scriptId, playerId, workoutId, onSaved, onD
       <div className="space-y-4">
         <section className="rounded-3xl p-5 text-white bg-gradient-to-br from-[#1746b8] to-[#0b1c4d]">
           <h2 className="text-2xl font-black leading-tight">{NINE.title}</h2>
-          <p className="text-sm font-bold text-blue-100 mt-1">2 pitchers. {INNINGS} innings. 1 phone.</p>
+          <p className="text-sm font-bold text-blue-100 mt-1">{INNINGS} innings. 1 phone.</p>
           <ol className="mt-3 space-y-1.5">
             {RULES.map((r, i) => (
               <li key={r} className="flex gap-2.5 text-[13px] font-semibold">
@@ -204,6 +217,26 @@ export default function NinePocket({ scriptId, playerId, workoutId, onSaved, onD
           </ol>
         </section>
         <section className={`${card} space-y-3`}>
+          <Pick
+            label="Who’s Playing"
+            options={[['players', 'Player vs. Player'], ['teams', 'Team vs. Team']]}
+            value={mode}
+            onPick={(m) => {
+              setMode(m)
+              setLimit(m === 'teams' ? 60 : NINE.pick.start)
+            }}
+          />
+          {tm ? (
+            <div>
+              <div className="grid grid-cols-2 gap-2">
+                {([0, 1] as const).map((i) => (
+                  <input key={i} value={teams[i]} maxLength={12} onFocus={(e) => e.target.select()} onChange={(e) => setTeams(i === 0 ? [e.target.value, teams[1]] : [teams[0], e.target.value])} aria-label={`Team ${i + 1} name`} className="h-11 min-w-0 px-3 rounded-xl border border-slate-200 text-base font-extrabold text-slate-900" />
+                ))}
+              </div>
+              <p className="text-[11px] font-semibold text-slate-500 mt-1.5">Team games don’t save to player reports.</p>
+            </div>
+          ) : (
+            <>
           <label className="block">
             <span className={h}>Opponent</span>
             <select value={vs} onChange={(e) => setVs(e.target.value)} className="mt-1.5 w-full h-11 px-3 rounded-xl border border-slate-200 bg-white text-base font-extrabold text-slate-900">
@@ -216,7 +249,9 @@ export default function NinePocket({ scriptId, playerId, workoutId, onSaved, onD
             </select>
           </label>
           <Pick label="Up First" options={[['me', first(me)], ['vs', first(them)]]} value={up} onPick={setUp} />
-          <Pick label={NINE.pick.label} options={NINE.pick.options.map((x) => [x, String(x)])} value={limit} onPick={setLimit} />
+            </>
+          )}
+          <Pick label={tm ? 'Pitches per Team' : NINE.pick.label} options={(tm ? TEAM_LIMITS : NINE.pick.options).map((x) => [x, String(x)])} value={limit} onPick={setLimit} />
           <Pick label="Throw From" options={[['off', 'Any'], ['Windup', 'Windup'], ['Stretch', 'Stretch'], ['mix', 'Mix It Up']]} value={delivery} onPick={setDelivery} />
           {(delivery === 'Stretch' || delivery === 'mix') && <Pick label="Hold Times" options={[[false, 'Off'], [true, 'Random 1–5 s']]} value={holds} onPick={setHolds} />}
         </section>
@@ -269,6 +304,7 @@ export default function NinePocket({ scriptId, playerId, workoutId, onSaved, onD
           type="button"
           onClick={() => {
             setPitches((p) => p.slice(0, -1))
+            setFx(null)
             setFlash(false)
             reset()
           }}
@@ -283,26 +319,7 @@ export default function NinePocket({ scriptId, playerId, workoutId, onSaved, onD
         </button>
       </div>
 
-      <div className="rounded-xl bg-slate-900 text-white flex items-center px-3 py-1.5 gap-3">
-        <div className="flex-1 min-w-0">
-          {([0, 1] as const).map((i) => (
-            <div key={i} className={`flex items-center gap-2 text-[13px] leading-[18px] font-extrabold ${!s.done && i === k ? 'text-[#ffd447]' : 'text-slate-300'}`}>
-              <span className="flex-1 min-w-0 truncate">{first(names[i])}</span>
-              <span className="text-[10px] font-bold text-slate-400 tabular-nums">{limit - s.thrown[i]} left</span>
-              <span className="w-6 text-right text-[15px] font-black tabular-nums">{s.runs[i]}</span>
-            </div>
-          ))}
-        </div>
-        <Bases on={s.bases} />
-        <div className="w-12 text-center" aria-label={`${s.outs} outs`}>
-          <div className="flex justify-center gap-1">
-            {[0, 1, 2].map((i) => (
-              <span key={i} className={`w-2.5 h-2.5 rounded-full border ${i < s.outs ? 'bg-red-500 border-red-500' : 'border-slate-500'}`} />
-            ))}
-          </div>
-          <div className="text-[10px] font-bold text-slate-300 mt-0.5">Outs</div>
-        </div>
-      </div>
+      <ScoreBug s={s} names={short} limit={limit} done={s.done} />
 
       <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Call your hit">
         {CALLS.map((c) => (
@@ -337,10 +354,10 @@ export default function NinePocket({ scriptId, playerId, workoutId, onSaved, onD
 
       <div role="status" className={`h-9 rounded-xl px-3 flex items-center gap-2 text-sm font-black ${flash && s.last ? `${TONE[s.last.tone]} animate-gen-pop` : 'bg-[#0b1c4d] text-white'}`}>
         {flash && s.last ? (
-          <span className="flex-1 text-center truncate">{s.last.flip && !s.done && s.last.tone === 'bad' ? `${s.last.text} ${first(names[k])} is up` : s.last.text}</span>
+          <span className="flex-1 text-center truncate">{s.last.flip && !s.done && s.last.tone === 'bad' ? `${s.last.text} ${short[k]} is up` : s.last.text}</span>
         ) : (
           <>
-            <span className="flex-1 min-w-0 truncate">{s.done ? score(s, names) : landed ? 'Save it' : target ? callName(call, target) : call === '1B' ? 'Tap your target' : call === 'Row' ? 'Tap a row' : call === 'Col' ? 'Tap a column' : 'Tap your pocket'}</span>
+            <span className="flex-1 min-w-0 truncate">{s.done ? score(s, short) : landed ? 'Save it' : target ? callName(call, target) : call === '1B' ? 'Tap your target' : call === 'Row' ? 'Tap a row' : call === 'Col' ? 'Tap a column' : 'Tap your pocket'}</span>
             {!s.done && from.delivery && (
               <span className="shrink-0 px-2 py-0.5 rounded-lg bg-[#ffd447] text-[#1a1a1a] text-xs">
                 {from.delivery}
@@ -363,7 +380,7 @@ export default function NinePocket({ scriptId, playerId, workoutId, onSaved, onD
             else setAim(p)
           }}
           history={pitches.filter((p) => p.side === k)}
-          areas={!s.done && target ? [callArea(call, target)] : undefined}
+          areas={s.done ? undefined : target ? [callArea(call, target)] : choices(call).map((c) => callArea(call, c))}
           room={500}
         />
         <div className="text-center text-[10px] font-bold text-slate-400 mt-0.5">{target && !landed ? 'Tap where the pitch landed' : 'Catcher’s view'}</div>
@@ -383,22 +400,34 @@ export default function NinePocket({ scriptId, playerId, workoutId, onSaved, onD
           </button>
         </div>
       )}
-      {pitches.length > 0 && <Box s={s} names={names} />}
+      {pitches.length > 0 && <Box s={s} names={short} />}
+      {fx && <PlayFx play={fx.play} before={fx.before} after={fx.after} names={short} limit={limit} onDone={() => setFx(null)} />}
     </div>
   )
 }
 
-const score = (s: NState, n: [string, string]) => (s.runs[0] === s.runs[1] ? `Tie game, ${s.runs[0]}–${s.runs[1]}` : `${first(n[s.runs[0] > s.runs[1] ? 0 : 1])} wins ${Math.max(...s.runs)}–${Math.min(...s.runs)}`)
+const score = (s: NState, n: [string, string]) => (s.runs[0] === s.runs[1] ? `Tie game, ${s.runs[0]}–${s.runs[1]}` : `${n[s.runs[0] > s.runs[1] ? 0 : 1]} wins ${Math.max(...s.runs)}–${Math.min(...s.runs)}`)
 
-function Bases({ on }: { on: [boolean, boolean, boolean] }) {
-  const f = (b: boolean) => ({ fill: b ? '#ffd447' : 'none', stroke: b ? '#ffd447' : '#64748b', strokeWidth: 1.6 })
-  return (
-    <svg viewBox="0 0 40 28" className="w-12 h-9" role="img" aria-label={`Runners on: ${on.map((b, i) => (b ? ['first', 'second', 'third'][i] : '')).filter(Boolean).join(', ') || 'none'}`}>
-      <rect x="-5" y="-5" width="10" height="10" transform="translate(31 19) rotate(45)" {...f(on[0])} />
-      <rect x="-5" y="-5" width="10" height="10" transform="translate(20 8) rotate(45)" {...f(on[1])} />
-      <rect x="-5" y="-5" width="10" height="10" transform="translate(9 19) rotate(45)" {...f(on[2])} />
-    </svg>
-  )
+/** What the animation needs to know about the pitch that was just saved */
+function toPlay(b: NState, a: NState, call: Call, x: number, seed: number, names: [string, string]): Play {
+  const last = a.last!
+  const hit = last.tone !== 'bad'
+  const n = call === '1B' ? 1 : call === 'HR' ? 4 : 2
+  const on = b.bases.flatMap((v, i) => (v ? [i + 1] : []))
+  const won = a.done && a.runs[0] !== a.runs[1]
+  const w = a.runs[0] > a.runs[1] ? 0 : 1
+  return {
+    kind: !hit ? 'OUT' : call === '1B' ? '1B' : call === 'HR' ? 'HR' : '2B',
+    moves: hit ? [...on.map((f) => [f, Math.min(4, f + n)] as [number, number]), [0, n]] : on.map((f) => [f, f] as [number, number]),
+    runs: last.runs,
+    outs: last.after.outs,
+    dir: Math.max(-1, Math.min(1, x / 9)),
+    seed,
+    color: TEAM[b.side],
+    walkoff: hit && won && b.side === 1 && w === 1 && b.runs[1] <= b.runs[0],
+    next: !a.done && last.flip ? { top: `${a.side ? 'BOTTOM' : 'TOP'} ${a.inning}`, big: `${names[a.side].toUpperCase()} IS UP` } : undefined,
+    final: a.done ? { big: won ? `${names[w].toUpperCase()} WINS!` : 'TIE GAME', sub: `${Math.max(...a.runs)}–${Math.min(...a.runs)}` } : undefined,
+  }
 }
 
 /** The line score */
@@ -421,7 +450,7 @@ function Box({ s, names }: { s: NState; names: [string, string] }) {
         <tbody>
           {([0, 1] as const).map((k) => (
             <tr key={k} className="border-t border-slate-100 font-semibold text-slate-600">
-              <td className="text-left py-2 font-extrabold text-slate-900 truncate">{first(names[k])}</td>
+              <td className="text-left py-2 font-extrabold text-slate-900 truncate">{names[k]}</td>
               {s.line[k].map((r, i) => (
                 <td key={i}>{r ?? '–'}</td>
               ))}
