@@ -7,6 +7,8 @@ import { ChevronLeft, ChevronRight, Lock, Undo2, Upload } from 'lucide-react'
 import { CloseX } from '@/components/ui'
 import { createClient } from '@/lib/supabase'
 import { notifySaved } from '@/lib/feedback'
+import { fitRubber } from '@/lib/rubber'
+import RubberStep, { type RubberMark } from './RubberStep'
 import { fpsOf, frameTimes } from '@/lib/mp4Times'
 import { analyzeClip, loadPose, paintMoment, probeFps, videoFromFile, type Analyzed, type Diagnosis } from '@/lib/pose'
 import {
@@ -21,11 +23,13 @@ import {
   shiftEvents,
   stretchClock,
   torsoLean,
+  footAndNose,
   frontMetrics,
   offFrame,
   ki,
   packClip,
   sideMetrics,
+  strideOnMound,
   PITCH_TYPES,
   type PitchType,
   sides,
@@ -51,6 +55,8 @@ const MARKS: { view: 'side' | 'front'; ev: keyof Events; label: string; full: st
   { view: 'side', ev: 'br', label: 'BR', full: 'Ball Release', cam: 'Phone Location #1' },
   { view: 'front', ev: 'fp', label: 'FP', full: 'Foot Plant · Behind', cam: 'Phone Location #2' },
 ]
+/** The step after the key moments: the rubber's corners */
+const RUBBER_MARK = MARKS.length
 type Warn = { text: string; mark: number }
 const today = () => new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 const ok = (v: number | undefined, lo: number, hi: number) => (v != null && isFinite(v) && v >= lo && v <= hi ? v : undefined)
@@ -80,6 +86,8 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
   const [clips, setClips] = useState<{ side: Clip; front: Clip } | null>(null)
   const [ev, setEv] = useState<{ side: Events; front: Events } | null>(null)
   const [mark, setMark] = useState(0)
+  /** Step 5: null = not looked at yet, 'none' = rubber not in the video */
+  const [rubber, setRubber] = useState<RubberMark | 'none' | null>(null)
   const [result, setResult] = useState<MechResult | null>(null)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -315,6 +323,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     setClips(r.clips)
     setEv(r.ev)
     setMark(0)
+    setRubber(null)
     setStep('mark')
   }
 
@@ -343,7 +352,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     return w
   }
 
-  function finish(c: { side: Clip; front: Clip }, e: { side: Events; front: Events }) {
+  function finish(c: { side: Clip; front: Clip }, e: { side: Events; front: Events }, slab = rubber) {
     const sd = sides(throws)
     // The clip can play faster than the Slo-Mo answer says (see clockFix): undo it so speed and timing come out right
     const k = fixFor(c.side.frames, e.side, c.side)
@@ -358,7 +367,11 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     const clock = c.side.clock || 1
     const usual240 = clock === 2 && Math.abs((side?.timeScale ?? 1) - 0.125) < 0.005
     const slowFixed = clock !== 1 && !usual240 && !side?.auto
-    const so = sideMetrics(c.side, e.side, sd, heightIn)
+    // solved again here, in case a mark moved after the corners were set
+    const home = c.side.frames[e.side.fp]
+    const fit = slab && slab !== 'none' ? fitRubber({ corners: slab.corners, ...footAndNose(c.side, e.side), heightIn, W: c.side.width, H: c.side.height, flip: home.p[sd.lead.an].x < home.p[sd.back.an].x }) : null
+    const so = sideMetrics(c.side, e.side, sd, heightIn, fit)
+    const spot = fit && strideOnMound(fit, c.side, e.side, sd, heightIn) != null ? { home: Math.round(fit.phone.x / 0.03048) / 10, away: Math.round(fit.phone.z / 0.03048) / 10, lens: fit.lens } : undefined
     // Only foot plant is marked on Phone #2. Release and layback there come from Phone #1's timing
     // (same delivery, lined up on foot plant), not from guessing the fastest wrist from behind.
     const eFront = (() => {
@@ -419,6 +432,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
         knee_fp: so.knee_fp,
         velo: Number(velo) >= 30 && Number(velo) <= 105 ? Number(velo) : undefined,
         pitch_type: pitch,
+        rubber: spot,
         quality: gradeCheck(metrics, c, { side: e.side, front: eFront }, slowFixed),
         raw: { cog_velo: so.cog_velo ?? null, shoulder_abd_fp: fo.shoulder_abd_fp ?? null, stride: so.stride ?? null, knee_ext: so.knee_ext ?? null, torso_tilt_fp: so.torso_tilt_fp ?? null, side_bend_fp: fo.side_bend_fp ?? null, pkh_br: so.pkh_br ?? null },
         missing: {
@@ -754,7 +768,9 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
         throws={throws}
         heightIn={heightIn}
         header={header('', 'Mark Video', true)}
-        warns={mark === MARKS.length - 1 ? quickCheck(clips, ev) : []}
+        rubber={rubber}
+        onRubber={setRubber}
+        warns={mark === RUBBER_MARK ? quickCheck(clips, ev) : []}
         onChange={(c, e) => {
           let n = e
           if (e.front !== ev.front || c.front !== clips.front) frontTouched.current = true
@@ -762,7 +778,11 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
           setClips(c)
           setEv(n)
         }}
-        onNext={() => (mark < MARKS.length - 1 ? setMark(mark + 1) : finish(clips, ev))}
+        onNext={() => (mark < RUBBER_MARK ? setMark(mark + 1) : finish(clips, ev))}
+        onSkip={() => {
+          setRubber('none')
+          finish(clips, ev, null)
+        }}
         onJump={setMark}
       />
     )
@@ -782,6 +802,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
             ev={ev.side}
             throws={throws}
             heightIn={heightIn}
+            onMound={result.extras.rubber ? { stride: result.metrics.stride, speed: result.metrics.cog_velo } : undefined}
             tilts={{ pkh: result.extras.tilt_pkh, fp: result.metrics.torso_tilt_fp, br: result.extras.tilt_br }}
             front={{ clip: clips.front, ev: ev.front }}
             videos={{ side: side ? { video: side.video, clip: clips.side, ev: ev.side } : undefined, front: front ? { video: front.video, clip: clips.front, ev: ev.front } : undefined }}
@@ -848,8 +869,11 @@ function MarkStep({
   heightIn,
   header,
   warns,
+  rubber,
+  onRubber,
   onChange,
   onNext,
+  onSkip,
   onJump,
 }: {
   clips: { side: Clip; front: Clip }
@@ -860,11 +884,15 @@ function MarkStep({
   heightIn: number
   header: React.ReactNode
   warns: Warn[]
+  rubber: RubberMark | 'none' | null
+  onRubber: (r: RubberMark | 'none' | null) => void
   onChange: (c: { side: Clip; front: Clip }, e: { side: Events; front: Events }) => void
   onNext: () => void
+  onSkip: () => void
   onJump: (k: number) => void
 }) {
-  const m = MARKS[mark]
+  const onSlab = mark === RUBBER_MARK
+  const m = MARKS[onSlab ? 1 : mark]
   const clip = clips[m.view]
   const idx = ev[m.view][m.ev]
   const f = clip.frames[idx]
@@ -948,7 +976,7 @@ function MarkStep({
     return () => {
       off = true
     }
-  }, [f?.ct, vid, clip.way])
+  }, [f?.ct, vid, clip.way, onSlab])
 
   // Phone #2: show Phone #1's foot plant beside it, so both marks are the same moment
   const refCvs = useRef<HTMLCanvasElement | null>(null)
@@ -1027,7 +1055,7 @@ function MarkStep({
   return (
     <div className="min-h-full flex flex-col bg-[#0b1020] text-white">
       {header}
-      <div className="grid grid-cols-4 gap-2 px-3.5">
+      <div className="grid grid-cols-5 gap-1.5 px-3.5">
         {MARKS.map((x, k) => (
           <button
             key={k}
@@ -1040,7 +1068,20 @@ function MarkStep({
             <div className="text-[11px] font-bold leading-tight mt-0.5">{x.full}</div>
           </button>
         ))}
+        <button
+          type="button"
+          onClick={() => onJump(RUBBER_MARK)}
+          aria-current={onSlab ? 'step' : undefined}
+          className={`rounded-xl px-1 py-2 text-center cursor-pointer ${onSlab ? 'bg-[#ffd447] text-[#1a1a1a]' : done(RUBBER_MARK) ? 'bg-emerald-500/20 text-slate-100' : 'bg-white/10 text-slate-300'}`}
+        >
+          <div className="text-[11px] font-black">{done(RUBBER_MARK) ? '✓ ' : ''}RUB</div>
+          <div className="text-[11px] font-bold leading-tight mt-0.5">Rubber Corners</div>
+        </button>
       </div>
+      {onSlab ? (
+        <RubberStep clip={clips.side} ev={ev.side} video={loaded.side.video} throws={throws} heightIn={heightIn} value={rubber === 'none' ? null : rubber} onChange={onRubber} />
+      ) : (
+        <>
       <div
         ref={box}
         className="relative mx-3.5 mt-3 rounded-2xl overflow-hidden bg-black touch-none select-none"
@@ -1167,6 +1208,8 @@ function MarkStep({
           Set for you from Phone Location #1's timing. Only change it if his front foot clearly isn't landing here. Match the small picture.
         </div>
       )}
+        </>
+      )}
       {warns.length > 0 && (
         <div className="mx-3.5 mt-3 space-y-2">
           {warns.map((w, k) => (
@@ -1180,6 +1223,11 @@ function MarkStep({
         <button type="button" onClick={onNext} className={`flex-1 h-12 rounded-2xl text-[15px] font-extrabold cursor-pointer ${warns.length ? 'bg-white/15' : 'bg-[#1746b8]'}`}>
           {warns.length ? 'Read Videos Anyway' : 'Looks Right ✓'}
         </button>
+        {onSlab && (
+          <button type="button" onClick={onSkip} className="h-12 px-4 rounded-2xl bg-white/10 text-[13px] font-extrabold cursor-pointer">
+            Rubber Not in View
+          </button>
+        )}
       </div>
     </div>
   )

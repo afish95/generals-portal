@@ -39,6 +39,7 @@ export default function MechReplay({
   throws,
   heightIn,
   tilts,
+  onMound,
   videos,
   front,
   onClose,
@@ -48,6 +49,8 @@ export default function MechReplay({
   throws: 'R' | 'L'
   heightIn: number
   tilts: { pkh?: number; fp?: number; br?: number }
+  /** Stride and body speed from the marked rubber: the live numbers are scaled to end on the report's */
+  onMound?: { stride?: number; speed?: number }
   /** The real videos (only while the check is open; videos never leave the phone) */
   videos?: { side?: VidSrc; front?: VidSrc }
   /** The behind clip's skeleton (for side bend and elbow height), saved with every check */
@@ -134,18 +137,26 @@ export default function MechReplay({
     put(el, wr, fore)
     world[slotIdx] = W
   }
+  const speedAt = (k: number): number | null => {
+    const a = Math.max(0, k - 3)
+    const b = Math.min(F2.length - 1, k + 3)
+    const dt = F2[b].t - F2[a].t
+    return dt > 0 ? ((comX(F2[b]) - comX(F2[a])) * dirX * mPerPx) / dt : null
+  }
+  const strideK = onMound?.stride ? onMound.stride / (strideAt(F[ev.fp], rubber, s, H0) || onMound.stride) : 1
+  const speedK = (() => {
+    if (!onMound?.speed) return 1
+    let top = 0
+    for (let q = ev.pkh; q <= ev.fp; q++) top = Math.max(top, speedAt(q) ?? 0)
+    return top > 0.5 ? onMound.speed / top : 1
+  })()
   const val = (c: Card, k: number): number | null => {
     const f = F2[k]
     if (!f) return null
     if (c === 'tilt') return steady(F2, k, (q) => torsoLean(q, dirX))
     if (c === 'knee') return steady(F2, k, (q) => angle(q.p[s.lead.hip], q.p[s.lead.kn], q.p[s.lead.an]))
-    if (c === 'stride') return strideAt(f, rubber, s, H0)
-    if (c === 'hips') {
-      const a = Math.max(0, k - 3)
-      const b = Math.min(F2.length - 1, k + 3)
-      const dt = F2[b].t - F2[a].t
-      return dt > 0 ? ((comX(F2[b]) - comX(F2[a])) * dirX * mPerPx) / dt : null
-    }
+    if (c === 'stride') return strideAt(f, rubber, s, H0) * strideK
+    if (c === 'hips') return (speedAt(k) ?? NaN) * speedK
     if (!B2) return null
     const gi = frontAt(k)
     if (!B2[gi]) return null
