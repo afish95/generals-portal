@@ -10,7 +10,7 @@ import LogOpener from '@/components/training/LogOpener'
 import MechCard from '@/components/training/MechCard'
 import ToolRunnerSheet from '@/components/training/ToolRunnerSheet'
 import { CloseX } from '@/components/ui'
-import { GAMES, type GameKey } from '@/lib/bullpenGames'
+import { gameInfo, type GameKey } from '@/lib/bullpenGames'
 import { loadLogs, type LogRow } from '@/lib/logFeed'
 import { notifyPlayers } from '@/lib/notify'
 import { useNotifyDefault } from '@/lib/notifyDefaults'
@@ -115,7 +115,7 @@ export default function CoachTools({ initialPlayer = '' }: { initialPlayer?: str
                   </span>
                   <div className="flex-1 min-w-0">
                     <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-700">
-                      {t.category} · {t.game ? `${GAMES[t.game].pick.start} ${GAMES[t.game].pick.label}` : `${t.pitch_count} pitches`}
+                      {t.category} · {t.game ? `${gameInfo(t.game).pick.start} ${gameInfo(t.game).pick.label}` : `${t.pitch_count} pitches`}
                     </div>
                     <div className="text-sm font-extrabold text-slate-900">{t.title}</div>
                     <div className="text-[11px] font-semibold text-slate-500 mt-0.5">{used(String(t.id))}</div>

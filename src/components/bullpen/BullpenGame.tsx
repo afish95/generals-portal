@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight, Flag, Play, RotateCcw, Save, Trophy, Undo2 }
 import { CloseX } from '@/components/ui'
 import { buzz } from '@/components/points/PointBurst'
 import { HIT_TARGET_IN, PITCH_TYPES, fmt1, makePitch, missDir, pitchColor, pitchName, summarize } from '@/lib/bullpen'
-import { GAMES, atBats, deliveryFor, finishGame, type DeliveryMode, type GPitch, type GameKey, type GameResult, type Opts, type Tone } from '@/lib/bullpenGames'
+import { GAMES, atBats, deliveryFor, finishGame, type DeliveryMode, type GPitch, type GameResult, type SoloKey, type Opts, type Tone } from '@/lib/bullpenGames'
 import { clientKey } from '@/lib/offline'
 import { createClient } from '@/lib/supabase'
 import { localDate, prettyDate } from '@/lib/training'
@@ -23,15 +23,16 @@ const h = 'text-[11px] font-extrabold uppercase tracking-wider text-slate-400'
 const EV: Record<Tone, string> = { gold: 'bg-[#ffd447] text-[#1a1a1a]', good: 'bg-emerald-600 text-white', ok: 'bg-slate-700 text-white', bad: 'bg-red-600 text-white' }
 /** What he picked last time, so setup is one tap */
 const KEY = 'generals.gameSetup'
-type Kept = { types?: string[]; hand?: 'R' | 'L'; delivery?: DeliveryMode; holds?: boolean }
+type Kept = { types?: string[]; hand?: 'R' | 'L'; delivery?: DeliveryMode; holds?: boolean; keizer?: string[] }
 
 /** Bullpen Games: the Intended Zones screen with a goal. Set up, play, get the same full report. */
-export default function BullpenGame({ game, scriptId, playerId, workoutId, onSaved, onDone }: { game: GameKey; scriptId: number; playerId: string; workoutId?: number; onSaved?: (sessionId: number) => void; onDone?: () => void }) {
+export default function BullpenGame({ game, scriptId, playerId, workoutId, onSaved, onDone }: { game: SoloKey; scriptId: number; playerId: string; workoutId?: number; onSaved?: (sessionId: number) => void; onDone?: () => void }) {
   const g = GAMES[game]
   const [phase, setPhase] = useState<'setup' | 'live' | 'report'>('setup')
   // setup
   const [n, setN] = useState(g.pick.start)
   const [types, setTypes] = useState<string[]>(['FB'])
+  const [three, setThree] = useState<string[]>(['FB', 'CH', 'CB'])
   const [hand, setHand] = useState<'R' | 'L'>('R')
   const [delivery, setDelivery] = useState<DeliveryMode>('off')
   const [holds, setHolds] = useState(false)
@@ -43,7 +44,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
   const [pitches, setPitches] = useState<GPitch[]>([])
   const [picked, setPicked] = useState<{ x: number; y: number } | null>(null)
   const [landed, setLanded] = useState<{ x: number; y: number } | null>(null)
-  const [type, setType] = useState('FB')
+  const [chosen, setType] = useState('FB')
   const [velo, setVelo] = useState('')
   const [flash, setFlash] = useState(false)
   const [task, setTask] = useState<string | null>(null)
@@ -63,6 +64,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
     if (kept.types?.length) setTypes(kept.types)
     if (kept.delivery) setDelivery(kept.delivery)
     if (kept.holds) setHolds(true)
+    if (kept.keizer?.length === 3) setThree(kept.keizer)
     if (kept.hand) setHand(kept.hand)
     else
       sb.from('mechanics_checks').select('throws').eq('athlete_id', playerId).order('created_at', { ascending: false }).limit(1).maybeSingle().then(({ data }) => {
@@ -83,8 +85,10 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
     }
   }, [playerId, scriptId, game, g.better, again])
 
-  const o: Opts = useMemo(() => ({ n, hand, seed, penalty }), [n, hand, seed, penalty])
-  const live = useMemo(() => g.live(pitches, o, type), [g, pitches, o, type])
+  const o: Opts = useMemo(() => ({ n, hand, seed, penalty, types: three }), [n, hand, seed, penalty, three])
+  const live = useMemo(() => g.live(pitches, o, chosen), [g, pitches, o, chosen])
+  // Keizer Pen calls the pitch
+  const type = live.type ?? chosen
   const better = (a: number, b: number) => (g.better === 'low' ? a < b : a > b)
   const mine = past.filter((p) => p.game.board).map((p) => Number(p.game.value))
   const best = mine.length ? (g.better === 'low' ? Math.min(...mine) : Math.max(...mine)) : null
@@ -93,7 +97,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
 
   const start = () => {
     try {
-      localStorage.setItem(`${KEY}.${playerId}`, JSON.stringify({ types, hand, delivery, holds } satisfies Kept))
+      localStorage.setItem(`${KEY}.${playerId}`, JSON.stringify({ types, hand, delivery, holds, keizer: three } satisfies Kept))
     } catch {}
     setSeed(Math.floor(Math.random() * 1e9))
     setPitches([])
@@ -106,7 +110,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
     setPhase('live')
   }
   const tap = (p: { x: number; y: number }) => {
-    if (live.done) return
+    if (live.done || saving) return
     clearTimeout(timer.current)
     setFlash(false)
     if (target) return setLanded(p)
@@ -227,6 +231,22 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
 
         <section className={`${card} space-y-2`}>
           <div className={h}>Pitches You’ll Throw</div>
+          {game === 'keizer' ? (
+            <div className="space-y-2">
+              {['Fastball', '2nd Pitch', '3rd Pitch'].map((l, i) => (
+                <label key={l} className="flex items-center gap-3 text-sm font-bold text-slate-600">
+                  <span className="flex-1">{l}</span>
+                  <select value={three[i]} onChange={(e) => setThree(three.map((t, k) => (k === i ? e.target.value : t)))} className="w-40 h-10 px-3 rounded-xl border border-slate-200 bg-white text-base font-extrabold text-slate-900">
+                    {PITCH_TYPES.filter((p) => (i === 0 ? ['FB', 'SI'].includes(p.code) : p.code !== 'FB')).map((p) => (
+                      <option key={p.code} value={p.code}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+            </div>
+          ) : (
           <div className="grid grid-cols-4 gap-2">
             {PITCH_TYPES.map((p) => {
               const on = types.includes(p.code)
@@ -237,14 +257,15 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
               )
             })}
           </div>
+          )}
         </section>
 
         <section className={`${card} space-y-3`}>
-          <Pick label={g.pick.label} options={g.pick.options.map((x) => [x, String(x)])} value={n} onPick={setN} />
+          {g.pick.options.length > 1 && <Pick label={g.pick.label} options={g.pick.options.map((x) => [x, String(x)])} value={n} onPick={setN} />}
           {g.penalty && <Pick label="Pressure Mode · Lose a Hitter" options={[[null, 'Off'], ...g.penalty.map((x) => [x, x] as [string, string])]} value={penalty} onPick={setPenalty} />}
           <Pick label="Throw From" options={[['off', 'Any'], ['Windup', 'Windup'], ['Stretch', 'Stretch'], ['mix', 'Mix It Up']]} value={delivery} onPick={setDelivery} />
           {(delivery === 'Stretch' || delivery === 'mix') && <Pick label="Hold Times" options={[[false, 'Off'], [true, 'Random 1–5 s']]} value={holds} onPick={setHolds} />}
-          {game === 'putaway' && <Pick label="Throws" options={[['R', 'Right'], ['L', 'Left']]} value={hand} onPick={setHand} />}
+          {(game === 'putaway' || game === 'keizer') && <Pick label="Throws" options={[['R', 'Right'], ['L', 'Left']]} value={hand} onPick={setHand} />}
         </section>
 
         <button type="button" disabled={!types.length} onClick={start} className="w-full py-3.5 rounded-2xl bg-[#1746b8] text-white text-base font-extrabold flex items-center justify-center gap-2 disabled:opacity-40 cursor-pointer">
@@ -325,7 +346,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
 
       <div className="flex items-center gap-2">
         <div className="flex-1 min-w-0 flex gap-1.5 overflow-x-auto no-scrollbar">
-          {types.map((c) => (
+          {(live.type ? [live.type] : types).map((c) => (
             <button key={c} type="button" onClick={() => setType(c)} className={`shrink-0 h-9 px-3 rounded-xl text-xs font-extrabold border cursor-pointer ${type === c ? 'text-white border-transparent' : 'bg-white text-slate-700 border-slate-200'}`} style={type === c ? { background: pitchColor(c) } : undefined}>
               {pitchName(c)}
             </button>
@@ -362,12 +383,12 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
           ) : target ? (
             'Tap where the pitch landed'
           ) : live.spots ? (
-            'Tap a corner'
+            game === 'keizer' ? 'Pick a side' : 'Tap a corner'
           ) : (
             'Tap to place your target'
           )}
         </div>
-        <ZoneCanvas target={live.done ? null : target} landed={landed} onTap={tap} history={pitches} ring={live.ring} spots={live.spots} room={468} />
+        <ZoneCanvas target={live.done ? null : target} landed={landed} onTap={tap} history={pitches} ring={live.ring} spots={live.spots} areas={live.areas} disc={live.disc} room={468} />
         <div className="text-center text-[10px] font-bold text-slate-400 mt-0.5">Catcher&apos;s view</div>
       </section>
 
@@ -407,7 +428,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
   )
 }
 
-function Pick<T extends string | number | boolean | null>({ label, options, value, onPick }: { label: string; options: [T, string][]; value: T; onPick: (v: T) => void }) {
+export function Pick<T extends string | number | boolean | null>({ label, options, value, onPick }: { label: string; options: [T, string][]; value: T; onPick: (v: T) => void }) {
   return (
     <div>
       <div className={`${h} mb-1.5`}>{label}</div>

@@ -8,7 +8,7 @@ import { createClient } from '@/lib/supabase'
 import { prettyDate, timeAgo } from '@/lib/training'
 import { MECH_SINCE, type MechResult } from '@/lib/mechanics'
 import { focusOf } from '@/lib/mechPlan'
-import { GAMES, type GameKey, type GameResult } from '@/lib/bullpenGames'
+import { gameInfo, type GameKey, type GameResult } from '@/lib/bullpenGames'
 import MechanicsCheck from '@/components/mechanics/MechanicsCheck'
 import MechViewer from '@/components/mechanics/MechViewer'
 import MechCard from './MechCard'
@@ -85,7 +85,7 @@ export default function TrainingTools({ athleteId, refreshKey = 0, onStart }: { 
           const bestCommand = mine.reduce((m, s) => Math.max(m, s.total_pitches ? Math.round((100 * s.intended_hits_count) / s.total_pitches) : 0), 0)
           const bestAhead = mine.reduce((m, s) => Math.max(m, s.batters_faced ? Math.round((100 * (s.aheads_count ?? 0)) / s.batters_faced) : 0), 0)
           const bestStrike = mine.reduce((m, s) => Math.max(m, s.total_pitches ? Math.round((100 * s.strikes_count) / s.total_pitches) : 0), 0)
-          const g = t.game ? GAMES[t.game] : null
+          const g = t.game ? gameInfo(t.game) : null
           const scores = mine.filter((s) => s.game?.board).map((s) => Number(s.game!.value))
           return (
             <li key={t.id} className="rounded-2xl border border-amber-200 bg-amber-50/40 p-3.5">

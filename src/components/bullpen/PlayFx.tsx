@@ -1,0 +1,52 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import { drawPlay, playLen, totalLen, type Play } from '@/lib/ballparkFx'
+import ScoreBug, { type Bug } from './ScoreBug'
+
+/** Full-screen play, like a video game. Tap to skip. */
+export default function PlayFx({ play, before, after, names, limit, onDone }: { play: Play; before: Bug; after: Bug; names: [string, string]; limit: number; onDone: () => void }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  const done = useRef(onDone)
+  const [landed, setLanded] = useState(false)
+  const [half, setHalf] = useState(false)
+  useEffect(() => {
+    done.current = onDone
+  })
+  useEffect(() => {
+    const cv = ref.current
+    const c = cv?.getContext('2d')
+    if (!cv || !c) return done.current()
+    const W = window.innerWidth
+    const H = window.innerHeight
+    const dpr = Math.min(2, window.devicePixelRatio || 1)
+    cv.width = W * dpr
+    cv.height = H * dpr
+    c.setTransform(dpr, 0, 0, dpr, 0, 0)
+    // motion turned off on this phone: one still picture of the result
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const end = still ? 1.4 : totalLen(play)
+    const score = play.kind === 'HR' ? 3.6 : play.kind === 'OUT' ? 0.8 : 1.2
+    let raf = 0
+    let t0 = 0
+    const frame = (now: number) => {
+      if (!t0) t0 = now
+      const t = (now - t0) / 1000
+      if (t >= end) return done.current()
+      if (still || t > score) setLanded(true)
+      if (!still && (play.next || play.final) && t > playLen(play)) setHalf(true)
+      drawPlay(c, W, H, play, still ? playLen(play) - 0.1 : t)
+      raf = requestAnimationFrame(frame)
+    }
+    raf = requestAnimationFrame(frame)
+    return () => cancelAnimationFrame(raf)
+  }, [play])
+  return (
+    <div className="fixed inset-0 z-[80] bg-[#040a24] cursor-pointer" onClick={onDone} role="dialog" aria-modal="true" aria-label="Tap to skip">
+      <canvas ref={ref} className="absolute inset-0 w-full h-full" />
+      <div className="absolute inset-x-3" style={{ bottom: 'calc(env(safe-area-inset-bottom) + 28px)' }}>
+        {!half && <ScoreBug s={landed ? after : before} names={names} limit={limit} big />}
+      </div>
+    </div>
+  )
+}
