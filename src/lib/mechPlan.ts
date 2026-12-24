@@ -166,7 +166,7 @@ export type DrillKey = keyof typeof DRILL_CARDS
 type Miss = { label: string; mph: number | null }
 /** Why a fix is needed can change the drills. The coach checks these in order (Coach, Dec 23 2026). */
 export type Cause = { id: string; name: string; look: string; drills: DrillKey[]; on?: boolean }
-type GroupDef = { id: string; tab: string; phase: string; title: string; bucket: Bucket; why: string; next: string; note?: string; drills: DrillKey[]; causes?: (r: MechResult) => Cause[]; find: (r: MechResult) => Miss[] }
+type GroupDef = { id: string; tab: string; phase: string; title: string; bucket: Bucket; why: string; next: string; note?: string; drills: DrillKey[]; causes?: (r: MechResult) => Cause[]; /** other wording for this player */ as?: (r: MechResult) => Partial<Pick<GroupDef, 'title' | 'bucket' | 'why' | 'next'>>; find: (r: MechResult) => Miss[] }
 
 const M = (k: MetricKey) => METRICS.find((x) => x.key === k)!
 /** mph lost on a graded measurement, if it's big enough to list */
@@ -218,6 +218,16 @@ const GROUPS: GroupDef[] = [
     why: 'Speed down the mound is what the front leg turns into ball speed. A longer stride comes from moving better, not from reaching.',
     next: 'Body speed and stride length at the 90 mph average on two checks.',
     drills: ['step_back', 'slide_step', 'walking'],
+    // only the stride is short: that's Block, and he doesn't need more speed (Coach, Dec 23)
+    as: (r) =>
+      graded(r, 'cog_velo', 'low').length
+        ? {}
+        : {
+            title: 'Lengthen Your Stride',
+            bucket: 'Block',
+            why: `${r.metrics.cog_velo != null ? 'You move down the mound fast enough, but your front foot lands short.' : 'Your front foot lands short.'} Length comes from how you move, not from reaching.`,
+            next: 'Stride length at the 90 mph average on two checks.',
+          },
     find: (r) => [...graded(r, 'cog_velo', 'low'), ...graded(r, 'stride', 'low')],
   },
   {
@@ -293,7 +303,7 @@ export function rankFixes(r: MechResult): Fix[] {
     const m = g.find(r).sort((a, b) => (b.mph ?? 0) - (a.mph ?? 0))
     const mph = m.reduce((a, x) => a + (x.mph ?? 0), 0)
     const causes = g.causes?.(r).map((c) => ({ ...c, steps: stepsOf(c.drills) }))
-    return { id: g.id, tab: g.tab, phase: g.phase, title: g.title, bucket: g.bucket, why: g.why, next: g.next, note: g.note, misses: m.map((x) => x.label), mph, steps: stepsOf(g.drills), causes }
+    return { id: g.id, tab: g.tab, phase: g.phase, title: g.title, bucket: g.bucket, why: g.why, next: g.next, note: g.note, misses: m.map((x) => x.label), mph, steps: stepsOf(g.drills), causes, ...g.as?.(r) }
   }).filter((x) => x.mph >= REAL_LEAK)
   const out: Fix[] = []
   while (left.length) {
