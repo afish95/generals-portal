@@ -1,7 +1,9 @@
 /**
  * Intended Zones Bullpen: geometry and stats.
- * Coordinates are inches from the center of the strike zone, catcher's view: x right +, y up +.
- * Zone is 17" wide x 24" tall; zones 1–9 inside (1 = top-left from the catcher), 10 above, 11 below, 12 left, 13 right.
+ * SAVED coordinates are inches from the center of the strike zone, catcher's view: x right +, y up +.
+ * Zone is 17" wide x 24" tall; saved zones 1–9 inside (1 = top-left from the catcher), 10 above, 11 below, 12 left, 13 right.
+ * SHOWN from the pitcher's view everywhere (Coach, Dec 24): the picture, left / right words, zone numbers and horizontal misses
+ * are all mirrored on the way to the screen. Nothing saved changes.
  */
 
 export const ZONE_HALF_W = 8.5
@@ -38,6 +40,11 @@ export const pitchCode = (c: string) => LEGACY[c] || c
 export const pitchName = (c: string) => PITCH_TYPES.find((p) => p.code === pitchCode(c))?.name || c
 export const pitchColor = (c: string) => PITCH_COLOR[pitchCode(c)] || '#64748b'
 
+/** A saved zone's number as the pitcher sees it (1 = his top left) */
+export const seenZone = (z: number) => (z === 12 ? 13 : z === 13 ? 12 : z >= 10 ? z : z + [2, 0, -2][(z - 1) % 3])
+/** A saved left / right inch as the pitcher sees it */
+export const seenX = (x: number) => (x ? -x : 0)
+
 export function zoneOf(x: number, y: number) {
   if (Math.abs(x) <= ZONE_HALF_W && Math.abs(y) <= ZONE_HALF_H) {
     const col = x < -ZONE_HALF_W / 3 ? 0 : x < ZONE_HALF_W / 3 ? 1 : 2
@@ -62,12 +69,13 @@ export const isStrike = (x: number, y: number) => Math.abs(x) <= ZONE_HALF_W + B
 
 export const r1 = (n: number) => Math.round(n * 10) / 10
 
+/** Words for a saved miss, from the pitcher's view */
 export function missDir(dx: number, dy: number) {
   const parts: string[] = []
   if (dy >= 2) parts.push('Up')
   else if (dy <= -2) parts.push('Down')
-  if (dx >= 2) parts.push('Right')
-  else if (dx <= -2) parts.push('Left')
+  if (dx >= 2) parts.push('Left')
+  else if (dx <= -2) parts.push('Right')
   return parts.length ? parts.join(' / ') : 'On Target'
 }
 
@@ -133,6 +141,7 @@ export type Summary = {
   avgVelo: number | null
   avgMiss: number | null
   medianMiss: number | null
+  /** pitcher's view: + is his right */
   avgX: number | null
   avgY: number | null
   accuracyPct: number | null
@@ -152,7 +161,7 @@ export function summarize(ps: ZPitch[], label: string, code: string | null = nul
     avgVelo: avg(velos),
     avgMiss: am,
     medianMiss: median(misses),
-    avgX: avg(ps.map((p) => p.miss_x)),
+    avgX: avg(ps.map((p) => seenX(p.miss_x))),
     avgY: avg(ps.map((p) => p.miss_y)),
     accuracyPct: ps.length ? (100 * ps.filter((p) => p.miss_in <= HIT_TARGET_IN).length) / ps.length : null,
     commonMiss: mode(ps.map((p) => missDir(p.miss_x, p.miss_y))),
@@ -176,11 +185,11 @@ export function fmtScore(s: number | null) {
 export const scoreWord = (s: number | null) => (s == null ? '' : r1(s) < 0 ? 'Under Par' : r1(s) > 0 ? 'Over Par' : 'Even Par')
 export const scoreColor = (s: number | null) => (s == null ? 'text-slate-400' : r1(s) < 0 ? 'text-emerald-600' : r1(s) > 0 ? 'text-red-600' : 'text-slate-700')
 
-/** Avg miss per intended zone (1–13). */
+/** Avg miss per intended zone (1–13), numbered from the pitcher's view. */
 export function zoneMisses(ps: ZPitch[]) {
   const out = new Map<number, { avg: number; n: number }>()
   for (let z = 1; z <= 13; z++) {
-    const m = ps.filter((p) => p.intended_zone === z).map((p) => p.miss_in)
+    const m = ps.filter((p) => seenZone(p.intended_zone) === z).map((p) => p.miss_in)
     if (m.length) out.set(z, { avg: avg(m)!, n: m.length })
   }
   return out

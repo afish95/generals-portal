@@ -1,5 +1,6 @@
 import { fmt1, fmtPct, summarize } from '@/lib/bullpen'
-import type { GPitch, GameResult, Tone } from '@/lib/bullpenGames'
+import { KEIZER_ENDS, keizerSlip, type GPitch, type GameResult, type Tone } from '@/lib/bullpenGames'
+import KeizerScene from './KeizerScene'
 
 const card = 'bg-white rounded-3xl border border-slate-200/90 shadow-xs p-4 print-avoid'
 const h = 'text-[11px] font-extrabold uppercase tracking-wider text-slate-400'
@@ -10,7 +11,13 @@ export default function GameReport({ r, ps, best }: { r: GameResult; ps: GPitch[
   const from = (['Windup', 'Stretch'] as const).map((d) => ({ d, s: summarize(ps.filter((p) => p.delivery === d), d) })).filter((x) => x.s.n > 0)
   return (
     <div className="space-y-4">
-      <section className="rounded-3xl p-5 text-white text-center bg-gradient-to-br from-[#1746b8] to-[#0b1c4d]">
+      <section className="relative overflow-hidden rounded-3xl p-5 text-white text-center bg-gradient-to-br from-[#1746b8] to-[#0b1c4d]">
+        {r.key === 'keizer' && (
+          <div className="relative -mx-5 -mt-5 mb-3 h-44 sm:h-64">
+            <KeizerScene still slip={keizerSlip(ps.length)} win={r.value <= KEIZER_ENDS[0].max} mid={0.52} />
+            <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#123895] to-transparent" />
+          </div>
+        )}
         {best && <div className="inline-block mb-2 px-3 py-1 rounded-full bg-[#ffd447] text-[#1a1a1a] text-xs font-black">New Personal Best</div>}
         <div className="text-6xl font-black tracking-tight tabular-nums">{r.big}</div>
         <div className="text-sm font-extrabold mt-1">{r.label}</div>

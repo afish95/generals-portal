@@ -16,6 +16,7 @@ import {
   r1,
   scoreColor,
   scoreWord,
+  seenX,
   summarize,
   zoneMisses,
   type Summary,
@@ -123,7 +124,7 @@ function ZoneHeat({ ps }: { ps: ZPitch[] }) {
         {[4, 5, 6, 7, 8, 9].map((z) => cell(z, ''))}
         {cell(11, 'col-span-5')}
       </div>
-      <svg viewBox="-10 0 20 4" className="w-20 mx-auto mt-2"><path d="M -8.5 0.5 L 8.5 0.5 L 8.5 2 L 0 3.6 L -8.5 2 Z" fill="#e2e8f0" stroke="#334155" strokeWidth="0.4" /></svg>
+      <svg viewBox="-10 0 20 4" className="w-20 mx-auto mt-2"><path d="M -8.5 3.6 L 8.5 3.6 L 8.5 2.1 L 0 0.5 L -8.5 2.1 Z" fill="#e2e8f0" stroke="#334155" strokeWidth="0.4" /></svg>
       <div className="flex justify-center gap-2 mt-2 text-[9px] font-bold text-slate-500">
         {[
           ['≤6″', 3],
@@ -268,7 +269,7 @@ export function PitchLog({ ps, compact = false }: { ps: ZPitch[]; compact?: bool
                   </td>
                   <td className="px-2">{p.velocity_mph ?? '–'}</td>
                   <td className="px-2 font-extrabold text-slate-900">{fmt1(p.miss_in, '″')}</td>
-                  <td className="px-2">{fmt1(p.miss_x)}</td>
+                  <td className="px-2">{fmt1(seenX(p.miss_x))}</td>
                   <td className="px-2">{fmt1(p.miss_y)}</td>
                   <td className="text-left px-2">{missDir(p.miss_x, p.miss_y)}</td>
                   <td className={`text-left px-2 font-extrabold ${p.is_strike ? 'text-emerald-600' : 'text-slate-400'}`}>{p.is_strike ? 'Strike' : 'Ball'}</td>
@@ -285,7 +286,7 @@ export function PitchLog({ ps, compact = false }: { ps: ZPitch[]; compact?: bool
                         <div className="text-center text-[11px] font-bold text-slate-600 mt-1">
                           Missed {fmt1(p.miss_in, '″')} {missDir(p.miss_x, p.miss_y)} · <span className={p.is_strike ? 'text-emerald-600' : 'text-slate-500'}>{p.is_strike ? 'Strike' : 'Ball'}</span> · <span className={scoreColor(p.miss_in - PAR)}>{fmtScore(p.miss_in - PAR)}</span>
                         </div>
-                        <div className="text-center text-[9px] font-bold text-slate-400">Catcher&apos;s view · mitt = target, ball = result</div>
+                        <div className="text-center text-[9px] font-bold text-slate-400">Pitcher&apos;s view · mitt = target, ball = result</div>
                       </div>
                     </td>
                   </tr>
@@ -420,7 +421,7 @@ function MissBias({ rows, total, print = false }: { rows: Summary[]; total: Summ
             <span key={r.code} className="flex-1 text-center text-[10px] font-bold text-slate-600 truncate">{r.code}</span>
           ))}
         </div>
-        <p className="text-[10px] font-semibold text-slate-400 text-center mt-1.5">Landed within 12″ of the target. Bias: avg inches off target, + is right / up (catcher&apos;s view).</p>
+        <p className="text-[10px] font-semibold text-slate-400 text-center mt-1.5">Landed within 12″ of the target. Bias: avg inches off target, + is right / up (pitcher&apos;s view).</p>
       </div>
     </div>
   )
@@ -459,7 +460,7 @@ export default function BullpenReport({ ps, title, date, player, onPrint, print 
           <div className={h}>Session Report{player ? ` · ${player}` : ''}</div>
           <div className="text-lg font-black text-slate-900 leading-tight">{title}</div>
           <div className="text-sm font-extrabold text-[#1746b8]">{date}</div>
-          <div className="text-xs font-semibold text-slate-500">{ps.length} pitches · Catcher&apos;s view</div>
+          <div className="text-xs font-semibold text-slate-500">{ps.length} pitches · Pitcher&apos;s view</div>
         </div>
         {onPrint && (
           <button type="button" onClick={onPrint} className="print:hidden shrink-0 h-9 px-3 rounded-xl bg-white border border-slate-200 text-xs font-extrabold text-slate-700 cursor-pointer">
@@ -484,7 +485,7 @@ export default function BullpenReport({ ps, title, date, player, onPrint, print 
       <section className={cardP}>
         <div className={`${h} mb-2`}>By Pitch Type</div>
         <TypeTable rows={rows} total={total} />
-        <p className="text-[10px] font-semibold text-slate-400 mt-2">Horiz + is right, Vert + is up (catcher&apos;s view). Accuracy = within 12″ of the target. Score = avg miss − par {PAR}″.</p>
+        <p className="text-[10px] font-semibold text-slate-400 mt-2">Horiz + is right, Vert + is up (pitcher&apos;s view). Accuracy = within 12″ of the target. Score = avg miss − par {PAR}″.</p>
       </section>
 
       <section className={`${cardP} ${print ? 'space-y-2' : 'space-y-4'}`}>
@@ -551,13 +552,13 @@ export default function BullpenReport({ ps, title, date, player, onPrint, print 
               <div className="flex justify-center mt-1">
                 <Legend codes={present} />
               </div>
-              <MissPlot range={40} points={gps.map((p) => ({ x: p.miss_x, y: p.miss_y, code: p.pitch_type, tip: `Pitch ${p.pitch_number} · ${pitchName(p.pitch_type)}: ${p.miss_in}″ ${missDir(p.miss_x, p.miss_y)}` }))} />
+              <MissPlot range={40} points={gps.map((p) => ({ x: seenX(p.miss_x), y: p.miss_y, code: p.pitch_type, tip: `Pitch ${p.pitch_number} · ${pitchName(p.pitch_type)}: ${p.miss_in}″ ${missDir(p.miss_x, p.miss_y)}` }))} />
               <div className="flex flex-wrap justify-center gap-1.5 text-[11px] font-extrabold tabular-nums">
                 {[
                   ['Up', pct((p) => p.miss_y >= 2)],
                   ['Down', pct((p) => p.miss_y <= -2)],
-                  ['Left', pct((p) => p.miss_x <= -2)],
-                  ['Right', pct((p) => p.miss_x >= 2)],
+                  ['Left', pct((p) => p.miss_x >= 2)],
+                  ['Right', pct((p) => p.miss_x <= -2)],
                 ].map(([k, v]) => (
                   <span key={k as string} className="px-2 py-1 rounded-lg bg-slate-50 text-slate-700">
                     {k} {v}%
@@ -569,7 +570,7 @@ export default function BullpenReport({ ps, title, date, player, onPrint, print 
           )
         })}
         </div>
-        <p className="text-[10px] font-semibold text-slate-400 text-center">Each dot is one pitch&apos;s miss from its target, in inches (catcher&apos;s view). Hit Target = within 12″.</p>
+        <p className="text-[10px] font-semibold text-slate-400 text-center">Each dot is one pitch&apos;s miss from its target, in inches (pitcher&apos;s view). Hit Target = within 12″.</p>
       </section>
 
       <section className={`${cardP} ${print ? 'space-y-2' : 'space-y-3'}`}>

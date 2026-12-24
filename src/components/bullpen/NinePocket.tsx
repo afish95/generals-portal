@@ -382,7 +382,7 @@ export default function NinePocket({ scriptId, playerId, workoutId, onSaved, onD
           history={pitches.filter((p) => p.side === k)}
           areas={s.done ? undefined : target ? [callArea(call, target)] : choices(call).map((c) => callArea(call, c))}
         />
-        <div className="text-center text-[10px] font-bold text-slate-400 mt-0.5">{target && !landed ? 'Tap where the pitch landed' : 'Catcher’s view'}</div>
+        <div className="text-center text-[10px] font-bold text-slate-400 mt-0.5">{target && !landed ? 'Tap where the pitch landed' : 'Pitcher’s view'}</div>
       </section>
 
       {s.done ? (

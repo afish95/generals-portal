@@ -12,6 +12,8 @@ import { localDate, prettyDate } from '@/lib/training'
 import BullpenReport, { PitchLog } from './BullpenReport'
 import { loadZonePitches } from './BullpenReportSheet'
 import GameReport from './GameReport'
+import { ClimbBar, ClimbCall } from './KeizerClimb'
+import KeizerScene from './KeizerScene'
 import ZoneCanvas from './ZoneCanvas'
 
 type Past = { id: number; session_date: string; total_pitches: number; avg_miss: number | null; game: GameResult }
@@ -48,6 +50,8 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
   const [velo, setVelo] = useState('')
   const [flash, setFlash] = useState(false)
   const [task, setTask] = useState<string | null>(null)
+  /** Keizer Pen: the full-screen call */
+  const [call, setCall] = useState(false)
   const [saving, setSaving] = useState(false)
   const timer = useRef(0)
   // report
@@ -133,7 +137,9 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
     setPitches(next)
     reset()
     setVelo('')
-    const ev = g.live(next, o, type).event
+    const now = g.live(next, o, type)
+    if (now.climb && live.climb) setCall(now.done || next.length % 5 === 0 || now.climb.rank !== live.climb.rank)
+    const ev = now.event
     if (ev) {
       setFlash(true)
       if (ev.tone === 'gold' || ev.tone === 'good') buzz()
@@ -146,6 +152,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
     setPitches((p) => p.slice(0, -1))
     setFlash(false)
     setTask(null)
+    setCall(false)
     reset()
   }
 
@@ -211,7 +218,13 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
   if (phase === 'setup')
     return (
       <div className="space-y-4">
-        <section className="rounded-3xl p-5 text-white bg-gradient-to-br from-[#1746b8] to-[#0b1c4d]">
+        <section className="relative overflow-hidden rounded-3xl p-5 text-white bg-gradient-to-br from-[#1746b8] to-[#0b1c4d]">
+          {game === 'keizer' && (
+            <div className="relative -mx-5 -mt-5 mb-4 h-44 sm:h-64">
+              <KeizerScene slip={0} mid={0.52} />
+              <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#1540a8] to-transparent" />
+            </div>
+          )}
           <h2 className="text-2xl font-black leading-tight">{g.title}</h2>
           <p className="text-sm font-bold text-blue-100 mt-1">{g.goal}</p>
           <ol className="mt-3 space-y-1.5">
@@ -331,7 +344,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
         </button>
       </div>
 
-      <div className="grid grid-cols-5 gap-1.5 text-center">
+      {live.climb ? <ClimbBar c={live.climb} /> : <div className="grid grid-cols-5 gap-1.5 text-center">
         {live.tiles.map(([l, v]) => (
           <div key={l} className="rounded-xl bg-white border border-slate-200 py-1.5">
             <div className="text-[15px] font-black text-slate-900 tabular-nums leading-tight">{v}</div>
@@ -342,7 +355,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
           <div className="text-[15px] font-black tabular-nums leading-tight text-[#ffd447]">{live.big[1]}</div>
           <div className="text-[10px] font-bold text-slate-300">{live.big[0]}</div>
         </div>
-      </div>
+      </div>}
 
       <div className="flex items-center gap-2">
         <div className="flex-1 min-w-0 flex gap-1.5 overflow-x-auto no-scrollbar">
@@ -389,7 +402,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
           )}
         </div>
         <ZoneCanvas target={live.done ? null : target} landed={landed} onTap={tap} history={pitches} ring={live.ring} spots={live.spots} areas={live.areas} disc={live.disc} />
-        <div className="text-center text-[10px] font-bold text-slate-400 mt-0.5">Catcher&apos;s view</div>
+        <div className="text-center text-[10px] font-bold text-slate-400 mt-0.5">Pitcher&apos;s view</div>
       </section>
 
       {live.done ? (
@@ -414,6 +427,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
         </section>
       )}
 
+      {call && live.climb && <ClimbCall key={pitches.length} c={live.climb} onClose={() => setCall(false)} />}
       {task && (
         <div role="dialog" aria-modal="true" aria-label={task} className="gen-dim-in fixed inset-0 z-[70] bg-red-600 text-white flex flex-col items-center justify-center p-8 text-center">
           <div className="text-sm font-black uppercase tracking-widest text-red-100">Pressure</div>

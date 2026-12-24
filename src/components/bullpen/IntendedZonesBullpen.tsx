@@ -412,7 +412,7 @@ export default function IntendedZonesBullpen({
           ) : null}
         </div>
         <ZoneCanvas target={target} landed={landed} onTap={tap} history={pitches} hintZone={prompt && !target ? prompt.zone : null} />
-        <div className="text-center text-[9px] font-bold text-slate-500 mt-0.5">Catcher&apos;s view · ring = 8″ target</div>
+        <div className="text-center text-[9px] font-bold text-slate-500 mt-0.5">Pitcher&apos;s view · ring = 8″ target</div>
       </section>
 
       <div data-play-end className="gen-play-end grid grid-cols-[1fr_2fr] gap-2">
