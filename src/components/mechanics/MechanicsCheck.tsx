@@ -997,6 +997,10 @@ function MarkStep({
     history.current = []
     setUndoN(0)
     setEditing(false)
+    // each check starts zoomed out
+    setZ({ s: 1, x: 0, y: 0 })
+    pts.current.clear()
+    pinch.current = pan.current = null
   }, [mark])
   useEffect(() => {
     const v = vid

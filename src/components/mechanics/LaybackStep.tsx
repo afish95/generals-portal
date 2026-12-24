@@ -1,10 +1,12 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { paintMoment } from '@/lib/pose'
 import { LAYBACK_GOAL, LAYBACK_OFF, clipHeightPx, laybackAt, merIndex, sides, type ArmTap, type Clip, type Events, type Layback } from '@/lib/mechanics'
 import type { RubberFit } from '@/lib/rubber'
+import { usePicView } from './usePicView'
+import ZoomNote from './ZoomNote'
 
 export type LaybackMark = ArmTap & { touched: boolean }
 
@@ -72,13 +74,19 @@ export default function LaybackStep({ clip, ev, video, throws, heightIn, fit, va
   const full = useRef<HTMLCanvasElement | null>(null)
   const cv = useRef<HTMLCanvasElement | null>(null)
   const svg = useRef<SVGSVGElement | null>(null)
-  const drag = useRef<{ k: 'sh' | 'el' | 'wr'; x: number; y: number; at: { x: number; y: number } } | null>(null)
+  const drag = useRef<{ k: 'sh' | 'el' | 'wr'; x: number; y: number; at: { x: number; y: number }; was: LaybackMark } | null>(null)
   const w = Math.min(W, clipHeightPx(clip, ev.pkh) * 0.62)
   const h = w * 0.75
   const c0 = F[frame].p[s.arm.sh]
   // the arm trails him: leave the room on that side
   const home = F[ev.fp].p[s.lead.an].x >= F[ev.fp].p[s.back.an].x ? 1 : -1
-  const box = { x: Math.max(0, Math.min(W - w, c0.x - w / 2 - home * w * 0.14)), y: Math.max(0, Math.min(H - h, c0.y - h * 0.45)), w, h }
+  const base = { x: Math.max(0, Math.min(W - w, c0.x - w / 2 - home * w * 0.14)), y: Math.max(0, Math.min(H - h, c0.y - h * 0.45)), w, h }
+
+  const pic = usePicView(base, W, H, () => !!drag.current, () => {
+    onChange(drag.current!.was)
+    drag.current = null
+  })
+  const box = pic.box
 
   // Another frame: start from the tracker's dots there, unless he already set them on it
   useEffect(() => {
@@ -88,11 +96,15 @@ export default function LaybackStep({ clip, ev, video, throws, heightIn, fit, va
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [frame])
 
-  const draw = useCallback(() => {
-    const c = cv.current
-    if (c && full.current) c.getContext('2d')?.drawImage(full.current, box.x, box.y, box.w, box.h, 0, 0, c.width, c.height)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [frame])
+  const draw = useRef(() => {})
+  const painted = useRef(-1)
+  useLayoutEffect(() => {
+    draw.current = () => {
+      const c = cv.current
+      if (c && full.current) c.getContext('2d')?.drawImage(full.current, box.x, box.y, box.w, box.h, 0, 0, c.width, c.height)
+    }
+    if (painted.current === frame) draw.current()
+  }, [box.x, box.y, box.w, box.h, frame])
   useEffect(() => {
     let off = false
     const c = full.current || document.createElement('canvas')
@@ -100,7 +112,11 @@ export default function LaybackStep({ clip, ev, video, throws, heightIn, fit, va
     c.width = W
     c.height = H
     // straight from the video: the kept pictures are smaller
-    paintMoment({ ct: F[frame].ct }, video, clip.way, c, () => off).then(() => !off && draw())
+    paintMoment({ ct: F[frame].ct }, video, clip.way, c, () => off).then(() => {
+      if (off) return
+      painted.current = frame
+      draw.current()
+    })
     return () => {
       off = true
     }
@@ -110,7 +126,7 @@ export default function LaybackStep({ clip, ev, video, throws, heightIn, fit, va
   const down = (e: React.PointerEvent, k: 'sh' | 'el' | 'wr') => {
     if (!value) return
     ;(e.target as Element).setPointerCapture?.(e.pointerId)
-    drag.current = { k, x: e.clientX, y: e.clientY, at: value[k] }
+    drag.current = { k, x: e.clientX, y: e.clientY, at: value[k], was: value }
   }
   // the dot moves as far as the finger does, so the finger never has to cover it
   const move = (e: React.PointerEvent) => {
@@ -128,7 +144,7 @@ export default function LaybackStep({ clip, ev, video, throws, heightIn, fit, va
 
   return (
     <>
-      <div className="relative mx-3.5 mt-3 rounded-2xl overflow-hidden bg-black touch-none select-none" style={{ aspectRatio: '4 / 3' }}>
+      <div {...pic.on} className="relative mx-3.5 mt-3 rounded-2xl overflow-hidden bg-black touch-none select-none" style={{ aspectRatio: '4 / 3' }}>
         <canvas ref={cv} width={960} height={720} className="absolute inset-0 w-full h-full" aria-hidden="true" />
         {value?.frame === frame && (
           <svg ref={svg} viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} className="absolute inset-0 w-full h-full touch-none" onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
@@ -146,6 +162,7 @@ export default function LaybackStep({ clip, ev, video, throws, heightIn, fit, va
           </svg>
         )}
         <div className="absolute left-3 top-3 px-2.5 py-1 rounded-full bg-black/60 text-xs font-black pointer-events-none">Layback · Phone Location #1</div>
+        <ZoomNote moved={pic.moved} onReset={pic.reset} />
       </div>
       <div className="flex items-center justify-center gap-3 mt-3">
         <button type="button" aria-label="Back one frame" onClick={() => step(-1)} className="w-12 h-12 rounded-xl bg-white/10 flex items-center justify-center cursor-pointer">

@@ -1,10 +1,12 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { paintMoment } from '@/lib/pose'
 import { footAndNose, rubberPoint, sides, stillClip, strideOnMound, type Clip, type Events } from '@/lib/mechanics'
 import { fitRubber, orderCorners, type RubberFit, type XY } from '@/lib/rubber'
+import { usePicView } from './usePicView'
+import ZoomNote from './ZoomNote'
 import { findRubber, snapRubber, type Pic } from '@/lib/rubberFind'
 
 export type RubberMark = { corners: XY[]; frame: number; fit: RubberFit | null }
@@ -21,7 +23,7 @@ export default function RubberStep({ clip, ev, video, throws, heightIn, value, o
   const pic = useRef<Pic | null>(null)
   const cv = useRef<HTMLCanvasElement | null>(null)
   const svg = useRef<SVGSVGElement | null>(null)
-  const drag = useRef<{ k: number; x: number; y: number; at: XY } | null>(null)
+  const drag = useRef<{ k: number; x: number; y: number; at: XY; was: RubberMark } | null>(null)
   const [found, setFound] = useState(true)
   const near = rubberPoint(stillClip(clip, frame).frames, ev, s)
   const viewOf = (q: XY[] | null) => {
@@ -32,7 +34,12 @@ export default function RubberStep({ clip, ev, video, throws, heightIn, value, o
     const h = w * 0.75
     return { x: Math.max(0, Math.min(W - w, cx - w / 2)), y: Math.max(0, Math.min(H - h, cy - h / 2)), w, h }
   }
-  const [box, setBox] = useState(() => viewOf(value?.corners ?? null))
+  const [base, setBase] = useState(() => viewOf(value?.corners ?? null))
+  const look = usePicView(base, W, H, () => !!drag.current, () => {
+    onChange(drag.current!.was)
+    drag.current = null
+  })
+  const box = look.box
   const corners = value?.corners ?? null
 
   const put = useCallback(
@@ -46,12 +53,14 @@ export default function RubberStep({ clip, ev, video, throws, heightIn, value, o
   )
 
   // The real picture at full size: found corners once, then only repainted
-  const draw = useCallback(() => {
-    const c = cv.current
-    if (!c || !full.current) return
-    const g = c.getContext('2d')
-    g?.drawImage(full.current, box.x, box.y, box.w, box.h, 0, 0, c.width, c.height)
-  }, [box])
+  const draw = useRef(() => {})
+  useLayoutEffect(() => {
+    draw.current = () => {
+      const c = cv.current
+      if (c && pic.current && full.current) c.getContext('2d')?.drawImage(full.current, box.x, box.y, box.w, box.h, 0, 0, c.width, c.height)
+    }
+    draw.current()
+  }, [box.x, box.y, box.w, box.h])
   const latest = useRef(value)
   useEffect(() => {
     latest.current = value
@@ -75,20 +84,20 @@ export default function RubberStep({ clip, ev, video, throws, heightIn, value, o
         setFound(!!q)
         const w = W * 0.035
         const start = q ?? [{ x: near.x - w, y: near.y }, { x: near.x + w, y: near.y }, { x: near.x + w, y: near.y + w * 1.6 }, { x: near.x - w, y: near.y + w * 1.6 }]
-        setBox(viewOf(q))
+        setBase(viewOf(q))
         put(start, frame)
-      } else draw()
+      }
+      draw.current()
     })
     return () => {
       off = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [frame, video])
-  useEffect(draw, [draw])
 
   const down = (e: React.PointerEvent, k: number) => {
     ;(e.target as Element).setPointerCapture?.(e.pointerId)
-    drag.current = { k, x: e.clientX, y: e.clientY, at: corners![k] }
+    drag.current = { k, x: e.clientX, y: e.clientY, at: corners![k], was: value! }
   }
   // the dot moves as far as the finger does, so the finger never has to cover it
   const move = (e: React.PointerEvent) => {
@@ -115,7 +124,7 @@ export default function RubberStep({ clip, ev, video, throws, heightIn, value, o
 
   return (
     <>
-      <div className="relative mx-3.5 mt-3 rounded-2xl overflow-hidden bg-black touch-none select-none" style={{ aspectRatio: '4 / 3' }}>
+      <div {...look.on} className="relative mx-3.5 mt-3 rounded-2xl overflow-hidden bg-black touch-none select-none" style={{ aspectRatio: '4 / 3' }}>
         <canvas ref={cv} width={960} height={720} className="absolute inset-0 w-full h-full" aria-hidden="true" />
         <svg ref={svg} viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} className="absolute inset-0 w-full h-full touch-none" onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
           {loop.length === 4 && <polygon points={loop.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke="#ffd447" strokeWidth={r * 0.18} />}
@@ -128,6 +137,7 @@ export default function RubberStep({ clip, ev, video, throws, heightIn, value, o
           ))}
         </svg>
         <div className="absolute left-3 top-3 px-2.5 py-1 rounded-full bg-black/60 text-xs font-black pointer-events-none">Rubber Corners · Phone Location #1</div>
+        <ZoomNote moved={look.moved} onReset={look.reset} />
       </div>
       <div className="flex items-center justify-center gap-3 mt-3">
         <button type="button" aria-label="Back one frame" onClick={() => step(-1)} className="w-12 h-12 rounded-xl bg-white/10 flex items-center justify-center cursor-pointer">

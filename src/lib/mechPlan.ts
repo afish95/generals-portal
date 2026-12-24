@@ -247,7 +247,7 @@ const GROUPS: GroupDef[] = [
     id: 'turn',
     tab: 'Turn',
     phase: 'Foot Plant to Layback',
-    title: 'Let the Turn Carry Your Chest',
+    title: 'Land Stacked & Turn Hard',
     bucket: 'Posture',
     why: 'How far the chest drives forward is a result. Train what sets it up: landing stacked, with the hips on time.',
     next: 'Forward tilt at layback closer to the 90 mph average, without trying to lean.',
