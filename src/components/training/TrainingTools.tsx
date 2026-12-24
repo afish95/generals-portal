@@ -66,6 +66,11 @@ export default function TrainingTools({ athleteId, refreshKey = 0, onStart }: { 
   const tile = (t: Script) => {
     const mine = sessions.filter((s) => s.script_id === t.id && (!t.game || s.game))
     if (!mine.length) return 'Not tried yet'
+    if (t.game === 'horse') {
+      const w = mine.filter((s) => s.game!.won === true).length
+      const l = mine.filter((s) => s.game!.won === false).length
+      return `Record: ${w}–${l}`
+    }
     const g = t.game ? gameInfo(t.game) : null
     const scores = g ? mine.filter((s) => s.game?.board).map((s) => Number(s.game!.value)) : mine.filter((s) => s.avg_miss != null && s.total_pitches >= 10).map((s) => Number(s.avg_miss))
     const best = scores.length ? (g ? g.show(g.better === 'low' ? Math.min(...scores) : Math.max(...scores)) : `${Math.min(...scores).toFixed(1)}″ avg miss`) : null

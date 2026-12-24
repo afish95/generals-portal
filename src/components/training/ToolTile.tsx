@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { GameKey } from '@/lib/bullpenGames'
+import { hasTwo } from '@/lib/versus'
 
 /** Which cover a tool gets: a Bullpen Game's key, or 'zones' for Intended Zones and anything new */
 type Art = GameKey | 'zones'
@@ -118,6 +119,19 @@ const ART: Record<Art, { bg: string; art: ReactNode }> = {
       </>
     ),
   },
+  horse: {
+    bg: 'linear-gradient(135deg,#d97b16,#5b1f08)',
+    art: (
+      <>
+        <path d="M32 68C17 50 18 12 50 10c32 2 33 40 18 58" fill="none" stroke="#5b2a08" strokeOpacity=".45" strokeWidth="17" strokeLinecap="round" transform="translate(0 2)" />
+        <path d="M32 68C17 50 18 12 50 10c32 2 33 40 18 58" fill="none" stroke={Y} strokeWidth="14" strokeLinecap="round" />
+        {[[31, 62], [25.5, 46], [27, 30], [38, 17], [62, 17], [73, 30], [74.5, 46], [69, 62]].map(([x, y]) => (
+          <circle key={`${x}${y}`} cx={x} cy={y} r="2.4" fill="#6b3108" />
+        ))}
+        <Ball x={50} y={45} r={14} />
+      </>
+    ),
+  },
   ninepocket: {
     bg: 'linear-gradient(160deg,#58b7f3 0 34%,#3aa648 34%,#1f7a34)',
     art: (
@@ -153,7 +167,7 @@ const GOALS = [
 ] as const
 type Goal = (typeof GOALS)[number]['key']
 /** A new game goes here too; until then it sits under Command */
-const GOAL_OF: Partial<Record<Art, Goal>> = { race2k: 'count', putaway: 'count', pressure: 'compete', ninepocket: 'compete' }
+const GOAL_OF: Partial<Record<Art, Goal>> = { race2k: 'count', putaway: 'count', pressure: 'compete', ninepocket: 'compete', horse: 'compete' }
 const goalOf = (g: GameKey | null): Goal => GOAL_OF[g ?? 'zones'] ?? 'command'
 
 /** Crosshair = command, K = win the count, crossed swords = compete */
@@ -170,9 +184,10 @@ function GoalIcon({ goal, className = '' }: { goal: Goal; className?: string }) 
 /** One training tool: its cover with its goal in the corner, its name, and one line about you */
 function ToolTile({ title, game, line: note, goal, onOpen }: { title: string; game: GameKey | null; line: string; goal: Goal; onOpen: () => void }) {
   return (
-    <button type="button" onClick={onOpen} aria-label={`${title}. ${note}`} className="w-full h-full flex flex-col text-left rounded-3xl overflow-hidden bg-white border border-slate-200/90 shadow-xs cursor-pointer">
+    <button type="button" onClick={onOpen} aria-label={`${title}. ${note}${hasTwo(game) ? '. 2 player' : ''}`} className="w-full h-full flex flex-col text-left rounded-3xl overflow-hidden bg-white border border-slate-200/90 shadow-xs cursor-pointer">
       <span className="relative block w-full">
         <ToolArt game={game} className="w-full h-24 sm:h-32 py-1.5" />
+        {hasTwo(game) && <span className="absolute top-2 left-2.5 h-[22px] px-1.5 rounded-lg border-2 border-white text-white text-[12px] sm:text-sm sm:h-7 sm:px-2 font-black leading-none flex items-center">2P</span>}
         <GoalIcon goal={goal} className="absolute top-2.5 right-3 w-[18px] h-[18px] sm:w-6 sm:h-6 text-white" />
       </span>
       <span className="block px-3.5 pt-2.5 pb-3">

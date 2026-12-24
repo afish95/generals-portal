@@ -14,14 +14,14 @@ export default function GameReport({ r, ps, best }: { r: GameResult; ps: GPitch[
       <section className="relative overflow-hidden rounded-3xl p-5 text-white text-center bg-gradient-to-br from-[#1746b8] to-[#0b1c4d]">
         {r.key === 'keizer' && (
           <div className="relative -mx-5 -mt-5 mb-3 h-44 sm:h-64">
-            <KeizerScene still slip={keizerSlip(ps.length)} win={r.value <= KEIZER_ENDS[0].max} mid={0.52} />
+            <KeizerScene still slip={keizerSlip(ps.length)} win={r.vs ? !!r.won : r.value <= KEIZER_ENDS[0].max} mid={0.52} />
             <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#123895] to-transparent" />
           </div>
         )}
         {best && <div className="inline-block mb-2 px-3 py-1 rounded-full bg-[#ffd447] text-[#1a1a1a] text-xs font-black">New Personal Best</div>}
-        <div className="text-6xl font-black tracking-tight tabular-nums">{r.big}</div>
+        <div className={`${r.big.length > 6 ? 'text-5xl' : 'text-6xl'} font-black tracking-tight tabular-nums`}>{r.big}</div>
         <div className="text-sm font-extrabold mt-1">{r.label}</div>
-        <div className={`text-xs font-extrabold mt-1 ${r.won ? 'text-emerald-300' : 'text-blue-200'}`}>{r.won ? `✓ ${r.goal}` : r.goal}</div>
+        <div className={`text-xs font-extrabold mt-1 ${r.won ? 'text-emerald-300' : 'text-blue-200'}`}>{r.won && !r.vs ? `✓ ${r.goal}` : r.goal}</div>
         {r.card && r.card.length > 0 && (
           <div className="mt-4 grid grid-cols-9 gap-1" aria-label="Scorecard">
             {r.card.map((c) => (

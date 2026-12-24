@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Flag, Play, RotateCcw, Save, Trophy, Undo2 } from 'lucide-react'
 import { CloseX } from '@/components/ui'
 import { buzz } from '@/components/points/PointBurst'
@@ -28,7 +28,7 @@ const KEY = 'generals.gameSetup'
 type Kept = { types?: string[]; hand?: 'R' | 'L'; delivery?: DeliveryMode; holds?: boolean; keizer?: string[] }
 
 /** Bullpen Games: the Intended Zones screen with a goal. Set up, play, get the same full report. */
-export default function BullpenGame({ game, scriptId, playerId, workoutId, onSaved, onDone }: { game: SoloKey; scriptId: number; playerId: string; workoutId?: number; onSaved?: (sessionId: number) => void; onDone?: () => void }) {
+export default function BullpenGame({ game, scriptId, playerId, workoutId, top, onSaved, onDone }: { game: SoloKey; scriptId: number; playerId: string; workoutId?: number; /** the 1 or 2 player switch */ top?: ReactNode; onSaved?: (sessionId: number) => void; onDone?: () => void }) {
   const g = GAMES[game]
   const [phase, setPhase] = useState<'setup' | 'live' | 'report'>('setup')
   // setup
@@ -218,6 +218,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
   if (phase === 'setup')
     return (
       <div className="space-y-4">
+        {top}
         <section className="relative overflow-hidden rounded-3xl p-5 text-white bg-gradient-to-br from-[#1746b8] to-[#0b1c4d]">
           {game === 'keizer' && (
             <div className="relative -mx-5 -mt-5 mb-4 h-44 sm:h-64">
