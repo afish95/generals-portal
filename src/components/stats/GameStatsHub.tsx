@@ -83,7 +83,7 @@ function Tile({ k, v, type, lines, name, big = false, pv }: { k: string; v: numb
   const tone = !r ? '' : r.pctl >= 75 ? 'bg-emerald-100 text-emerald-700' : r.pctl >= 50 ? 'bg-blue-100 text-[#1746b8]' : 'bg-amber-100 text-amber-700'
   return (
     <div className="rounded-2xl bg-slate-50 p-3" title={LABELS[k]}>
-      <div className="flex items-center justify-between gap-1">
+      <div className="flex flex-wrap items-center justify-between gap-x-1">
         <span className="text-[11px] font-bold text-slate-500">{k}</span>
         {r && <span className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded-full ${tone}`}>{ordinal(r.pctl)}</span>}
       </div>
@@ -107,7 +107,7 @@ function MySeason({ lines, mine, name, prev = [], prevYear }: { lines: GcLine[];
   const fld = mine.find((l) => l.stat_type === 'fielding')?.stats
   const positions = fld ? (['P', 'C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF'] as const).map((p) => ({ p, inn: num(fld[p]) ?? 0 })).filter((x) => x.inn > 0).sort((a, b) => b.inn - a.inn) : []
   return (
-    <section className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs space-y-4">
+    <section className="@container bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs space-y-4">
       <div className="flex items-center gap-3">
         <PlayerPhoto id={mine[0]?.player_id} name={name} size={48} />
         <div>
@@ -118,10 +118,10 @@ function MySeason({ lines, mine, name, prev = [], prevYear }: { lines: GcLine[];
       {bat && (
         <div className="space-y-2">
           <div className="text-xs font-extrabold text-slate-900">Hitting</div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 @md:grid-cols-4 gap-2">
             {['AVG', 'OBP', 'SLG', 'OPS'].map((k) => <Tile key={k} k={k} v={bat[k]} type="batting" lines={lines} name={name} pv={pBat?.[k]} big />)}
           </div>
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+          <div className="grid grid-cols-3 @lg:grid-cols-6 gap-2">
             {['H', '2B', 'HR', 'RBI', 'R', 'SB'].map((k) => <Tile key={k} k={k} v={bat[k]} type="batting" lines={lines} name={name} pv={pBat?.[k]} />)}
           </div>
           <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 pt-1">Approach</div>
@@ -133,7 +133,7 @@ function MySeason({ lines, mine, name, prev = [], prevYear }: { lines: GcLine[];
       {pit && (
         <div className="space-y-2">
           <div className="text-xs font-extrabold text-slate-900">Pitching</div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 @md:grid-cols-4 gap-2">
             {['ERA', 'WHIP', 'IP', 'SO'].map((k) => <Tile key={k} k={k} v={pit[k]} type="pitching" lines={lines} name={name} pv={pPit?.[k]} big />)}
           </div>
           <div className="grid grid-cols-3 gap-2">

@@ -70,7 +70,7 @@ export function MyCardSheet({ id, onClose }: { id: string; onClose: () => void }
           </button>
         </div>
         <PlayerCard id={id} coach={false} />
-        <div className="max-w-xl">
+        <div className="max-w-xl mx-auto lg:mx-0">
           <RecentLogs athleteId={id} />
         </div>
       </div>

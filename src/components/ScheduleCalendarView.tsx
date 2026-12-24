@@ -283,24 +283,24 @@ export default function ScheduleCalendarView({
   }))
 
   return (
-    <section className="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-6 lg:items-start">
-      <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm">
-        <div className="flex items-center justify-between gap-2 mb-4">
-          <div className="flex items-center gap-2">
+    <section className="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_400px] lg:gap-6 lg:items-start">
+      <div className="@container bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm">
+        <div className="flex items-center justify-between gap-1 @[340px]:gap-2 mb-4">
+          <div className="flex items-center @[340px]:gap-2 min-w-0">
             <button type="button" onClick={navigatePrev} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600 cursor-pointer">
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <h2 className="text-base font-extrabold text-slate-900 min-w-[135px] text-center">{monthLabel}</h2>
+            <h2 className="text-sm @[340px]:text-base font-extrabold text-slate-900 min-w-[104px] @[340px]:min-w-[135px] text-center whitespace-nowrap">{monthLabel}</h2>
             <button type="button" onClick={navigateNext} className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-600 cursor-pointer">
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
 
-          <div className="inline-flex rounded-xl bg-slate-100 p-1">
+          <div className="inline-flex shrink-0 rounded-xl bg-slate-100 p-1">
             <button
               type="button"
               onClick={() => setViewMode('month')}
-              className={`px-3 py-1 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+              className={`px-2 @[340px]:px-3 py-1 rounded-lg text-xs font-extrabold transition cursor-pointer ${
                 viewMode === 'month' ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-500 hover:text-slate-900'
               }`}
             >
@@ -309,7 +309,7 @@ export default function ScheduleCalendarView({
             <button
               type="button"
               onClick={() => setViewMode('week')}
-              className={`px-3 py-1 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+              className={`px-2 @[340px]:px-3 py-1 rounded-lg text-xs font-extrabold transition cursor-pointer ${
                 viewMode === 'week' ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-500 hover:text-slate-900'
               }`}
             >

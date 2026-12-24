@@ -199,7 +199,7 @@ export default function ProgramSheet({ program, progressions, onClose, onChanged
   return (
     <SheetFrame title={name || 'New Program'} subtitle={`${K.label} · ${weeks} week${weeks === 1 ? '' : 's'} · ${throwDays(1)} ${K.days} in week 1`} onClose={onClose}>
       <section className="bg-white rounded-2xl border border-slate-200 p-3 space-y-2">
-        <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-slate-100">
+        <div className="grid grid-cols-4 gap-1 p-0.5 rounded-lg bg-slate-100">
           {PROGRAM_KINDS.map((k) => (
             <button key={k} type="button" onClick={() => setKind(k)} className={`py-1.5 rounded-md text-xs font-extrabold cursor-pointer ${kind === k ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-500'}`}>
               {KIND_INFO[k].label}
