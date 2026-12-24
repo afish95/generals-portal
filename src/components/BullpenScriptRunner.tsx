@@ -5,6 +5,8 @@ import { createClient } from '@/lib/supabase'
 import { clientKey } from '@/lib/offline'
 import { localDate } from '@/lib/training'
 import IntendedZonesBullpen, { INTENDED_ZONES_SCRIPT_ID } from '@/components/bullpen/IntendedZonesBullpen'
+import BullpenGame from '@/components/bullpen/BullpenGame'
+import type { GameKey } from '@/lib/bullpenGames'
 import { Target, CheckCircle2, RotateCcw, Save, Play, ChevronRight, Award } from 'lucide-react'
 
 type ScriptStep = {
@@ -104,6 +106,28 @@ export default function BullpenScriptRunner(props: {
 }) {
   if (props.startScriptId === INTENDED_ZONES_SCRIPT_ID)
     return <IntendedZonesBullpen playerId={props.playerId} workoutId={props.workoutId} onSaved={(id) => props.onSaved?.(id, true)} onDone={props.onDone} />
+  return <GameOrScript {...props} />
+}
+
+/** Bullpen Games play on their own screen; anything older still uses the tap runner. */
+function GameOrScript(props: { playerId: string; startScriptId?: number; workoutId?: number; onSaved?: (sessionId: number, stay?: boolean) => void; onDone?: () => void }) {
+  const [game, setGame] = useState<GameKey | null | undefined>(props.startScriptId ? undefined : null)
+  const id = props.startScriptId
+  useEffect(() => {
+    if (!id) return
+    let off = false
+    createClient()
+      .from('bullpen_scripts')
+      .select('id, game')
+      .eq('id', id)
+      .maybeSingle()
+      .then(({ data }) => !off && setGame((data as { game: GameKey | null } | null)?.game ?? null))
+    return () => {
+      off = true
+    }
+  }, [id])
+  if (game === undefined) return <div className="h-64 rounded-3xl bg-white/60 animate-pulse" />
+  if (game && id) return <BullpenGame game={game} scriptId={id} playerId={props.playerId} workoutId={props.workoutId} onSaved={(sid) => props.onSaved?.(sid, true)} onDone={props.onDone} />
   return <ScriptRunner {...props} />
 }
 

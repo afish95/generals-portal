@@ -10,6 +10,7 @@ import LogOpener from '@/components/training/LogOpener'
 import MechCard from '@/components/training/MechCard'
 import ToolRunnerSheet from '@/components/training/ToolRunnerSheet'
 import { CloseX } from '@/components/ui'
+import { GAMES, type GameKey } from '@/lib/bullpenGames'
 import { loadLogs, type LogRow } from '@/lib/logFeed'
 import { notifyPlayers } from '@/lib/notify'
 import { useNotifyDefault } from '@/lib/notifyDefaults'
@@ -52,7 +53,7 @@ export default function CoachTools({ initialPlayer = '' }: { initialPlayer?: str
     const sb = createClient()
     let off = false
     Promise.all([
-      sb.from('bullpen_scripts').select('id, title, category, pitch_count, description').eq('is_active', true).order('sort_order'),
+      sb.from('bullpen_scripts').select('id, title, category, pitch_count, description, game').eq('is_active', true).order('sort_order'),
       sb.from('team_groups').select('id, name, category, sort_order').in('category', GROUP_CATS).order('sort_order'),
       sb.from('group_members').select('group_id, athlete_id'),
       sb.from('profiles').select('id, full_name, is_active, role'),
@@ -114,7 +115,7 @@ export default function CoachTools({ initialPlayer = '' }: { initialPlayer?: str
                   </span>
                   <div className="flex-1 min-w-0">
                     <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-700">
-                      {t.category} · {t.pitch_count} pitches
+                      {t.category} · {t.game ? `${GAMES[t.game].pick.start} ${GAMES[t.game].pick.label}` : `${t.pitch_count} pitches`}
                     </div>
                     <div className="text-sm font-extrabold text-slate-900">{t.title}</div>
                     <div className="text-[11px] font-semibold text-slate-500 mt-0.5">{used(String(t.id))}</div>
@@ -374,7 +375,7 @@ function AssignSheet({ name, title, onClose, onSave, groups }: { name: string; t
 
 type Grp = { id: number; name: string; category: string; n: number; ids: string[] }
 type TeamSched = { workout_id: number; workout_date: string; title: string; notes: string | null; group_name: string; group_category: string; players: number; done: number }
-type Script = { id: number; title: string; category: string; pitch_count: number; description: string | null }
+type Script = { id: number; title: string; category: string; pitch_count: number; description: string | null; game: GameKey | null }
 const GROUP_CATS = ['Team', 'Position', 'Trip', 'Status', 'Custom']
 /** Workout groups made for one-off picks are named "<tool> · <who> · <time>": show just who */
 const who = (r: TeamSched) => (r.group_category === 'Workout' ? r.group_name.split(' · ')[1] ?? r.group_name : r.group_name)

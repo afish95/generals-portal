@@ -1,0 +1,423 @@
+'use client'
+
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight, Flag, Play, RotateCcw, Save, Trophy, Undo2 } from 'lucide-react'
+import { CloseX } from '@/components/ui'
+import { buzz } from '@/components/points/PointBurst'
+import { HIT_TARGET_IN, PITCH_TYPES, fmt1, makePitch, missDir, pitchColor, pitchName, summarize } from '@/lib/bullpen'
+import { GAMES, atBats, deliveryFor, finishGame, type DeliveryMode, type GPitch, type GameKey, type GameResult, type Opts, type Tone } from '@/lib/bullpenGames'
+import { clientKey } from '@/lib/offline'
+import { createClient } from '@/lib/supabase'
+import { localDate, prettyDate } from '@/lib/training'
+import BullpenReport, { PitchLog } from './BullpenReport'
+import { loadZonePitches } from './BullpenReportSheet'
+import GameReport from './GameReport'
+import ZoneCanvas from './ZoneCanvas'
+
+type Past = { id: number; session_date: string; total_pitches: number; avg_miss: number | null; game: GameResult }
+type Board = { athlete_id: string; full_name: string; value: number }
+
+const chip = (on: boolean) => `px-3 py-2 rounded-xl text-xs font-extrabold border transition cursor-pointer ${on ? 'bg-[#1746b8] text-white border-[#1746b8]' : 'bg-white text-slate-700 border-slate-200'}`
+const card = 'bg-white rounded-3xl border border-slate-200/90 shadow-xs p-4'
+const h = 'text-[11px] font-extrabold uppercase tracking-wider text-slate-400'
+const EV: Record<Tone, string> = { gold: 'bg-[#ffd447] text-[#1a1a1a]', good: 'bg-emerald-600 text-white', ok: 'bg-slate-700 text-white', bad: 'bg-red-600 text-white' }
+/** What he picked last time, so setup is one tap */
+const KEY = 'generals.gameSetup'
+type Kept = { types?: string[]; hand?: 'R' | 'L'; delivery?: DeliveryMode; holds?: boolean }
+
+/** Bullpen Games: the Intended Zones screen with a goal. Set up, play, get the same full report. */
+export default function BullpenGame({ game, scriptId, playerId, workoutId, onSaved, onDone }: { game: GameKey; scriptId: number; playerId: string; workoutId?: number; onSaved?: (sessionId: number) => void; onDone?: () => void }) {
+  const g = GAMES[game]
+  const [phase, setPhase] = useState<'setup' | 'live' | 'report'>('setup')
+  // setup
+  const [n, setN] = useState(g.pick.start)
+  const [types, setTypes] = useState<string[]>(['FB'])
+  const [hand, setHand] = useState<'R' | 'L'>('R')
+  const [delivery, setDelivery] = useState<DeliveryMode>('off')
+  const [holds, setHolds] = useState(false)
+  const [penalty, setPenalty] = useState<string | null>(null)
+  const [seed, setSeed] = useState(1)
+  const [past, setPast] = useState<Past[]>([])
+  const [board, setBoard] = useState<Board[]>([])
+  // live
+  const [pitches, setPitches] = useState<GPitch[]>([])
+  const [picked, setPicked] = useState<{ x: number; y: number } | null>(null)
+  const [landed, setLanded] = useState<{ x: number; y: number } | null>(null)
+  const [type, setType] = useState('FB')
+  const [velo, setVelo] = useState('')
+  const [flash, setFlash] = useState(false)
+  const [task, setTask] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const timer = useRef(0)
+  // report
+  const [report, setReport] = useState<{ ps: GPitch[]; r: GameResult; date: string; best?: boolean; id?: number; note?: 'unsaved' | 'queued' } | null>(null)
+  const [again, setAgain] = useState(0)
+
+  useEffect(() => {
+    const sb = createClient()
+    let off = false
+    let kept: Kept = {}
+    try {
+      kept = JSON.parse(localStorage.getItem(`${KEY}.${playerId}`) || '{}')
+    } catch {}
+    if (kept.types?.length) setTypes(kept.types)
+    if (kept.delivery) setDelivery(kept.delivery)
+    if (kept.holds) setHolds(true)
+    if (kept.hand) setHand(kept.hand)
+    else
+      sb.from('mechanics_checks').select('throws').eq('athlete_id', playerId).order('created_at', { ascending: false }).limit(1).maybeSingle().then(({ data }) => {
+        if (!off && (data as { throws: string } | null)?.throws === 'L') setHand('L')
+      })
+    return () => {
+      off = true
+      clearTimeout(timer.current)
+    }
+  }, [playerId])
+  useEffect(() => {
+    const sb = createClient()
+    let off = false
+    sb.from('bullpen_sessions').select('id, session_date, total_pitches, avg_miss, game').eq('player_id', playerId).eq('script_id', scriptId).not('game', 'is', null).order('created_at', { ascending: false }).limit(200).then(({ data }) => !off && setPast(((data as Past[]) || []).filter((x) => x.game)))
+    sb.rpc('bullpen_game_board', { p_game: game, p_low: g.better === 'low' }).then(({ data }) => !off && setBoard((data as Board[]) || []))
+    return () => {
+      off = true
+    }
+  }, [playerId, scriptId, game, g.better, again])
+
+  const o: Opts = useMemo(() => ({ n, hand, seed, penalty }), [n, hand, seed, penalty])
+  const live = useMemo(() => g.live(pitches, o, type), [g, pitches, o, type])
+  const better = (a: number, b: number) => (g.better === 'low' ? a < b : a > b)
+  const mine = past.filter((p) => p.game.board).map((p) => Number(p.game.value))
+  const best = mine.length ? (g.better === 'low' ? Math.min(...mine) : Math.max(...mine)) : null
+  const target = live.target ?? picked
+  const from = deliveryFor(delivery, holds, seed, pitches.length)
+
+  const start = () => {
+    try {
+      localStorage.setItem(`${KEY}.${playerId}`, JSON.stringify({ types, hand, delivery, holds } satisfies Kept))
+    } catch {}
+    setSeed(Math.floor(Math.random() * 1e9))
+    setPitches([])
+    setPicked(null)
+    setLanded(null)
+    setVelo('')
+    setFlash(false)
+    setTask(null)
+    setType(types[0])
+    setPhase('live')
+  }
+  const tap = (p: { x: number; y: number }) => {
+    if (live.done) return
+    clearTimeout(timer.current)
+    setFlash(false)
+    if (target) return setLanded(p)
+    if (live.spots) {
+      const open = live.spots.filter((s) => !s.done)
+      if (!open.length) return
+      const s = open.reduce((a, b) => (Math.hypot(a.x - p.x, a.y - p.y) <= Math.hypot(b.x - p.x, b.y - p.y) ? a : b))
+      return setPicked({ x: s.x, y: s.y })
+    }
+    setPicked(p)
+  }
+  const reset = () => {
+    setPicked(null)
+    setLanded(null)
+  }
+  const savePitch = () => {
+    if (!target || !landed) return
+    const v = parseFloat(velo)
+    const next: GPitch[] = [...pitches, { ...makePitch(pitches.length + 1, type, target, landed, v > 0 && v < 120 ? Math.round(v * 10) / 10 : null), delivery: from.delivery, hold_s: from.hold }]
+    setPitches(next)
+    reset()
+    setVelo('')
+    const ev = g.live(next, o, type).event
+    if (ev) {
+      setFlash(true)
+      if (ev.tone === 'gold' || ev.tone === 'good') buzz()
+      clearTimeout(timer.current)
+      timer.current = window.setTimeout(() => setFlash(false), 2200)
+      if (ev.task) setTask(ev.task)
+    }
+  }
+  const undo = () => {
+    setPitches((p) => p.slice(0, -1))
+    setFlash(false)
+    setTask(null)
+    reset()
+  }
+
+  const finish = async () => {
+    if (!pitches.length) return setPhase('setup')
+    setSaving(true)
+    const r = finishGame(g, pitches, o)
+    const s = summarize(pitches, 'Total')
+    const velos = pitches.map((p) => p.velocity_mph).filter((v): v is number => v != null)
+    const abs = atBats(game, pitches, o)
+    const { data: sid, error } = await createClient().rpc('save_bullpen', {
+      p_key: clientKey(),
+      p_session: {
+        player_id: playerId,
+        script_id: scriptId,
+        workout_id: workoutId ?? null,
+        session_title: g.title,
+        session_date: localDate(),
+        total_pitches: pitches.length,
+        strikes_count: pitches.filter((p) => p.is_strike).length,
+        intended_hits_count: pitches.filter((p) => p.miss_in <= HIT_TARGET_IN).length,
+        avg_velo: velos.length ? Math.round((10 * velos.reduce((a, b) => a + b, 0)) / velos.length) / 10 : null,
+        max_velo: velos.length ? Math.max(...velos) : null,
+        batters_faced: game === 'race2k' ? (r.card?.length ?? 0) : null,
+        aheads_count: game === 'race2k' ? (r.card?.filter((c) => c.t === 'good').length ?? 0) : null,
+        mode: 'game',
+        pitch_limit: n,
+        pitch_types: [...new Set(pitches.map((p) => p.pitch_type))],
+        avg_miss: s.avgMiss == null ? null : Math.round(s.avgMiss * 10) / 10,
+        bullpen_score: s.score == null ? null : Math.round(s.score * 10) / 10,
+        game: r,
+      },
+      p_pitches: pitches.map((p, i) => ({ ...p, prompt_label: g.title, is_intended_hit: p.miss_in <= HIT_TARGET_IN, at_bat: abs[i] })),
+    })
+    setSaving(false)
+    setReport({ ps: pitches, r, date: prettyDate(localDate(), { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }), best: r.board && best != null && better(r.value, best), id: (sid as number) ?? undefined, note: error ? 'unsaved' : sid == null ? 'queued' : undefined })
+    setPhase('report')
+    if (!error && sid != null) onSaved?.(sid as number)
+  }
+  const openPast = async (p: Past) => {
+    setReport({ ps: (await loadZonePitches(p.id)) as GPitch[], r: p.game, date: prettyDate(p.session_date, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }), id: p.id })
+    setPhase('report')
+  }
+
+  // ---------- Report ----------
+  if (phase === 'report' && report)
+    return (
+      <div className="space-y-4">
+        {report.note === 'queued' && <div className="rounded-2xl bg-blue-50 border border-blue-100 text-[#1746b8] text-xs font-bold px-3 py-2.5">Saved on this phone. It uploads when you&apos;re back online.</div>}
+        {report.note === 'unsaved' && <div className="rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold px-3 py-2.5">Not saved. Player View is read-only, or the connection dropped.</div>}
+        <GameReport r={report.r} ps={report.ps} best={report.best} />
+        <BullpenReport ps={report.ps} title={g.title} date={report.date} onPrint={report.id ? () => window.open(`/bullpen-print?session=${report.id}`, '_blank') : undefined} />
+        <div className="flex gap-2">
+          <button type="button" onClick={() => (setAgain((k) => k + 1), setPhase('setup'))} className="flex-1 py-3 rounded-2xl bg-[#1746b8] text-white text-sm font-extrabold cursor-pointer">
+            Play Again
+          </button>
+          <CloseX onClick={() => (onDone ? onDone() : setPhase('setup'))} label="Close report" className="!w-12 !h-12 !rounded-2xl" />
+        </div>
+      </div>
+    )
+
+  // ---------- Setup ----------
+  if (phase === 'setup')
+    return (
+      <div className="space-y-4">
+        <section className="rounded-3xl p-5 text-white bg-gradient-to-br from-[#1746b8] to-[#0b1c4d]">
+          <h2 className="text-2xl font-black leading-tight">{g.title}</h2>
+          <p className="text-sm font-bold text-blue-100 mt-1">{g.goal}</p>
+          <ol className="mt-3 space-y-1.5">
+            {g.rules.map((r, i) => (
+              <li key={r} className="flex gap-2.5 text-[13px] font-semibold">
+                <span className="w-5 h-5 shrink-0 rounded-full bg-white/15 text-[11px] font-black flex items-center justify-center">{i + 1}</span>
+                {r}
+              </li>
+            ))}
+          </ol>
+          {best != null && (
+            <div className="mt-4 pt-3 border-t border-white/20 flex items-center gap-2 text-sm font-extrabold">
+              <Trophy className="w-4 h-4 text-[#ffd447]" /> Your Best: {g.show(best)}
+            </div>
+          )}
+        </section>
+
+        <section className={`${card} space-y-2`}>
+          <div className={h}>Pitches You’ll Throw</div>
+          <div className="grid grid-cols-4 gap-2">
+            {PITCH_TYPES.map((p) => {
+              const on = types.includes(p.code)
+              return (
+                <button key={p.code} type="button" aria-pressed={on} onClick={() => setTypes(PITCH_TYPES.map((q) => q.code as string).filter((c) => (c === p.code ? !on : types.includes(c))))} className={`py-2 rounded-xl text-[11px] font-extrabold border cursor-pointer ${on ? 'text-white border-transparent' : 'bg-white text-slate-700 border-slate-200'}`} style={on ? { background: pitchColor(p.code) } : undefined}>
+                  {p.name}
+                </button>
+              )
+            })}
+          </div>
+        </section>
+
+        <section className={`${card} space-y-3`}>
+          <Pick label={g.pick.label} options={g.pick.options.map((x) => [x, String(x)])} value={n} onPick={setN} />
+          {g.penalty && <Pick label="Pressure Mode · Lose a Hitter" options={[[null, 'Off'], ...g.penalty.map((x) => [x, x] as [string, string])]} value={penalty} onPick={setPenalty} />}
+          <Pick label="Throw From" options={[['off', 'Any'], ['Windup', 'Windup'], ['Stretch', 'Stretch'], ['mix', 'Mix It Up']]} value={delivery} onPick={setDelivery} />
+          {(delivery === 'Stretch' || delivery === 'mix') && <Pick label="Hold Times" options={[[false, 'Off'], [true, 'Random 1–5 s']]} value={holds} onPick={setHolds} />}
+          {game === 'putaway' && <Pick label="Throws" options={[['R', 'Right'], ['L', 'Left']]} value={hand} onPick={setHand} />}
+        </section>
+
+        <button type="button" disabled={!types.length} onClick={start} className="w-full py-3.5 rounded-2xl bg-[#1746b8] text-white text-base font-extrabold flex items-center justify-center gap-2 disabled:opacity-40 cursor-pointer">
+          <Play className="w-4 h-4" /> Play
+        </button>
+
+        {board.length > 0 && (
+          <section className={card}>
+            <div className={h}>Team Best</div>
+            <ol className="divide-y divide-slate-100">
+              {board.slice(0, 5).map((b, i) => (
+                <li key={b.athlete_id} className={`flex items-center gap-3 py-2 text-sm ${b.athlete_id === playerId ? 'text-[#1746b8]' : ''}`}>
+                  <span className="w-5 font-black tabular-nums text-slate-500">{i + 1}</span>
+                  <span className="flex-1 min-w-0 truncate font-extrabold">{b.full_name}</span>
+                  <span className="font-black tabular-nums">{g.show(Number(b.value))}</span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+        {past.length > 0 && (
+          <section className={card}>
+            <div className={h}>Recent Games</div>
+            <ul className="divide-y divide-slate-100">
+              {past.slice(0, 5).map((p) => (
+                <li key={p.id}>
+                  <button type="button" onClick={() => openPast(p)} className="w-full flex items-center gap-3 py-2.5 text-left cursor-pointer">
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-extrabold">{prettyDate(p.session_date)}</div>
+                      <div className="text-[11px] font-semibold text-slate-500 tabular-nums">
+                        {p.total_pitches} pitches · {fmt1(p.avg_miss, '″')} avg miss
+                      </div>
+                    </div>
+                    <span className={`text-lg font-black tabular-nums ${p.game.won ? 'text-emerald-600' : 'text-slate-700'}`}>{p.game.big}</span>
+                    <ChevronRight className="w-4 h-4 text-slate-300" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+    )
+
+  // ---------- Live ----------
+  const preview = target && landed ? makePitch(0, type, target, landed, null) : null
+  const ev = live.event
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-2">
+        <button type="button" onClick={() => (pitches.length && !confirm('Leave this game? It won’t be saved.') ? null : setPhase('setup'))} className="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center cursor-pointer" aria-label="Back to setup">
+          <ChevronLeft className="w-4 h-4 text-slate-600" />
+        </button>
+        <div className="flex-1 min-w-0">
+          <div className="text-[10px] font-extrabold uppercase tracking-wider text-red-600">Live</div>
+          <div className="text-sm font-black text-slate-900 truncate">{g.title.split(' (')[0]}</div>
+        </div>
+        <button type="button" onClick={undo} disabled={!pitches.length} aria-label="Undo last pitch" className="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center cursor-pointer disabled:opacity-40">
+          <Undo2 className="w-4 h-4 text-slate-600" />
+        </button>
+        <button type="button" onClick={finish} disabled={saving} className="h-9 px-3 rounded-xl text-xs font-extrabold flex items-center gap-1 cursor-pointer disabled:opacity-50 bg-white border border-slate-200 text-slate-700">
+          <Flag className="w-3.5 h-3.5" /> {saving ? 'Saving…' : 'End Game'}
+        </button>
+      </div>
+
+      <div className="grid grid-cols-5 gap-1.5 text-center">
+        {live.tiles.map(([l, v]) => (
+          <div key={l} className="rounded-xl bg-white border border-slate-200 py-1.5">
+            <div className="text-[15px] font-black text-slate-900 tabular-nums leading-tight">{v}</div>
+            <div className="text-[10px] font-bold text-slate-500 truncate px-0.5">{l}</div>
+          </div>
+        ))}
+        <div className="rounded-xl bg-slate-900 py-1.5">
+          <div className="text-[15px] font-black tabular-nums leading-tight text-[#ffd447]">{live.big[1]}</div>
+          <div className="text-[10px] font-bold text-slate-300">{live.big[0]}</div>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-2">
+        <div className="flex-1 min-w-0 flex gap-1.5 overflow-x-auto no-scrollbar">
+          {types.map((c) => (
+            <button key={c} type="button" onClick={() => setType(c)} className={`shrink-0 h-9 px-3 rounded-xl text-xs font-extrabold border cursor-pointer ${type === c ? 'text-white border-transparent' : 'bg-white text-slate-700 border-slate-200'}`} style={type === c ? { background: pitchColor(c) } : undefined}>
+              {pitchName(c)}
+            </button>
+          ))}
+        </div>
+        <input inputMode="decimal" value={velo} onChange={(e) => setVelo(e.target.value.replace(/[^\d.]/g, '').slice(0, 5))} placeholder="Velo" aria-label="Velo (mph)" className="w-[72px] h-9 px-2 rounded-xl border border-slate-300 text-sm font-bold text-center shrink-0" />
+      </div>
+
+      {/* one bar, always the same height: what just happened, then what's next */}
+      <div role="status" className={`h-10 rounded-xl px-3 flex items-center gap-2 text-sm font-black ${flash && ev ? `${EV[ev.tone]} animate-gen-pop` : 'bg-[#0b1c4d] text-white'}`}>
+        {flash && ev ? (
+          <span className="flex-1 text-center truncate">{ev.text}</span>
+        ) : (
+          <>
+            <span className="flex-1 min-w-0 truncate">{live.done ? 'Game Over' : live.call}</span>
+            {!live.done && from.delivery && (
+              <span className="shrink-0 px-2 py-0.5 rounded-lg bg-[#ffd447] text-[#1a1a1a] text-xs">
+                {from.delivery}
+                {from.hold ? ` · Hold ${from.hold} s` : ''}
+              </span>
+            )}
+          </>
+        )}
+      </div>
+
+      <section className="bg-slate-900 rounded-3xl px-2 pt-2 pb-1.5">
+        <div className="text-center text-[11px] font-extrabold uppercase tracking-wider text-slate-300 h-4 mb-1 truncate px-2">
+          {preview ? (
+            <span>
+              <span className="text-white">{preview.miss_in.toFixed(1)}″ miss</span> · {missDir(preview.miss_x, preview.miss_y)} · <span className={preview.is_strike ? 'text-emerald-400' : 'text-slate-400'}>{preview.is_strike ? 'Strike' : 'Ball'}</span>
+            </span>
+          ) : live.done ? (
+            ' '
+          ) : target ? (
+            'Tap where the pitch landed'
+          ) : live.spots ? (
+            'Tap a corner'
+          ) : (
+            'Tap to place your target'
+          )}
+        </div>
+        <ZoneCanvas target={live.done ? null : target} landed={landed} onTap={tap} history={pitches} ring={live.ring} spots={live.spots} room={468} />
+        <div className="text-center text-[10px] font-bold text-slate-400 mt-0.5">Catcher&apos;s view</div>
+      </section>
+
+      {live.done ? (
+        <button type="button" onClick={finish} disabled={saving} className="w-full h-12 rounded-2xl bg-emerald-600 text-white text-base font-extrabold cursor-pointer disabled:opacity-50">
+          {saving ? 'Saving…' : 'Save & See Report'}
+        </button>
+      ) : (
+        <div className="grid grid-cols-[1fr_2fr] gap-2">
+          <button type="button" onClick={reset} className="h-12 rounded-2xl bg-white border border-slate-200 text-sm font-extrabold text-slate-700 flex items-center justify-center gap-1.5 cursor-pointer">
+            <RotateCcw className="w-4 h-4" /> Reset
+          </button>
+          <button type="button" disabled={!landed || !target} onClick={savePitch} className="h-12 rounded-2xl bg-[#1746b8] text-white text-base font-extrabold flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer">
+            <Save className="w-4 h-4" /> Save Pitch
+          </button>
+        </div>
+      )}
+
+      {pitches.length > 0 && (
+        <section className={card}>
+          <div className={`${h} mb-1`}>This Game</div>
+          <PitchLog ps={pitches} />
+        </section>
+      )}
+
+      {task && (
+        <div role="dialog" aria-modal="true" aria-label={task} className="gen-dim-in fixed inset-0 z-[70] bg-red-600 text-white flex flex-col items-center justify-center p-8 text-center">
+          <div className="text-sm font-black uppercase tracking-widest text-red-100">Pressure</div>
+          <div className="text-5xl font-black leading-tight mt-2">{task}!</div>
+          <div className="text-base font-bold text-red-100 mt-3">Then get right back on the mound.</div>
+          <button type="button" onClick={() => setTask(null)} className="mt-10 w-full max-w-xs h-14 rounded-2xl bg-white text-red-700 text-lg font-black cursor-pointer">
+            Back to Work
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Pick<T extends string | number | boolean | null>({ label, options, value, onPick }: { label: string; options: [T, string][]; value: T; onPick: (v: T) => void }) {
+  return (
+    <div>
+      <div className={`${h} mb-1.5`}>{label}</div>
+      <div className="flex flex-wrap gap-2">
+        {options.map(([v, name]) => (
+          <button key={String(v)} type="button" aria-pressed={value === v} onClick={() => onPick(v)} className={chip(value === v)}>
+            {name}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}

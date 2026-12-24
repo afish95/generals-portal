@@ -52,6 +52,9 @@ export default function ZoneCanvas({
   showHistory = true,
   hintZone = null,
   small = false,
+  ring = 4,
+  spots,
+  room = 420,
 }: {
   target: Pt | null
   landed: Pt | null
@@ -62,6 +65,12 @@ export default function ZoneCanvas({
   hintZone?: number | null
   /** Read-only thumbnail (report rows) */
   small?: boolean
+  /** How close counts, inches (4 = the usual 8″ target) */
+  ring?: number
+  /** Bullpen Games: places he can pick from */
+  spots?: (Pt & { done: boolean })[]
+  /** Screen height used by everything around it, px */
+  room?: number
 }) {
   const ref = useRef<SVGSVGElement>(null)
   const toInches = (e: React.PointerEvent<SVGSVGElement>) => {
@@ -79,7 +88,7 @@ export default function ZoneCanvas({
     <svg
       ref={ref}
       viewBox={`${VB.x} ${VB.y} ${VB.w} ${VB.h}`}
-      style={small ? { maxHeight: 260 } : { maxHeight: 'calc(100dvh - 420px)', minHeight: 260 }}
+      style={small ? { maxHeight: 260 } : { maxHeight: `calc(100dvh - ${room}px)`, minHeight: 260 }}
       className={`w-full ${small ? 'max-w-[240px]' : 'max-w-[460px]'} mx-auto block select-none touch-manipulation ${onTap ? 'cursor-crosshair' : ''}`}
       role="img"
       aria-label="Strike zone, catcher's view"
@@ -122,10 +131,17 @@ export default function ZoneCanvas({
       <path d={`M -8.5 ${-GROUND} L 8.5 ${-GROUND} L 8.5 ${-GROUND + 1.7} L 0 ${-GROUND + 3.5} L -8.5 ${-GROUND + 1.7} Z`} fill="#e2e8f0" fillOpacity="0.15" stroke="#cbd5e1" strokeWidth="0.4" pointerEvents="none" />
       {showHistory &&
         history.map((p) => <circle key={p.pitch_number} cx={p.actual_x} cy={-p.actual_y} r={0.9} fill={pitchColor(p.pitch_type)} opacity={0.45} pointerEvents="none" />)}
+      {!target &&
+        spots?.map((s) => (
+          <g key={`${s.x},${s.y}`} pointerEvents="none">
+            <circle cx={s.x} cy={-s.y} r={4} fill={s.done ? '#16a34a' : '#ffd447'} fillOpacity={s.done ? 0.9 : 0.18} stroke={s.done ? '#4ade80' : '#ffd447'} strokeWidth="0.5" />
+            {s.done && <path d={`M ${s.x - 1.8} ${-s.y + 0.1} l 1.3 1.4 l 2.4 -2.9`} fill="none" stroke="#fff" strokeWidth="0.9" strokeLinecap="round" strokeLinejoin="round" />}
+          </g>
+        ))}
       {target && (
         <>
           <Mitt x={target.x} y={target.y} />
-          <circle cx={target.x} cy={-target.y} r={4} fill="none" stroke="#4ade80" strokeWidth="0.3" strokeDasharray="1 0.6" pointerEvents="none" />
+          <circle cx={target.x} cy={-target.y} r={ring} fill={ring === 4 ? 'none' : 'rgba(74,222,128,.10)'} stroke="#4ade80" strokeWidth={ring === 4 ? 0.3 : 0.5} strokeDasharray="1 0.6" pointerEvents="none" />
           <circle cx={target.x} cy={-target.y} r={0.7} fill="#4ade80" pointerEvents="none" />
         </>
       )}

@@ -1,0 +1,8 @@
+/** Intended Zones → Scripted. These were separate tools until Bullpen Games replaced them. Zones are catcher's view. */
+const s = (pitch: string, zone: number, target: string, reps: number) => ({ pitch, zone, target, reps })
+export const ZONE_SCRIPTS = [
+  { id: 2, title: '4-Quadrant Fastball Command Script', pitch_count: 20, description: null, steps: [s('FB', 7, 'Low Left (Zone 7)', 5), s('FB', 9, 'Low Right (Zone 9)', 5), s('FB', 1, 'High Left (Zone 1)', 5), s('FB', 3, 'High Right (Zone 3)', 5)] },
+  { id: 3, title: 'Count-Leverage & 2-Strike Putaway Script', pitch_count: 24, description: null, steps: [s('FB', 8, '0-0 Get-Me-Over Strike (Zone 8)', 4), s('CH', 9, '1-1 Changeup Low (Zone 9)', 4), s('SL', 12, '0-2 Chase Off the Edge (Zone 12)', 4), s('FB', 2, '1-2 Elevated Fastball (Zone 2)', 4), s('CB', 11, '1-2 Dirt / Below Zone (Zone 11)', 4), s('FB', 4, '3-2 Full Count Edge (Zone 4)', 4)] },
+  { id: 4, title: 'East-West Tunneling & Pitch Mix Script', pitch_count: 20, description: null, steps: [s('FB', 4, 'FB Left Edge (Zone 4)', 5), s('SL', 12, 'SL Off That Fastball (Zone 12)', 5), s('FB', 6, 'FB Right Edge (Zone 6)', 5), s('CH', 13, 'CH Off That Fastball (Zone 13)', 5)] },
+  { id: 5, title: 'Simulated Inning (Up-Down Readiness)', pitch_count: 30, description: null, steps: [s('FB', 5, 'Inning 1: First-Pitch Strike (Zone 5)', 5), s('SL', 9, 'Inning 1: Putaway Slider (Zone 9)', 5), s('CH', 8, 'Inning 1: Weak Contact Changeup (Zone 8)', 5), s('FB', 7, 'Inning 2: Establish Fastball (Zone 7)', 5), s('CB', 9, 'Inning 2: Freeze Curve (Zone 9)', 5), s('FB', 1, 'Inning 2: Finish Fastball (Zone 1)', 5)] },
+]

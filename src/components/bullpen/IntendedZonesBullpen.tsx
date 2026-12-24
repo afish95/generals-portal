@@ -22,6 +22,7 @@ import {
   type ZPitch,
 } from '@/lib/bullpen'
 import ZoneCanvas from './ZoneCanvas'
+import { ZONE_SCRIPTS } from './zoneScripts'
 import BullpenReport, { PitchLog } from './BullpenReport'
 
 export const INTENDED_ZONES_SCRIPT_ID = 1
@@ -52,7 +53,7 @@ export default function IntendedZonesBullpen({
 
   // setup
   const [mode, setMode] = useState<'free' | 'scripted'>('free')
-  const [scripts, setScripts] = useState<Script[]>([])
+  const scripts: Script[] = ZONE_SCRIPTS
   const [scriptId, setScriptId] = useState<number | null>(null)
   const [countChoice, setCountChoice] = useState<'free' | 15 | 20 | 25 | 'custom'>('free')
   const [customCount, setCustomCount] = useState('')
@@ -72,14 +73,6 @@ export default function IntendedZonesBullpen({
   const [report, setReport] = useState<{ ps: ZPitch[]; title: string; date: string; unsaved?: boolean; queued?: boolean; id?: number } | null>(null)
 
   useEffect(() => {
-    supabase
-      .from('bullpen_scripts')
-      .select('id, title, pitch_count, description, steps')
-      .eq('is_active', true)
-      .is('ab_pitches', null)
-      .neq('id', INTENDED_ZONES_SCRIPT_ID)
-      .order('sort_order')
-      .then(({ data }) => setScripts(((data as Script[]) || []).filter((s) => Array.isArray(s.steps) && s.steps.length > 0)))
     supabase
       .from('bullpen_sessions')
       .select('id, session_title, session_date, total_pitches, avg_miss, bullpen_score, strikes_count')
