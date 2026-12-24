@@ -143,7 +143,7 @@ export type Pt = { x: number; y: number; z?: number; v?: number; pinned?: boolea
 /** One analyzed frame: t = real seconds from clip start; p = KEEP joints in image px; w = world meters (side clip only) */
 /** shot = the exact picture the tracker read (this phone only, never saved) */
 export type Frame = { t: number; ct?: number; p: Pt[]; w?: Pt[]; shot?: Blob }
-/** clock = how much the times were stretched to undo a wrong Slo-Mo speed (see clockFix) */
+/** clock = how much the times were stretched to undo a wrong Slo-Mo speed (see clockFix, prepareClips) */
 export type Clip = { frames: Frame[]; width: number; height: number; fps: number; way?: string; clock?: number }
 export const ki = (lm: number) => KEEP.indexOf(lm)
 
@@ -380,6 +380,20 @@ export function clockFix(F: Frame[], ev: Events, timeScale: number): number {
 }
 export const stretchClock = (c: Clip, k: number): Clip => (k === 1 ? c : { ...c, clock: (c.clock || 1) * k, frames: c.frames.map((f) => ({ ...f, t: f.t * k })) })
 
+/** How slow a file can play compared with real life: regular, then the Slo-Mo speeds phones export */
+const SPEEDS = [1, 1 / 2, 1 / 4, 1 / 8]
+/** How unlike a real delivery a timing is (0 = typical). A clip read at twice or half its real speed scores about 7 or more worse. */
+const oddTiming = (F: Frame[], ev: Events, k: number) => {
+  const a = ((F[ev.br]?.t ?? 0) - (F[ev.pkh]?.t ?? 0)) * k
+  const b = ((F[ev.br]?.t ?? 0) - (F[ev.fp]?.t ?? 0)) * k
+  return a > 0 && b > 0 ? (Math.log(a / 0.85) / 0.2) ** 2 + (Math.log(b / 0.14) / 0.25) ** 2 : 1e6
+}
+/** Auto speed, after the marks are checked: only change it when the marks clearly fit another speed */
+export function autoClockFix(F: Frame[], ev: Events, slow: number): number {
+  const all = SPEEDS.map((q) => ({ k: q / slow, m: oddTiming(F, ev, q / slow) })).sort((x, y) => x.m - y.m)
+  return oddTiming(F, ev, 1) - all[0].m >= 5 && all[0].m <= 6 ? all[0].k : 1
+}
+
 /** Layback (max external rotation) comes just before release: about 22% of the way back to foot plant, 0.025–0.045 s */
 export function merIndex(F: Frame[], ev: Events): number {
   const back = Math.max(0.025, Math.min(0.045, 0.22 * (F[ev.br].t - F[ev.fp].t)))
@@ -531,12 +545,13 @@ function heightCurves(c: Clip, s: Side): { v: number[]; w: number }[] {
 /**
  * Line up Phone #2 with Phone #1: slide the arm and knee height curves along Phone #2 until they match best, from leg
  * lift through release. One curve isn't enough: his front leg is hidden from behind once he strides.
- * Returns seconds to add to a Phone #1 time to get the Phone #2 time; it's the same all through the clip.
+ * off = seconds to add to a Phone #1 time to get the Phone #2 time; it's the same all through the clip.
+ * low = how well the two phones agree there (lower = better).
  */
-export function phoneOffset(side: Clip, front: Clip, s: Side, eSide: Events, eFront: Events): number {
+export function phoneFit(side: Clip, front: Clip, s: Side, eSide: Events, eFront: Events): { off: number; low: number } {
   const S = side.frames
   const G = front.frames
-  if (!S[eSide.pkh] || !S[eSide.fp] || !S[eSide.br] || !G[eFront.pkh]) return 0
+  if (!S[eSide.pkh] || !S[eSide.fp] || !S[eSide.br] || !G[eFront.pkh]) return { off: 0, low: Infinity }
   const at = (F: Frame[], v: number[], t: number) => {
     let a = 0
     let b = F.length - 1
@@ -554,7 +569,7 @@ export function phoneOffset(side: Clip, front: Clip, s: Side, eSide: Events, eFr
   const ts: number[] = []
   for (let t = t0; t <= t1; t += 0.01) ts.push(t)
   let off = G[eFront.pkh].t - S[eSide.pkh].t
-  if (ts.length < 20 || ts.length > 400) return off
+  if (ts.length < 20 || ts.length > 400) return { off, low: Infinity }
   const a = A.map((q) => ts.map((t) => at(S, q.v, t)))
   const miss = (d: number) => {
     // the clips may not cover the same stretch: score only the part both saw
@@ -586,7 +601,7 @@ export function phoneOffset(side: Clip, front: Clip, s: Side, eSide: Events, eFr
       off = d
     }
   }
-  return off
+  return { off, low }
 }
 export const nearestFrame = (F: Frame[], t: number) => F.reduce((b, g, k) => (Math.abs(g.t - t) < Math.abs(F[b].t - t) ? k : b), 0)
 /** Phone #1's moments, found in Phone #2 */
@@ -596,8 +611,12 @@ export function shiftEvents(side: Clip, front: Clip, eSide: Events, off: number)
   return { pkh: at(eSide.pkh), fp: at(eSide.fp), br: at(eSide.br) }
 }
 
-/** Raw tracker output from both phones → right clock, cleaned tracks and first-guess marks */
-export function prepareClips(raw: { side: Clip; front: Clip }, s: Side, scale: { side: number; front: number }) {
+/**
+ * Raw tracker output from both phones → right clock, cleaned tracks and first-guess marks.
+ * auto = nobody said how it was filmed: the delivery's own timing sets Phone #1's speed, and Phone #2 gets the speed
+ * that matches Phone #1 best. sure = false when the timing doesn't clearly fit one speed (then ask).
+ */
+export function prepareClips(raw: { side: Clip; front: Clip }, s: Side, scale: { side: number; front: number }, auto: { side: boolean; front: boolean } = { side: false, front: false }) {
   const read = (k: number) => {
     const side = cleanAndFilterClip(stretchClock(raw.side, k))
     return { side, ev: findEvents(side, s, 'side') }
@@ -607,7 +626,16 @@ export function prepareClips(raw: { side: Clip; front: Clip }, s: Side, scale: {
   // ~0.155 s). The answer the person gave wins unless another speed fits clearly better.
   let k = 1
   let got = read(1)
-  if (scale.side < 1) {
+  let sure = true
+  if (auto.side) {
+    const all = SPEEDS.map((q) => {
+      const r = read(q / scale.side)
+      return { k: q / scale.side, r, m: oddTiming(r.side.frames, r.ev, 1) }
+    }).sort((x, y) => x.m - y.m)
+    k = all[0].k
+    got = all[0].r
+    sure = all[0].m <= 8 && all[1].m - all[0].m >= 2.5
+  } else if (scale.side < 1) {
     const miss = (r: { side: Clip; ev: Events }) => {
       const F = r.side.frames
       const a = F[r.ev.fp].t - F[r.ev.pkh].t
@@ -624,9 +652,20 @@ export function prepareClips(raw: { side: Clip; front: Clip }, s: Side, scale: {
       }
     }
   }
-  const front = cleanAndFilterClip(stretchClock(raw.front, Math.abs(scale.front - scale.side) < 0.01 ? k : 1))
-  const offset = phoneOffset(got.side, front, s, got.ev, findEvents(front, s, 'front'))
-  return { clips: { side: got.side, front }, offset, ev: { side: got.ev, front: shiftEvents(got.side, front, got.ev, offset) } }
+  const lineUp = (kf: number) => {
+    const front = cleanAndFilterClip(stretchClock(raw.front, kf))
+    return { front, ...phoneFit(got.side, front, s, got.ev, findEvents(front, s, 'front')) }
+  }
+  let two: ReturnType<typeof lineUp>
+  if (auto.front) {
+    // usually filmed and sent the same way as Phone #1: another speed has to line up clearly better
+    const same = scale.side * k
+    two = lineUp((SPEEDS.includes(same) ? same : 1) / scale.front)
+    const others = SPEEDS.filter((q) => q !== same).map((q) => lineUp(q / scale.front)).sort((x, y) => x.low - y.low)
+    if (others[0] && others[0].low < two.low * 0.92) two = others[0]
+  } else two = lineUp(Math.abs(scale.front - scale.side) < 0.01 ? k : 1)
+  const { front, off: offset } = two
+  return { clips: { side: got.side, front }, offset, sure, ev: { side: got.ev, front: shiftEvents(got.side, front, got.ev, offset) } }
 }
 
 /** An angle at a moment: the average over the frames right around it (±0.0125 s), so one jittery frame can't set it */

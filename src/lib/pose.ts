@@ -117,7 +117,7 @@ const diag = (code: Diagnosis['code'], stats?: string): Diagnosis => (code === '
  * Steps through the clip frame by frame (seek → draw → detect). Works on iPhone without playing the video.
  * timeScale turns clip seconds into real seconds (1 for true Slo-Mo files; e.g. 30/240 for a clip already slowed 8×).
  */
-export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number; fps: number; world: boolean; throws?: 'R' | 'L'; onProgress?: (p: number) => void }): Promise<Analyzed> {
+export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number; /** timeScale is a guess, to be settled after reading */ auto?: boolean; /** when each picture shows, from the file */ cuts?: number[] | null; fps: number; world: boolean; throws?: 'R' | 'L'; onProgress?: (p: number) => void }): Promise<Analyzed> {
   const W = v.videoWidth
   const H = v.videoHeight
   const empty: Clip = { frames: [], width: W, height: H, fps: 0 }
@@ -283,7 +283,7 @@ export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number
       const s = opts.timeScale
       // generous on both ends (and enough for a clip that plays only half as slow as answered)
       const a = Math.max(0, pk - 0.5 / s)
-      const b = Math.min(D, Math.max(br + 0.25 / s, pk + 1.1 / s))
+      const b = Math.min(D, Math.max(br + 0.25 / s, pk + (opts.auto ? 2 : 1.1) / s))
       if (br > pk && b - a < D * 0.85) {
         const fine = Math.max(1 / fileFps, (b - a) / 280)
         const rest = Math.max(fine, (D - (b - a)) / 40)
@@ -297,7 +297,16 @@ export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number
   if (!times.length) for (let t = 0; t < D; t += step) times.push(t)
   // Aim at the middle of each frame. A time right on the edge between two frames rounds down to the one before,
   // which read about a third of frames twice and skipped as many.
-  times = [...new Set(times.map((t) => Math.floor(t * fileFps + 1e-3)))].map((k) => (k + 0.5) / fileFps).filter((t) => t < D)
+  const cuts = opts.cuts
+  if (cuts?.length) {
+    const pick = new Set<number>()
+    let c = 0
+    for (const t of times) {
+      while (c < cuts.length - 1 && cuts[c + 1] <= t + 1e-4) c++
+      pick.add(c)
+    }
+    times = [...pick].map((k) => (cuts[k] + (cuts[k + 1] ?? cuts[k] + 1 / fileFps)) / 2).filter((t) => t < D)
+  } else times = [...new Set(times.map((t) => Math.floor(t * fileFps + 1e-3)))].map((k) => (k + 0.5) / fileFps).filter((t) => t < D)
   tried = 0
   black = 0
   checked = 0
