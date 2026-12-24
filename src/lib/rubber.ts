@@ -155,15 +155,16 @@ const unit = (r: RubberFit, p: XY): XY => ({ x: ((p.x - r.W / 2) * 1.92 * (r.fli
 /** An ankle in the picture → its spot on the mound (meters) */
 export const ankleOnMound = (r: RubberFit, p: XY) => onMound(back(r), unit(r, p), ANKLE, SLOPE)
 /**
- * Meters toward home of a point on his body, on the upright sheet between his back foot and his landing foot
- * (his body moves along it, so this undoes the phone's angle for speed too).
+ * A point on his body → meters toward home (x) and up (y), on the upright sheet between his back foot and his landing foot.
+ * His body moves along that sheet, so this undoes the phone's spot and tilt for speeds and angles. out = how far the point
+ * sits off the sheet, toward the phone.
  */
-export function alongStride(r: RubberFit, from: { x: number; z: number }, to: { x: number; z: number }) {
+export function onStride(r: RubberFit, from: { x: number; z: number }, to: { x: number; z: number }) {
   const q = back(r)
   const s = (to.z - from.z) / (to.x - from.x || 1)
-  return (p: XY) => {
+  return (p: XY, out = 0): XY => {
     const d = rayOf(q, unit(r, p))
-    const t = (from.z + s * (q[0] - from.x) - q[2]) / (d[2] - s * d[0])
-    return q[0] + t * d[0]
+    const t = (from.z + out + s * (q[0] - from.x) - q[2]) / (d[2] - s * d[0])
+    return { x: q[0] + t * d[0], y: q[1] + t * d[1] }
   }
 }

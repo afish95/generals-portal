@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { paintMoment } from '@/lib/pose'
-import { footAndNose, rubberPoint, sides, strideOnMound, type Clip, type Events } from '@/lib/mechanics'
+import { footAndNose, rubberPoint, sides, stillClip, strideOnMound, type Clip, type Events } from '@/lib/mechanics'
 import { fitRubber, orderCorners, type RubberFit, type XY } from '@/lib/rubber'
 import { findRubber, snapRubber, type Pic } from '@/lib/rubberFind'
 
@@ -23,7 +23,7 @@ export default function RubberStep({ clip, ev, video, throws, heightIn, value, o
   const svg = useRef<SVGSVGElement | null>(null)
   const drag = useRef<{ k: number; x: number; y: number; at: XY } | null>(null)
   const [found, setFound] = useState(true)
-  const near = rubberPoint(F, ev, s)
+  const near = rubberPoint(stillClip(clip, frame).frames, ev, s)
   const viewOf = (q: XY[] | null) => {
     const cx = q ? q.reduce((t, p) => t + p.x, 0) / 4 : near.x
     const cy = q ? q.reduce((t, p) => t + p.y, 0) / 4 : near.y + H * 0.06
@@ -37,7 +37,7 @@ export default function RubberStep({ clip, ev, video, throws, heightIn, value, o
 
   const put = useCallback(
     (q: XY[], at: number) => {
-      const o = footAndNose(clip, ev)
+      const o = footAndNose(stillClip(clip, at), ev)
       const flip = F[ev.fp].p[s.lead.an].x < F[ev.fp].p[s.back.an].x
       onChange({ corners: q, frame: at, fit: fitRubber({ corners: q, ...o, heightIn, W, H, flip }) })
     },
@@ -106,7 +106,7 @@ export default function RubberStep({ clip, ev, video, throws, heightIn, value, o
     put(pic.current ? snapRubber(pic.current, corners) : corners, frame)
   }
   const fit = value?.fit
-  const stride = fit ? strideOnMound(fit, clip, ev, s, heightIn) : null
+  const stride = fit ? strideOnMound(fit, stillClip(clip, value!.frame), ev, s, heightIn) : null
   const ok = !!fit && fit.off < 7 && stride != null
   const loop = corners ? orderCorners(corners, false) : []
   const r = box.w / 32
