@@ -6,9 +6,10 @@ import { ChevronLeft, FileDown } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { useProfile } from '@/components/shell/AppShell'
 import { inputClass } from '@/components/ui'
-import BenchmarkReport, { useBenchmarkValues, type Kind } from '@/components/benchmark/BenchmarkReport'
+import BenchmarkReport, { useBenchmarkValues, type BenchValues, type Kind } from '@/components/benchmark/BenchmarkReport'
 import BenchmarkControls from '@/components/benchmark/BenchmarkControls'
-import { LEVEL_LABEL, NEXT, levelFor, type Level } from '@/lib/benchmarks'
+import { HITTER, LEVEL_LABEL, NEXT, PITCHER, levelFor, type Level } from '@/lib/benchmarks'
+import { GUEST_ID, isGuest, testFirst } from '@/lib/guest'
 import type { Profile } from '@/lib/training'
 import PlayerPhoto from '@/components/PlayerPhoto'
 
@@ -40,9 +41,15 @@ export default function BenchmarkPage() {
       })
   }, [coachPicking])
 
-  const athlete = coachPicking ? players.find((p) => p.id === pickedId) || null : profile
-  const data = useBenchmarkValues(athlete?.id || null)
-  const mine = levelFor(athlete?.grad_year)
+  // A guest: the coach types the numbers, and they're gone when he leaves the page
+  const guest = coachPicking && isGuest(pickedId)
+  const [typed, setTyped] = useState<Record<string, string>>({})
+  const [guestLevel, setGuestLevel] = useState<Level>('hs_upper')
+  const athlete = guest ? null : coachPicking ? players.find((p) => p.id === pickedId) || null : profile
+  const his = useBenchmarkValues(athlete?.id || null)
+  const data: BenchValues = guest ? { loaded: true, seasons: {}, values: Object.fromEntries(Object.entries(typed).map(([k, v]) => [k, v.trim() === '' || Number.isNaN(Number(v)) ? null : Number(v)])) } : his
+  const mine = guest ? guestLevel : levelFor(athlete?.grad_year)
+  const { test, rest } = testFirst(players)
   const compare = vs ?? NEXT[mine]
 
   return (
@@ -55,7 +62,7 @@ export default function BenchmarkPage() {
         <div className="flex-1 min-w-0">
           <h1 className="text-lg min-[430px]:text-2xl font-extrabold text-slate-900 tracking-tight">Benchmark Report</h1>
           <p className="text-xs font-semibold text-slate-500">
-            {athlete ? `${athlete.full_name}${athlete.grad_year ? ` · Class of ${athlete.grad_year}` : ''} · ${LEVEL_LABEL[mine]}` : 'Pick a player'}
+            {athlete ? `${athlete.full_name}${athlete.grad_year ? ` · Class of ${athlete.grad_year}` : ''} · ${LEVEL_LABEL[mine]}` : guest ? `Guest · ${LEVEL_LABEL[mine]}` : 'Pick a player'}
           </p>
         </div>
         {athlete && (
@@ -70,7 +77,9 @@ export default function BenchmarkPage() {
 
       {coachPicking && (
         <select value={pickedId || ''} onChange={(e) => setPickedId(e.target.value)} className={inputClass} aria-label="Player">
-          {players.map((p) => (
+          <option value={GUEST_ID}>Guest (not saved)</option>
+          {test && <option value={test.id}>Test Player (only you see it)</option>}
+          {rest.map((p) => (
             <option key={p.id} value={p.id}>
               {p.full_name}
               {p.grad_year ? ` ’${String(p.grad_year).slice(2)}` : ''}
@@ -79,8 +88,34 @@ export default function BenchmarkPage() {
         </select>
       )}
 
+      {guest && (
+        <section className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs space-y-3">
+          <label className="block">
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Level</span>
+            <select value={guestLevel} onChange={(e) => setGuestLevel(e.target.value as Level)} className={`mt-1 ${inputClass}`}>
+              {(Object.keys(LEVEL_LABEL) as Level[]).map((l) => (
+                <option key={l} value={l}>
+                  {LEVEL_LABEL[l]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            {(kind === 'hitter' ? HITTER : PITCHER).flatMap((s) => s.metrics).map((m) => (
+              <label key={m.key} className="block min-w-0">
+                <span className="block text-[11px] font-bold text-slate-600 truncate">
+                  {m.label}
+                  {m.unit.trim() === 'mph' ? ' (mph)' : ''}
+                </span>
+                <input inputMode="decimal" value={typed[m.key] ?? ''} onChange={(e) => setTyped((x) => ({ ...x, [m.key]: e.target.value.replace(/[^\d.]/g, '').slice(0, 5) }))} className="mt-1 w-full h-11 min-w-0 px-3 rounded-xl border border-slate-300 text-base font-bold tabular-nums" />
+              </label>
+            ))}
+          </div>
+          <p className="text-[11px] font-semibold text-slate-500">Nothing here is saved.</p>
+        </section>
+      )}
       <BenchmarkControls kind={kind} setKind={setKind} vs={compare} setVs={setVs} />
-      {athlete && <BenchmarkReport kind={kind} data={data} mine={mine} vs={compare} />}
+      {(athlete || guest) && <BenchmarkReport kind={kind} data={data} mine={mine} vs={compare} />}
     </div>
   )
 }

@@ -21,6 +21,8 @@ import {
   summarize,
   type ZPitch,
 } from '@/lib/bullpen'
+import GuestNote from '@/components/GuestNote'
+import { isGuest } from '@/lib/guest'
 import PitchLine from './PitchLine'
 import ZoneCanvas from './ZoneCanvas'
 import { ZONE_SCRIPTS } from './zoneScripts'
@@ -71,7 +73,7 @@ export default function IntendedZonesBullpen({
   const [error, setError] = useState<string | null>(null)
 
   // report
-  const [report, setReport] = useState<{ ps: ZPitch[]; title: string; date: string; unsaved?: boolean; queued?: boolean; id?: number } | null>(null)
+  const [report, setReport] = useState<{ ps: ZPitch[]; title: string; date: string; unsaved?: boolean; queued?: boolean; guest?: boolean; id?: number } | null>(null)
 
   useEffect(() => {
     supabase
@@ -203,7 +205,7 @@ export default function IntendedZonesBullpen({
     }
     if (sid == null) {
       // Offline: saved on this device, uploads when the connection is back
-      setReport({ ps: pitches, title, date, queued: true })
+      setReport({ ps: pitches, title, date, ...(isGuest(playerId) ? { guest: true } : { queued: true }) })
       setPhase('report')
       return
     }
@@ -228,6 +230,7 @@ export default function IntendedZonesBullpen({
   if (phase === 'report' && report) {
     return (
       <div className="space-y-4">
+        {report.guest && <GuestNote />}
         {report.queued && <div className="rounded-2xl bg-blue-50 border border-blue-100 text-[#1746b8] text-xs font-bold px-3 py-2.5">Saved on this device. It uploads to the player&apos;s profile automatically when you&apos;re back online.</div>}
         {report.unsaved && <div className="rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold px-3 py-2.5">Not saved. Player View is read-only, or the connection dropped. Sign in as the player to save sessions.</div>}
         <BullpenReport ps={report.ps} title={report.title} date={report.date} onPrint={report.id ? () => window.open(`/bullpen-print?session=${report.id}`, '_blank') : undefined} />

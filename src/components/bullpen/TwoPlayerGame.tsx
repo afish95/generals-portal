@@ -8,12 +8,14 @@ import { HIT_TARGET_IN, PITCH_TYPES, fmt1, makePitch, missDir, summarize } from 
 import { GAMES, atBats, deliveryFor, type DeliveryMode, type GPitch, type GameResult, type Opts } from '@/lib/bullpenGames'
 import { HCALLS, HORSE, SPOT_IN, WORDS, hArea, hMitt, hName, horseResult, playHorse, type HCall, type HPitch } from '@/lib/horse'
 import { choices } from '@/lib/ninePocket'
+import { isGuest, testFirst } from '@/lib/guest'
 import { clientKey } from '@/lib/offline'
 import { createClient } from '@/lib/supabase'
 import { localDate, prettyDate } from '@/lib/training'
 import { VS, sideOf, versus, versusResult, type Side, type VKey, type VPitch } from '@/lib/versus'
 import { Pick } from './BullpenGame'
 import BullpenReport from './BullpenReport'
+import GuestNote from '@/components/GuestNote'
 import GameReport from './GameReport'
 import { MatchBar, MatchCall } from './MatchParts'
 import PitchLine from './PitchLine'
@@ -29,6 +31,9 @@ const h = 'text-[11px] font-extrabold uppercase tracking-wider text-slate-400'
 const first = (n: string) => n.split(' ')[0]
 /** First names, plus a last initial when both share one */
 const shorten = ([a, b]: Pair<string>): Pair<string> => (first(a) === first(b) ? ([a, b].map((n) => `${first(n)} ${n.split(' ')[1]?.[0] ?? ''}`.trim()) as Pair<string>) : [first(a), first(b)])
+/** 'Guest 1' stays whole */
+const tag = (n: string) => (/^Guest/.test(n) ? n : first(n))
+const foe0 = (vs: string) => vs !== 'guest'
 const setAt = <T,>(p: Pair<T>, k: Side, v: T): Pair<T> => (k === 0 ? [v, p[1]] : [p[0], v])
 const HORSE_RULES = ['Call your pitch and your spot, then hit it.', 'He throws the same pitch to the same spot, or he gets a letter.', 'Miss your own call and he calls the next one.']
 const SELECT = 'w-full h-11 px-3 rounded-xl border border-slate-200 bg-white text-base font-extrabold text-slate-900'
@@ -91,10 +96,14 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
   const them = vs === 'guest' ? 'Guest' : mates.find((m) => m.id === vs)?.full_name || 'Guest'
   const tm = horse && mode === 'teams'
   const meUp = up === 'me'
-  const names: Pair<string> = tm ? [teams[0].trim() || 'Team 1', teams[1].trim() || 'Team 2'] : meUp ? [me, them] : [them, me]
+  /** a guest on either side throws, but nothing saves for him */
+  const self = isGuest(playerId) ? null : playerId
+  const mine0 = self ? me : foe0(vs) ? 'Guest' : 'Guest 1'
+  const them0 = !self && !foe0(vs) ? 'Guest 2' : them
+  const names: Pair<string> = tm ? [teams[0].trim() || 'Team 1', teams[1].trim() || 'Team 2'] : meUp ? [mine0, them0] : [them0, mine0]
   const [na, nb] = tm ? names : shorten(names)
   const foe = vs === 'guest' ? null : vs
-  const ids: Pair<string | null> = tm ? [null, null] : meUp ? [playerId, foe] : [foe, playerId]
+  const ids: Pair<string | null> = tm ? [null, null] : meUp ? [self, foe] : [foe, self]
   const opts = useMemo(() => {
     // the same seed on both sides: the same hitters, the same counts
     const o = (who: Side): Opts => ({ n, hand: hands[who], seed, types: threes[who] })
@@ -241,6 +250,7 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
             </button>
           ))}
         </div>
+        {!tm && !ids[tab] && <GuestNote />}
         {ps.length > 0 && <GameReport r={resultFor(tab)} ps={ps} />}
         {ps.length > 0 && <BullpenReport ps={ps} title={title} date={prettyDate(localDate(), { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })} />}
         <div className="flex gap-2">
@@ -291,14 +301,15 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
                 <span className={h}>Opponent</span>
                 <select value={vs} onChange={(e) => setVs(e.target.value)} className={`mt-1.5 ${SELECT}`}>
                   <option value="guest">Guest (not saved)</option>
-                  {mates.map((m) => (
+                  {testFirst(mates).test && <option value={testFirst(mates).test!.id}>Test Player (only you see it)</option>}
+                  {testFirst(mates).rest.map((m) => (
                     <option key={m.id} value={m.id}>
                       {m.full_name}
                     </option>
                   ))}
                 </select>
               </label>
-              <Pick label="Up First" options={[['me', first(me)], ['vs', first(them)]]} value={up} onPick={setUp} />
+              <Pick label="Up First" options={[['me', tag(mine0)], ['vs', tag(them0)]]} value={up} onPick={setUp} />
             </>
           )}
           {horse && <Pick label="Play To" options={WORDS.map((w) => [w, w])} value={word} onPick={setWord} />}
@@ -309,7 +320,7 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
         {perGuy &&
           ([0, 1] as const).map((i) => (
             <section key={i} className={`${card} space-y-3`}>
-              <Pick label={`${first(i ? them : me)} Throws`} options={[['R', 'Right'], ['L', 'Left']]} value={hands[i]} onPick={(v) => setHands(setAt(hands, i, v))} />
+              <Pick label={`${tag(i ? them0 : mine0)} Throws`} options={[['R', 'Right'], ['L', 'Left']]} value={hands[i]} onPick={(v) => setHands(setAt(hands, i, v))} />
               {game === 'keizer' && (
                 <div className="space-y-2">
                   {['Fastball', '2nd Pitch', '3rd Pitch'].map((l, j) => (

@@ -16,6 +16,7 @@
 //     notifications) answers "You're offline. This needs internet."
 // ---------------------------------------------------------------------------
 import { READ_RPCS } from './readRpcs'
+import { GUEST_ID } from './guest'
 import { notifySaved } from './feedback'
 
 type QItem = {
@@ -375,6 +376,8 @@ async function sendOrSave(input: RequestInfo | URL, init?: RequestInit): Promise
   const body = method === 'GET' || method === 'HEAD' ? null : await req.clone().text()
   const user = userFromAuth(req.headers) || lastUser() || 'anon'
   const isRead = method === 'GET' || method === 'HEAD' || (rpc != null && READ_RPCS.has(rpc))
+  // a guest's work is never sent, kept or queued
+  if (!isRead && (body?.includes(GUEST_ID) || url.search.includes(GUEST_ID))) return json(null)
   return isRead ? read(req, url, method, table, body, user) : write(req, url, method, table, rpc, body, user)
 }
 
