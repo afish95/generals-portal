@@ -443,8 +443,9 @@ export function footAndNose(c: Clip, ev: Events): { foot: XY; nose: XY } {
 }
 /** His feet on the mound (meters), when the corners make sense */
 export const feetOnMound = (fit: RubberFit, c: Clip, ev: Events, s: Side) => {
-  const a = c.frames[ev.fp]?.p[s.lead.an]
-  if (!a || fit.off >= 7) return null
+  const p = c.frames[ev.fp]?.p[s.lead.an]
+  if (!p || fit.off >= 7) return null
+  const a = fit.nudge ? { x: p.x + fit.nudge.x, y: p.y + fit.nudge.y } : p
   const land = ankleOnMound(fit, a)
   const start = ankleOnMound(fit, rubberPoint(c.frames, ev, s))
   return land.x - start.x > 0.6 && land.x < 2.6 && Math.abs(start.x) < 0.5 ? { land, start } : null

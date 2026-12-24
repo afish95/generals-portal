@@ -10,7 +10,7 @@ import { notifySaved } from '@/lib/feedback'
 import { fitRubber } from '@/lib/rubber'
 import LaybackStep, { type LaybackMark } from './LaybackStep'
 import { keepSpot, takeProof } from './proof'
-import RubberStep, { type RubberMark } from './RubberStep'
+import RubberStep, { nudgeFor, type RubberMark } from './RubberStep'
 import { fpsOf, frameTimes } from '@/lib/mp4Times'
 import { analyzeClip, loadPose, paintMoment, probeFps, videoFromFile, type Analyzed, type Diagnosis } from '@/lib/pose'
 import {
@@ -391,7 +391,8 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     const slowFixed = clock !== 1 && !usual240 && !side?.auto
     // solved again here, in case a mark moved after the corners were set
     const home = c.side.frames[e.side.fp]
-    const fit = slab && slab !== 'none' ? fitRubber({ corners: slab.corners, ...footAndNose(stillClip(c.side, slab.frame), e.side), heightIn, W: c.side.width, H: c.side.height, flip: home.p[sd.lead.an].x < home.p[sd.back.an].x }) : null
+    const solved = slab && slab !== 'none' ? fitRubber({ corners: slab.corners, ...footAndNose(stillClip(c.side, slab.frame), e.side), heightIn, W: c.side.width, H: c.side.height, flip: home.p[sd.lead.an].x < home.p[sd.back.an].x }) : null
+    const fit = solved && slab && slab !== 'none' ? { ...solved, nudge: nudgeFor(c.side, slab.frame, e.side.fp, slab.toPlant) } : solved
     const so = sideMetrics(c.side, e.side, sd, heightIn, fit, slab && slab !== 'none' ? slab.frame : undefined)
     const spot = fit && strideOnMound(fit, c.side, e.side, sd, heightIn) != null ? { home: Math.round(fit.phone.x / 0.03048) / 10, away: Math.round(fit.phone.z / 0.03048) / 10, lens: fit.lens } : undefined
     // Only foot plant is marked on Phone #2. Release and layback there come from Phone #1's timing

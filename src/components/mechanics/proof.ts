@@ -1,7 +1,7 @@
 import { paintMoment } from '@/lib/pose'
 import type { Clip, Events, Proof, Side } from '@/lib/mechanics'
 import type { XY } from '@/lib/rubber'
-import type { RubberMark } from './RubberStep'
+import { slideOf, type RubberMark } from './RubberStep'
 
 /**
  * What the numbers were read from, saved with the check: the side view at foot plant, a sharp close-up of the rubber,
@@ -15,9 +15,8 @@ export async function takeProof(c: Clip, ev: Events, s: Side, video: HTMLVideoEl
   full.height = c.height
   await paintMoment({ ct: f.ct }, video, c.way, full, () => false)
   // the corners were set on another frame: move them with the phone
-  const a = c.frames[slab.frame]?.slid
-  const b = f.slid
-  const q: XY[] = slab.corners.map((p) => ({ x: p.x - (a && b ? a.x - b.x : 0), y: p.y - (a && b ? a.y - b.y : 0) }))
+  const by = slab.toPlant?.frame === ev.fp ? slab.toPlant.by : slideOf(c, slab.frame, ev.fp)
+  const q: XY[] = slab.corners.map((p) => ({ x: p.x + by.x, y: p.y + by.y }))
   const cut = (x: number, y: number, w: number, h: number, W: number) => {
     const o = document.createElement('canvas')
     o.width = Math.round(Math.min(W, w))

@@ -162,3 +162,57 @@ export function snapRubber(img: Pic, q: XY[]): XY[] {
     return Math.hypot(to.x - p.x, to.y - p.y) <= reach * 2.2 ? to : p
   })
 }
+
+/**
+ * How far the rubber moved from picture a to picture b, px. A phone that shifts moves the mound more than the far background.
+ * near = the best first guess. null = not clear (a foot in the way, too blurry).
+ */
+export function rubberMove(a: Pic, b: Pic, q: XY[], near: XY): XY | null {
+  const W = a.width
+  const H = a.height
+  const xs = q.map((p) => p.x)
+  const ys = q.map((p) => p.y)
+  const m = W * 0.012
+  const x0 = Math.round(Math.max(0, Math.min(...xs) - m))
+  const x1 = Math.round(Math.min(W - 1, Math.max(...xs) + m))
+  const y0 = Math.round(Math.max(0, Math.min(...ys) - m))
+  const y1 = Math.round(Math.min(H - 1, Math.max(...ys) + m))
+  const gap = Math.max(2, Math.round((x1 - x0) / 90))
+  const at = (p: Pic, x: number, y: number) => {
+    const k = (y * W + x) * 4
+    return p.data[k] * 0.3 + p.data[k + 1] * 0.3 + p.data[k + 2] * 0.4
+  }
+  const miss = (dx: number, dy: number) => {
+    let e = 0
+    let n = 0
+    for (let y = y0; y <= y1; y += gap)
+      for (let x = x0; x <= x1; x += gap) {
+        const [u, v] = [x + dx, y + dy]
+        if (u < 0 || v < 0 || u >= W || v >= H) continue
+        // capped, so a shoe over part of it doesn't pull the match
+        e += Math.min(40, Math.abs(at(a, x, y) - at(b, u, v)))
+        n++
+      }
+    return n ? e / n : Infinity
+  }
+  const RX = Math.round(W / 64)
+  const RY = Math.round(W / 120)
+  let best = { x: 0, y: 0, e: Infinity }
+  const all: number[] = []
+  const [cx, cy] = [Math.round(near.x), Math.round(near.y)]
+  for (let dy = -RY; dy <= RY; dy += 2)
+    for (let dx = -RX; dx <= RX; dx += 2) {
+      const e = miss(cx + dx, cy + dy)
+      all.push(e)
+      if (e < best.e) best = { x: cx + dx, y: cy + dy, e }
+    }
+  const c = { ...best }
+  for (let dy = -1; dy <= 1; dy++)
+    for (let dx = -1; dx <= 1; dx++) {
+      const e = miss(c.x + dx, c.y + dy)
+      if (e < best.e) best = { x: c.x + dx, y: c.y + dy, e }
+    }
+  const mid = all.sort((p, r) => p - r)[all.length >> 1]
+  const edge = Math.abs(best.x - cx) >= RX - 1 || Math.abs(best.y - cy) >= RY - 1
+  return edge || best.e > mid * 0.6 ? null : { x: best.x, y: best.y }
+}

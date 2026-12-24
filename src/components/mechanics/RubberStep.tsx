@@ -8,9 +8,9 @@ import { fitRubber, oddCorners, orderCorners, type RubberFit, type XY } from '@/
 import { usePicView } from './usePicView'
 import ZoomNote from './ZoomNote'
 import { lastSpot } from './proof'
-import { findRubber, snapRubber, type Pic } from '@/lib/rubberFind'
+import { findRubber, rubberMove, snapRubber, type Pic } from '@/lib/rubberFind'
 
-export type RubberMark = { corners: XY[]; frame: number; fit: RubberFit | null }
+export type RubberMark = { corners: XY[]; frame: number; fit: RubberFit | null; /** how far the rubber moved from this frame to foot plant, px */ toPlant?: { frame: number; by: XY } }
 
 /** Step 5: the rubber's four corners in the side video. The app finds them; drag any that are off. */
 export default function RubberStep({ clip, ev, video, throws, heightIn, value, onChange }: { clip: Clip; ev: Events; video: HTMLVideoElement; throws: 'R' | 'L'; heightIn: number; value: RubberMark | null; onChange: (r: RubberMark | null) => void }) {
@@ -22,6 +22,8 @@ export default function RubberStep({ clip, ev, video, throws, heightIn, value, o
   const [frame, setFrame] = useState(value?.frame ?? ev.br)
   const full = useRef<HTMLCanvasElement | null>(null)
   const pic = useRef<Pic | null>(null)
+  /** the same view at foot plant: his front foot is measured there, so the rubber has to be too */
+  const plant = useRef<Pic | null>(null)
   const cv = useRef<HTMLCanvasElement | null>(null)
   const svg = useRef<SVGSVGElement | null>(null)
   const drag = useRef<{ k: number; x: number; y: number; at: XY; was: RubberMark } | null>(null)
@@ -48,7 +50,10 @@ export default function RubberStep({ clip, ev, video, throws, heightIn, value, o
     (q: XY[], at: number) => {
       const o = footAndNose(stillClip(clip, at), ev)
       const flip = F[ev.fp].p[s.lead.an].x < F[ev.fp].p[s.back.an].x
-      onChange({ corners: q, frame: at, fit: fitRubber({ corners: q, ...o, heightIn, W, H, flip }) })
+      const fit = fitRubber({ corners: q, ...o, heightIn, W, H, flip })
+      const by = pic.current && plant.current ? rubberMove(pic.current, plant.current, q, slideOf(clip, at, ev.fp)) : null
+      const toPlant = by ? { frame: ev.fp, by } : undefined
+      onChange({ corners: q, frame: at, fit: fit && { ...fit, nudge: nudgeFor(clip, at, ev.fp, toPlant) }, toPlant })
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [clip, ev, heightIn],
@@ -76,7 +81,14 @@ export default function RubberStep({ clip, ev, video, throws, heightIn, value, o
     c.width = W
     c.height = H
     // straight from the video: the kept pictures are smaller
-    paintMoment({ ct: f.ct }, video, clip.way, c, () => off).then(() => {
+    const first = async () => {
+      if (!plant.current && F[ev.fp]) {
+        await paintMoment({ ct: F[ev.fp].ct }, video, clip.way, c, () => off).catch(() => {})
+        if (!off) plant.current = c.getContext('2d', { willReadFrequently: true })?.getImageData(0, 0, W, H) ?? null
+      }
+      if (!off) await paintMoment({ ct: f.ct }, video, clip.way, c, () => off)
+    }
+    first().then(() => {
       if (off) return
       const g = c.getContext('2d', { willReadFrequently: true })
       if (!g) return
@@ -93,7 +105,7 @@ export default function RubberStep({ clip, ev, video, throws, heightIn, value, o
         const start = q ?? [{ x: near.x - w, y: near.y }, { x: near.x + w, y: near.y }, { x: near.x + w, y: near.y + w * 1.6 }, { x: near.x - w, y: near.y + w * 1.6 }]
         setBase(viewOf(q))
         put(start, frame)
-      }
+      } else if (latest.current.frame === frame && latest.current.toPlant?.frame !== ev.fp) put(latest.current.corners, frame) // foot plant was moved since
       draw.current()
     })
     return () => {
@@ -183,6 +195,19 @@ export default function RubberStep({ clip, ev, video, throws, heightIn, value, o
       </div>
     </>
   )
+}
+
+/** How far the background slid from one frame to another, px */
+export const slideOf = (c: Clip, from: number, to: number): XY => {
+  const a = c.frames[from]?.slid
+  const b = c.frames[to]?.slid
+  return a && b ? { x: b.x - a.x, y: b.y - a.y } : { x: 0, y: 0 }
+}
+/** His feet are already moved with the background; this is what's left to move them with the mound */
+export const nudgeFor = (c: Clip, at: number, fp: number, toPlant?: { frame: number; by: XY }): XY | undefined => {
+  if (!toPlant || toPlant.frame !== fp) return undefined
+  const s = slideOf(c, at, fp)
+  return { x: s.x - toPlant.by.x, y: s.y - toPlant.by.y }
 }
 
 /** Is the rubber still where it was last pitch? The finder has to agree, or, if it sees nothing, the old corners must still hold a bright slab. */

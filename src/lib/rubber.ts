@@ -8,7 +8,7 @@
  */
 export type XY = { x: number; y: number }
 export type Phone = { x: number; y: number; z: number; yaw: number; pitch: number; roll: number; f: number }
-export type RubberFit = { phone: Phone; lens: 0.5 | 1; /** worst corner miss, px of a 1920-wide picture */ off: number; /** how badly the corners, his height and a real phone disagree (good marks: under 12) */ cost: number; W: number; H: number; flip: boolean }
+export type RubberFit = { phone: Phone; lens: 0.5 | 1; /** worst corner miss, px of a 1920-wide picture */ off: number; /** how badly the corners, his height and a real phone disagree (good marks: under 12) */ cost: number; /** px to add to his feet at plant: the mound moved this much more than the background (a phone that shifts) */ nudge?: XY; W: number; H: number; flip: boolean }
 
 const IN = 0.0254
 /** back-near, front-near, front-far, back-far (back = 2B side, near = phone side): the order the corners are kept in */
