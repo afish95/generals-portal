@@ -89,20 +89,6 @@ export async function libraryFor(keys: DrillKey[]): Promise<Map<DrillKey, Lib>> 
   return out
 }
 
-/** One way to throw harder. The mph ranges are Coach's rule of thumb, not measured for this player */
-function Gain({ name, how, mph }: { name: string; how: string; mph: string }) {
-  return (
-    <div className="flex items-center gap-3">
-      <div className="flex-1 leading-tight">
-        <div className="text-sm font-extrabold">{name}</div>
-        <div className="text-[11px] font-semibold text-blue-100 mt-0.5">{how}</div>
-      </div>
-      <div className="text-base font-black tabular-nums whitespace-nowrap">
-        {mph} <span className="text-[10px]">mph</span>
-      </div>
-    </div>
-  )
-}
 
 export default function MechReport({
   result,
@@ -239,15 +225,7 @@ export default function MechReport({
               ) : (
                 <div className="text-sm font-extrabold">All measured areas: {mphLoss(total)} mph</div>
               )}
-              {v && fb ? (
-                <>
-                  <div className="mt-1.5 text-[13px] font-semibold text-white leading-snug">What your body could throw today if every mechanic hit the 90 mph average.</div>
-                  <div className="mt-2.5 pt-2.5 border-t border-white/20 space-y-2">
-                    {total > 0 && <Gain name="Fix Your Worst Areas" how="Gets you closer to today’s ceiling" mph={total > 1 ? `+1–${Math.min(3, total).toFixed(1).replace('.0', '')}` : `Up to +${total.toFixed(1)}`} />}
-                    <Gain name="Get Stronger" how="Raises the floor. More force into the ball" mph="+3–6" />
-                  </div>
-                </>
-              ) : null}
+              {v && fb ? <div className="mt-1.5 text-[13px] font-semibold text-white leading-snug">What your body could throw today if every mechanic hit the 90 mph average.</div> : null}
             </div>
           )
         })()}
