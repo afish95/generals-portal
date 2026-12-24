@@ -4,8 +4,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronLeft, Flag, Play, RotateCcw, Save, Undo2 } from 'lucide-react'
 import { CloseX } from '@/components/ui'
 import { buzz } from '@/components/points/PointBurst'
-import { HIT_TARGET_IN, PITCH_TYPES, fmt1, makePitch, missDir, pitchColor, pitchName, summarize } from '@/lib/bullpen'
-import { GAMES, atBats, deliveryFor, type DeliveryMode, type GPitch, type GameResult, type Opts, type Tone } from '@/lib/bullpenGames'
+import { HIT_TARGET_IN, PITCH_TYPES, fmt1, makePitch, missDir, summarize } from '@/lib/bullpen'
+import { GAMES, atBats, deliveryFor, type DeliveryMode, type GPitch, type GameResult, type Opts } from '@/lib/bullpenGames'
 import { HCALLS, HORSE, SPOT_IN, WORDS, hArea, hMitt, hName, horseResult, playHorse, type HCall, type HPitch } from '@/lib/horse'
 import { choices } from '@/lib/ninePocket'
 import { clientKey } from '@/lib/offline'
@@ -16,6 +16,7 @@ import { Pick } from './BullpenGame'
 import BullpenReport from './BullpenReport'
 import GameReport from './GameReport'
 import { MatchBar, MatchCall } from './MatchParts'
+import PitchLine from './PitchLine'
 import { TEAM } from './ScoreBug'
 import ZoneCanvas from './ZoneCanvas'
 
@@ -25,7 +26,6 @@ type Pair<T> = [T, T]
 type MPitch = GPitch & { side: Side; call?: HCall }
 const card = 'bg-white rounded-3xl border border-slate-200/90 shadow-xs p-4'
 const h = 'text-[11px] font-extrabold uppercase tracking-wider text-slate-400'
-const TONE: Record<Tone, string> = { gold: 'bg-[#ffd447] text-[#1a1a1a]', good: 'bg-emerald-600 text-white', ok: 'bg-slate-700 text-white', bad: 'bg-red-600 text-white' }
 const first = (n: string) => n.split(' ')[0]
 /** First names, plus a last initial when both share one */
 const shorten = ([a, b]: Pair<string>): Pair<string> => (first(a) === first(b) ? ([a, b].map((n) => `${first(n)} ${n.split(' ')[1]?.[0] ?? ''}`.trim()) as Pair<string>) : [first(a), first(b)])
@@ -122,11 +122,11 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
       : `${short[st.winner]} wins`
     : hs
       ? hs.match
-        ? `Match it: ${pitchName(type)}, ${hName(theCall, target!)}`
+        ? hName(theCall, target!)
         : target
-          ? `${pitchName(type)}, ${hName(call, target)}`
+          ? hName(call, target)
           : call === 'Zone' ? 'Tap your target' : call === 'Row' ? 'Tap a row' : call === 'Col' ? 'Tap a column' : 'Put the mitt anywhere'
-      : s!.live.call
+      : s!.live.type ? s!.live.call.replace(/^[^·]+· /, '') : s!.live.call
 
   const reset = () => {
     setPicked(null)
@@ -395,32 +395,7 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
         </div>
       )}
 
-      <div className="flex items-center gap-2">
-        <div className="flex-1 min-w-0 flex gap-1.5 overflow-x-auto no-scrollbar">
-          {PITCH_TYPES.filter((c) => !locked || c.code === type).map((c) => (
-            <button key={c.code} type="button" aria-pressed={type === c.code} onClick={() => !locked && setTypes(setAt(types, k, c.code))} className={`shrink-0 h-9 px-3 rounded-xl text-xs font-extrabold border cursor-pointer ${type === c.code ? 'text-white border-transparent' : 'bg-white text-slate-700 border-slate-200'}`} style={type === c.code ? { background: pitchColor(c.code) } : undefined}>
-              {c.name}
-            </button>
-          ))}
-        </div>
-        <input inputMode="decimal" value={velo} onChange={(e) => setVelo(e.target.value.replace(/[^\d.]/g, '').slice(0, 5))} placeholder="Velo" aria-label="Velo (mph)" className="w-[72px] h-9 px-2 rounded-xl border border-slate-300 text-sm font-bold text-center shrink-0" />
-      </div>
-
-      <div role="status" className={`h-10 rounded-xl px-3 flex items-center gap-2 text-sm font-black ${flash && last ? `${TONE[last.tone]} animate-gen-pop` : 'bg-[#0b1c4d] text-white'}`}>
-        {flash && last ? (
-          <span className="flex-1 text-center truncate">{last.text}</span>
-        ) : (
-          <>
-            <span className="flex-1 min-w-0 truncate">{line}</span>
-            {!done && from.delivery && (
-              <span className="shrink-0 px-2 py-0.5 rounded-lg bg-[#ffd447] text-[#1a1a1a] text-xs">
-                {from.delivery}
-                {from.hold ? ` · Hold ${from.hold} s` : ''}
-              </span>
-            )}
-          </>
-        )}
-      </div>
+      <PitchLine type={type} onType={locked || done ? undefined : (v) => setTypes(setAt(types, k, v))} text={line} event={flash ? last : null} from={done ? null : from} velo={velo} onVelo={setVelo} />
 
       <section className="gen-play-zone bg-slate-900 rounded-3xl px-2 pt-2 pb-1.5 transition-shadow" style={done ? undefined : { boxShadow: `0 0 0 3px ${TEAM[k]}` }}>
         <div className="text-center text-[11px] font-extrabold uppercase tracking-wider text-slate-300 h-4 mb-1 truncate px-2">

@@ -14,6 +14,7 @@ import { loadZonePitches } from './BullpenReportSheet'
 import GameReport from './GameReport'
 import { ClimbBar, ClimbCall } from './KeizerClimb'
 import KeizerScene from './KeizerScene'
+import PitchLine from './PitchLine'
 import ZoneCanvas from './ZoneCanvas'
 
 type Past = { id: number; session_date: string; total_pitches: number; avg_miss: number | null; game: GameResult }
@@ -358,33 +359,39 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, top, 
         </div>
       </div>}
 
-      <div className="flex items-center gap-2">
-        <div className="flex-1 min-w-0 flex gap-1.5 overflow-x-auto no-scrollbar">
-          {(live.type ? [live.type] : types).map((c) => (
-            <button key={c} type="button" onClick={() => setType(c)} className={`shrink-0 h-9 px-3 rounded-xl text-xs font-extrabold border cursor-pointer ${type === c ? 'text-white border-transparent' : 'bg-white text-slate-700 border-slate-200'}`} style={type === c ? { background: pitchColor(c) } : undefined}>
-              {pitchName(c)}
-            </button>
-          ))}
-        </div>
-        <input inputMode="decimal" value={velo} onChange={(e) => setVelo(e.target.value.replace(/[^\d.]/g, '').slice(0, 5))} placeholder="Velo" aria-label="Velo (mph)" className="w-[72px] h-9 px-2 rounded-xl border border-slate-300 text-sm font-bold text-center shrink-0" />
-      </div>
+      {live.type || types.length === 1 ? (
+        <PitchLine type={type} text={live.done ? 'Game Over' : live.type ? live.call.replace(/^[^·]+· /, '') : live.call} event={flash ? ev : null} from={live.done ? null : from} velo={velo} onVelo={setVelo} />
+      ) : (
+        <>
+          <div className="flex items-center gap-2">
+            <div className="flex-1 min-w-0 flex gap-1.5 overflow-x-auto no-scrollbar">
+              {types.map((c) => (
+                <button key={c} type="button" onClick={() => setType(c)} className={`shrink-0 h-9 px-3 rounded-xl text-xs font-extrabold border cursor-pointer ${type === c ? 'text-white border-transparent' : 'bg-white text-slate-700 border-slate-200'}`} style={type === c ? { background: pitchColor(c) } : undefined}>
+                  {pitchName(c)}
+                </button>
+              ))}
+            </div>
+            <input inputMode="decimal" value={velo} onChange={(e) => setVelo(e.target.value.replace(/[^\d.]/g, '').slice(0, 5))} placeholder="Velo" aria-label="Velo (mph)" className="w-[72px] h-9 px-2 rounded-xl border border-slate-300 text-sm font-bold text-center shrink-0" />
+          </div>
 
-      {/* one bar, always the same height: what just happened, then what's next */}
-      <div role="status" className={`h-10 rounded-xl px-3 flex items-center gap-2 text-sm font-black ${flash && ev ? `${EV[ev.tone]} animate-gen-pop` : 'bg-[#0b1c4d] text-white'}`}>
-        {flash && ev ? (
-          <span className="flex-1 text-center truncate">{ev.text}</span>
-        ) : (
-          <>
-            <span className="flex-1 min-w-0 truncate">{live.done ? 'Game Over' : live.call}</span>
-            {!live.done && from.delivery && (
-              <span className="shrink-0 px-2 py-0.5 rounded-lg bg-[#ffd447] text-[#1a1a1a] text-xs">
-                {from.delivery}
-                {from.hold ? ` · Hold ${from.hold} s` : ''}
-              </span>
+          {/* one bar, always the same height: what just happened, then what's next */}
+          <div role="status" className={`h-10 rounded-xl px-3 flex items-center gap-2 text-sm font-black ${flash && ev ? `${EV[ev.tone]} animate-gen-pop` : 'bg-[#0b1c4d] text-white'}`}>
+            {flash && ev ? (
+              <span className="flex-1 text-center truncate">{ev.text}</span>
+            ) : (
+              <>
+                <span className="flex-1 min-w-0 truncate">{live.done ? 'Game Over' : live.call}</span>
+                {!live.done && from.delivery && (
+                  <span className="shrink-0 px-2 py-0.5 rounded-lg bg-[#ffd447] text-[#1a1a1a] text-xs">
+                    {from.delivery}
+                    {from.hold ? ` · Hold ${from.hold} s` : ''}
+                  </span>
+                )}
+              </>
             )}
-          </>
-        )}
-      </div>
+          </div>
+        </>
+      )}
 
       <section className="gen-play-zone bg-slate-900 rounded-3xl px-2 pt-2 pb-1.5">
         <div className="text-center text-[11px] font-extrabold uppercase tracking-wider text-slate-300 h-4 mb-1 truncate px-2">

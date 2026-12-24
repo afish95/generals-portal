@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Flag, Play, RotateCcw, Save, Undo2 } from 'lucide-react'
 import { CloseX } from '@/components/ui'
 import { buzz } from '@/components/points/PointBurst'
-import { HIT_TARGET_IN, PITCH_TYPES, fmt1, makePitch, pitchColor, summarize } from '@/lib/bullpen'
+import { HIT_TARGET_IN, fmt1, makePitch, summarize } from '@/lib/bullpen'
 import { deliveryFor, type DeliveryMode, type GPitch, type GameResult } from '@/lib/bullpenGames'
 import { CALLS, INNINGS, NINE, TEAM_LIMITS, callArea, choices, callName, mittFor, nineResult, playNine, type Call, type NPitch, type NState } from '@/lib/ninePocket'
 import { clientKey } from '@/lib/offline'
@@ -14,6 +14,7 @@ import { Pick } from './BullpenGame'
 import BullpenReport from './BullpenReport'
 import { loadZonePitches } from './BullpenReportSheet'
 import GameReport from './GameReport'
+import PitchLine from './PitchLine'
 import PlayFx from './PlayFx'
 import ScoreBug, { TEAM, type Bug } from './ScoreBug'
 import ZoneCanvas from './ZoneCanvas'
@@ -23,7 +24,6 @@ type Mate = { id: string; full_name: string }
 type Past = { id: number; session_date: string; total_pitches: number; avg_miss: number | null; game: GameResult }
 const card = 'bg-white rounded-3xl border border-slate-200/90 shadow-xs p-4'
 const h = 'text-[11px] font-extrabold uppercase tracking-wider text-slate-400'
-const TONE = { gold: 'bg-[#ffd447] text-[#1a1a1a]', good: 'bg-emerald-600 text-white', bad: 'bg-red-600 text-white' }
 const first = (n: string) => n.split(' ')[0]
 /** First names, plus a last initial when both share one */
 const shorten = ([a, b]: [string, string]): [string, string] => (first(a) === first(b) ? [a, b].map((n) => `${first(n)} ${n.split(' ')[1]?.[0] ?? ''}`.trim()) as [string, string] : [first(a), first(b)])
@@ -341,32 +341,15 @@ export default function NinePocket({ scriptId, playerId, workoutId, onSaved, onD
         ))}
       </div>
 
-      <div className="flex items-center gap-2">
-        <div className="flex-1 min-w-0 flex gap-1.5 overflow-x-auto no-scrollbar">
-          {PITCH_TYPES.map((c) => (
-            <button key={c.code} type="button" aria-pressed={type[k] === c.code} onClick={() => setType(k === 0 ? [c.code, type[1]] : [type[0], c.code])} className={`shrink-0 h-9 px-3 rounded-xl text-xs font-extrabold border cursor-pointer ${type[k] === c.code ? 'text-white border-transparent' : 'bg-white text-slate-700 border-slate-200'}`} style={type[k] === c.code ? { background: pitchColor(c.code) } : undefined}>
-              {c.name}
-            </button>
-          ))}
-        </div>
-        <input inputMode="decimal" value={velo} onChange={(e) => setVelo(e.target.value.replace(/[^\d.]/g, '').slice(0, 5))} placeholder="Velo" aria-label="Velo (mph)" className="w-[72px] h-9 px-2 rounded-xl border border-slate-300 text-sm font-bold text-center shrink-0" />
-      </div>
-
-      <div role="status" className={`h-9 rounded-xl px-3 flex items-center gap-2 text-sm font-black ${flash && s.last ? `${TONE[s.last.tone]} animate-gen-pop` : 'bg-[#0b1c4d] text-white'}`}>
-        {flash && s.last ? (
-          <span className="flex-1 text-center truncate">{s.last.flip && !s.done && s.last.tone === 'bad' ? `${s.last.text} ${short[k]} is up` : s.last.text}</span>
-        ) : (
-          <>
-            <span className="flex-1 min-w-0 truncate">{s.done ? score(s, short) : landed ? 'Save it' : target ? callName(call, target) : call === '1B' ? 'Tap your target' : call === 'Row' ? 'Tap a row' : call === 'Col' ? 'Tap a column' : 'Tap your pocket'}</span>
-            {!s.done && from.delivery && (
-              <span className="shrink-0 px-2 py-0.5 rounded-lg bg-[#ffd447] text-[#1a1a1a] text-xs">
-                {from.delivery}
-                {from.hold ? ` · Hold ${from.hold} s` : ''}
-              </span>
-            )}
-          </>
-        )}
-      </div>
+      <PitchLine
+        type={type[k]}
+        onType={s.done ? undefined : (v) => setType(k === 0 ? [v, type[1]] : [type[0], v])}
+        text={s.done ? score(s, short) : landed ? 'Save it' : target ? callName(call, target) : call === '1B' ? 'Tap your target' : call === 'Row' ? 'Tap a row' : call === 'Col' ? 'Tap a column' : 'Tap your pocket'}
+        event={flash && s.last ? { tone: s.last.tone, text: s.last.flip && !s.done && s.last.tone === 'bad' ? `${s.last.text} ${short[k]} is up` : s.last.text } : null}
+        from={s.done ? null : from}
+        velo={velo}
+        onVelo={setVelo}
+      />
 
       <section className="gen-play-zone bg-slate-900 rounded-3xl px-2 pt-2 pb-1.5">
         <ZoneCanvas

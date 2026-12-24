@@ -16,8 +16,8 @@ export const HORSE = { title: 'HORSE', pick: { label: 'Pitches Each', options: [
 export const WORDS = ['PIG', 'HORSE']
 export const HCALLS: { call: HCall; name: string; how: string }[] = [
   { call: 'Zone', name: 'Zone', how: 'Any Strike' },
-  { call: 'Row', name: 'Row', how: 'High, Mid, Low' },
-  { call: 'Col', name: 'Column', how: 'Side or Middle' },
+  { call: 'Row', name: 'Row', how: 'Pick One' },
+  { call: 'Col', name: 'Column', how: 'Pick One' },
   { call: 'Spot', name: 'Spot', how: `Within ${SPOT_IN}″` },
 ]
 const NINE: Record<Exclude<HCall, 'Spot'>, Call> = { Zone: '1B', Row: 'Row', Col: 'Col' }
