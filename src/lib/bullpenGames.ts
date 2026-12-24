@@ -6,7 +6,7 @@ import { NINE } from './ninePocket'
 import { BALL_R, ZONE_HALF_H, ZONE_HALF_W, byType, fmt1, missDir, pitchCode, pitchName, summarize, type ZPitch } from './bullpen'
 
 export type SoloKey = 'shrink' | 'corners' | 'race2k' | 'putaway' | 'golf' | 'pressure' | 'keizer'
-export type GameKey = SoloKey | 'ninepocket'
+export type GameKey = SoloKey | 'ninepocket' | 'horse'
 export type GPitch = ZPitch & { at_bat?: number | null; delivery?: 'Windup' | 'Stretch' | null; hold_s?: number | null }
 export type Opts = { n: number; hand: 'R' | 'L'; seed: number; /** Race to 2K: what a lost batter costs */ penalty?: string | null; /** Keizer Pen: fastball, 2nd pitch, 3rd pitch */ types?: string[] }
 type XY = { x: number; y: number }
@@ -39,7 +39,7 @@ export type Live = {
 /** rank: the best finish still open to him (or the one he got), an index into KEIZER_ENDS. left: pitches before he drops a place */
 export type Climb = { level: number; cleared: number; hits: number; need: number; used: number; rank: number; left: number; done: boolean; champ: boolean }
 /** Saved with the session (bullpen_sessions.game), so a report never has to replay old rules */
-export type GameResult = { key: GameKey; big: string; label: string; value: number; won: boolean | null; goal: string; board: boolean; lines: [string, string][]; next: string; card?: { l: string; v: string; t: Tone }[]; tasks?: number }
+export type GameResult = { key: GameKey; big: string; label: string; value: number; won: boolean | null; goal: string; board: boolean; lines: [string, string][]; next: string; card?: { l: string; v: string; t: Tone }[]; tasks?: number; /** played against somebody */ vs?: boolean }
 
 export type Game = {
   key: SoloKey
@@ -464,7 +464,7 @@ export const GAMES: Record<SoloKey, Game> = {
 
 /** What the tool lists need to know about any game */
 export const gameInfo = (k: GameKey): Pick<Game, 'better' | 'show'> & { pick: { label: string; start: number } } =>
-  k === 'ninepocket' ? { better: 'high', show: (v) => `${v} ${v === 1 ? 'run' : 'runs'}`, pick: NINE.pick } : GAMES[k]
+  k === 'horse' ? { better: 'low', show: (v) => `${v} letters`, pick: { label: 'Pitches Each', start: 30 } } : k === 'ninepocket' ? { better: 'high', show: (v) => `${v} ${v === 1 ? 'run' : 'runs'}`, pick: NINE.pick } : GAMES[k]
 
 /** One thing to work on: the game's own read first, then the pitch that missed most, then where he misses. */
 export function workOn(g: Game, ps: GPitch[], o: Opts): string {

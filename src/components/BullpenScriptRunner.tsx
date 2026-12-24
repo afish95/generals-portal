@@ -6,8 +6,11 @@ import { clientKey } from '@/lib/offline'
 import { localDate } from '@/lib/training'
 import IntendedZonesBullpen, { INTENDED_ZONES_SCRIPT_ID } from '@/components/bullpen/IntendedZonesBullpen'
 import BullpenGame from '@/components/bullpen/BullpenGame'
+import ModeSelect, { ModeSwitch } from '@/components/bullpen/ModeSelect'
 import NinePocket from '@/components/bullpen/NinePocket'
-import type { GameKey } from '@/lib/bullpenGames'
+import TwoPlayerGame from '@/components/bullpen/TwoPlayerGame'
+import { GAMES, type GameKey } from '@/lib/bullpenGames'
+import { isVersus } from '@/lib/versus'
 import { Target, CheckCircle2, RotateCcw, Save, Play, ChevronRight, Award } from 'lucide-react'
 
 type ScriptStep = {
@@ -114,6 +117,7 @@ export default function BullpenScriptRunner(props: {
 function GameOrScript(props: { playerId: string; startScriptId?: number; workoutId?: number; onSaved?: (sessionId: number, stay?: boolean) => void; onDone?: () => void }) {
   const [game, setGame] = useState<GameKey | null | undefined>(props.startScriptId ? undefined : null)
   const id = props.startScriptId
+  const [players, setPlayers] = useState<1 | 2 | null>(null)
   useEffect(() => {
     if (!id) return
     let off = false
@@ -128,8 +132,15 @@ function GameOrScript(props: { playerId: string; startScriptId?: number; workout
     }
   }, [id])
   if (game === undefined) return <div className="h-64 rounded-3xl bg-white/60 animate-pulse" />
-  if (game === 'ninepocket' && id) return <NinePocket scriptId={id} playerId={props.playerId} workoutId={props.workoutId} onSaved={(sid) => props.onSaved?.(sid, true)} onDone={props.onDone} />
-  if (game && game !== 'ninepocket' && id) return <BullpenGame game={game} scriptId={id} playerId={props.playerId} workoutId={props.workoutId} onSaved={(sid) => props.onSaved?.(sid, true)} onDone={props.onDone} />
+  if (game && id) {
+    const shared = { scriptId: id, playerId: props.playerId, workoutId: props.workoutId, onSaved: (sid: number) => props.onSaved?.(sid, true), onDone: props.onDone }
+    if (game === 'ninepocket') return <NinePocket {...shared} />
+    if (game === 'horse') return <TwoPlayerGame game="horse" {...shared} />
+    if (!isVersus(game)) return <BullpenGame game={game} {...shared} />
+    if (!players) return <ModeSelect game={game} title={GAMES[game].title.split(' (')[0]} onPick={setPlayers} />
+    const top = <ModeSwitch value={players} onPick={setPlayers} />
+    return players === 2 ? <TwoPlayerGame game={game} top={top} {...shared} /> : <BullpenGame game={game} top={top} {...shared} />
+  }
   return <ScriptRunner {...props} />
 }
 
