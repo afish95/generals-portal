@@ -15,12 +15,12 @@ export type Opens =
   | { kind: 'stat'; exerciseId: number; day: string }
   | { kind: 'combine'; rows: [string, string][] }
   | { kind: 'link'; href: string }
-export type LogRow = { key: string; athlete: string; day: string; at: string; title: string; line: string; pr?: boolean; /** change from his last time, for tracked stats */ delta?: number | null; lower?: boolean; digits?: number; opens?: Opens }
+export type LogRow = { key: string; athlete: string; day: string; at: string; title: string; line: string; pr?: boolean; /** change from his last time, for tracked stats */ delta?: number | null; lower?: boolean; digits?: number; opens?: Opens; /** training tool: 'mech', or the bullpen script's id */ tool?: string }
 export type LogKind = 'stat' | 'pen' | 'mech' | 'combine' | 'rapsodo'
 
 type Ex = { id: number; name: string; tracking: string; unit: string | null }
 export type SetLog = { id: number; athlete_id: string; exercise_id: number; value: number | null; reps: number | null; weight: number | null; attempts: number | null; logged_at: string }
-type Pen = { id: number; player_id: string; session_title: string | null; session_date: string; created_at: string; total_pitches: number; strikes_count: number; intended_hits_count: number; batters_faced: number | null; aheads_count: number | null; bullpen_score: number | null }
+type Pen = { id: number; player_id: string; script_id: number | null; session_title: string | null; session_date: string; created_at: string; total_pitches: number; strikes_count: number; intended_hits_count: number; batters_faced: number | null; aheads_count: number | null; bullpen_score: number | null }
 type Mech = { id: number; athlete_id: string; created_at: string } & Pick<MechResult, 'metrics' | 'extras'>
 type Comb = { athlete_id: string; test: string; tested_on: string; value: number | null }
 type Rap = { session_date: string; velo: number | null; pitch_type: string | null }
@@ -43,7 +43,7 @@ export const bestMark = (tracking: string, sets: SetLog[]) => {
 export const markUnit = (tracking: string, unit: string | null) => (tracking === 'accuracy' ? '%' : tracking === 'weight' ? ' lb' : unit ? ` ${unit}` : '')
 
 /** One player's logs (athleteId), or the whole team's since a day. Players only ever get their own rows (database rules). */
-export async function loadLogs({ athleteId, since, only }: { athleteId?: string; since?: string; only?: LogKind[] }): Promise<LogRow[]> {
+export async function loadLogs({ athleteId, since, only, all = false }: { athleteId?: string; since?: string; only?: LogKind[]; /** every row, not just the latest */ all?: boolean }): Promise<LogRow[]> {
   const sb = createClient()
   const want = (k: LogKind) => !only || only.includes(k)
   const none = Promise.resolve({ data: [] as unknown })
@@ -53,12 +53,12 @@ export async function loadLogs({ athleteId, since, only }: { athleteId?: string;
     return since ? q.gte('logged_at', since) : q
   }
   const pens = () => {
-    let q = sb.from('bullpen_sessions').select('id, player_id, session_title, session_date, created_at, total_pitches, strikes_count, intended_hits_count, batters_faced, aheads_count, bullpen_score').order('created_at', { ascending: false }).limit(athleteId ? 60 : 100)
+    let q = sb.from('bullpen_sessions').select('id, player_id, script_id, session_title, session_date, created_at, total_pitches, strikes_count, intended_hits_count, batters_faced, aheads_count, bullpen_score').order('created_at', { ascending: false }).limit(all ? 1000 : athleteId ? 60 : 100)
     if (athleteId) q = q.eq('player_id', athleteId)
     return since ? q.gte('created_at', since) : q
   }
   const mechs = () => {
-    let q = sb.from('mechanics_checks').select('id, athlete_id, created_at, metrics, extras').gte('created_at', since && since > MECH_SINCE ? since : MECH_SINCE).order('created_at', { ascending: false }).limit(athleteId ? 60 : 150)
+    let q = sb.from('mechanics_checks').select('id, athlete_id, created_at, metrics, extras').gte('created_at', since && since > MECH_SINCE ? since : MECH_SINCE).order('created_at', { ascending: false }).limit(all ? 1000 : athleteId ? 60 : 150)
     if (athleteId) q = q.eq('athlete_id', athleteId)
     return q
   }
@@ -129,6 +129,7 @@ export async function loadLogs({ athleteId, since, only }: { athleteId?: string;
         ? `${s.total_pitches}P · ${pct(s.aheads_count ?? 0, s.batters_faced)}% Ahead`
         : `${s.total_pitches}P · ${pct(s.strikes_count, s.total_pitches)}% K · ${pct(s.intended_hits_count, s.total_pitches)}% Zone${s.bullpen_score != null ? ` · Score ${Number(s.bullpen_score) > 0 ? '+' : ''}${round1(Number(s.bullpen_score))}` : ''}`,
       opens: { kind: 'pen', id: s.id },
+      tool: s.script_id != null ? String(s.script_id) : undefined,
     })
 
   // A Mechanics Check is usually 3 pitches: one row a day, opening the newest (the report has a button for each pitch)
@@ -145,6 +146,7 @@ export async function loadLogs({ athleteId, since, only }: { athleteId?: string;
       title: 'Mechanics Check',
       line: [g.length > 1 ? `${g.length} pitches` : null, velo ? `${round1(velo)} mph` : null, needsRefilm(res) ? 'Re-Film' : f.fix ? `${f.fix.title} −${mphShort(f.mph)}` : 'On Track'].filter(Boolean).join(' · '),
       opens: { kind: 'mech', id: x.id },
+      tool: 'mech',
     })
   }
 

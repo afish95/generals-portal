@@ -1,18 +1,23 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
-import { BellRing, Check, ChevronDown, ChevronRight, Trash2, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { BellRing, CalendarPlus, ChevronDown, ChevronRight, Play, Target, Trash2, Users, X } from 'lucide-react'
 import BullpenReportSheet from '@/components/bullpen/BullpenReportSheet'
-import { createClient } from '@/lib/supabase'
-import { localDate } from '@/lib/training'
-import { notifyPlayers } from '@/lib/notify'
-import TrainingTools from '@/components/training/TrainingTools'
+import MechanicsCheck from '@/components/mechanics/MechanicsCheck'
+import MechViewer from '@/components/mechanics/MechViewer'
+import LogOpener from '@/components/training/LogOpener'
+import MechCard from '@/components/training/MechCard'
 import ToolRunnerSheet from '@/components/training/ToolRunnerSheet'
-import { useCohorts } from './useCohorts'
+import { CloseX } from '@/components/ui'
+import { loadLogs, type LogRow } from '@/lib/logFeed'
+import { notifyPlayers } from '@/lib/notify'
 import { useNotifyDefault } from '@/lib/notifyDefaults'
-import { fmtScore, scoreColor } from '@/lib/bullpen'
+import { createClient } from '@/lib/supabase'
+import { localDate, prettyDate, timeAgo } from '@/lib/training'
+import { usePageLock } from '@/lib/usePageLock'
+import { useCohorts, type CPlayer } from './useCohorts'
 
-type Sched = { workout_id: number; workout_date: string; script_id: number; title: string; notes: string | null; done: boolean }
 type Pen = { total_pitches: number; strikes_count: number; intended_hits_count: number; batters_faced: number | null; aheads_count: number | null }
 type ToolPlayer = Pen & { athlete_id: string; full_name: string; session_id: number | null }
 const pct = (n: number, d: number | null | undefined) => (d ? Math.round((100 * n) / d) : 0)
@@ -26,137 +31,264 @@ const addDays = (d: string, n: number) => {
   return localDate(x)
 }
 
-/** Stats → Training → Tools (coaches): run any training tool live for a player, or schedule it on a day for them to do on their own */
+/** What was tapped, waiting on who it's for */
+type Ask = { do: 'run' | 'schedule' | 'check' | 'reports'; script?: Script }
+
+/** Stats → Training → Training Tools (coaches): every tool first, then who it's for. What's scheduled and the full log sit below. */
 export default function CoachTools({ initialPlayer = '' }: { initialPlayer?: string }) {
-  const [mode, setMode] = useState<'player' | 'group'>('player')
-  return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 p-1 rounded-2xl bg-white border border-slate-200 shadow-xs">
-        {(['player', 'group'] as const).map((m) => (
-          <button key={m} type="button" onClick={() => setMode(m)} className={`py-2 rounded-xl text-xs font-extrabold cursor-pointer ${mode === m ? 'bg-[#1746b8] text-white' : 'text-slate-500'}`}>
-            {m === 'player' ? 'Player' : 'Group'}
-          </button>
-        ))}
-      </div>
-      {mode === 'player' ? <PlayerTools initial={initialPlayer} /> : <GroupTools />}
-    </div>
-  )
-}
-
-function PlayerTools({ initial = '' }: { initial?: string }) {
   const { players } = useCohorts()
-  const [pid, setPid] = useState(initial)
-  const [running, setRunning] = useState<{ scriptId: number; title: string } | null>(null)
-  const [assigning, setAssigning] = useState<{ scriptId: number; title: string } | null>(null)
+  const [scripts, setScripts] = useState<Script[] | null>(null)
+  const [groups, setGroups] = useState<Grp[]>([])
+  const [logs, setLogs] = useState<LogRow[] | null>(null)
+  const [names, setNames] = useState<Map<string, string>>(new Map())
   const [key, setKey] = useState(0)
-  const [sched, setSched] = useState<Sched[] | null>(null)
-  const player = players.find((p) => p.id === pid)
-  const first = player?.full_name.split(' ')[0] ?? ''
-  // pitchers and two-ways first
-  const sorted = [...players].sort((a, b) => Number(!['pitcher', 'two_way'].includes(a.position_group ?? '')) - Number(!['pitcher', 'two_way'].includes(b.position_group ?? '')) || a.full_name.localeCompare(b.full_name))
+  const [ask, setAsk] = useState<Ask | null>(null)
+  /** From a Player Card link: every tool here is for him until it's cleared */
+  const [forId, setForId] = useState(initialPlayer)
+  const [go, setGo] = useState<{ ask: Ask; player?: CPlayer } | null>(null)
+  const refresh = () => setKey((k) => k + 1)
 
-  const [pens, setPens] = useState<Map<string, Pen & { id: number }>>(new Map())
-  const [report, setReport] = useState<number | null>(null)
-  const load = useCallback(() => {
-    if (!pid) return setSched(null)
+  useEffect(() => {
     const sb = createClient()
+    let off = false
     Promise.all([
-      sb.rpc('player_scheduled_tools', { p_athlete: pid }),
-      sb.from('bullpen_sessions').select('id, script_id, session_date, total_pitches, strikes_count, intended_hits_count, batters_faced, aheads_count').eq('player_id', pid).gte('session_date', addDays(localDate(), -15)).order('created_at', { ascending: false }),
-    ]).then(([r, b]) => {
-      const m = new Map<string, Pen & { id: number }>()
-      for (const x of (b.data as (Pen & { id: number; script_id: number; session_date: string })[]) || []) if (!m.has(`${x.script_id}:${x.session_date}`)) m.set(`${x.script_id}:${x.session_date}`, x)
-      setPens(m)
-      setSched((r.data as Sched[]) || [])
+      sb.from('bullpen_scripts').select('id, title, category, pitch_count, description').eq('is_active', true).order('sort_order'),
+      sb.from('team_groups').select('id, name, category, sort_order').in('category', GROUP_CATS).order('sort_order'),
+      sb.from('group_members').select('group_id, athlete_id'),
+      sb.from('profiles').select('id, full_name, is_active, role'),
+    ]).then(([sc, g, m, p]) => {
+      if (off) return
+      const all = (p.data as { id: string; full_name: string; is_active: boolean; role: string }[]) || []
+      const active = new Set(all.filter((x) => x.role === 'player' && x.is_active).map((x) => x.id))
+      const mem = ((m.data as { group_id: number; athlete_id: string }[]) || []).filter((x) => active.has(x.athlete_id))
+      setNames(new Map(all.map((x) => [x.id, x.full_name])))
+      setGroups(
+        ((g.data as { id: number; name: string; category: string }[]) || [])
+          .map((x) => {
+            const ids = mem.filter((y) => y.group_id === x.id).map((y) => y.athlete_id)
+            return { ...x, ids, n: ids.length }
+          })
+          .filter((x) => x.n > 0)
+      )
+      setScripts((sc.data as Script[]) || [])
     })
-  }, [pid])
-  useEffect(load, [load, key])
+    return () => {
+      off = true
+    }
+  }, [])
+  useEffect(() => {
+    let off = false
+    loadLogs({ only: ['pen', 'mech'], all: true }).then((r) => !off && setLogs(r))
+    return () => {
+      off = true
+    }
+  }, [key])
 
-  const remove = async (id: number) => {
-    await createClient().from('workouts').delete().eq('id', id)
-    setKey((k) => k + 1)
+  const him = players.find((p) => p.id === forId)
+  const start = (a: Ask) => (him ? setGo({ ask: a, player: him }) : setAsk(a))
+  const used = (tool: string) => {
+    const mine = (logs || []).filter((r) => r.tool === tool && names.has(r.athlete) && (!him || r.athlete === him.id))
+    return !logs ? ' ' : mine.length ? `${mine.length} session${mine.length === 1 ? '' : 's'} · last ${timeAgo(mine[0].at)}` : 'Not used yet'
   }
-  const today = localDate()
-  const upcoming = (sched || []).filter((s) => s.workout_date >= today)
-  const recent = (sched || []).filter((s) => s.workout_date < today).reverse()
+  const done = () => setGo(null)
 
   return (
     <div className="space-y-3">
-      <section className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs">
-        <label htmlFor="tools-player" className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Player</label>
-        <select id="tools-player" value={pid} onChange={(e) => setPid(e.target.value)} className="mt-1.5 w-full h-11 px-3 rounded-xl border border-slate-300 text-sm font-bold bg-white">
-          <option value="">Choose a player…</option>
-          {sorted.map((p) => (
-            <option key={p.id} value={p.id}>{p.full_name}</option>
-          ))}
-        </select>
-        {!pid && <p className="text-xs text-slate-500 mt-1.5">Live sessions save to the player’s profile. Scheduled tools show in their Day Plan and check off when they finish.</p>}
+      {him && (
+        <div className="flex items-center gap-2 rounded-2xl bg-blue-50 border border-blue-100 pl-4 pr-2 py-2">
+          <div className="flex-1 text-sm font-extrabold text-[#113694]">For {him.full_name}</div>
+          <CloseX onClick={() => setForId('')} label="Show everyone" />
+        </div>
+      )}
+      <section className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs space-y-2.5">
+        <MechCard line={used('mech')} reports="Reports" onStart={() => start({ do: 'check' })} onReports={() => start({ do: 'reports' })} />
+        {scripts === null ? (
+          <div className="h-40 rounded-2xl bg-slate-50 animate-pulse" />
+        ) : (
+          <ul className="space-y-2.5">
+            {scripts.map((t) => (
+              <li key={t.id} className="rounded-2xl border border-amber-200 bg-amber-50/40 p-3.5">
+                <div className="flex items-start gap-3">
+                  <span className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                    <Target className="w-4 h-4" />
+                  </span>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-700">
+                      {t.category} · {t.pitch_count} pitches
+                    </div>
+                    <div className="text-sm font-extrabold text-slate-900">{t.title}</div>
+                    <div className="text-[11px] font-semibold text-slate-500 mt-0.5">{used(String(t.id))}</div>
+                  </div>
+                </div>
+                <div className="flex gap-2 mt-3">
+                  <button type="button" onClick={() => start({ do: 'run', script: t })} className="flex-1 h-10 rounded-xl bg-[#1746b8] text-white text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer">
+                    <Play className="w-3.5 h-3.5" /> Start Live
+                  </button>
+                  <button type="button" onClick={() => start({ do: 'schedule', script: t })} className="flex-1 h-10 rounded-xl bg-white border border-slate-300 text-slate-700 text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer">
+                    <CalendarPlus className="w-3.5 h-3.5" /> Schedule
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
-      {!pid && <TeamRecentSessions onPlayer={setPid} />}
+      <ScheduledTools key={`s${key}`} />
+      <ToolLog rows={logs && logs.filter((r) => names.has(r.athlete) && (!him || r.athlete === him.id))} scripts={scripts || []} names={names} />
 
-      {pid && (
-        <section className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs space-y-2">
-          <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Scheduled for {first}</div>
-          {sched === null ? (
-            <div className="h-10 rounded-xl bg-slate-50 animate-pulse" />
-          ) : upcoming.length === 0 && recent.length === 0 ? (
-            <p className="text-xs text-slate-500">Nothing scheduled. Tap Schedule on a tool below.</p>
-          ) : (
-            <ul className="divide-y divide-slate-100">
-              {[...upcoming, ...recent].map((s) => {
-                const pen = s.done ? pens.get(`${s.script_id}:${s.workout_date}`) : undefined
-                return (
-                <li key={s.workout_id} className="py-2 flex items-center gap-2.5">
-                  <div className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${s.done ? 'bg-emerald-100 text-emerald-700' : s.workout_date < today ? 'bg-red-50 text-red-500' : 'bg-amber-100 text-amber-700'}`}>
-                    {s.done ? <Check className="w-4 h-4" /> : s.workout_date < today ? <X className="w-4 h-4" /> : <span className="text-[10px] font-black">{new Date(`${s.workout_date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short' })}</span>}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm font-extrabold text-slate-900 truncate">{s.title}</div>
-                    <div className="text-[11px] font-semibold text-slate-500 truncate">
-                      {pretty(s.workout_date)} · {pen ? penLine(pen) : s.done ? 'Done' : s.workout_date < today ? 'Missed' : s.workout_date === today ? 'Today' : 'Scheduled'}
-                      {s.notes ? ` · ${s.notes}` : ''}
-                    </div>
-                  </div>
-                  {pen && (
-                    <button type="button" onClick={() => setReport(pen.id)} className="cursor-pointer shrink-0 px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-extrabold flex items-center gap-0.5">
-                      Report <ChevronRight className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                  {!s.done && s.workout_date >= today && (
-                    <button type="button" onClick={() => remove(s.workout_id)} aria-label="Remove" className="gen-hit w-8 h-8 rounded-lg text-slate-400 hover:text-red-600 flex items-center justify-center cursor-pointer">
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  )}
-                </li>
-                )
-              })}
-            </ul>
-          )}
-        </section>
+      {ask && (
+        <PickPlayer
+          title={ask.script?.title ?? 'Mechanics Check'}
+          players={players}
+          last={(id) => (logs || []).find((r) => r.athlete === id && r.tool === (ask.script ? String(ask.script.id) : 'mech'))?.at}
+          onlyUsed={ask.do === 'reports'}
+          onGroup={ask.do === 'schedule' ? () => (setGo({ ask }), setAsk(null)) : undefined}
+          onPick={(player) => (setGo({ ask, player }), setAsk(null))}
+          onClose={() => setAsk(null)}
+        />
       )}
-
-      {pid && <TeamRecentSessions key={`rs${pid}${key}`} playerId={pid} />}
-      {pid && <TrainingTools key={pid} athleteId={pid} coach refreshKey={key} onStart={(scriptId, title) => setRunning({ scriptId, title: `${title} · ${player?.full_name ?? ''}` })} onAssign={(scriptId, title) => setAssigning({ scriptId, title })} />}
-
-      {report != null && <BullpenReportSheet sessionId={report} onClose={() => setReport(null)} />}
-      {running && pid && <ToolRunnerSheet playerId={pid} scriptId={running.scriptId} title={running.title} onClose={() => setRunning(null)} onSaved={() => setKey((k) => k + 1)} />}
-      {assigning && player && (
+      {go?.player && go.ask.do === 'check' && <MechanicsCheck athleteId={go.player.id} athleteName={go.player.full_name} onClose={done} onSaved={refresh} />}
+      {go?.player && go.ask.do === 'reports' && <MechViewer athleteId={go.player.id} athleteName={go.player.full_name} onClose={done} />}
+      {go?.player && go.ask.do === 'run' && go.ask.script && <ToolRunnerSheet playerId={go.player.id} scriptId={go.ask.script.id} title={`${go.ask.script.title} · ${go.player.full_name}`} onClose={done} onSaved={refresh} />}
+      {go?.ask.do === 'schedule' && go.ask.script && (
         <AssignSheet
-          name={player.full_name}
-          title={assigning.title}
-          onClose={() => setAssigning(null)}
-          onSave={async (date, notes, notify) => {
-            const { error } = await createClient().rpc('assign_training_tool', { p_athlete: player.id, p_script: assigning.scriptId, p_date: date, p_notes: notes || null })
+          name={go.player?.full_name ?? ''}
+          title={go.ask.script.title}
+          groups={go.player ? undefined : groups}
+          onClose={done}
+          onSave={async (date, notes, notify, groupIds) => {
+            const s = go.ask.script!
+            const sb = createClient()
+            const { error } = go.player
+              ? await sb.rpc('assign_training_tool', { p_athlete: go.player.id, p_script: s.id, p_date: date, p_notes: notes || null })
+              : await sb.rpc('assign_training_tool_groups', { p_groups: groupIds, p_script: s.id, p_date: date, p_notes: notes || null })
             if (error) return error.message
-            if (notify) await notifyPlayers({ title: assigning.title, body: `${pretty(date)}${notes ? ` · ${notes}` : ''}`, url: '/training', recipientIds: [player.id], kind: 'workout' }).catch(() => null)
-            setAssigning(null)
-            setKey((k) => k + 1)
+            if (notify) {
+              const ids = go.player ? [go.player.id] : [...new Set(groups.filter((g) => groupIds.includes(g.id)).flatMap((g) => g.ids))]
+              await notifyPlayers({ title: s.title, body: `${pretty(date)}${notes ? ` · ${notes}` : ''}`, url: '/training', recipientIds: ids, kind: 'workout' }).catch(() => null)
+            }
+            done()
+            refresh()
             return null
           }}
         />
       )}
     </div>
+  )
+}
+
+/** After a tool is tapped: who it's for. Pitchers first. */
+function PickPlayer({ title, players, last, onlyUsed, onGroup, onPick, onClose }: { title: string; players: CPlayer[]; last: (id: string) => string | undefined; /** Reports: only players who have one */ onlyUsed?: boolean; onGroup?: () => void; onPick: (p: CPlayer) => void; onClose: () => void }) {
+  const page = useRef<HTMLDivElement>(null)
+  usePageLock(page, { hideApp: false })
+  const [q, setQ] = useState('')
+  const pitches = (p: CPlayer) => ['pitcher', 'two_way'].includes(p.position_group ?? '')
+  // Test Player is only visible to Coach Fisher: last, out of the way
+  const test = (p: CPlayer) => p.full_name === 'Test Player'
+  const list = players
+    .filter((p) => p.full_name.toLowerCase().includes(q.trim().toLowerCase()) && (!onlyUsed || last(p.id)))
+    .sort((a, b) => Number(test(a)) - Number(test(b)) || Number(!pitches(a)) - Number(!pitches(b)) || a.full_name.localeCompare(b.full_name))
+  return createPortal(
+    <div ref={page} className="gen-page gen-dim-in fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label={`Pick a player for ${title}`} onClick={(e) => e.stopPropagation()} className="gen-wipe-up w-full max-w-md h-[85dvh] bg-white text-slate-900 rounded-t-3xl sm:rounded-3xl flex flex-col">
+        <div className="p-5 pb-3 space-y-3">
+          <div className="flex items-start gap-2">
+            <div className="flex-1 min-w-0">
+              <h2 className="text-lg font-black leading-tight">Pick a Player</h2>
+              <p className="text-xs font-semibold text-slate-600 mt-0.5">{title}</p>
+            </div>
+            <CloseX onClick={onClose} />
+          </div>
+          {onGroup && (
+            <button type="button" onClick={onGroup} className="w-full h-11 rounded-2xl bg-blue-50 border border-blue-100 text-[#1746b8] text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer">
+              <Users className="w-4 h-4" /> Schedule for a Group
+            </button>
+          )}
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" aria-label="Search players" className="w-full h-11 px-3.5 rounded-xl border border-slate-300 text-base gen-field" />
+        </div>
+        <ul className="flex-1 overflow-y-auto overscroll-contain px-5 pb-[calc(env(safe-area-inset-bottom)+20px)] divide-y divide-slate-100">
+          {list.map((p) => {
+            const at = last(p.id)
+            return (
+              <li key={p.id}>
+                <button type="button" onClick={() => onPick(p)} className="w-full min-h-12 py-2 flex items-center gap-3 text-left cursor-pointer">
+                  <span className="flex-1 min-w-0 truncate text-sm font-extrabold">
+                    {p.full_name}
+                    {p.grad_year && <span className="ml-1.5 text-xs font-bold text-slate-400">’{String(p.grad_year).slice(2)}</span>}
+                  </span>
+                  {at && <span className="text-[11px] font-semibold text-slate-500">Last {timeAgo(at)}</span>}
+                  <ChevronRight className="w-4 h-4 text-slate-300" />
+                </button>
+              </li>
+            )
+          })}
+          {!list.length && <li className="py-6 text-center text-sm font-semibold text-slate-500">{onlyUsed && !q ? 'No reports yet' : 'No players found'}</li>}
+        </ul>
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+const LOG_STEP = 20
+
+/** Every time a training tool was used, newest first. Tap one for its report. */
+function ToolLog({ rows, scripts, names }: { rows: LogRow[] | null; scripts: Script[]; names: Map<string, string> }) {
+  const [tool, setTool] = useState('all')
+  const [n, setN] = useState(LOG_STEP)
+  const [open, setOpen] = useState<LogRow | null>(null)
+  const count = (t: string) => (rows || []).filter((r) => r.tool === t).length
+  // a tool that was retired still has its history
+  const retired = [...new Map((rows || []).filter((r) => r.tool && r.tool !== 'mech' && !scripts.some((s) => String(s.id) === r.tool)).map((r) => [r.tool!, r.title]))]
+  const shown = (rows || []).filter((r) => tool === 'all' || r.tool === tool)
+  return (
+    <section className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs space-y-2.5">
+      <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Tool Log</div>
+      <select aria-label="Filter by tool" value={tool} onChange={(e) => (setTool(e.target.value), setN(LOG_STEP))} className="w-full h-11 px-3 rounded-xl border border-slate-300 text-sm font-bold bg-white">
+        <option value="all">All Tools ({(rows || []).length})</option>
+        <option value="mech">Mechanics Check ({count('mech')})</option>
+        {scripts.map((s) => (
+          <option key={s.id} value={String(s.id)}>
+            {s.title} ({count(String(s.id))})
+          </option>
+        ))}
+        {retired.map(([id, title]) => (
+          <option key={id} value={id}>
+            {title} ({count(id)})
+          </option>
+        ))}
+      </select>
+      {rows === null ? (
+        <div className="h-24 rounded-2xl bg-slate-50 animate-pulse" />
+      ) : !shown.length ? (
+        <p className="text-xs font-semibold text-slate-500">Not used yet</p>
+      ) : (
+        <>
+          <ul className="divide-y divide-slate-100">
+            {shown.slice(0, n).map((r) => (
+              <li key={r.key}>
+                <button type="button" onClick={() => setOpen(r)} className="w-full flex items-center gap-3 py-2.5 text-left cursor-pointer">
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm font-extrabold text-slate-900 truncate">{names.get(r.athlete)}</div>
+                    {tool === 'all' && <div className="text-xs font-bold text-slate-600 truncate">{r.title}</div>}
+                    <div className="text-[11px] font-semibold text-slate-500 truncate tabular-nums">{r.line}</div>
+                  </div>
+                  <span className="text-[11px] font-bold text-slate-500 shrink-0">{prettyDate(r.day, { month: 'short', day: 'numeric' })}</span>
+                  <ChevronRight className="w-4 h-4 shrink-0 text-slate-300" />
+                </button>
+              </li>
+            ))}
+          </ul>
+          {shown.length > n && (
+            <button type="button" onClick={() => setN((x) => x + LOG_STEP)} className="w-full py-2 rounded-xl bg-slate-50 text-xs font-extrabold text-[#1746b8] cursor-pointer">
+              Show More
+            </button>
+          )}
+        </>
+      )}
+      {open && <LogOpener row={open} name={names.get(open.athlete)} onClose={() => setOpen(null)} />}
+    </section>
   )
 }
 
@@ -243,126 +375,70 @@ const GROUP_CATS = ['Team', 'Position', 'Trip', 'Status', 'Custom']
 /** Workout groups made for one-off picks are named "<tool> · <who> · <time>": show just who */
 const who = (r: TeamSched) => (r.group_category === 'Workout' ? r.group_name.split(' · ')[1] ?? r.group_name : r.group_name)
 
-/** Group mode: schedule a tool for one or more groups, and see everything scheduled with done counts */
-function GroupTools() {
-  const [groups, setGroups] = useState<Grp[] | null>(null)
-  const [scripts, setScripts] = useState<Script[]>([])
+/** Everything scheduled, for one player or a group, with done counts. Tap one to see who's done. */
+function ScheduledTools() {
   const [rows, setRows] = useState<TeamSched[] | null>(null)
-  const [assigning, setAssigning] = useState<Script | null>(null)
-  const [key, setKey] = useState(0)
   const [open, setOpen] = useState<number | null>(null)
+  const [more, setMore] = useState(false)
+  const [key, setKey] = useState(0)
   useEffect(() => {
-    const sb = createClient()
-    Promise.all([
-      sb.from('team_groups').select('id, name, category, sort_order').in('category', GROUP_CATS).order('sort_order'),
-      sb.from('group_members').select('group_id, athlete_id'),
-      sb.from('profiles').select('id').eq('role', 'player').eq('is_active', true),
-      sb.from('bullpen_scripts').select('id, title, category, pitch_count, description').eq('is_active', true).order('sort_order'),
-    ]).then(([g, m, p, sc]) => {
-      const active = new Set(((p.data as { id: string }[]) || []).map((x) => x.id))
-      const mem = ((m.data as { group_id: number; athlete_id: string }[]) || []).filter((x) => active.has(x.athlete_id))
-      setGroups(
-        ((g.data as { id: number; name: string; category: string }[]) || [])
-          .map((x) => {
-            const ids = mem.filter((y) => y.group_id === x.id).map((y) => y.athlete_id)
-            return { ...x, ids, n: ids.length }
-          })
-          .filter((x) => x.n > 0)
-      )
-      setScripts((sc.data as Script[]) || [])
-    })
-  }, [])
-  useEffect(() => {
+    let off = false
     createClient()
       .rpc('scheduled_tools')
-      .then(({ data }) => setRows((data as TeamSched[]) || []))
+      .then(({ data }) => !off && setRows((data as TeamSched[]) || []))
+    return () => {
+      off = true
+    }
   }, [key])
   const today = localDate()
-  const upcoming = (rows || []).filter((r) => r.workout_date >= today)
-  const recent = (rows || []).filter((r) => r.workout_date < today).reverse()
+  const list = [...(rows || []).filter((r) => r.workout_date >= today), ...(rows || []).filter((r) => r.workout_date < today).reverse()]
   const remove = async (id: number) => {
     await createClient().from('workouts').delete().eq('id', id)
     setKey((k) => k + 1)
   }
+  if (!list.length) return null
   return (
-    <div className="space-y-3">
-      <section className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs space-y-2">
-        <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Schedule a Tool</div>
-        <ul className="space-y-2">
-          {scripts.map((t) => (
-            <li key={t.id} className="rounded-2xl border border-amber-200 bg-amber-50/40 p-3 flex items-center gap-3">
-              <div className="flex-1 min-w-0">
-                <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-700">{t.category} · {t.pitch_count} pitches</div>
-                <div className="text-sm font-extrabold text-slate-900">{t.title}</div>
+    <section className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs space-y-2">
+      <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Scheduled</div>
+      <ul className="divide-y divide-slate-100">
+        {list.slice(0, more ? undefined : 4).map((r) => {
+          const past = r.workout_date < today
+          const all = r.players > 0 && r.done >= r.players
+          return (
+            <li key={r.workout_id} className="py-2">
+              <div className="flex items-center gap-2.5">
+              <button type="button" onClick={() => setOpen(open === r.workout_id ? null : r.workout_id)} className="flex-1 min-w-0 flex items-center gap-2.5 text-left cursor-pointer">
+              <div className={`w-9 h-9 rounded-xl flex flex-col items-center justify-center shrink-0 leading-none ${all ? 'bg-emerald-100 text-emerald-700' : past ? 'bg-slate-100 text-slate-500' : 'bg-amber-100 text-amber-700'}`}>
+                <span className="text-[9px] font-extrabold uppercase">{new Date(`${r.workout_date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short' })}</span>
+                <span className="text-xs font-black">{Number(r.workout_date.slice(8))}</span>
               </div>
-              <button type="button" disabled={!groups} onClick={() => setAssigning(t)} className="shrink-0 px-3 py-2 rounded-xl bg-[#1746b8] text-white text-xs font-extrabold cursor-pointer disabled:opacity-60">Schedule</button>
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-extrabold text-slate-900 truncate">{r.title}</div>
+                <div className="text-[11px] font-semibold text-slate-500 truncate">{who(r)}{r.notes ? ` · ${r.notes}` : ''}</div>
+              </div>
+              <div className={`shrink-0 text-right text-xs font-black tabular-nums ${all ? 'text-emerald-600' : 'text-slate-700'}`}>
+                {r.done}/{r.players}
+                <div className="text-[9px] font-bold text-slate-400">Done</div>
+              </div>
+              <ChevronDown className={`w-4 h-4 shrink-0 text-slate-300 transition-transform ${open === r.workout_id ? 'rotate-180' : ''}`} />
+              </button>
+              {!past && r.done === 0 && (
+                <button type="button" onClick={() => remove(r.workout_id)} aria-label="Remove" className="gen-hit w-8 h-8 rounded-lg text-slate-400 hover:text-red-600 flex items-center justify-center cursor-pointer">
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              )}
+              </div>
+              {open === r.workout_id && <ToolPlayers workoutId={r.workout_id} title={r.title} canNudge={r.workout_date === today} />}
             </li>
-          ))}
-        </ul>
-      </section>
-      <section className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs space-y-2">
-        <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Scheduled Tools</div>
-        {rows === null ? (
-          <div className="h-10 rounded-xl bg-slate-50 animate-pulse" />
-        ) : !upcoming.length && !recent.length ? (
-          <p className="text-xs text-slate-500">Nothing scheduled in the last two weeks or coming up.</p>
-        ) : (
-          <ul className="divide-y divide-slate-100">
-            {[...upcoming, ...recent].map((r) => {
-              const past = r.workout_date < today
-              const all = r.players > 0 && r.done >= r.players
-              return (
-                <li key={r.workout_id} className="py-2">
-                  <div className="flex items-center gap-2.5">
-                  <button type="button" onClick={() => setOpen(open === r.workout_id ? null : r.workout_id)} className="flex-1 min-w-0 flex items-center gap-2.5 text-left cursor-pointer">
-                  <div className={`w-9 h-9 rounded-xl flex flex-col items-center justify-center shrink-0 leading-none ${all ? 'bg-emerald-100 text-emerald-700' : past ? 'bg-slate-100 text-slate-500' : 'bg-amber-100 text-amber-700'}`}>
-                    <span className="text-[9px] font-extrabold uppercase">{new Date(`${r.workout_date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short' })}</span>
-                    <span className="text-xs font-black">{Number(r.workout_date.slice(8))}</span>
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm font-extrabold text-slate-900 truncate">{r.title}</div>
-                    <div className="text-[11px] font-semibold text-slate-500 truncate">{who(r)}{r.notes ? ` · ${r.notes}` : ''}</div>
-                  </div>
-                  <div className={`shrink-0 text-right text-xs font-black tabular-nums ${all ? 'text-emerald-600' : 'text-slate-700'}`}>
-                    {r.done}/{r.players}
-                    <div className="text-[9px] font-bold text-slate-400">Done</div>
-                  </div>
-                  <ChevronDown className={`w-4 h-4 shrink-0 text-slate-300 transition-transform ${open === r.workout_id ? 'rotate-180' : ''}`} />
-                  </button>
-                  {!past && r.done === 0 && (
-                    <button type="button" onClick={() => remove(r.workout_id)} aria-label="Remove" className="gen-hit w-8 h-8 rounded-lg text-slate-400 hover:text-red-600 flex items-center justify-center cursor-pointer">
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  )}
-                  </div>
-                  {open === r.workout_id && <ToolPlayers workoutId={r.workout_id} title={r.title} canNudge={r.workout_date === today} />}
-                </li>
-              )
-            })}
-          </ul>
-        )}
-      </section>
-      <TeamRecentSessions />
-      {assigning && groups && (
-        <AssignSheet
-          name=""
-          title={assigning.title}
-          groups={groups}
-          onClose={() => setAssigning(null)}
-          onSave={async (date, notes, notify, groupIds) => {
-            const { error } = await createClient().rpc('assign_training_tool_groups', { p_groups: groupIds, p_script: assigning.id, p_date: date, p_notes: notes || null })
-            if (error) return error.message
-            if (notify) {
-              const ids = [...new Set(groups.filter((g) => groupIds.includes(g.id)).flatMap((g) => g.ids))]
-              await notifyPlayers({ title: assigning.title, body: `${pretty(date)}${notes ? ` · ${notes}` : ''}`, url: '/training', recipientIds: ids, kind: 'workout' }).catch(() => null)
-            }
-            setAssigning(null)
-            setKey((k) => k + 1)
-            return null
-          }}
-        />
+          )
+        })}
+      </ul>
+      {!more && list.length > 4 && (
+        <button type="button" onClick={() => setMore(true)} className="w-full py-2 rounded-xl bg-slate-50 text-xs font-extrabold text-[#1746b8] cursor-pointer">
+          Show All {list.length}
+        </button>
       )}
-    </div>
+    </section>
   )
 }
 
@@ -424,68 +500,5 @@ function ToolPlayers({ workoutId, title, canNudge }: { workoutId: number; title:
         </div>
       )}
     </div>
-  )
-}
-
-type TeamSess = { id: number; player_id: string; script_id: number | null; session_title: string | null; session_date: string; created_at: string; total_pitches: number; strikes_count: number; batters_faced: number | null; aheads_count: number | null; avg_miss: number | null; bullpen_score: number | null }
-
-/** Every player's latest training-tool sessions, newest first; tap for the full report. */
-function TeamRecentSessions({ onPlayer, playerId }: { onPlayer?: (id: string) => void; playerId?: string }) {
-  const [rows, setRows] = useState<(TeamSess & { name: string })[] | null>(null)
-  const [n, setN] = useState(15)
-  const [report, setReport] = useState<number | null>(null)
-  useEffect(() => {
-    const sb = createClient()
-    let q = sb.from('bullpen_sessions')
-      .select('id, player_id, script_id, session_title, session_date, created_at, total_pitches, strikes_count, batters_faced, aheads_count, avg_miss, bullpen_score')
-      .order('created_at', { ascending: false })
-      .limit(100)
-    if (playerId) q = q.eq('player_id', playerId)
-    q.then(async ({ data }) => {
-        const list = (data as TeamSess[]) || []
-        const ids = [...new Set(list.map((x) => x.player_id))]
-        const { data: ps } = ids.length ? await sb.from('profiles').select('id, full_name').in('id', ids) : { data: [] }
-        const names = new Map(((ps as { id: string; full_name: string }[]) || []).map((p) => [p.id, p.full_name]))
-        setRows(list.filter((x) => names.has(x.player_id)).map((x) => ({ ...x, name: names.get(x.player_id)! })))
-      })
-  }, [playerId])
-  if (playerId && rows && rows.length === 0) return null
-  return (
-    <section className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs">
-      {report != null && <BullpenReportSheet sessionId={report} onClose={() => setReport(null)} />}
-      <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">{playerId ? 'Recent Sessions' : 'Recent Sessions · Team'}</div>
-      {rows === null ? (
-        <div className="h-16 rounded-xl bg-slate-50 animate-pulse" />
-      ) : rows.length === 0 ? (
-        <p className="text-xs text-slate-500">No sessions yet.</p>
-      ) : (
-        <>
-          <ul className="divide-y divide-slate-100">
-            {rows.slice(0, n).map((s) => {
-              const score = s.bullpen_score == null ? null : Number(s.bullpen_score)
-              return (
-                <li key={s.id}>
-                  <button type="button" onClick={() => setReport(s.id)} className="w-full flex items-center gap-3 py-2.5 text-left cursor-pointer">
-                    <div className="flex-1 min-w-0">
-                      <div className="text-sm font-extrabold text-slate-900 truncate">{playerId ? s.session_title || 'Bullpen' : s.name}</div>
-                      <div className="text-[11px] font-semibold text-slate-500 truncate tabular-nums">
-                        {pretty(s.session_date)}{playerId ? '' : ` · ${s.session_title || 'Bullpen'}`} · {s.total_pitches}P ·{' '}
-                        {s.batters_faced ? `${pct(s.aheads_count ?? 0, s.batters_faced)}% Ahead` : `${pct(s.strikes_count, s.total_pitches)}% K${s.avg_miss != null ? ` · ${Number(s.avg_miss).toFixed(1)}″ miss` : ''}`}
-                      </div>
-                    </div>
-                    {score != null && <span className={`text-lg font-black tabular-nums ${scoreColor(score)}`}>{fmtScore(score)}</span>}
-                    <ChevronRight className="w-4 h-4 text-slate-300" />
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
-          {rows.length > n && (
-            <button type="button" onClick={() => setN(n + 20)} className="w-full mt-1 py-2 rounded-xl bg-slate-50 text-xs font-extrabold text-[#1746b8] cursor-pointer">Show More</button>
-          )}
-          {onPlayer && <p className="text-[10px] text-slate-400 mt-1.5">Pick a player above to run or schedule a tool for him.</p>}
-        </>
-      )}
-    </section>
   )
 }
