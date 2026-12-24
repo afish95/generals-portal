@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { BALL_R, ZONE_HALF_H, ZONE_HALF_W, pitchColor, type ZPitch } from '@/lib/bullpen'
 
 type Pt = { x: number; y: number }
@@ -41,6 +41,50 @@ export function Ball({ x, y, r = BALL_R }: { x: number; y: number; r?: number })
   )
 }
 
+const MIN_FIT = 190
+/**
+ * How tall the zone can be so the whole playing screen fits, on any phone or tablet, either way up. It measures what's really
+ * around it: everything above it, and everything down to the element marked data-play-end (the Save button).
+ */
+function useFit(ref: React.RefObject<SVGSVGElement | null>, on: boolean) {
+  const [fit, setFit] = useState(320)
+  useLayoutEffect(() => {
+    const svg = ref.current
+    const root = svg?.closest('.gen-play')
+    if (!on || !svg || !root) return
+    // setup was longer than the playing screen: start at the top
+    let page: HTMLElement | null = svg.parentElement
+    while (page && !/auto|scroll/.test(getComputedStyle(page).overflowY)) page = page.parentElement
+    if (page) page.scrollTop = 0
+    const calc = () => {
+      // the keyboard is up: hold still
+      if (document.activeElement?.matches('input, textarea')) return
+      const end = root.querySelector('[data-play-end]')
+      const box = svg.parentElement!
+      const r = svg.getBoundingClientRect()
+      const top = r.top + (page ? page.scrollTop : window.scrollY)
+      const e = end?.getBoundingClientRect()
+      const beside = !e || e.left >= box.getBoundingClientRect().right
+      const under = (beside ? box.getBoundingClientRect().bottom : e.bottom) - r.bottom
+      const safe = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-b')) || 0
+      const h = window.innerHeight
+      const room = h - top - under - safe - 8
+      setFit(Math.max(MIN_FIT, Math.floor(top > h * 0.7 ? h * 0.5 : room)))
+    }
+    calc()
+    const ro = new ResizeObserver(calc)
+    ro.observe(root)
+    window.addEventListener('resize', calc)
+    document.addEventListener('focusout', calc)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', calc)
+      document.removeEventListener('focusout', calc)
+    }
+  }, [ref, on])
+  return fit
+}
+
 /**
  * Strike zone from the catcher's view, in inches. Tap to place the target or mark where the pitch landed.
  */
@@ -56,7 +100,6 @@ export default function ZoneCanvas({
   spots,
   areas,
   disc,
-  room = 420,
 }: {
   target: Pt | null
   landed: Pt | null
@@ -75,10 +118,9 @@ export default function ZoneCanvas({
   areas?: [number, number, number, number][]
   /** Same, as a circle in the middle of the zone: radius in inches */
   disc?: number
-  /** Screen height used by everything around it, px */
-  room?: number
 }) {
   const ref = useRef<SVGSVGElement>(null)
+  const fit = useFit(ref, !small)
   const toInches = (e: React.PointerEvent<SVGSVGElement>) => {
     const svg = ref.current
     const ctm = svg?.getScreenCTM()
@@ -94,8 +136,8 @@ export default function ZoneCanvas({
     <svg
       ref={ref}
       viewBox={`${VB.x} ${VB.y} ${VB.w} ${VB.h}`}
-      style={small ? { maxHeight: 260 } : { maxHeight: `calc(100dvh - ${room}px)`, minHeight: 260 }}
-      className={`w-full ${small ? 'max-w-[240px]' : 'max-w-[460px]'} mx-auto block select-none touch-manipulation ${onTap ? 'cursor-crosshair' : ''}`}
+      style={small ? { maxHeight: 260 } : { width: `min(100%, ${Math.round((fit * VB.w) / VB.h)}px)`, aspectRatio: `${VB.w} / ${VB.h}` }}
+      className={`${small ? 'w-full max-w-[240px]' : ''} mx-auto block select-none touch-manipulation ${onTap ? 'cursor-crosshair' : ''}`}
       role="img"
       aria-label="Strike zone, catcher's view"
       onPointerUp={(e) => {

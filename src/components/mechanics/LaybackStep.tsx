@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { paintMoment } from '@/lib/pose'
 import { LAYBACK_GOAL, LAYBACK_OFF, clipHeightPx, laybackAt, merIndex, sides, type ArmTap, type Clip, type Events, type Layback } from '@/lib/mechanics'
 import type { RubberFit } from '@/lib/rubber'
-import { usePicView } from './usePicView'
+import { picSize, usePicView } from './usePicView'
 import ZoomNote from './ZoomNote'
 
 export type LaybackMark = ArmTap & { touched: boolean }
@@ -144,7 +144,7 @@ export default function LaybackStep({ clip, ev, video, throws, heightIn, fit, va
 
   return (
     <>
-      <div {...pic.on} className="relative mx-3.5 mt-3 rounded-2xl overflow-hidden bg-black touch-none select-none" style={{ aspectRatio: '4 / 3' }}>
+      <div {...pic.on} className="relative mx-auto mt-3 rounded-2xl overflow-hidden bg-black touch-none select-none" style={picSize(4 / 3)}>
         <canvas ref={cv} width={960} height={720} className="absolute inset-0 w-full h-full" aria-hidden="true" />
         {value?.frame === frame && (
           <svg ref={svg} viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} className="absolute inset-0 w-full h-full touch-none" onPointerMove={move} onPointerUp={up} onPointerCancel={up}>

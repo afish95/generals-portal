@@ -60,3 +60,6 @@ export function usePicView(base: Box, W: number, H: number, dragging: () => bool
 const clamp = (v: number, max: number) => Math.max(0, Math.min(max, v))
 const middle = (ps: { x: number; y: number }[]) =>
   ps.length === 2 ? { x: (ps[0].x + ps[1].x) / 2, y: (ps[0].y + ps[1].y) / 2, d: Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y) } : { x: ps[0].x, y: ps[0].y, d: 0 }
+
+/** A picture's box on any screen: as wide as it can be without getting taller than 58% of the screen. Its shape never changes. */
+export const picSize = (shape: number) => ({ aspectRatio: String(shape), width: `min(100% - 28px, max(240px, ${(58 * shape).toFixed(2)}vh))` })

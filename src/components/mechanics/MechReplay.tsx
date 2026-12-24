@@ -479,7 +479,7 @@ export default function MechReplay({
           ))}
         </div>
       </div>
-      <div className="relative mx-3.5 rounded-2xl overflow-hidden bg-slate-900" style={{ height: 'min(56vh, 440px)' }}>
+      <div className="relative mx-3.5 rounded-2xl overflow-hidden bg-slate-900" style={{ height: 'min(56vh, max(440px, 62vw))' }}>
         {src && <canvas ref={vcv} className="absolute inset-0 w-full h-full object-contain" aria-hidden="true" />}
         {src && <div className="absolute right-3 top-3 px-2.5 py-1 rounded-full bg-black/60 text-[11px] font-extrabold">{mode === 'side' ? 'Phone Location #1 · Chest Side' : 'Phone Location #2 · Behind'}</div>}
         <canvas ref={cv} className="absolute inset-0 w-full h-full touch-none" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={() => (drag.current = null)} onPointerCancel={() => (drag.current = null)} />

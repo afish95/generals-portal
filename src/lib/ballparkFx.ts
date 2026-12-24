@@ -27,6 +27,8 @@ const YEL = '#ffd447'
 const BLUE = '#1746b8'
 const BASES: XY[] = [[0.5, 0.8], [0.87, 0.645], [0.5, 0.545], [0.13, 0.645], [0.5, 0.8]]
 const WALL = 0.43
+/** How far the screen runs past the stage on each side (tablets, phones on their side) */
+let OX = 0
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v))
 const ease = (t: number) => 1 - (1 - clamp(t)) ** 3
 const back = (t: number) => { const k = clamp(t) - 1; return 1 + 2.9 * k ** 3 + 1.9 * k ** 2 }
@@ -68,11 +70,11 @@ function park(c: C, W: number, H: number, t: number, wild: boolean) {
   sky.addColorStop(0, '#040a24')
   sky.addColorStop(1, wild ? '#3a1c78' : '#17367f')
   c.fillStyle = sky
-  c.fillRect(-40, -40, W + 80, H + 80)
+  c.fillRect(-40 - OX, -40, W + 80 + 2 * OX, H + 80)
   // crowd: dots that jump when it's gone
   for (let r = 0; r < 6; r++)
-    for (let i = 0; i < 34; i++) {
-      const k = r * 34 + i
+    for (let i = -Math.ceil((OX / W) * 33); i < 34 + (OX / W) * 33; i++) {
+      const k = r * 340 + i + 170
       const hop = wild ? Math.abs(Math.sin(t * 9 + k * 1.7)) * H * 0.008 : Math.abs(Math.sin(t * 3 + k)) * H * 0.002
       c.fillStyle = ['#5b79c9', '#8aa2de', '#31509f', YEL, '#e2e8f0'][Math.floor(draw(77, k) * 5)]
       c.globalAlpha = 0.75
@@ -95,13 +97,13 @@ function park(c: C, W: number, H: number, t: number, wild: boolean) {
   }
   // grass, mowed in stripes from home
   c.fillStyle = '#1d7a3a'
-  c.fillRect(-40, H * WALL, W + 80, H)
+  c.fillRect(-40 - OX, H * WALL, W + 80 + 2 * OX, H)
   c.save()
   c.beginPath()
-  c.rect(-40, H * WALL, W + 80, H)
+  c.rect(-40 - OX, H * WALL, W + 80 + 2 * OX, H)
   c.clip()
   c.fillStyle = '#238a44'
-  for (let i = -8; i < 8; i += 2) {
+  for (let i = -40; i < 40; i += 2) {
     c.beginPath()
     c.moveTo(W * 0.5, H * 0.84)
     c.lineTo(W * (0.5 + i * 0.14), H * WALL)
@@ -111,9 +113,9 @@ function park(c: C, W: number, H: number, t: number, wild: boolean) {
   c.restore()
   // wall
   c.fillStyle = '#0b1c4d'
-  c.fillRect(-40, H * (WALL - 0.022), W + 80, H * 0.03)
+  c.fillRect(-40 - OX, H * (WALL - 0.022), W + 80 + 2 * OX, H * 0.03)
   c.fillStyle = YEL
-  c.fillRect(-40, H * (WALL - 0.022), W + 80, 3)
+  c.fillRect(-40 - OX, H * (WALL - 0.022), W + 80 + 2 * OX, 3)
   // dirt and infield
   const [h, f, s, th] = BASES.map(([x, y]) => [x * W, y * H] as XY)
   c.fillStyle = '#b3743f'
@@ -139,9 +141,9 @@ function park(c: C, W: number, H: number, t: number, wild: boolean) {
   c.strokeStyle = 'rgba(255,255,255,.85)'
   c.lineWidth = 2
   c.beginPath()
-  c.moveTo(W * 1.25, H * 0.486)
+  c.moveTo(W * 1.383, H * WALL)
   c.lineTo(...h)
-  c.lineTo(-W * 0.25, H * 0.486)
+  c.lineTo(-W * 0.383, H * WALL)
   c.stroke()
 }
 
@@ -283,12 +285,13 @@ function fireworks(c: C, W: number, H: number, t: number, seed: number, from: nu
 }
 function confetti(c: C, W: number, H: number, t: number, seed: number) {
   if (t < 0) return
+  const wide = W + 2 * OX
   for (let i = 0; i < 110; i++) {
     const v = 0.22 + 0.3 * draw(seed + 5, i)
     const y = -0.15 - draw(seed + 6, i) * 0.7 + t * v
     if (y < -0.05 || y > 1.05) continue
     c.save()
-    c.translate((draw(seed + 7, i) + Math.sin(t * 2 + i) * 0.03) * W, y * H)
+    c.translate((draw(seed + 7, i) + Math.sin(t * 2 + i) * 0.03) * wide - OX, y * H)
     c.rotate(t * 4 + i)
     c.scale(1, Math.cos(t * 7 + i))
     c.fillStyle = [YEL, '#fff', '#3b82f6', '#ef4444', '#22c55e'][i % 5]
@@ -306,14 +309,18 @@ function rays(c: C, W: number, H: number, x: number, y: number, t: number, a: nu
     c.rotate(Math.PI / 6)
     c.beginPath()
     c.moveTo(0, 0)
-    c.lineTo(H, -H * 0.07)
-    c.lineTo(H, H * 0.07)
+    const far = H + OX * 2
+    c.lineTo(far, -far * 0.07)
+    c.lineTo(far, far * 0.07)
     c.fill()
   }
   c.restore()
 }
 /** Two broadcast panels sweep in */
-function wipe(c: C, W: number, H: number, t: number, fill: string) {
+function wipe(c: C, stage: number, H: number, t: number, fill: string) {
+  const W = stage + 2 * OX
+  c.save()
+  c.translate(-OX, 0)
   const k = ease(t / 0.35)
   const s = H * 0.14
   for (const [col, lag] of [[YEL, 0], ['#fff', 0.05], [fill, 0.1]] as [string, number][]) {
@@ -326,13 +333,17 @@ function wipe(c: C, W: number, H: number, t: number, fill: string) {
     c.lineTo(-W, H + 9)
     c.fill()
   }
+  c.restore()
 }
 
 /** Draw the play at t seconds */
-export function drawPlay(c: C, W: number, H: number, p: Play, t: number) {
+export function drawPlay(c: C, full: number, H: number, p: Play, t: number) {
   const len = playLen(p)
+  const W = Math.min(full, H * 0.6)
+  OX = (full - W) / 2
   c.save()
-  c.clearRect(0, 0, W, H)
+  c.clearRect(0, 0, full, H)
+  c.translate(OX, 0)
   if (t >= len && (p.final || p.next)) {
     const u = t - len
     if (u < 0.3) scene(c, W, H, p, len - 0.01)
@@ -432,7 +443,7 @@ function scene(c: C, W: number, H: number, p: Play, t: number) {
     // one flash, never a strobe
     if (t > 1.2 && t < 1.65) {
       c.fillStyle = `rgba(255,255,255,${0.85 * (1 - (t - 1.2) / 0.45)})`
-      c.fillRect(-40, -40, W + 80, H + 80)
+      c.fillRect(-40 - OX, -40, W + 80 + 2 * OX, H + 80)
     }
     if (t > 1.25) {
       const [a, b] = p.runs === 4 ? ['GRAND', 'SLAM!'] : ['HOME', 'RUN!']

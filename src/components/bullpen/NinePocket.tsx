@@ -291,14 +291,14 @@ export default function NinePocket({ scriptId, playerId, workoutId, onSaved, onD
 
   // ---------- Live ----------
   return (
-    <div className="space-y-2">
+    <div className="gen-play space-y-2">
       <div className="flex items-center gap-2">
         <button type="button" onClick={() => (pitches.length && !confirm('Leave this game? It won’t be saved.') ? null : setPhase('setup'))} className="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center cursor-pointer" aria-label="Back to setup">
           <ChevronLeft className="w-4 h-4 text-slate-600" />
         </button>
         <div className="flex-1 min-w-0">
           <div className="text-[10px] font-extrabold uppercase tracking-wider text-red-600">{s.done ? 'Final' : `${k === 0 ? 'Top' : 'Bottom'} ${s.inning}`}</div>
-          <div className="text-sm font-black text-slate-900 truncate">{s.done ? 'Game Over' : `${names[k]} is up`}</div>
+          <div className="text-sm font-black text-slate-900 truncate">{s.done ? 'Game Over' : `${short[k]} is up`}</div>
         </div>
         <button
           type="button"
@@ -368,7 +368,7 @@ export default function NinePocket({ scriptId, playerId, workoutId, onSaved, onD
         )}
       </div>
 
-      <section className="bg-slate-900 rounded-3xl px-2 pt-2 pb-1.5">
+      <section className="gen-play-zone bg-slate-900 rounded-3xl px-2 pt-2 pb-1.5">
         <ZoneCanvas
           target={s.done ? null : target}
           landed={landed}
@@ -381,17 +381,16 @@ export default function NinePocket({ scriptId, playerId, workoutId, onSaved, onD
           }}
           history={pitches.filter((p) => p.side === k)}
           areas={s.done ? undefined : target ? [callArea(call, target)] : choices(call).map((c) => callArea(call, c))}
-          room={500}
         />
         <div className="text-center text-[10px] font-bold text-slate-400 mt-0.5">{target && !landed ? 'Tap where the pitch landed' : 'Catcher’s view'}</div>
       </section>
 
       {s.done ? (
-        <button type="button" onClick={finish} disabled={saving} className="w-full h-12 rounded-2xl bg-emerald-600 text-white text-base font-extrabold cursor-pointer disabled:opacity-50">
+        <button type="button" onClick={finish} disabled={saving} data-play-end className="gen-play-end w-full h-12 rounded-2xl bg-emerald-600 text-white text-base font-extrabold cursor-pointer disabled:opacity-50">
           {saving ? 'Saving…' : 'Save & See Report'}
         </button>
       ) : (
-        <div className="grid grid-cols-[1fr_2fr] gap-2">
+        <div data-play-end className="gen-play-end grid grid-cols-[1fr_2fr] gap-2">
           <button type="button" onClick={reset} className="h-12 rounded-2xl bg-white border border-slate-200 text-sm font-extrabold text-slate-700 flex items-center justify-center gap-1.5 cursor-pointer">
             <RotateCcw className="w-4 h-4" /> Reset
           </button>
@@ -400,7 +399,7 @@ export default function NinePocket({ scriptId, playerId, workoutId, onSaved, onD
           </button>
         </div>
       )}
-      {pitches.length > 0 && <Box s={s} names={short} />}
+      {pitches.length > 0 && <div className="gen-play-more"><Box s={s} names={short} /></div>}
       {fx && <PlayFx play={fx.play} before={fx.before} after={fx.after} names={short} limit={limit} onDone={() => setFx(null)} />}
     </div>
   )

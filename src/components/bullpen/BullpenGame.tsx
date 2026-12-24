@@ -314,7 +314,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
   const preview = target && landed ? makePitch(0, type, target, landed, null) : null
   const ev = live.event
   return (
-    <div className="space-y-2">
+    <div className="gen-play space-y-2">
       <div className="flex items-center gap-2">
         <button type="button" onClick={() => (pitches.length && !confirm('Leave this game? It won’t be saved.') ? null : setPhase('setup'))} className="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center cursor-pointer" aria-label="Back to setup">
           <ChevronLeft className="w-4 h-4 text-slate-600" />
@@ -372,7 +372,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
         )}
       </div>
 
-      <section className="bg-slate-900 rounded-3xl px-2 pt-2 pb-1.5">
+      <section className="gen-play-zone bg-slate-900 rounded-3xl px-2 pt-2 pb-1.5">
         <div className="text-center text-[11px] font-extrabold uppercase tracking-wider text-slate-300 h-4 mb-1 truncate px-2">
           {preview ? (
             <span>
@@ -388,16 +388,16 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
             'Tap to place your target'
           )}
         </div>
-        <ZoneCanvas target={live.done ? null : target} landed={landed} onTap={tap} history={pitches} ring={live.ring} spots={live.spots} areas={live.areas} disc={live.disc} room={468} />
+        <ZoneCanvas target={live.done ? null : target} landed={landed} onTap={tap} history={pitches} ring={live.ring} spots={live.spots} areas={live.areas} disc={live.disc} />
         <div className="text-center text-[10px] font-bold text-slate-400 mt-0.5">Catcher&apos;s view</div>
       </section>
 
       {live.done ? (
-        <button type="button" onClick={finish} disabled={saving} className="w-full h-12 rounded-2xl bg-emerald-600 text-white text-base font-extrabold cursor-pointer disabled:opacity-50">
+        <button type="button" onClick={finish} disabled={saving} data-play-end className="gen-play-end w-full h-12 rounded-2xl bg-emerald-600 text-white text-base font-extrabold cursor-pointer disabled:opacity-50">
           {saving ? 'Saving…' : 'Save & See Report'}
         </button>
       ) : (
-        <div className="grid grid-cols-[1fr_2fr] gap-2">
+        <div data-play-end className="gen-play-end grid grid-cols-[1fr_2fr] gap-2">
           <button type="button" onClick={reset} className="h-12 rounded-2xl bg-white border border-slate-200 text-sm font-extrabold text-slate-700 flex items-center justify-center gap-1.5 cursor-pointer">
             <RotateCcw className="w-4 h-4" /> Reset
           </button>
@@ -408,7 +408,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
       )}
 
       {pitches.length > 0 && (
-        <section className={card}>
+        <section className={`${card} gen-play-more`}>
           <div className={`${h} mb-1`}>This Game</div>
           <PitchLog ps={pitches} />
         </section>

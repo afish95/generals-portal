@@ -58,7 +58,7 @@ function Preview({ url, label }: { url: string; label: string }) {
     else v.pause()
   }
   return (
-    <button type="button" onClick={toggle} aria-label={`${on ? 'Pause' : 'Play'} ${label}`} className="relative block w-full aspect-[3/4] rounded-lg overflow-hidden bg-black cursor-pointer">
+    <button type="button" onClick={toggle} aria-label={`${on ? 'Pause' : 'Play'} ${label}`} style={{ width: 'min(100%, 45vh)' }} className="relative block mx-auto aspect-[3/4] rounded-lg overflow-hidden bg-black cursor-pointer">
       <video ref={ref} muted loop playsInline preload="auto" onPlay={() => setOn(true)} onPause={() => setOn(false)} className="absolute inset-0 w-full h-full object-contain" />
       {!on && (
         <span className="absolute inset-0 flex items-center justify-center">

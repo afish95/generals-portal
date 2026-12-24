@@ -19,6 +19,9 @@
   }
 }
 
+/* The strip under the home bar, readable from code (ZoneCanvas) */
+:root { --safe-b: env(safe-area-inset-bottom, 0px); }
+
 /* iPhone: no rubber-band bounce past the top/bottom of the page (it dragged the fixed footer and header around) */
 html,
 body {
@@ -387,3 +390,45 @@ html[data-slide='prev']::view-transition-new(gen-page) { animation-name: gen-sli
 @keyframes gen-podium-pop { from { transform: translateY(14px) scale(0.85); opacity: 0; } to { transform: none; opacity: 1; } }
 .gen-podium-pop { animation: gen-podium-pop 420ms cubic-bezier(0.2, 0.9, 0.3, 1.25) both; }
 @media (prefers-reduced-motion: reduce) { .gen-podium-rise, .gen-podium-pop { animation: none; } }
+
+/* ───────── Tools and games on every screen (Coach, Dec 24): phones, tablets, both ways up ─────────
+   A playing screen is .gen-play. Inside it: .gen-play-zone (the strike zone), .gen-play-end (the Save button, also marked
+   data-play-end so the zone knows where to stop) and .gen-play-more (extras below the fold). ZoneCanvas sizes itself. */
+/* short phones, and any phone inside a browser with its bars showing */
+@media (max-height: 700px) {
+  .gen-tool-bar { padding-block: 0.375rem; }
+  .gen-tool-bar button { width: 2.25rem; height: 2.25rem; border-radius: 0.75rem; }
+  .gen-play > :not(:last-child) { margin-block-end: 0.375rem; }
+}
+@media (max-height: 600px) {
+  .gen-play .gen-play-end button, button.gen-play-end { height: 2.375rem; }
+}
+/* Chat video breakdown is used sideways on phones (Coach): one row of controls, every tool in reach, the video gets the height */
+.gen-brk-l { left: max(0.75rem, env(safe-area-inset-left)); }
+.gen-brk-tools { right: max(0.75rem, env(safe-area-inset-right)); }
+@media (orientation: landscape) and (max-height: 500px) {
+  .gen-brk-tools { display: grid; grid-template-columns: 1fr 1fr; }
+  .gen-brk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.375rem max(0.75rem, env(safe-area-inset-right)) 0.375rem max(0.75rem, env(safe-area-inset-left)); }
+  .gen-brk-bar > * { margin-block: 0; }
+  .gen-brk-bar > .gen-brk-scrub { flex: 1 1 12rem; min-width: 0; padding-block: 0.125rem; }
+  .gen-brk-tip { display: none; }
+}
+/* phone on its side: zone on the left, everything else on the right */
+@media (orientation: landscape) and (max-height: 500px) {
+  .gen-tool { max-width: none; padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right)); }
+  .gen-tool-bar { padding-block: 0.125rem; }
+  .gen-play { display: grid; grid-template-columns: min(46%, calc((100vh - 5.5rem) * 0.95)) minmax(0, 1fr); grid-template-rows: repeat(7, auto) 1fr; column-gap: 0.75rem; }
+  .gen-play > * { grid-column: 2; min-width: 0; }
+  .gen-play > .gen-play-zone { grid-column: 1; grid-row: 1 / span 8; align-self: start; margin-block: 0; }
+  .gen-bug { max-width: 17rem; margin-inline: 0 auto; }
+  .gen-play > .gen-play-more { grid-column: 1 / -1; grid-row: 9; margin-top: 0.5rem; }
+}
+/* tablets: use the room */
+@media (min-width: 640px) and (min-height: 700px) {
+  .gen-tool { max-width: 46rem; }
+  .gen-play .gen-play-end, .gen-play .gen-play-end button, button.gen-play-end { height: 3.5rem; font-size: 1.125rem; }
+}
+/* big tablets: the controls grow with the zone (never the zone or Save button themselves: those are measured) */
+@media (min-width: 740px) and (min-height: 1000px) {
+  .gen-tool-bar > *, .gen-play > :not(.gen-play-zone, .gen-play-end, .gen-play-more) { zoom: 1.3; }
+}

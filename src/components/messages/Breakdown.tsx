@@ -887,7 +887,7 @@ export function BreakdownStudio({
         )}
 
         {/* top left: close + record */}
-        <div className="absolute left-3 flex gap-2" style={{ top: 'max(0.75rem, env(safe-area-inset-top))' }}>
+        <div className="gen-brk-l absolute left-3 flex gap-2" style={{ top: 'max(0.75rem, env(safe-area-inset-top))' }}>
           <button type="button" onClick={() => (recording ? undefined : onClose())} disabled={recording} aria-label="Close" className={btn}>
             <X className="w-5 h-5" />
           </button>
@@ -912,7 +912,7 @@ export function BreakdownStudio({
         </div>
 
         {/* right: tools */}
-        <div className="absolute right-3 flex flex-col gap-0 rounded-2xl bg-slate-800/85 overflow-hidden" style={{ top: 'max(0.75rem, env(safe-area-inset-top))' }}>
+        <div className="gen-brk-tools absolute right-3 flex flex-col gap-0 rounded-2xl bg-slate-800/85 overflow-hidden" style={{ top: 'max(0.75rem, env(safe-area-inset-top))' }}>
           {TOOLS.map((t) => (
             <button key={t.label} type="button" onClick={() => { setTool(t.k === null || tool === t.k ? null : t.k); setPendingAngle(null) }} aria-label={t.label} aria-pressed={tool === t.k} className={`w-11 h-11 flex items-center justify-center cursor-pointer border-b border-white/10 ${tool === t.k ? 'bg-white/20' : ''}`} style={{ color: tool === t.k ? color : '#e2e8f0' }}>
               {t.icon}
@@ -926,7 +926,7 @@ export function BreakdownStudio({
           </button>
         </div>
         {/* colors */}
-        <div className="absolute left-3 flex flex-col gap-1.5 p-1.5 rounded-2xl bg-slate-800/85" style={{ top: 'calc(max(0.75rem, env(safe-area-inset-top)) + 3.5rem)' }}>
+        <div className="gen-brk-l absolute left-3 flex flex-col gap-1.5 p-1.5 rounded-2xl bg-slate-800/85" style={{ top: 'calc(max(0.75rem, env(safe-area-inset-top)) + 3.5rem)' }}>
           {COLORS.map((c) => (
             <button key={c} type="button" onClick={() => setColor(c)} aria-label={`Color ${c}`} className={`gen-hit w-8 h-8 rounded-full cursor-pointer border-2 ${color === c ? 'border-white scale-110' : 'border-transparent'}`} style={{ background: c }} />
           ))}
@@ -937,7 +937,7 @@ export function BreakdownStudio({
       </div>
 
       {/* bottom controls */}
-      <div className="bg-black px-3 pt-2 space-y-2" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
+      <div className="gen-brk-bar bg-black px-3 pt-2 space-y-2" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => setMuted((m) => !m)} aria-label={muted ? 'Turn Video Sound On' : 'Mute Video'} className={btn}>
             {muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
@@ -986,7 +986,7 @@ export function BreakdownStudio({
             </div>
           </div>
         )}
-        <div className="flex items-center gap-3 rounded-2xl bg-slate-800/85 px-3 py-2">
+        <div className="gen-brk-scrub flex items-center gap-3 rounded-2xl bg-slate-800/85 px-3 py-2">
           {cmp && <span className="text-[10px] font-extrabold uppercase tracking-wide text-slate-400 shrink-0 w-[3.25rem]">Your Video</span>}
           <button type="button" onClick={playing ? pause : play} disabled={!ready} aria-label={playing ? 'Pause' : 'Play'} className="w-10 h-10 rounded-full bg-white/90 text-slate-900 flex items-center justify-center cursor-pointer shrink-0">
             {playing ? <Pause className="w-5 h-5 fill-current" /> : <Play className="w-5 h-5 fill-current ml-0.5" />}
@@ -1008,7 +1008,7 @@ export function BreakdownStudio({
         ) : (
           !recording && (
             <div className="flex gap-2 items-center">
-              <p className="flex-1 text-[11px] font-semibold text-slate-400">Tap the mic to record a voice-over while you play, pause and draw. Or send this frame as is.</p>
+              <p className="gen-brk-tip flex-1 text-[11px] font-semibold text-slate-400">Tap the mic to record a voice-over while you play, pause and draw. Or send this frame as is.</p>
               <button type="button" onClick={send} disabled={!ready} className={`h-10 px-4 rounded-2xl text-white text-xs font-extrabold cursor-pointer flex items-center gap-1.5 disabled:opacity-50 transition-colors ${sentFlash ? 'bg-emerald-600' : 'bg-white/15'}`}>
                 {sentFlash ? <Check className="w-4 h-4" /> : <Send className="w-4 h-4" />} {framesOut ? 'Sending…' : sentFlash ? `Sent${framesSent > 1 ? ` · ${framesSent}` : ''}` : 'Send Frame'}
               </button>
