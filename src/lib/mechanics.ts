@@ -443,8 +443,9 @@ export function footAndNose(c: Clip, ev: Events): { foot: XY; nose: XY } {
 }
 /** His feet on the mound (meters), when the corners make sense */
 export const feetOnMound = (fit: RubberFit, c: Clip, ev: Events, s: Side) => {
-  const a = c.frames[ev.fp]?.p[s.lead.an]
-  if (!a || fit.off >= 7) return null
+  const p = c.frames[ev.fp]?.p[s.lead.an]
+  if (!p || fit.off >= 7) return null
+  const a = fit.nudge ? { x: p.x + fit.nudge.x, y: p.y + fit.nudge.y } : p
   const land = ankleOnMound(fit, a)
   const start = ankleOnMound(fit, rubberPoint(c.frames, ev, s))
   return land.x - start.x > 0.6 && land.x < 2.6 && Math.abs(start.x) < 0.5 ? { land, start } : null
@@ -1026,6 +1027,8 @@ export const KEY_LEGEND = 'FP = foot plant · BR = ball release · PKH = peak kn
 
 // ---- A finished check (what's shown on the report and saved) ----
 /** Saved skeleton: per frame [t, x0, y0, x1, y1, …] with x/y as 0–1 of the frame; world [x,y,z,…] in meters (side only) */
+/** The picture and marks stride was read from. Points and box are 0–1 of the picture; fp and rubber are small JPEGs */
+export type Proof = { fp: string; rubber: string; box: number[]; corners: XY[]; ankle: XY; off?: number; cost?: number; ratio: number }
 export type SavedClip = { w: number; h: number; ev: Events; f: number[][]; world?: number[][] }
 /** Which pitch was filmed. Older checks have none and count as fastballs. */
 export type PitchType = 'FB' | 'SL' | 'CB' | 'CH'
@@ -1042,7 +1045,7 @@ export type MechResult = {
   extras: { arm_slot?: number; hand_speed?: number; pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; stride_dir?: number; pelvis_tilt?: number; forearm?: number; hand_above?: boolean; foot_flat?: boolean; tilt_pkh?: number; tilt_br?: number; knee_fp?: number; missing?: Partial<Record<Bucket, string>>; velo?: number; pitch_type?: PitchType; quality?: Quality; /** set by hand on the side video */ layback?: Layback; /** rubber corners marked: phone spot in feet (toward home from the rubber, away from the line) and lens */ rubber?: { home: number; away: number; lens: number }; raw?: Record<string, number | null> }
   /** names picked when it was saved; the report rebuilds the full plan from the numbers (mechPlan.ts) */
   drills: { name: string; score: number }[]
-  skeleton?: { side?: SavedClip; front?: SavedClip }
+  skeleton?: { side?: SavedClip; front?: SavedClip; proof?: Proof }
 }
 const r3 = (n: number) => Math.round(n * 1000) / 1000
 /** Saved skeletons keep at most this many frames (key moments always kept): about half the storage, replay still smooth */
@@ -1248,6 +1251,16 @@ export const MDC: Record<MetricKey, number> = {
   shoulder_abd_fp: 5, cog_velo: 0.15, cog_pkh: 0.1, stride: 3, knee_ext: 5,
 }
 export type Quality = { grade: 'A' | 'B' | 'C'; notes: string[] }
+
+/**
+ * Body speed and stride rise together. On the four lab pitchers from seven phone spots, speed ÷ stride stayed within
+ * 2.4 to 2.85 of this scale. Well outside means a mark is off: usually the rubber corners, sometimes his height.
+ */
+export const oddStride = (stride?: number | null, speed?: number | null) => {
+  if (stride == null || speed == null) return false
+  const k = (speed / (stride + STRIDE_MOUND)) * 78
+  return k > 3.15 || k < 2.1
+}
 
 /** Grade a check: A and B count toward trends, C doesn't */
 export function gradeCheck(metrics: Metrics, c: { side: Clip; front: Clip }, e: { side: Events; front: Events }, slowFixed: boolean): Quality {

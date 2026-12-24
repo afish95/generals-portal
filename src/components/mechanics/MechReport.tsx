@@ -1,5 +1,6 @@
 'use client'
 
+import ProofCard from './ProofCard'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronDown, ChevronRight, Info, Play, X } from 'lucide-react'
@@ -587,6 +588,8 @@ export default function MechReport({
             )}
           </section>
         )}
+
+        {mode === 'details' && result.skeleton?.proof && <ProofCard proof={result.skeleton.proof} stride={result.metrics.stride} heightIn={result.height_in} away={result.extras.rubber?.away} />}
 
         {onSave && (
           <button type="button" onClick={onSave} disabled={saving || saved} data-saved={saved ? '' : undefined} className={`w-full h-12 rounded-2xl text-white text-[15px] font-extrabold cursor-pointer ${saved ? 'bg-emerald-600' : 'bg-[#1746b8]'} disabled:cursor-default`}>
