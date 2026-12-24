@@ -499,7 +499,7 @@ export default function MechReplay({
           </>
         )}
       </div>
-      {!videos?.side && !videos?.front && mode === '3d' && <div className="mx-4 mt-2 text-[11px] font-semibold text-slate-400">Videos stay on the phone that filmed them, so saved reports replay the skeleton only.</div>}
+      {!videos?.side && !videos?.front && mode === '3d' && <div className="mx-4 mt-2 text-[11px] font-semibold text-slate-400">Videos stay on the phone that filmed them, so saved reports replay the skeleton and keep one foot plant picture.</div>}
       <div className="mx-3.5 mt-3.5">
         <div className="relative h-9">
           <input type="range" min={0} max={F.length - 1} value={i} onChange={(e) => jump(Number(e.target.value))} aria-label="Frame" className="absolute inset-x-0 top-3 w-full accent-white" />

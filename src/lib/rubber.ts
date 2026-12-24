@@ -8,7 +8,7 @@
  */
 export type XY = { x: number; y: number }
 export type Phone = { x: number; y: number; z: number; yaw: number; pitch: number; roll: number; f: number }
-export type RubberFit = { phone: Phone; lens: 0.5 | 1; /** worst corner miss, px of a 1920-wide picture */ off: number; W: number; H: number; flip: boolean }
+export type RubberFit = { phone: Phone; lens: 0.5 | 1; /** worst corner miss, px of a 1920-wide picture */ off: number; /** how badly the corners, his height and a real phone disagree (good marks: under 12) */ cost: number; W: number; H: number; flip: boolean }
 
 const IN = 0.0254
 /** back-near, front-near, front-far, back-far (back = 2B side, near = phone side): the order the corners are kept in */
@@ -114,6 +114,12 @@ export function orderCorners(c: XY[], flip: boolean): XY[] {
 }
 
 /**
+ * Corners that can't be a real rubber next to a man his height: the dots are off, or his height is. Real clips with good
+ * marks score 6 (Gabe) and 10 (Jinki); Jinki entered 3 in too tall scores 19.
+ */
+export const oddCorners = (f: RubberFit) => f.cost > 12
+
+/**
  * Solve for the phone. corners in picture px (any order); foot and nose = his ankles' middle and nose standing at set, px.
  * Returns null when no phone spot explains what's in the picture (a corner in the wrong place).
  */
@@ -148,7 +154,7 @@ export function fitRubber(o: { corners: XY[]; foot: XY; nose: XY; heightIn: numb
   if (!best) return null
   const q = best.q
   const off = Math.max(...RUBBER.map((X, i) => Math.hypot(look(q, X).x - C[i].x, look(q, X).y - C[i].y))) * 1000
-  return { phone: { x: q[0], y: q[1], z: q[2], yaw: q[3], pitch: q[4], roll: q[5], f: Math.exp(q[6]) }, lens: best.lens, off, W: o.W, H: o.H, flip: o.flip }
+  return { phone: { x: q[0], y: q[1], z: q[2], yaw: q[3], pitch: q[4], roll: q[5], f: Math.exp(q[6]) }, lens: best.lens, off, cost: best.cost, W: o.W, H: o.H, flip: o.flip }
 }
 const back = (r: RubberFit): Q => [r.phone.x, r.phone.y, r.phone.z, r.phone.yaw, r.phone.pitch, r.phone.roll, Math.log(r.phone.f)]
 const unit = (r: RubberFit, p: XY): XY => ({ x: ((p.x - r.W / 2) * 1.92 * (r.flip ? -1 : 1)) / r.W, y: ((p.y - r.H / 2) * 1.92) / r.W })

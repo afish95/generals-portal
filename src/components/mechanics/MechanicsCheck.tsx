@@ -9,6 +9,7 @@ import { createClient } from '@/lib/supabase'
 import { notifySaved } from '@/lib/feedback'
 import { fitRubber } from '@/lib/rubber'
 import LaybackStep, { type LaybackMark } from './LaybackStep'
+import { keepSpot, takeProof } from './proof'
 import RubberStep, { type RubberMark } from './RubberStep'
 import { fpsOf, frameTimes } from '@/lib/mp4Times'
 import { analyzeClip, loadPose, paintMoment, probeFps, videoFromFile, type Analyzed, type Diagnosis } from '@/lib/pose'
@@ -41,6 +42,7 @@ import {
   type Clip,
   type Events,
   type MechResult,
+  type Proof,
   type Metrics,
   gradeCheck,
 } from '@/lib/mechanics'
@@ -96,6 +98,8 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
   const [rubber, setRubber] = useState<RubberMark | 'none' | null>(null)
   /** Step 6: the arm at full layback, set by hand */
   const [lay, setLay] = useState<LaybackMark | null>(null)
+  /** The foot plant picture, taken while the report opens and saved with it */
+  const proof = useRef<Promise<Proof | undefined>>(Promise.resolve(undefined))
   const [result, setResult] = useState<MechResult | null>(null)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -472,6 +476,11 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     r.drills = planDrills(buildPlan(r)).map((k, i) => ({ name: DRILL_CARDS[k].name, score: 10 - i }))
     setResult(r)
     setStep('report')
+    const v = side?.video
+    const mark = slab && slab !== 'none' ? slab : null
+    if (mark && spot) keepSpot(mark.corners, c.side.width, c.side.height)
+    proof.current = mark && v ? takeProof(c.side, e.side, sd, v, mark).catch(() => undefined) : Promise.resolve(undefined)
+    proof.current.then((p) => p && setResult((x) => (x && x.skeleton === r.skeleton ? { ...x, skeleton: { ...x.skeleton, proof: p } } : x)))
   }
 
   async function save() {
@@ -496,7 +505,8 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
           metrics: result.metrics,
           extras: result.extras,
           drills: result.drills,
-          skeleton: result.skeleton,
+          // a slow phone never holds up the save
+          skeleton: { ...result.skeleton, proof: result.skeleton?.proof ?? (await Promise.race([proof.current, new Promise<undefined>((r) => setTimeout(() => r(undefined), 4000))])) },
           why: planWhy(result, today()),
           plan_drills,
         },
@@ -592,7 +602,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
           <Row n={3} title="Check 4 moments" sub="Leg lift, foot plant, release" />
         </Group>
         <div className="mt-3 flex items-center justify-center gap-1.5 text-[13px] text-[#8e8e93]">
-          <Lock className="w-3.5 h-3.5" /> Video stays on your phone
+          <Lock className="w-3.5 h-3.5" /> Video stays on your phone. One picture is saved
         </div>
         <div className="mt-auto p-4" style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
           <button type="button" onClick={() => setStep('side')} className="w-full h-[50px] rounded-[14px] bg-[#1746b8] text-white text-[17px] font-semibold cursor-pointer">
