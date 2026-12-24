@@ -357,7 +357,6 @@ export function watchList(r: MechResult): Watch[] {
   const only: [string, string, string][] = [
     ['knee_fp', 'Front Knee Bend at Landing', 'Fix the front leg and stride first.'],
     ['stride_dir', 'Stride Direction', 'Often a mobility limit. Ask your coach before changing it.'],
-    ['forearm', 'Forearm at Foot Plant', 'Check the video.'],
     ['pelvis_tilt', 'Belt Line at Foot Plant', 'Check the video.'],
     ['foot_flat', 'Front Foot Not Flat', 'Check the video.'],
   ]
