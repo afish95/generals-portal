@@ -206,14 +206,23 @@ const span = (i: number, n: number) => {
 
 /** Every tool as a tile, grouped by what it trains */
 export default function ToolSections<T extends { id: number; title: string; game: GameKey | null }>({ tools, line: note, onOpen }: { tools: T[]; line: (t: T) => string; onOpen: (t: T) => void }) {
+  // the key to the 2P badge sits on the first row
+  const keyed = tools.some((t) => hasTwo(t.game)) ? GOALS.find((g) => tools.some((t) => goalOf(t.game) === g.key))?.key : null
   return GOALS.map((g) => {
     const mine = tools.filter((t) => goalOf(t.game) === g.key)
     if (!mine.length) return null
     return (
       <section key={g.key} aria-label={g.label}>
-        <h2 className="flex items-center gap-1.5 px-1 pt-2 pb-2 text-[13px] font-black text-slate-700">
-          <GoalIcon goal={g.key} className="w-4 h-4 text-[#1746b8]" /> {g.label}
-        </h2>
+        <div className="flex items-center justify-between px-1 pt-2 pb-2">
+          <h2 className="flex items-center gap-1.5 text-[13px] font-black text-slate-700">
+            <GoalIcon goal={g.key} className="w-4 h-4 text-[#1746b8]" /> {g.label}
+          </h2>
+          {g.key === keyed && (
+            <span className="flex items-center gap-1.5 text-[12px] font-bold text-slate-600">
+              <span className="h-5 px-1.5 rounded-md border-2 border-[#1746b8] text-[#1746b8] text-[11px] font-black leading-none flex items-center">2P</span> 2 Player Game
+            </span>
+          )}
+        </div>
         <div className="grid grid-cols-6 gap-3">
           {mine.map((t, i) => (
             <div key={t.id} className={span(i, mine.length)}>
