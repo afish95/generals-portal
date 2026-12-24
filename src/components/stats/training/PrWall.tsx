@@ -19,10 +19,14 @@ const prettyDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(un
 /** Stats → Training → PR Wall: every new personal best, newest first */
 export default function PrWall() {
   const marks = useMarks()
-  const { active, filter } = useCohorts()
+  const { active, filter, players } = useCohorts()
   const [days, setDays] = useState<number>(30)
   const [metric, setMetric] = useState('all')
-  const prs = useMemo(() => (marks ? findPrs(marks) : []), [marks])
+  // current players only: alumni are never on a team list (Coach, Dec 24)
+  const prs = useMemo(() => {
+    const now = new Set(players.map((p) => p.id))
+    return marks ? findPrs(marks).filter((p) => now.has(p.athlete_id)) : []
+  }, [marks, players])
   const since = days ? new Date(Date.now() - days * 864e5).toISOString().slice(0, 10) : ''
   const shown = prs.filter((p) => (!since || p.day >= since) && (metric === 'all' || p.metric === metric) && (!active.ids || active.ids.has(p.athlete_id)))
   const stats = TREND_METRICS.filter((m) => prs.some((p) => p.metric === m.key))
@@ -58,7 +62,7 @@ export default function PrWall() {
                 <li key={`${p.athlete_id}-${p.metric}-${p.day}-${i}`} className="py-2 flex items-center gap-2.5">
                   <div className="w-8 h-8 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center shrink-0"><Award className="w-4 h-4" /></div>
                   <div className="flex-1 min-w-0">
-                    <div className="text-sm font-extrabold text-slate-900 truncate"><PlayerName id={p.athlete_id} name={p.full_name} />{!p.is_active && <span className="ml-1.5 text-[10px] font-bold text-slate-400">grad</span>}</div>
+                    <div className="text-sm font-extrabold text-slate-900 truncate"><PlayerName id={p.athlete_id} name={p.full_name} /></div>
                     <div className="text-[11px] font-semibold text-slate-500">{m.label} · {prettyDay(p.day)}</div>
                   </div>
                   <div className="text-right shrink-0">
