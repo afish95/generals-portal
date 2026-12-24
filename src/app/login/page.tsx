@@ -142,7 +142,7 @@ export default function LoginPage() {
         </div>
 
         <p className="text-center text-xs text-slate-400 mt-6">
-          portal.generalsbaseball.org &bull; Players, Parents &amp; Staff
+          app.generalsbaseball.org &bull; Players, Parents &amp; Staff
         </p>
       </div>
     </div>
