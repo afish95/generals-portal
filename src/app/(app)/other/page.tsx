@@ -4,6 +4,7 @@ import { openPlayerCard } from '@/components/player/PlayerCardHost'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ChevronRight, Gauge, LogOut } from 'lucide-react'
+import { GUEST_ID, isGuest, testFirst } from '@/lib/guest'
 import { createClient } from '@/lib/supabase'
 import { useProfile } from '@/components/shell/AppShell'
 import { PageTitle } from '@/components/ui'
@@ -36,7 +37,8 @@ export default function OtherPage() {
       .order('full_name')
       .then(({ data }) => setPlayers(data || []))
   }, [isCoach])
-  const toolPlayerName = players.find((p) => p.id === toolPlayer)?.full_name
+  const toolPlayerName = isGuest(toolPlayer) ? 'Guest' : players.find((p) => p.id === toolPlayer)?.full_name
+  const { test, rest } = testFirst(players)
 
   const signOut = async () => {
     if (await signOutSafely()) router.replace('/login')
@@ -88,7 +90,9 @@ export default function OtherPage() {
             </label>
             <select id="tool-player" value={toolPlayer} onChange={(e) => setToolPlayer(e.target.value)} className="mt-1.5 w-full h-11 px-3 rounded-xl border border-slate-300 text-sm font-bold bg-white">
               <option value="">Choose a player…</option>
-              {players.map((p) => (
+              <option value={GUEST_ID}>Guest (not saved)</option>
+              {test && <option value={test.id}>Test Player (only you see it)</option>}
+              {rest.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.full_name}
                 </option>

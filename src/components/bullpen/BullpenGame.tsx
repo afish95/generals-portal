@@ -6,11 +6,13 @@ import { CloseX } from '@/components/ui'
 import { buzz } from '@/components/points/PointBurst'
 import { HIT_TARGET_IN, PITCH_TYPES, fmt1, makePitch, missDir, pitchColor, pitchName, summarize } from '@/lib/bullpen'
 import { GAMES, atBats, deliveryFor, finishGame, type DeliveryMode, type GPitch, type GameResult, type SoloKey, type Opts, type Tone } from '@/lib/bullpenGames'
+import { isGuest } from '@/lib/guest'
 import { clientKey } from '@/lib/offline'
 import { createClient } from '@/lib/supabase'
 import { localDate, prettyDate } from '@/lib/training'
 import BullpenReport, { PitchLog } from './BullpenReport'
 import { loadZonePitches } from './BullpenReportSheet'
+import GuestNote from '@/components/GuestNote'
 import GameReport from './GameReport'
 import { ClimbBar, ClimbCall } from './KeizerClimb'
 import KeizerScene from './KeizerScene'
@@ -56,7 +58,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, top, 
   const [saving, setSaving] = useState(false)
   const timer = useRef(0)
   // report
-  const [report, setReport] = useState<{ ps: GPitch[]; r: GameResult; date: string; best?: boolean; id?: number; note?: 'unsaved' | 'queued' } | null>(null)
+  const [report, setReport] = useState<{ ps: GPitch[]; r: GameResult; date: string; best?: boolean; id?: number; note?: 'unsaved' | 'queued' | 'guest' } | null>(null)
   const [again, setAgain] = useState(0)
 
   useEffect(() => {
@@ -189,7 +191,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, top, 
       p_pitches: pitches.map((p, i) => ({ ...p, prompt_label: g.title, is_intended_hit: p.miss_in <= HIT_TARGET_IN, at_bat: abs[i] })),
     })
     setSaving(false)
-    setReport({ ps: pitches, r, date: prettyDate(localDate(), { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }), best: r.board && best != null && better(r.value, best), id: (sid as number) ?? undefined, note: error ? 'unsaved' : sid == null ? 'queued' : undefined })
+    setReport({ ps: pitches, r, date: prettyDate(localDate(), { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }), best: r.board && best != null && better(r.value, best), id: (sid as number) ?? undefined, note: isGuest(playerId) ? 'guest' : error ? 'unsaved' : sid == null ? 'queued' : undefined })
     setPhase('report')
     if (!error && sid != null) onSaved?.(sid as number)
   }
@@ -202,6 +204,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, top, 
   if (phase === 'report' && report)
     return (
       <div className="space-y-4">
+        {report.note === 'guest' && <GuestNote />}
         {report.note === 'queued' && <div className="rounded-2xl bg-blue-50 border border-blue-100 text-[#1746b8] text-xs font-bold px-3 py-2.5">Saved on this phone. It uploads when you&apos;re back online.</div>}
         {report.note === 'unsaved' && <div className="rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold px-3 py-2.5">Not saved. Player View is read-only, or the connection dropped.</div>}
         <GameReport r={report.r} ps={report.ps} best={report.best} />

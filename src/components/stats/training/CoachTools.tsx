@@ -12,6 +12,7 @@ import ToolSections, { ToolArt } from '@/components/training/ToolTile'
 import ToolRunnerSheet from '@/components/training/ToolRunnerSheet'
 import { CloseX } from '@/components/ui'
 import type { GameKey } from '@/lib/bullpenGames'
+import { GUEST, testFirst } from '@/lib/guest'
 import { loadLogs, type LogRow } from '@/lib/logFeed'
 import { notifyPlayers } from '@/lib/notify'
 import { useNotifyDefault } from '@/lib/notifyDefaults'
@@ -128,6 +129,7 @@ export default function CoachTools({ initialPlayer = '' }: { initialPlayer?: str
           players={players}
           last={(id) => (logs || []).find((r) => r.athlete === id && r.tool === (ask.script ? String(ask.script.id) : 'mech'))?.at}
           onlyUsed={ask.do === 'reports'}
+          guest={ask.do === 'run' || ask.do === 'check'}
           onGroup={ask.do === 'schedule' ? () => (setGo({ ask }), setAsk(null)) : undefined}
           onPick={(player) => (setGo({ ask, player }), setAsk(null))}
           onClose={() => setAsk(null)}
@@ -193,16 +195,16 @@ function ToolActions({ tool, onRun, onSchedule, onClose }: { tool: Script; onRun
 }
 
 /** After a tool is tapped: who it's for. Pitchers first. */
-function PickPlayer({ title, players, last, onlyUsed, onGroup, onPick, onClose }: { title: string; players: CPlayer[]; last: (id: string) => string | undefined; /** Reports: only players who have one */ onlyUsed?: boolean; onGroup?: () => void; onPick: (p: CPlayer) => void; onClose: () => void }) {
+function PickPlayer({ title, players, last, onlyUsed, guest, onGroup, onPick, onClose }: { /** somebody off the roster: runs, saves nothing */ guest?: boolean; title: string; players: CPlayer[]; last: (id: string) => string | undefined; /** Reports: only players who have one */ onlyUsed?: boolean; onGroup?: () => void; onPick: (p: CPlayer) => void; onClose: () => void }) {
   const page = useRef<HTMLDivElement>(null)
   usePageLock(page, { hideApp: false })
   const [q, setQ] = useState('')
   const pitches = (p: CPlayer) => ['pitcher', 'two_way'].includes(p.position_group ?? '')
-  // Test Player is only visible to Coach Fisher: last, out of the way
-  const test = (p: CPlayer) => p.full_name === 'Test Player'
-  const list = players
-    .filter((p) => p.full_name.toLowerCase().includes(q.trim().toLowerCase()) && (!onlyUsed || last(p.id)))
-    .sort((a, b) => Number(test(a)) - Number(test(b)) || Number(!pitches(a)) - Number(!pitches(b)) || a.full_name.localeCompare(b.full_name))
+  const { test, rest } = testFirst(players)
+  const find = q.trim().toLowerCase()
+  const list = rest
+    .filter((p) => p.full_name.toLowerCase().includes(find) && (!onlyUsed || last(p.id)))
+    .sort((a, b) => Number(!pitches(a)) - Number(!pitches(b)) || a.full_name.localeCompare(b.full_name))
   return createPortal(
     <div ref={page} className="gen-page gen-dim-in fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label={`Pick a player for ${title}`} onClick={(e) => e.stopPropagation()} className="gen-wipe-up w-full max-w-md h-[85dvh] bg-white text-slate-900 rounded-t-3xl sm:rounded-3xl flex flex-col">
@@ -221,6 +223,22 @@ function PickPlayer({ title, players, last, onlyUsed, onGroup, onPick, onClose }
           )}
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" aria-label="Search players" className="w-full h-11 px-3.5 rounded-xl border border-slate-300 text-base gen-field" />
         </div>
+        {!find && (
+          <div className="px-5 pb-2 grid grid-cols-2 gap-2">
+            {guest && (
+              <button type="button" onClick={() => onPick(GUEST)} className="min-h-14 px-3 rounded-2xl bg-slate-100 text-left cursor-pointer">
+                <span className="block text-sm font-extrabold">Guest</span>
+                <span className="block text-[11px] font-semibold text-slate-500">Not saved</span>
+              </button>
+            )}
+            {test && (!onlyUsed || last(test.id)) && (
+              <button type="button" onClick={() => onPick(test)} className="min-h-14 px-3 rounded-2xl bg-slate-100 text-left cursor-pointer">
+                <span className="block text-sm font-extrabold">Test Player</span>
+                <span className="block text-[11px] font-semibold text-slate-500">Only you see it</span>
+              </button>
+            )}
+          </div>
+        )}
         <ul className="flex-1 overflow-y-auto overscroll-contain px-5 pb-[calc(env(safe-area-inset-bottom)+20px)] divide-y divide-slate-100">
           {list.map((p) => {
             const at = last(p.id)
@@ -237,7 +255,7 @@ function PickPlayer({ title, players, last, onlyUsed, onGroup, onPick, onClose }
               </li>
             )
           })}
-          {!list.length && <li className="py-6 text-center text-sm font-semibold text-slate-500">{onlyUsed && !q ? 'No reports yet' : 'No players found'}</li>}
+          {!list.length && (!!find || !test || (onlyUsed && !last(test.id))) && <li className="py-6 text-center text-sm font-semibold text-slate-500">{onlyUsed && !q ? 'No reports yet' : 'No players found'}</li>}
         </ul>
       </div>
     </div>,
