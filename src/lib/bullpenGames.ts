@@ -201,20 +201,20 @@ export const KEIZER_TRIES = 8
 const BOX_R = 8
 const W = ZONE_HALF_W
 const HH = ZONE_HALF_H
-/** Glove side is right from the catcher for a righty */
-const half = (g: 1 | -1): Area => (g === 1 ? [0, W, -HH, HH] : [-W, 0, -HH, HH])
+/** Glove side is right from the catcher for a righty. Starts 2″ off center, runs out to the blue band (Coach) */
+const half = (g: 1 | -1): Area => (g === 1 ? [2, W + 4, -HH, HH] : [-W - 4, -2, -HH, HH])
 const kAreas = (s: KStep, hand: 'R' | 'L'): Area[] => {
   const g = hand === 'R' ? 1 : -1
   if (s.name === 'Glove') return [half(g)]
   if (s.name === 'Arm') return [half(-g as 1 | -1)]
   if (s.name === 'Glove or Arm') return [half(1), half(-1)]
-  // up: top third and the 4″ above it. Bury: under the knees, down to the dirt
+  // up: top third and the 4″ above it. Bury: under the knees, dirt included (Coach)
   if (s.name === 'Up') return [[-W, W, HH / 3, HH + 4]]
-  if (s.name === 'Bury') return [[-W - 4, W + 4, -HH - 18, -HH]]
+  if (s.name === 'Bury') return [[-W - 4, W + 4, -HH - 25, -HH]]
   return [[-W, W, -HH, HH]]
 }
 const mid = ([l, r, b, t]: Area): XY => ({ x: (l + r) / 2, y: (b + t) / 2 })
-const kSpot = (s: KStep, a: Area): XY => (s.name === 'Bury' ? { x: 0, y: -HH - 5 } : s.name === 'Up' ? { x: 0, y: 10 } : s.name === 'Box' ? { x: 0, y: 0 } : { x: Math.sign(mid(a).x) * 5.7, y: 0 })
+const kSpot = (s: KStep, a: Area): XY => (s.name === 'Bury' ? { x: 0, y: -HH - 5 } : s.name === 'Up' ? { x: 0, y: 10 } : s.name === 'Box' ? { x: 0, y: 0 } : { x: Math.sign(mid(a).x) * 7, y: 0 })
 const inside = ([l, r, b, t]: Area, p: XY) => p.x >= l - BALL_R && p.x <= r + BALL_R && p.y >= b - BALL_R && p.y <= t + BALL_R
 /** The ball touched the outline of the zone: the strings */
 export const onString = (p: XY) => inside([-W, W, -HH, HH], p) && !(Math.abs(p.x) < W - BALL_R && Math.abs(p.y) < HH - BALL_R)
