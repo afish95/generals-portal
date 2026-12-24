@@ -25,7 +25,14 @@ type C = CanvasRenderingContext2D
 
 const YEL = '#ffd447'
 const BLUE = '#1746b8'
-const BASES: XY[] = [[0.5, 0.8], [0.87, 0.645], [0.5, 0.545], [0.13, 0.645], [0.5, 0.8]]
+/** The camera: high behind home, so the whole outfield and the stands show. A = stage width / height, set for each screen. */
+const HOME_Y = 0.795
+const ZOOM = 1.13
+const TILT = 0.218
+const RISE = 0.2455
+const SPREAD = 0.3009
+let A = 0.462
+let BASES: XY[] = []
 /** How far the screen runs past the stage on each side (tablets, phones on their side) */
 let OX = 0
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v))
@@ -83,27 +90,20 @@ function text(c: C, s: string, x: number, y: number, size: number, max: number, 
 }
 
 // ---------- The neighborhood field ----------
-/** Feet from home (x toward first-base side, y toward center) to the stage, in real perspective. Lands on BASES exactly. */
+/** Feet from home (x toward first-base side, y toward center) to the stage, in real perspective */
 const U = 63.64
 const spotOf = (X: number, Y: number): XY => {
-  const d = 1 + (0.275 * Y) / U
-  return [0.5 + (0.47175 * X) / U / d, (0.8 + (0.0224 * Y) / U) / d]
+  const d = 1 + (TILT * Y) / U
+  return [0.5 + (ZOOM * SPREAD * X) / U / d, HOME_Y - (A * ZOOM * RISE * Y) / U / d]
 }
 /** How big one foot looks out there, as a share of the stage width */
-const footAt = (Y: number) => 0.47175 / U / (1 + (0.275 * Y) / U)
+const footAt = (Y: number) => (ZOOM * SPREAD) / U / (1 + (TILT * Y) / U)
 const rad = Math.PI / 180
-/** The fence line, left to right: 230 ft down the lines, 250 to center, then back along the sides */
-const FENCE: XY[] = [
-  [-185, -20], [-205, 60], [-192, 115],
-  ...Array.from({ length: 31 }, (_, i): XY => { const a = (-45 + i * 3) * rad; const r = 250 - 20 * (a / (45 * rad)) ** 2; return [Math.sin(a) * r, Math.cos(a) * r] }),
-  [192, 115], [205, 60], [185, -20],
-]
-const fenceY = (x: number) => {
-  // screen height of the fence's foot at a stage x (center part only)
-  const pts = FENCE.map(([X, Y]) => spotOf(X, Y))
-  for (let i = 3; i < pts.length - 4; i++) if (x >= pts[i][0] && x <= pts[i + 1][0]) return pts[i][1] + ((pts[i + 1][1] - pts[i][1]) * (x - pts[i][0])) / (pts[i + 1][0] - pts[i][0])
-  return 0.5
-}
+/** The fence line, left to right: 234 ft down the lines, 305 to center, then back along the sides */
+const FAR = 305
+const reach = (deg: number) => FAR - 71 * Math.abs(deg / 45) ** 1.6
+const arcAt = (deg: number, more = 0): XY => [Math.sin(deg * rad) * (reach(deg) + more), Math.cos(deg * rad) * (reach(deg) + more)]
+const FENCE: XY[] = [[-215, -30], [-222, 70], [-205, 130], ...Array.from({ length: 31 }, (_, i) => arcAt(-45 + i * 3)), [205, 130], [222, 70], [215, -30]]
 const FENCE_FT = 15
 
 function blob(c: C, pts: [number, number, number][], fill: string, line: number) {
@@ -156,9 +156,101 @@ function house(c: C, x: number, y: number, w: number, k: number) {
   }
 }
 
+// ---------- Grandstands ----------
+/** One bench: two ends in feet, and how high it sits */
+type Row = { a: XY; b: XY; up: number; bend?: number }
+const OUTER: Row[] = []
+for (let i = 4; i >= 0; i--) for (const s of [-1, 1]) OUTER.push({ a: [s * 11, i], b: [s * 43, i], up: 11 + i * 7, bend: 14 + i * 9 })
+/** Down each line, from behind the plate out past the bag */
+const SIDES: Row[] = []
+for (let i = 4; i >= 0; i--)
+  for (const s of [-1, 1]) {
+    const off = 56 + i * 9
+    const at = (along: number): XY => [(s * (along + off)) / Math.SQRT2, (along - off) / Math.SQRT2]
+    SIDES.push({ a: at(2), b: at(128), up: 3 + i * 6 })
+  }
+/** A point along a bench, on the stage in px, and what a foot is worth there */
+const benchAt = (r: Row, f: number, W: number, H: number): [number, number, number] => {
+  const [X, Y] = r.bend != null ? arcAt(r.a[0] + (r.b[0] - r.a[0]) * f, r.bend) : [r.a[0] + (r.b[0] - r.a[0]) * f, r.a[1] + (r.b[1] - r.a[1]) * f]
+  const [x, y] = spotOf(X, Y)
+  const ft = footAt(Y) * W
+  return [x * W, y * H - r.up * ft, ft]
+}
+function stands(c: C, W: number, H: number, rows: Row[]) {
+  c.lineJoin = 'round'
+  for (const r of rows) {
+    const pts = Array.from({ length: 13 }, (_, i) => benchAt(r, i / 12, W, H))
+    // the riser under the bench, then the bench
+    const band = (from: number, to: number, fill: string, line = 0) => {
+      c.beginPath()
+      pts.forEach(([x, y, ft], i) => (i ? c.lineTo(x, y + from * ft) : c.moveTo(x, y + from * ft)))
+      ;[...pts].reverse().forEach(([x, y, ft]) => c.lineTo(x, y + to * ft))
+      c.closePath()
+      c.fillStyle = fill
+      c.fill()
+      if (line) { c.lineWidth = line; c.strokeStyle = 'rgba(30,41,75,.55)'; c.stroke() }
+    }
+    band(1.5, r.up > 8 && r.bend == null ? 9 : 8, '#6f7f9c')
+    band(-0.4, 1.9, '#e7ecf4', Math.max(0.6, W * 0.0016))
+    for (const i of [0, 4, 8, 12]) { const [x, y, ft] = pts[i]; c.fillStyle = '#4c5b7a'; c.fillRect(x - ft * 0.4, y + 1.9 * ft, ft * 0.8, 6 * ft) }
+  }
+}
+const SHIRT = ['#1746b8', '#ffd447', '#ffffff', '#c81e1e', '#3aa655', '#7ea6f0', '#f08a3c']
+/** Fans on the benches. They shift around, and everybody jumps when it's gone. */
+function fans(c: C, W: number, H: number, rows: Row[], t: number, wild: boolean) {
+  rows.forEach((r, n) => {
+    const seats = r.bend != null ? 10 : 11
+    for (let i = 0; i < seats; i++) {
+      const id = n * 31 + i + (r.bend != null ? 0 : 900)
+      if (draw(61, id) < 0.16) continue
+      const [x, y, ft] = benchAt(r, (i + 0.5 + 0.3 * (draw(62, id) - 0.5)) / seats, W, H)
+      if (x < -OX - 20 || x > W + OX + 20) continue
+      const s = ft * 8.6
+      const hop = Math.abs(Math.sin(t * (wild ? 9 : 2.2) + id * 1.7)) * s * (wild ? 0.42 : 0.05)
+      const yy = y - hop
+      const skin = SKIN[Math.floor(draw(63, id) * 6)]
+      c.fillStyle = '#33466e'
+      c.fillRect(x - s * 0.17, yy - s * 0.12, s * 0.34, s * 0.36)
+      c.fillStyle = SHIRT[Math.floor(draw(64, id) * 7)]
+      c.fillRect(x - s * 0.21, yy - s * 0.52, s * 0.42, s * 0.44)
+      if (wild) { c.strokeStyle = skin; c.lineWidth = s * 0.1; c.beginPath(); c.moveTo(x - s * 0.2, yy - s * 0.45); c.lineTo(x - s * 0.34, yy - s * 0.95); c.moveTo(x + s * 0.2, yy - s * 0.45); c.lineTo(x + s * 0.34, yy - s * 0.95); c.stroke() }
+      c.fillStyle = skin
+      c.beginPath()
+      c.arc(x, yy - s * 0.68, s * 0.19, 0, 7)
+      c.fill()
+      c.fillStyle = id % 3 ? HAIR[id % 6] : SHIRT[id % 7]
+      c.beginPath()
+      c.arc(x, yy - s * 0.72, s * 0.2, Math.PI, 0)
+      c.fill()
+    }
+  })
+}
+/** A dugout by each line, under a striped team awning */
+function dugouts(c: C, W: number, H: number) {
+  for (const s of [-1, 1]) {
+    const col = s < 0 ? '#1746b8' : '#c81e1e'
+    const at = (along: number, off: number, up: number): XY => { const X = (s * (along + off)) / Math.SQRT2; const Y = (along - off) / Math.SQRT2; const [x, y] = spotOf(X, Y); return [x * W, y * H - up * footAt(Y) * W] }
+    const quad = (pts: XY[], fill: string) => { c.beginPath(); pts.forEach((q, i) => (i ? c.lineTo(...q) : c.moveTo(...q))); c.closePath(); c.fillStyle = fill; c.fill() }
+    const [n, f, near, back] = [34, 84, 24, 40]
+    c.lineJoin = 'round'
+    c.lineWidth = W * 0.004
+    c.strokeStyle = INK
+    // the open front and the end wall
+    quad([at(n, near, 0), at(f, near, 0), at(f, near, 9), at(n, near, 9)], '#33302e')
+    c.stroke()
+    quad([at(n, near, 0), at(n, back, 0), at(n, back, 11), at(n, near, 9)], '#dfe5ee')
+    c.stroke()
+    for (let i = 0; i < 8; i++) { const a = n + ((f - n) * i) / 8; const b = n + ((f - n) * (i + 1)) / 8; quad([at(a, near - 3, 9), at(b, near - 3, 9), at(b, back, 12), at(a, back, 12)], i % 2 ? '#fff' : col) }
+    quad([at(n, near - 3, 9), at(f, near - 3, 9), at(f, back, 12), at(n, back, 12)], 'rgba(0,0,0,0)')
+    c.stroke()
+  }
+}
+
 function skyline(c: C, W: number, H: number) {
   const L = -OX / W - 0.05
   const R = 1 + OX / W + 0.05
+  // the street sits just over the stands
+  const B = spotOf(0, FAR)[1] - 0.052
   const sky = c.createLinearGradient(0, 0, 0, H * 0.45)
   sky.addColorStop(0, '#3aa0ea')
   sky.addColorStop(1, '#c9efff')
@@ -186,25 +278,38 @@ function skyline(c: C, W: number, H: number) {
   c.fillStyle = '#8fcf7c'
   c.beginPath()
   c.moveTo(W * L, H * 0.5)
-  for (let x = L; x <= R; x += 0.03) c.lineTo(W * x, H * (0.355 + 0.018 * Math.sin(x * 7) + 0.01 * Math.sin(x * 17)))
+  for (let x = L; x <= R; x += 0.03) c.lineTo(W * x, H * (B - 0.03 + 0.012 * Math.sin(x * 7) + 0.006 * Math.sin(x * 17)))
   c.lineTo(W * R, H * 0.5)
   c.fill()
-  for (let i = 0, x = L; x < R; i++, x += 0.235) {
-    house(c, W * (x + 0.03), H * 0.405, W * 0.2, i + 1)
-    tree(c, W * (x + 0.145), H * 0.412, W * (0.2 + 0.05 * draw(8, i)), i)
+  for (let i = 0, x = L; x < R; i++, x += 0.2) {
+    house(c, W * (x + 0.03), H * B, W * 0.165, i + 1)
+    tree(c, W * (x + 0.125), H * (B + 0.004), W * (0.165 + 0.045 * draw(8, i)), i)
   }
-  // yards and bushes down to the fence, lower at the sides
+  // yards behind the stands, then the bushes
   c.fillStyle = '#5fb14c'
-  c.beginPath()
-  c.moveTo(W * L, H)
-  c.lineTo(W * L, H * 0.42)
-  c.lineTo(W * -0.02, H * 0.412)
-  c.lineTo(W * 0.5, H * 0.4)
-  c.lineTo(W * 1.02, H * 0.412)
-  c.lineTo(W * R, H * 0.42)
-  c.lineTo(W * R, H)
-  c.fill()
-  for (let x = L, i = 0; x < R; x += 0.075, i++) blob(c, [[W * x, H * 0.412, W * 0.034], [W * (x + 0.035), H * 0.415, W * 0.028]], i % 2 ? '#3c943c' : '#4aa646', 1.2)
+  c.fillRect(W * L, H * B, W * (R - L), H)
+  for (let x = L, i = 0; x < R; x += 0.06, i++) blob(c, [[W * x, H * (B + 0.004), W * 0.026], [W * (x + 0.03), H * (B + 0.006), W * 0.022]], i % 2 ? '#3c943c' : '#4aa646', 1.2)
+  stands(c, W, H, OUTER)
+  // the scoreboard in center
+  const [x, y] = spotOf(0, FAR + 6)
+  const w = W * 0.25
+  const h = W * 0.1
+  const top = y * H - W * 0.155
+  c.lineWidth = W * 0.007
+  c.strokeStyle = INK
+  c.fillStyle = '#6b4a2c'
+  for (const q of [-0.36, 0.36]) c.fillRect(x * W + w * q - W * 0.008, top + h, W * 0.016, W * 0.09)
+  c.fillStyle = '#1746b8'
+  c.fillRect(x * W - w / 2, top, w, h)
+  c.strokeRect(x * W - w / 2, top, w, h)
+  c.fillStyle = '#0b1c4d'
+  c.fillRect(x * W - w * 0.45, top + h * 0.47, w * 0.9, h * 0.42)
+  c.fillStyle = YEL
+  c.font = `900 ${h * 0.33}px 'Arial Rounded MT Bold', system-ui, Arial, sans-serif`
+  c.textAlign = 'center'
+  c.textBaseline = 'middle'
+  c.fillText('GENERALS', x * W, top + h * 0.25, w * 0.9)
+  for (let i = 0; i < 7; i++) c.fillRect(x * W - w * 0.4 + i * w * 0.118, top + h * 0.6, w * 0.075, h * 0.17)
 }
 
 function diamond(c: C, W: number, H: number) {
@@ -218,15 +323,15 @@ function diamond(c: C, W: number, H: number) {
   c.fill()
   c.clip()
   c.fillStyle = '#5cbf49'
-  c.fillRect(-OX - 40, H * 0.4, W + 2 * OX + 80, H)
+  c.fillRect(-OX - 40, 0, W + 2 * OX + 80, H * 1.2)
   c.fillStyle = '#4db13f'
-  for (let i = -9; i < 9; i += 2) { path([[i * 26, -78], [(i + 1) * 26, -78], [(i + 1) * 26, 300], [i * 26, 300]]); c.fill() }
+  for (let i = -11; i < 11; i += 2) { path([[i * 26, -78], [(i + 1) * 26, -78], [(i + 1) * 26, 330], [i * 26, 330]]); c.fill() }
   c.fillStyle = 'rgba(255,255,170,.13)'
-  for (let i = -4; i < 9; i += 2) { path([[-300, Math.max(-78, i * 32)], [300, Math.max(-78, i * 32)], [300, (i + 1) * 32], [-300, (i + 1) * 32]]); c.fill() }
+  for (let i = -4; i < 11; i += 2) { path([[-300, Math.max(-78, i * 32)], [300, Math.max(-78, i * 32)], [300, (i + 1) * 32], [-300, (i + 1) * 32]]); c.fill() }
   // tufts and dandelions
   for (let i = 0; i < 190; i++) {
     const X = (draw(21, i) - 0.5) * 420
-    const Y = -60 + draw(22, i) * 300
+    const Y = -60 + draw(22, i) * 350
     const [x, y] = P(X, Y)
     const s = footAt(Y) * W * 3.2
     c.strokeStyle = i % 2 ? '#37953a' : '#8add6a'
@@ -291,7 +396,7 @@ function diamond(c: C, W: number, H: number) {
   for (const s of [-1, 1]) {
     c.beginPath()
     c.moveTo(...P(s * 2, 2))
-    c.lineTo(...P(s * 162, 162))
+    c.lineTo(...P(s * 165, 165))
     c.stroke()
     c.lineWidth = W * 0.005
     path([[s * 2.6, -4], [s * 7.4, -4], [s * 7.4, 5], [s * 2.6, 5]])
@@ -329,24 +434,6 @@ function fence(c: C, W: number, H: number) {
       c.stroke()
     }
   }
-  // our sign, nailed up a little crooked
-  const x = W * 0.29
-  const y = H * fenceY(0.29) - footAt(230) * W * 9
-  c.save()
-  c.translate(x, y)
-  c.rotate(-0.05)
-  const w = W * 0.27
-  const h = W * 0.062
-  c.fillStyle = '#1746b8'
-  c.lineWidth = W * 0.006
-  c.fillRect(-w / 2, -h / 2, w, h)
-  c.strokeRect(-w / 2, -h / 2, w, h)
-  c.fillStyle = YEL
-  c.font = `900 ${h * 0.68}px 'Arial Rounded MT Bold', system-ui, Arial, sans-serif`
-  c.textAlign = 'center'
-  c.textBaseline = 'middle'
-  c.fillText('GENERALS', 0, h * 0.04, w * 0.9)
-  c.restore()
 }
 
 /** The still parts are drawn once per screen size, then reused every frame */
@@ -364,7 +451,7 @@ function layers(c: C, W: number, H: number) {
       paint(g)
       return cv
     }
-    kept = { key, back: make((g) => skyline(g, W, H)), front: make((g) => { diamond(g, W, H); fence(g, W, H) }) }
+    kept = { key, back: make((g) => skyline(g, W, H)), front: make((g) => { diamond(g, W, H); fence(g, W, H); stands(g, W, H, SIDES); dugouts(g, W, H) }) }
   }
   return kept
 }
@@ -374,110 +461,29 @@ const PAD = 26
 const SKIN = ['#f6c9a0', '#8d5a34', '#e3a875', '#5f3b22', '#fbdcbc', '#b97b4b']
 const HAIR = ['#5a2f14', '#1d1512', '#e8b44a', '#2a1a10', '#c2552a', '#3a2315']
 
-/** Kids watching over the fence. They bob along, and go wild when it's gone. */
-function crowd(c: C, W: number, H: number, t: number, wild: boolean) {
-  // only as far as the outfield fence goes
-  const side = Math.min(OX / W, 0.17)
-  for (let i = 0, x = 0.02 - Math.floor(side / 0.075) * 0.075; x < 1 + side; x += 0.075, i++) {
-    if (draw(51, i) < 0.18) continue
-    const at = x + 0.03 * (draw(52, i) - 0.5)
-    if (at < -0.18 || at > 1.18) continue
-    const foot = fenceY(at)
-    const r = W * 0.027
-    const hop = Math.abs(Math.sin(t * (wild ? 9 : 2.4) + i * 1.9)) * r * (wild ? 1.5 : 0.3)
-    head(c, at * W, foot * H - footAt(225) * W * FENCE_FT * 1.08 - r * 0.35 - hop, r, i, wild)
-  }
-}
-function head(c: C, x: number, y: number, r: number, k: number, arms = false, cap?: string) {
-  const skin = SKIN[k % 6]
-  c.lineWidth = r * 0.17
-  c.strokeStyle = INK
-  c.lineCap = 'round'
-  if (arms)
-    for (const s of [-1, 1]) {
-      c.lineWidth = r * 0.62
-      c.strokeStyle = INK
-      c.beginPath()
-      c.moveTo(x + s * r * 0.8, y + r * 1.1)
-      c.lineTo(x + s * r * 1.55, y - r * 0.9)
-      c.stroke()
-      c.lineWidth = r * 0.36
-      c.strokeStyle = skin
-      c.stroke()
-    }
-  c.lineWidth = r * 0.17
-  c.strokeStyle = INK
-  const hair = HAIR[(k * 5) % 6]
-  const st = k % 4
-  if (!cap || st === 1) {
-    c.fillStyle = hair
-    c.beginPath()
-    if (st === 0) c.arc(x, y - r * 0.25, r * 1.18, 0, 7)
-    else if (st === 1) { c.arc(x - r * 1.15, y + r * 0.1, r * 0.42, 0, 7); c.moveTo(x + r * 1.57, y + r * 0.1); c.arc(x + r * 1.15, y + r * 0.1, r * 0.42, 0, 7) }
-    else c.arc(x, y - r * 0.12, r * 1.1, Math.PI, 0)
-    c.fill()
-    c.stroke()
-  }
-  c.fillStyle = skin
-  c.beginPath()
-  c.arc(x, y, r, 0, 7)
-  c.fill()
-  c.stroke()
-  c.fillStyle = cap || hair
-  c.beginPath()
-  c.arc(x, y - r * 0.08, r * 1.03, Math.PI * 1.04, -Math.PI * 0.04)
-  c.quadraticCurveTo(x, y - r * (cap ? 0.35 : 0.62), x - r * 1.02, y - r * 0.2)
-  c.fill()
-  c.stroke()
-  c.fillStyle = INK
-  for (const s of [-0.35, 0.35]) { c.beginPath(); c.ellipse(x + s * r, y + r * 0.14, r * 0.12, r * 0.19, 0, 0, 7); c.fill() }
-  c.beginPath()
-  if (arms) { c.fillStyle = '#7a1f1f'; c.arc(x, y + r * 0.45, r * 0.27, 0, Math.PI); c.fill() } else { c.lineWidth = r * 0.12; c.arc(x, y + r * 0.35, r * 0.33, 0.25, Math.PI - 0.25); c.stroke() }
-}
-
 function park(c: C, W: number, H: number, t: number, wild: boolean) {
   const { back, front } = layers(c, W, H)
   const at: [number, number, number, number] = [-OX - PAD, -PAD, W + 2 * OX + 2 * PAD, H + 2 * PAD]
   // the street only shows above the fence, and the field only below it
+  const cut = (y: number) => Math.max(0, Math.min(1, (y * H + PAD) / (H + 2 * PAD)))
   const part = (img: HTMLCanvasElement, from: number, to: number) => c.drawImage(img, 0, img.height * from, img.width, img.height * (to - from), at[0], at[1] + at[3] * from, at[2], at[3] * (to - from))
-  const wide = OX / W > 0.2
-  part(back, 0, wide ? 1 : 0.56)
-  crowd(c, W, H, t, wild)
-  part(front, wide ? 0 : 0.36, 1)
-}
-
-/** The neighborhood dog, off to find the ball */
-function dog(c: C, x: number, y: number, s: number, t: number) {
-  c.save()
-  c.translate(x, y - Math.abs(Math.sin(t * 13)) * s * 0.18)
-  c.lineCap = 'round'
-  c.lineJoin = 'round'
-  const g = Math.sin(t * 26)
-  const limb = (x0: number, y0: number, x1: number, y1: number, w: number, col: string) => { for (const [lw, cc] of [[w + s * 0.07, INK], [w, col]] as [number, string][]) { c.lineWidth = lw; c.strokeStyle = cc; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke() } }
-  limb(-s * 0.4, -s * 0.5, -s * 0.72, -s * (0.75 + 0.1 * g), s * 0.09, '#e9d2a8')
-  for (const [lx, k] of [[-0.32, 1], [-0.22, -1], [0.22, -1], [0.32, 1]]) limb(lx * s, -s * 0.32, (lx + 0.2 * g * k) * s, 0, s * 0.1, '#e9d2a8')
-  limb(-s * 0.32, -s * 0.44, s * 0.28, -s * 0.46, s * 0.3, '#e9d2a8')
-  limb(-s * 0.1, -s * 0.5, s * 0.02, -s * 0.5, s * 0.16, '#a86a35')
-  limb(s * 0.42, -s * 0.74, s * 0.64, -s * 0.68, s * 0.22, '#e9d2a8')
-  limb(s * 0.36, -s * 0.8, s * (0.24 - 0.05 * g), -s * 0.62, s * 0.12, '#a86a35')
-  c.fillStyle = INK
-  c.beginPath()
-  c.arc(s * 0.76, -s * 0.72, s * 0.06, 0, 7)
-  c.arc(s * 0.5, -s * 0.8, s * 0.035, 0, 7)
-  c.fill()
-  c.restore()
+  const wide = OX / W > 0.05
+  part(back, 0, wide ? 1 : cut(spotOf(...arcAt(45))[1] + 0.05))
+  fans(c, W, H, OUTER, t, wild)
+  part(front, wide ? 0 : cut(spotOf(0, FAR)[1] - 0.05), 1)
+  fans(c, W, H, SIDES, t, wild)
 }
 
 function base(c: C, W: number, H: number, i: number, lit: number) {
   const [x, y] = BASES[i]
-  const r = W * (0.034 + 0.02 * lit)
+  const r = W * (0.026 + 0.016 * lit)
   c.save()
   c.translate(x * W, y * H)
   c.scale(1, 0.55)
   c.rotate(Math.PI / 4)
   if (lit) {
     c.shadowColor = YEL
-    c.shadowBlur = 24 * lit
+    c.shadowBlur = 20 * lit
   }
   c.fillStyle = lit ? YEL : '#fff'
   c.fillRect(-r / 1.4, -r / 1.4, r * 1.4, r * 1.4)
@@ -488,65 +494,56 @@ function base(c: C, W: number, H: number, i: number, lit: number) {
   c.restore()
 }
 
-/** A kid ballplayer: big head, big cap. run = 0 standing. kid picks his looks */
-function man(c: C, x: number, y: number, s: number, color: string, run: number, face: number, glove = false, kid = 0, cheer = false) {
+/** A little ballplayer. run = 0 standing */
+function man(c: C, x: number, y: number, s: number, color: string, run: number, face: number, glove = false) {
   c.save()
   c.translate(x, y)
-  c.fillStyle = 'rgba(40,60,10,.32)'
+  c.fillStyle = 'rgba(0,0,0,.3)'
   c.beginPath()
-  c.ellipse(0, 0, s * 0.34, s * 0.09, 0, 0, 7)
+  c.ellipse(0, 0, s * 0.32, s * 0.09, 0, 0, 7)
   c.fill()
   c.scale(face < 0 ? -1 : 1, 1)
-  const st = run ? Math.sin(run) : 0
-  c.translate(0, run ? -Math.abs(Math.cos(run)) * s * 0.05 : 0)
+  const st = Math.sin(run) * (run ? 1 : 0)
   c.lineCap = 'round'
-  c.lineJoin = 'round'
-  const line = s * 0.05
-  const limb = (pts: XY[], w: number, col: string) => {
-    for (const [lw, cc] of [[w + line * 1.7, INK], [w, col]] as [number, string][]) {
-      c.lineWidth = lw
-      c.strokeStyle = cc
-      c.beginPath()
-      pts.forEach(([a, b], i) => (i ? c.lineTo(a * s, b * s) : c.moveTo(a * s, b * s)))
-      c.stroke()
-    }
-  }
-  const skin = SKIN[kid % 6]
-  // back arm, legs, shoes
-  if (run) limb([[0, -0.52], [st * 0.24, -0.4]], s * 0.08, skin)
+  c.lineWidth = s * 0.15
+  c.strokeStyle = '#f1f5f9'
   for (const k of [1, -1]) {
-    const fx = run ? st * k * 0.27 : k * 0.11
-    const fy = run ? -Math.max(0, -st * k) * 0.12 : 0
-    limb([[k * 0.05, -0.32], [fx, fy - 0.07]], s * 0.13, '#fbfbf6')
-    limb([[fx, fy - 0.03], [fx + 0.08, fy - 0.03]], s * 0.07, '#2b2b33')
-  }
-  // jersey
-  limb([[0, -0.4], [0.01, -0.52]], s * 0.27, color)
-  c.fillStyle = '#fff'
-  c.font = `900 ${s * 0.17}px Arial, sans-serif`
-  c.textAlign = 'center'
-  c.textBaseline = 'middle'
-  c.save()
-  if (face < 0) c.scale(-1, 1)
-  c.fillText(String(1 + ((kid * 7) % 9)), 0, -s * 0.44)
-  c.restore()
-  if (cheer) for (const k of [-1, 1]) limb([[k * 0.13, -0.55], [k * 0.33, -0.86]], s * 0.08, skin)
-  else limb(glove ? [[0.1, -0.54], [0.31, -0.86]] : run ? [[0.02, -0.52], [-st * 0.26 + 0.05, -0.38]] : [[0.12, -0.53], [0.25, -0.36]], s * 0.08, skin)
-  if (glove) {
-    c.fillStyle = '#9a5526'
-    c.strokeStyle = INK
-    c.lineWidth = line
     c.beginPath()
-    c.arc(s * 0.34, -s * 0.94, s * 0.13, 0, 7)
-    c.fill()
+    c.moveTo(0, -s * 0.42)
+    c.lineTo(run ? st * k * s * 0.17 : k * s * 0.08, -s * 0.22)
+    c.lineTo(run ? st * k * s * 0.32 - s * 0.05 : k * s * 0.12, -s * 0.02)
     c.stroke()
   }
-  head(c, s * 0.03, -s * 0.83, s * 0.24, kid, false, color)
-  // brim
-  limb([[0.08, -0.92], [0.36, -0.9]], s * 0.045, color)
+  c.strokeStyle = color
+  c.lineWidth = s * 0.28
+  c.beginPath()
+  c.moveTo(0, -s * 0.5)
+  c.lineTo(run ? s * 0.06 : 0, -s * 0.72)
+  c.stroke()
+  c.lineWidth = s * 0.11
+  c.beginPath()
+  c.moveTo(s * 0.04, -s * 0.72)
+  c.lineTo(run ? -st * s * 0.28 : s * 0.26, glove ? -s * 0.98 : -s * 0.5)
+  c.stroke()
+  if (glove) {
+    c.fillStyle = '#8b4a1f'
+    c.beginPath()
+    c.arc(s * 0.27, -s * 1.02, s * 0.12, 0, 7)
+    c.fill()
+  }
+  c.fillStyle = '#e8b48c'
+  c.beginPath()
+  c.arc(s * 0.05, -s * 0.94, s * 0.15, 0, 7)
+  c.fill()
+  c.fillStyle = color
+  c.beginPath()
+  c.arc(s * 0.05, -s * 0.97, s * 0.175, Math.PI, 0)
+  c.fill()
+  c.fillRect(s * 0.05, -s * 1.0, s * 0.28, s * 0.05)
   c.restore()
 }
-const size = (H: number, y: number) => H * (0.052 + (y - 0.5) * 0.1)
+/** How tall a player stands at this height on the screen: smaller the deeper he is */
+const size = (H: number, y: number) => { const up = (HOME_Y - y) / A / ZOOM; const v = up / (RISE - TILT * up); return (H * A * 0.112) / (1 + TILT * v) }
 
 function ball(c: C, x: number, y: number, r: number) {
   c.fillStyle = '#fff'
@@ -687,6 +684,8 @@ export function drawPlay(c: C, full: number, H: number, p: Play, t: number) {
   const len = playLen(p)
   const W = Math.min(full, H * 0.6)
   OX = (full - W) / 2
+  A = W / H
+  BASES = [spotOf(0, 0), spotOf(U, U), spotOf(0, 2 * U), spotOf(-U, U), spotOf(0, 0)]
   c.save()
   c.clearRect(0, 0, full, H)
   c.translate(OX, 0)
@@ -734,74 +733,49 @@ function scene(c: C, W: number, H: number, p: Play, t: number) {
   // fielders
   const d = p.dir || 0.01
   const ground = p.kind === 'OUT' && p.seed % 2 === 0
-  const spot: XY = p.kind === 'OUT' ? (ground ? [0.3, 0.575] : [0.5 + d * 0.3, 0.505]) : p.kind === '1B' ? [0.5 + d * 0.27, 0.485] : [0.5 + d * 0.4, 0.482]
-  const them = p.color === '#1746b8' ? '#c81e1e' : '#1746b8'
-  ;([[0.3, 0.575], [0.7, 0.575], [0.86, 0.612], [0.14, 0.612], [0.5, 0.664]] as XY[]).forEach(([x, y], i) => {
-    if (!(ground && x === 0.3)) man(c, x * W, y * H, size(H, y) * 0.92, them, 0, x > 0.5 ? -1 : 1, false, i + 2)
+  const at = (X: number, Y: number) => spotOf(X, Y)
+  const SHORT: XY = [-34, 116]
+  const spot: XY = p.kind === 'OUT' ? (ground ? at(...SHORT) : at(d * 105, 212)) : p.kind === '1B' ? at(d * 90, 218) : at(d * 150, 222)
+  const grey = '#64748b'
+  // everybody in his spot; the one nearest the ball goes and gets it
+  const who = hr ? -1 : ground ? 1 : d < -0.33 ? 5 : d > 0.33 ? 7 : 6
+  ;([[0, 60.5], SHORT, [34, 116], [74, 84], [-74, 84], [-118, 192], [0, 232], [118, 192]] as XY[]).forEach((f, i) => {
+    if (i === who) return
+    const [x, y] = at(...f)
+    man(c, x * W, y * H, size(H, y) * 0.92, grey, 0, x > 0.5 ? -1 : 1)
   })
   if (!hr) {
     const chase = p.kind === 'OUT' ? 1 : clamp((t - 0.5) / 0.9)
-    man(c, W * (spot[0] - d * 0.13 * (1 - chase)), H * spot[1], size(H, spot[1]) * 1.05, them, chase < 1 ? t * 18 : 0, d, p.kind === 'OUT' && !ground, 7)
+man(c, W * (spot[0] - d * 0.09 * (1 - chase)), H * spot[1], size(H, spot[1]), grey, chase < 1 ? t * 18 : 0, d, p.kind === 'OUT' && !ground)
   }
 
   // runners, back to front
   const men = p.moves
-    .map(([a, b]) => ({ a, b, kid: (p.seed + a * 3) % 12, xy: a === b ? BASES[a] : along(a, b, mv) }))
+    .map(([a, b]) => ({ a, b, xy: a === b ? BASES[a] : along(a, b, mv) }))
     .filter((m) => !(m.b === 4 && k >= 1))
     .sort((x, y) => x.xy[1] - y.xy[1])
   for (const m of men) {
     const next = m.a === m.b ? m.xy : along(m.a, m.b, mv + 0.02)
-    man(c, m.xy[0] * W, m.xy[1] * H, size(H, m.xy[1]) * 1.25, p.color, m.a !== m.b && t > HIT && k < 1 ? t * 21 : 0, next[0] - m.xy[0] || 1, false, m.kid)
+    man(c, m.xy[0] * W, m.xy[1] * H, size(H, m.xy[1]) * 1.25, p.color, m.a !== m.b && t > HIT && k < 1 ? t * 21 : 0, next[0] - m.xy[0] || 1)
   }
   if (p.kind === 'OUT') {
     const r = along(0, 1, k * 0.78)
-    man(c, r[0] * W, r[1] * H, size(H, r[1]) * 1.25, p.color, t > HIT && k < 1 ? t * 21 : 0, 1, false, p.seed % 12)
-  }
-
-  // both teams, up on their feet beside the lines
-  ;([[0.05, 0.745, p.color], [0.15, 0.79, p.color], [0.055, 0.84, p.color], [0.95, 0.745, them], [0.85, 0.79, them], [0.945, 0.84, them]] as [number, number, string][]).forEach(([x, y, col], i) => {
-    const glad = p.kind === 'OUT' ? col === them : col === p.color
-    const up = glad && t > (hr ? 1.2 : 0.6)
-    man(c, x * W, y * H - (up ? Math.abs(Math.sin(t * 8 + i)) * H * 0.014 : 0), size(H, y) * 0.92, col, 0, x < 0.5 ? 1 : -1, false, i * 5 + 1, up)
-  })
-  if (hr && t > 1.7) dog(c, W * (-0.25 + (t - 1.7) * 0.62), H * 0.5, W * 0.13, t)
-
-  man(c, W * 0.5, H * 0.866, size(H, 0.83) * 0.74, them, 0, 1, p.kind === 'OUT' && t > 0.8, 9)
-  // the swing: the bat whips through, then gets dropped at the plate
-  {
-    const q = clamp((t - HIT + 0.1) / 0.16)
-    const s = size(H, 0.8) * 1.2
-    c.save()
-    c.translate(W * 0.5 + s * 0.22, H * 0.8 - s * 0.45 + (t > HIT + 0.12 ? Math.min(s * 0.4, (t - HIT - 0.12) * s * 3) : 0))
-    c.rotate(t > HIT + 0.12 ? 1.45 : -0.75 - q * 2.6)
-    c.lineCap = 'round'
-    for (const [w, col] of [[0.17, INK], [0.1, '#e8b765']] as [number, string][]) {
-      c.strokeStyle = col
-      c.lineWidth = s * w
-      c.beginPath()
-      c.moveTo(0, -s * 0.24)
-      c.lineTo(0, -s * 0.6)
-      c.stroke()
-      c.lineWidth = s * w * 0.6
-      c.beginPath()
-      c.moveTo(0, 0)
-      c.lineTo(0, -s * 0.3)
-      c.stroke()
-    }
-    c.restore()
+    man(c, r[0] * W, r[1] * H, size(H, r[1]) * 1.25, p.color, t > HIT && k < 1 ? t * 21 : 0, 1)
   }
 
   // the ball
-  const R = W * 0.02
-  if (t < HIT) flight(c, W, H, [0.5, 0.64], [0.5, 0.755], 0.004, t / HIT, R)
+  const R = W * 0.017
+  const hand: XY = [0.5, spotOf(0, 58)[1] - 0.022]
+  const bat: XY = [0.5, HOME_Y - 0.032]
+  if (t < HIT) flight(c, W, H, hand, bat, 0.004, t / HIT, R)
   else if (hr) {
-    if (t < 1.5) flight(c, W, H, [0.5, 0.755], [0.5 + d * 0.4, 0.2], 0.2, (t - HIT) / 1.15, R * (1.6 - 0.6 * clamp((t - HIT) / 1.15)), true)
+    if (t < 1.5) flight(c, W, H, bat, [0.5 + d * 0.4, 0.2], 0.2, (t - HIT) / 1.15, R * (1.6 - 0.6 * clamp((t - HIT) / 1.15)), true)
   } else if (p.kind === 'OUT') {
     if (ground) {
-      if (t < 0.55) flight(c, W, H, [0.5, 0.755], spot, 0.004, (t - HIT) / 0.37, R * 0.8)
-      else flight(c, W, H, [spot[0], spot[1] - 0.03], [0.86, 0.6], 0.012, (t - 0.55) / 0.25, R * 0.8)
-    } else flight(c, W, H, [0.5, 0.755], [spot[0] + Math.sign(d) * 0.028, spot[1] - 0.044], 0.2, (t - HIT) / 0.62, R)
-  } else flight(c, W, H, [0.5, 0.755], [spot[0], spot[1] - 0.006], p.kind === '1B' ? 0.03 : 0.09, (t - HIT) / (p.kind === '1B' ? 0.6 : 0.8), R * 0.9)
+      if (t < 0.55) flight(c, W, H, bat, spot, 0.004, (t - HIT) / 0.37, R * 0.8)
+      else flight(c, W, H, [spot[0], spot[1] - 0.02], [spotOf(66, 72)[0], spotOf(66, 72)[1] - 0.02], 0.01, (t - 0.55) / 0.25, R * 0.8)
+    } else flight(c, W, H, bat, [spot[0] + Math.sign(d) * 0.018, spot[1] - 0.03], 0.2, (t - HIT) / 0.62, R)
+  } else flight(c, W, H, bat, [spot[0], spot[1] - 0.006], p.kind === '1B' ? 0.03 : 0.09, (t - HIT) / (p.kind === '1B' ? 0.6 : 0.8), R * 0.9)
   // crack of the bat
   if (t > HIT && t < HIT + 0.3) {
     const q = (t - HIT) / 0.3
@@ -811,8 +785,8 @@ function scene(c: C, W: number, H: number, p: Play, t: number) {
     for (let i = 0; i < 10; i++) {
       const an = (i / 10) * Math.PI * 2
       c.beginPath()
-      c.moveTo(W * 0.5 + Math.cos(an) * W * 0.05 * (1 + q * 2), H * 0.755 + Math.sin(an) * W * 0.05 * (1 + q * 2))
-      c.lineTo(W * 0.5 + Math.cos(an) * W * 0.05 * (1 + q * (hr ? 6 : 4)), H * 0.755 + Math.sin(an) * W * 0.05 * (1 + q * (hr ? 6 : 4)))
+      c.moveTo(W * 0.5 + Math.cos(an) * W * 0.05 * (1 + q * 2), H * bat[1] + Math.sin(an) * W * 0.05 * (1 + q * 2))
+      c.lineTo(W * 0.5 + Math.cos(an) * W * 0.05 * (1 + q * (hr ? 6 : 4)), H * bat[1] + Math.sin(an) * W * 0.05 * (1 + q * (hr ? 6 : 4)))
       c.stroke()
     }
     c.globalAlpha = 1

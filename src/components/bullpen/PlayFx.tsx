@@ -44,8 +44,8 @@ export default function PlayFx({ play, before, after, names, limit, onDone }: { 
       if (!t0) t0 = now
       const t = (now - t0) / 1000
       // an older phone falling behind: draw a little softer so it stays smooth
-      if (++n === 4) at = now
-      if (n === 16 && most > 1 && (now - at) / 12 > 24) {
+      if (++n === 3) at = now
+      if (n === 9 && most > 1 && (now - at) / 6 > 24) {
         most = 1
         size()
       }
