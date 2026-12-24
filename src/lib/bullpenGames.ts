@@ -167,7 +167,7 @@ export function putSpot(type: string, hand: 'R' | 'L', i: number, seed: number):
 }
 
 // ---------- Bullpen Golf ----------
-export const hole = (miss: number) => (miss <= 4 ? -2 : miss <= 8 ? -1 : miss <= 12 ? 0 : miss <= 20 ? 1 : 2)
+export const hole = (miss: number): number => (miss <= 4 ? -2 : miss <= 8 ? -1 : miss <= 12 ? 0 : miss <= 20 ? 1 : 2)
 const HOLE = ['Eagle!', 'Birdie!', 'Par', 'Bogey', 'Double Bogey']
 const par = (v: number) => (v === 0 ? 'E' : v > 0 ? `+${v}` : `−${-v}`)
 const holeTone = (s: number): Tone => (s === -2 ? 'gold' : s === -1 ? 'good' : s === 0 ? 'ok' : 'bad')
