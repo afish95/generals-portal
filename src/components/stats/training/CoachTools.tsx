@@ -274,8 +274,12 @@ function ToolLog({ rows, scripts, names }: { rows: LogRow[] | null; scripts: Scr
                     {tool === 'all' && <div className="text-xs font-bold text-slate-600 truncate">{r.title}</div>}
                     <div className="text-[11px] font-semibold text-slate-500 truncate tabular-nums">{r.line}</div>
                   </div>
-                  <span className="text-[11px] font-bold text-slate-500 shrink-0">{prettyDate(r.day, { month: 'short', day: 'numeric' })}</span>
-                  <ChevronRight className="w-4 h-4 shrink-0 text-slate-300" />
+                  <div className="shrink-0 flex flex-col items-end gap-1">
+                    <span className="text-[11px] font-bold text-slate-500">{prettyDate(r.day, { month: 'short', day: 'numeric' })}</span>
+                    <span className="h-7 pl-2.5 pr-1.5 rounded-lg bg-blue-50 border border-blue-100 text-[#1746b8] text-[11px] font-extrabold flex items-center gap-0.5">
+                      Report <ChevronRight className="w-3.5 h-3.5" />
+                    </span>
+                  </div>
                 </button>
               </li>
             ))}
