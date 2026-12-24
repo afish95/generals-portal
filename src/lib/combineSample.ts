@@ -139,8 +139,8 @@ const six = (x: number) => Math.round(x * 1e6) / 1e6
 const POWER = ['shotput', 'vertical', 'broad', 'lateral']
 const SPEED = ['run30', 'run60', 'steal']
 
-/** The same math as combine_calc in the database, for the sample only. If that function changes, change this too. */
-export function sampleScores(all: Raw[], combineId: number): Score[] {
+/** The same math as combine_calc in the database, for the sample and for guests (never saved). If that function changes, change this too. */
+export function sampleScores(all: Raw[], combineId: number, roster: { id: string; grad_year: number | null }[] = SAMPLE_PLAYERS): Score[] {
   const rows = all.filter((r) => r.combine_id === combineId && !r.form_only && r.value != null) as (Raw & { value: number })[]
   const sizeAt = (r: Raw, test: string) => {
     const s = rows.filter((x) => x.athlete_id === r.athlete_id && x.test === test).sort((a, b) => a.tested_on.localeCompare(b.tested_on))
@@ -179,11 +179,11 @@ export function sampleScores(all: Raw[], combineId: number): Score[] {
     { key: 'speed', w: 0.2, raw: cat((k) => SPEED.includes(k)) },
   ].map((c) => ({ ...c, z: zs(c.raw) }))
   const total = new Map<string, number>()
-  SAMPLE_PLAYERS.forEach((p) => {
+  roster.forEach((p) => {
     const z = cats.map((c) => c.z.get(p.id))
     if (z.every((x) => x != null)) total.set(p.id, six(cats.reduce((a, c, i) => a + c.w * (z[i] as number), 0)))
   })
-  const grad = new Map(SAMPLE_PLAYERS.map((p) => [p.id, p.grad_year]))
+  const grad = new Map(roster.map((p) => [p.id, p.grad_year]))
   return [...out, ...cats, { key: 'total', raw: total, z: zs(total, false) }].flatMap(({ key, raw, z }) =>
     [...raw].map(([id, x]) => {
       const mates = [...raw].filter(([o]) => grad.get(o) === grad.get(id))

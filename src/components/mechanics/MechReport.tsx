@@ -596,7 +596,7 @@ export default function MechReport({
             {saved ? 'Saved · Plan Sent to Coach ✓' : saving ? 'Saving…' : 'Save & Suggest Plan'}
           </button>
         )}
-        {saved && onAnother && (
+        {(saved || !onSave) && onAnother && (
           <button type="button" onClick={onAnother} className="w-full rounded-2xl bg-[#0b1c4d] text-white px-4 py-3 text-left cursor-pointer">
             <span className="block text-[15px] font-extrabold">Check Another Pitch</span>
             <span className="block text-xs font-semibold text-blue-200">

@@ -1,5 +1,7 @@
 'use client'
 
+import GuestNote from '@/components/GuestNote'
+import { isGuest } from '@/lib/guest'
 import { useState } from 'react'
 import { ChevronDown, Printer } from 'lucide-react'
 import { CloseX } from '@/components/ui'
@@ -148,9 +150,9 @@ export function ReportCard({ page = false, ...p }: ReportProps & { page?: boolea
       ) : (
         <>
         <HowScoresWork />
-        <a href={`/combine-print?combine=${p.combineId}&athlete=${p.athleteId}`} className="h-11 rounded-2xl bg-[#1746b8] text-white text-sm font-black flex items-center justify-center gap-2">
+        {isGuest(p.athleteId) ? <GuestNote /> : <a href={`/combine-print?combine=${p.combineId}&athlete=${p.athleteId}`} className="h-11 rounded-2xl bg-[#1746b8] text-white text-sm font-black flex items-center justify-center gap-2">
           <Printer className="w-4 h-4" /> Print 1-Page Report
-        </a>
+        </a>}
         </>
       )}
     </div>

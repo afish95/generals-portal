@@ -1,6 +1,7 @@
 'use client'
 
 import { X } from 'lucide-react'
+import { testFirst } from '@/lib/guest'
 import { TEAM } from './ScoreBug'
 
 /** id null = a guest: he pitches, but nothing saves to a report */
@@ -31,7 +32,8 @@ export default function Lineup({ side, name, onName, arms, onArms, free }: { sid
         <select value="" onChange={(e) => add(e.target.value)} aria-label={`Add a pitcher to ${name}`} className="w-full h-10 px-2.5 rounded-xl bg-slate-100 text-base font-extrabold text-[#1746b8]">
           <option value="">+ Add Pitcher</option>
           <option value="guest">Guest (not saved)</option>
-          {free.map((m) => (
+          {testFirst(free).test && <option value={testFirst(free).test!.id}>Test Player (only you see it)</option>}
+          {testFirst(free).rest.map((m) => (
             <option key={m.id} value={m.id}>
               {m.full_name}
             </option>

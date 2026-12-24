@@ -6,6 +6,8 @@ import { createPortal } from 'react-dom'
 import { ChevronLeft, ChevronRight, Lock, Undo2, Upload } from 'lucide-react'
 import { CloseX } from '@/components/ui'
 import { createClient } from '@/lib/supabase'
+import GuestNote from '@/components/GuestNote'
+import { isGuest } from '@/lib/guest'
 import { notifySaved } from '@/lib/feedback'
 import { fitRubber } from '@/lib/rubber'
 import LaybackStep, { type LaybackMark } from './LaybackStep'
@@ -72,6 +74,7 @@ const ok = (v: number | undefined, lo: number, hi: number) => (v != null && isFi
 
 /** Training Tools → Mechanics Check: two Slo-Mo uploads → auto dots → Driveline-graded report card. */
 export default function MechanicsCheck({ athleteId, athleteName, onClose, onSaved }: { athleteId: string; athleteName: string; onClose: () => void; onSaved?: () => void }) {
+  const guest = isGuest(athleteId)
   const [step, setStep] = useState<Step>('setup')
   // every step opens at the top, not wherever the last one was scrolled to
   const page = useRef<HTMLDivElement | null>(null)
@@ -163,7 +166,8 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
 
   useEffect(() => {
     try {
-      const v = JSON.parse(localStorage.getItem(key) || 'null')
+      // a guest is somebody new every time
+      const v = guest ? null : JSON.parse(localStorage.getItem(key) || 'null')
       if (v) {
         setFt(v.ft)
         setInch(v.inch)
@@ -171,13 +175,13 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
       }
     } catch {}
     loadPose().catch(() => {})
-  }, [key])
+  }, [key, guest])
   usePageLock(page)
   useEffect(() => {
     try {
-      localStorage.setItem(key, JSON.stringify({ ft, inch, throws }))
+      if (!guest) localStorage.setItem(key, JSON.stringify({ ft, inch, throws }))
     } catch {}
-  }, [key, ft, inch, throws])
+  }, [key, guest, ft, inch, throws])
   const live = useRef<Loaded[]>([])
   useEffect(() => {
     live.current = [side, front].filter(Boolean) as Loaded[]
@@ -833,7 +837,12 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
           <CloseX onClick={requestClose} tone="dark" />
         </div>
         {err && <div className="mx-3.5 mt-3 rounded-2xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-sm font-bold text-red-800">{err}</div>}
-        <MechReport result={result} name={athleteName} date={today()} onReplay={() => setStep('replay')} onVelo={saved ? undefined : (mph) => (setVelo(mph ? String(mph) : ''), setResult({ ...result, extras: { ...result.extras, velo: mph } }))} onAnother={anotherPitch} todayN={todayN} onSave={save} saving={saving} saved={saved} />
+        {guest && (
+          <div className="mx-3.5 mt-3">
+            <GuestNote />
+          </div>
+        )}
+        <MechReport result={result} name={athleteName} date={today()} onReplay={() => setStep('replay')} onVelo={saved ? undefined : (mph) => (setVelo(mph ? String(mph) : ''), setResult({ ...result, extras: { ...result.extras, velo: mph } }))} onAnother={anotherPitch} todayN={todayN} onSave={guest ? undefined : save} saving={saving} saved={saved} />
         {step === 'replay' && clips && ev && (
           <MechReplay
             clip={clips.side}

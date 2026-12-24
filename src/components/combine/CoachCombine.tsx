@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { SAMPLE_COMBINES, SAMPLE_PLAYERS, isSample, sampleLines, sampleRows, sampleScores } from '@/lib/combineSample'
+import { GUEST, isGuest, isTest, testFirst } from '@/lib/guest'
 import StrengthCombineCard from './StrengthCombineCard'
 import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
@@ -158,12 +159,21 @@ function StartCard({ onStart }: { onStart: (name: string, from: string, to: stri
   )
 }
 
-function Session({ combine, older, players, all, setAll, track, read, patch, reload, onBack, onGone }: { /** change the combine itself: dates, open to players, names */ patch: (p: Partial<Combine>) => Promise<string | null>; combine: Combine; older: Combine[]; players: CPlayer[]; all: Raw[]; setAll: React.Dispatch<React.SetStateAction<Raw[]>>; track: ReturnType<typeof useSafeReads>['track']; read: ReturnType<typeof useSafeReads>['read']; reload: () => Promise<void>; onBack: () => void; onGone: () => void }) {
+function Session({ combine, older, players: roster, all: saved, setAll, track, read, patch, reload, onBack, onGone }: { /** change the combine itself: dates, open to players, names */ patch: (p: Partial<Combine>) => Promise<string | null>; combine: Combine; older: Combine[]; players: CPlayer[]; all: Raw[]; setAll: React.Dispatch<React.SetStateAction<Raw[]>>; track: ReturnType<typeof useSafeReads>['track']; read: ReturnType<typeof useSafeReads>['read']; reload: () => Promise<void>; onBack: () => void; onGone: () => void }) {
   const [tab, setTab] = useState<'results' | 'enter' | 'player'>('results')
   const demo = isSample(combine.id)
+  // A guest's scores live on this screen only: graded against the team, never saved, never counted
+  const [guestRows, setGuestRows] = useState<Raw[]>([])
+  const players = useMemo(() => (demo ? roster : [GUEST, ...testFirst(roster).rest, ...roster.filter(isTest)]), [demo, roster])
+  const all = useMemo(() => (guestRows.length ? [...saved, ...guestRows] : saved), [saved, guestRows])
   const [scoresDb, setScores] = useState<Score[]>([])
   const demoScores = useMemo(() => (demo ? sampleScores(all, combine.id) : null), [demo, all, combine.id])
-  const scores = demoScores ?? scoresDb
+  const guestScores = useMemo(() => {
+    if (!guestRows.length) return []
+    const skip = new Set(roster.filter(isTest).map((p) => p.id))
+    return sampleScores(all.filter((r) => !skip.has(r.athlete_id)), combine.id, [GUEST, ...roster]).filter((s) => isGuest(s.athlete_id))
+  }, [guestRows, all, roster, combine.id])
+  const scores = demoScores ?? [...scoresDb, ...guestScores]
   const loadS = useCallback(async () => {
     if (!demo) setScores(await read(() => loadScores(combine.id)))
   }, [read, combine.id, demo])
@@ -175,8 +185,8 @@ function Session({ combine, older, players, all, setAll, track, read, patch, rel
   const [pick, setPick] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const years = useMemo(() => [...new Set(players.map((p) => p.grad_year).filter((y): y is number => !!y))].sort(), [players])
-  // Test Player gets practice scores but the database never counts him in anyone else's
-  const practice = useMemo(() => new Set(players.filter((p) => p.full_name === 'Test Player').map((p) => p.id)), [players])
+  // Test Player and a guest get practice scores but never count in anyone else's
+  const practice = useMemo(() => new Set(players.filter((p) => isTest(p) || isGuest(p.id)).map((p) => p.id)), [players])
   const rows = useMemo(() => all.filter((r) => r.combine_id === combine.id), [all, combine.id])
   const best = useMemo(() => bestRows(rows), [rows])
   const byKey = useMemo(() => new Map(best.map((r) => [keyOf(r.athlete_id, r.test), r])), [best])
@@ -195,13 +205,18 @@ function Session({ combine, older, players, all, setAll, track, read, patch, rel
   const scoresOf = (id: string) => scores.filter((x) => x.athlete_id === id)
   const player = players.find((p) => p.id === pick)
 
-  const save = (athlete: string, t: TestKey, value: number | null, form: boolean) =>
-    track(
+  const save = (athlete: string, t: TestKey, value: number | null, form: boolean) => {
+    if (isGuest(athlete)) {
+      setGuestRows((a) => applyScore(a, { combine_id: combine.id, athlete_id: athlete, test: t, value, form_only: form, tested_on: day, entered_by: 'me' }))
+      return Promise.resolve(null)
+    }
+    return track(
       (demo ? Promise.resolve(null) : writeScore(combine.id, athlete, t, day, value, form)).then((e) => {
         if (!e) setAll((a) => applyScore(a, { combine_id: combine.id, athlete_id: athlete, test: t, value, form_only: form, tested_on: day, entered_by: 'me' }))
         return e
       }),
     )
+  }
   const share = async () => {
     const on = !combine.shared_at
     if (!window.confirm(on ? 'Open this to players? They can log their own scores, see their own report and see the rankings.' : 'Hide this from players? They can\'t log scores or see reports until you open it again.')) return
@@ -335,7 +350,8 @@ function PlayerView({ combine, older, players, all, setAll, scores }: { combine:
 function Station({ test, setTest, players, byKey, onDay, last, save }: { test: TestKey; setTest: (t: TestKey) => void; players: CPlayer[]; byKey: Map<string, Best>; onDay: Map<string, Raw>; last: Map<string, number>; save: (a: string, t: TestKey, v: number | null, form: boolean) => Promise<string | null> }) {
   const t = TEST[test]
   const [guide, setGuide] = useState<TestKey | null>(null)
-  const done = (k: TestKey) => players.filter((p) => byKey.has(keyOf(p.id, k))).length
+  const team = players.filter((p) => !isGuest(p.id))
+  const done = (k: TestKey) => team.filter((p) => byKey.has(keyOf(p.id, k))).length
   const groups = [{ key: 'body', name: 'Size' }, ...CATS]
   return (
     <>
@@ -349,7 +365,7 @@ function Station({ test, setTest, players, byKey, onDay, last, save }: { test: T
                 const on = x.key === test
                 return (
                   <button key={x.key} type="button" onClick={() => setTest(x.key)} aria-pressed={on} className={`px-2.5 py-1.5 rounded-full text-xs font-extrabold cursor-pointer ${on ? 'bg-[#1746b8] text-white' : 'bg-slate-100 text-slate-600'}`}>
-                    {x.short} {n > 0 && <span className={on ? 'text-blue-200' : n === players.length ? 'text-emerald-600' : 'text-slate-400'}>{n}</span>}
+                    {x.short} {n > 0 && <span className={on ? 'text-blue-200' : n === team.length ? 'text-emerald-600' : 'text-slate-400'}>{n}</span>}
                   </button>
                 )
               })}
@@ -360,7 +376,7 @@ function Station({ test, setTest, players, byKey, onDay, last, save }: { test: T
       <section className="bg-white rounded-3xl border border-slate-200/90 px-4 py-3 shadow-xs">
         <div className="flex items-center gap-2">
           <h3 className="flex-1 flex items-center gap-0.5 text-base font-black text-slate-900"><TestTitle test={test} open={guide === test} onToggle={() => setGuide(guide === test ? null : test)} className="text-base" /><WarmupInfo key={test} test={test} /></h3>
-          <span className="text-xs font-extrabold text-slate-500 tabular-nums">{done(test)} of {players.length} tested</span>
+          <span className="text-xs font-extrabold text-slate-500 tabular-nums">{done(test)} of {team.length} tested</span>
         </div>
         <p className="text-xs font-semibold text-slate-500 mt-0.5">{t.how}</p>
         {guide === test && <GuideBody test={test} how={false} />}
@@ -371,7 +387,7 @@ function Station({ test, setTest, players, byKey, onDay, last, save }: { test: T
             const row = onDay.get(k)
             return (
               <li key={k}>
-                <ScoreEntry title={p.full_name} sub={p.grad_year ? String(p.grad_year) : null} test={test} row={row} best={byKey.get(k)} last={last.get(k)} confirm={row && row.entered_by === p.id ? () => save(p.id, test, row.value, false) : undefined} onSave={(v) => save(p.id, test, v, false)} />
+                <ScoreEntry title={p.full_name} sub={isGuest(p.id) ? 'Not saved' : isTest(p) ? 'Only you see it' : p.grad_year ? String(p.grad_year) : null} test={test} row={row} best={byKey.get(k)} last={last.get(k)} confirm={row && row.entered_by === p.id ? () => save(p.id, test, row.value, false) : undefined} onSave={(v) => save(p.id, test, v, false)} />
               </li>
             )
           })}
@@ -393,7 +409,7 @@ function Results({ year, players, bestOf, scoresOf, onOpen }: { year: number | n
         done: rep.done,
         row: {
           key: p.id,
-          rank: rep.score == null ? null : year == null ? rep.total!.team_rank : rep.total!.class_rank,
+          rank: rep.score == null || isGuest(p.id) ? null : year == null ? rep.total!.team_rank : rep.total!.class_rank,
           name: p.full_name,
           grad: p.grad_year,
           total: rep.score,
@@ -401,7 +417,7 @@ function Results({ year, players, bestOf, scoresOf, onOpen }: { year: number | n
           lifts: cat('lifts'),
           speed: cat('speed'),
           at: { total: thirdOf(rep.total), power: at('power'), lifts: at('lifts'), speed: at('speed') },
-          sub: `${rep.done}/${SCORED} tests`,
+          sub: `${rep.done}/${SCORED} tests${isGuest(p.id) ? ' · Not saved' : ''}`,
           note: check.length ? `Double-check: ${check.map((t) => `${TEST[t.test].short} ${fmtValue(t.test, t.value as number)}`).join(', ')}` : null,
         },
       }
@@ -409,6 +425,6 @@ function Results({ year, players, bestOf, scoresOf, onOpen }: { year: number | n
     .filter((x) => x.done > 0)
     .sort((a, b) => (a.row.rank ?? 999) - (b.row.rank ?? 999) || b.done - a.done || a.row.name.localeCompare(b.row.name))
     .map((x) => x.row)
-  const n = rows.filter((r) => r.total != null).length
+  const n = rows.filter((r) => r.total != null && !isGuest(r.key)).length
   return <StrengthBoard title="Strength Rankings" sub={`${year ? `Class of ${year}` : 'Whole program'} · ${n} ranked`} rows={rows} onOpen={onOpen} />
 }

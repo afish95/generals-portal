@@ -7,12 +7,14 @@ import { buzz } from '@/components/points/PointBurst'
 import { HIT_TARGET_IN, fmt1, makePitch, summarize } from '@/lib/bullpen'
 import { deliveryFor, type DeliveryMode, type GPitch, type GameResult } from '@/lib/bullpenGames'
 import { CALLS, INNINGS, NINE, SWAP, armFor, callArea, choices, callName, mittFor, nineResult, playNine, type Call, type Limit, type NPitch, type NState, type Swap } from '@/lib/ninePocket'
+import { isGuest, testFirst } from '@/lib/guest'
 import { clientKey } from '@/lib/offline'
 import { createClient } from '@/lib/supabase'
 import { localDate, prettyDate } from '@/lib/training'
 import { Pick } from './BullpenGame'
 import BullpenReport from './BullpenReport'
 import { loadZonePitches } from './BullpenReportSheet'
+import GuestNote from '@/components/GuestNote'
 import GameReport from './GameReport'
 import Lineup, { type Arm } from './Lineup'
 import PitchLine from './PitchLine'
@@ -26,6 +28,8 @@ type Past = { id: number; session_date: string; total_pitches: number; avg_miss:
 const card = 'bg-white rounded-3xl border border-slate-200/90 shadow-xs p-4'
 const h = 'text-[11px] font-extrabold uppercase tracking-wider text-slate-400'
 const first = (n: string) => n.split(' ')[0]
+/** 'Guest 1' stays whole */
+const tag = (n: string) => (/^Guest/.test(n) ? n : first(n))
 /** First names, plus a last initial when both share one */
 const shorten = ([a, b]: [string, string]): [string, string] => (first(a) === first(b) ? [a, b].map((n) => `${first(n)} ${n.split(' ')[1]?.[0] ?? ''}`.trim()) as [string, string] : [first(a), first(b)])
 /** First names for the scoreboard. Anybody sharing one gets a last initial, guests get a number */
@@ -46,7 +50,7 @@ export default function NinePocket({ scriptId, playerId, workoutId, onSaved, onD
   const [mode, setMode] = useState<'players' | 'teams'>('players')
   const [teams, setTeams] = useState<[string, string]>(['Team 1', 'Team 2'])
   /** team games: who's pitching, in order, and when the next guy comes in */
-  const [lineups, setLineups] = useState<[Arm[], Arm[]]>([[], []])
+  const [lineups, setLineups] = useState<[Arm[], Arm[]]>(isGuest(playerId) ? [[{ key: 'g0', id: null, name: 'Guest' }], []] : [[], []])
   const [swap, setSwap] = useState<Swap>('inning')
   const [each, setEach] = useState(SWAP.inning.start)
   const [vs, setVs] = useState('guest')
@@ -102,9 +106,13 @@ export default function NinePocket({ scriptId, playerId, workoutId, onSaved, onD
 
   const them = vs === 'guest' ? 'Guest' : mates.find((m) => m.id === vs)?.full_name || 'Guest'
   const tm = mode === 'teams'
-  const names: [string, string] = tm ? [teams[0].trim() || 'Team 1', teams[1].trim() || 'Team 2'] : up === 'me' ? [me, them] : [them, me]
+  /** a guest on either side throws, but nothing saves for him */
+  const self = isGuest(playerId) ? null : playerId
+  const mine0 = self ? me : vs === 'guest' ? 'Guest 1' : 'Guest'
+  const them0 = !self && vs === 'guest' ? 'Guest 2' : them
+  const names: [string, string] = tm ? [teams[0].trim() || 'Team 1', teams[1].trim() || 'Team 2'] : up === 'me' ? [mine0, them0] : [them0, mine0]
   const short = tm ? names : shorten(names)
-  const ids: [string | null, string | null] = tm ? [null, null] : up === 'me' ? [playerId, vs === 'guest' ? null : vs] : [vs === 'guest' ? null : vs, playerId]
+  const ids: [string | null, string | null] = tm ? [null, null] : up === 'me' ? [self, vs === 'guest' ? null : vs] : [vs === 'guest' ? null : vs, self]
   const rules: Limit = useMemo(() => (!tm ? limit : swap === 'inning' ? { sides: [Infinity, Infinity], half: each } : { sides: [each * lineups[0].length, each * lineups[1].length] }), [tm, limit, swap, each, lineups])
   const s = useMemo(() => playNine(pitches, rules), [pitches, rules])
   const k = s.side
@@ -266,6 +274,7 @@ export default function NinePocket({ scriptId, playerId, workoutId, onSaved, onD
             </div>
           </>
         )}
+        {!old && (tm ? him && !him.id : !ids[show]) && <GuestNote />}
         {ps.length > 0 && <GameReport r={old ? old.r : nineResult(pitches, rules, side, names, him?.by)} ps={ps} />}
         {ps.length > 0 && <BullpenReport ps={ps} title={NINE.title} date={date} player={him?.id ? him.name : undefined} onPrint={old ? () => window.open(`/bullpen-print?session=${old.id}`, '_blank') : undefined} />}
         <div className="flex gap-2">
@@ -312,7 +321,7 @@ export default function NinePocket({ scriptId, playerId, workoutId, onSaved, onD
                     onName={(v) => setTeams(i === 0 ? [v, teams[1]] : [teams[0], v])}
                     arms={lineups[i]}
                     onArms={(a) => setLineups(i === 0 ? [a, lineups[1]] : [lineups[0], a])}
-                    free={[...mates, { id: playerId, full_name: me }].filter((m) => !lineups.some((l) => l.some((a) => a.id === m.id))).sort((a, b) => a.full_name.localeCompare(b.full_name))}
+                    free={[...mates, ...(self ? [{ id: self, full_name: me }] : [])].filter((m) => !lineups.some((l) => l.some((a) => a.id === m.id))).sort((a, b) => a.full_name.localeCompare(b.full_name))}
                   />
                 ))}
               </div>
@@ -338,14 +347,15 @@ export default function NinePocket({ scriptId, playerId, workoutId, onSaved, onD
             <span className={h}>Opponent</span>
             <select value={vs} onChange={(e) => setVs(e.target.value)} className="mt-1.5 w-full h-11 px-3 rounded-xl border border-slate-200 bg-white text-base font-extrabold text-slate-900">
               <option value="guest">Guest (not saved)</option>
-              {mates.map((m) => (
+              {testFirst(mates).test && <option value={testFirst(mates).test!.id}>Test Player (only you see it)</option>}
+                  {testFirst(mates).rest.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.full_name}
                 </option>
               ))}
             </select>
           </label>
-          <Pick label="Up First" options={[['me', first(me)], ['vs', first(them)]]} value={up} onPick={setUp} />
+          <Pick label="Up First" options={[['me', tag(mine0)], ['vs', tag(them0)]]} value={up} onPick={setUp} />
             </>
           )}
           {!tm && <Pick label={NINE.pick.label} options={NINE.pick.options.map((x) => [x, String(x)])} value={limit} onPick={setLimit} />}
