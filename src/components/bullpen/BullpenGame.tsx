@@ -402,7 +402,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
           )}
         </div>
         <ZoneCanvas target={live.done ? null : target} landed={landed} onTap={tap} history={pitches} ring={live.ring} spots={live.spots} areas={live.areas} disc={live.disc} />
-        <div className="text-center text-[10px] font-bold text-slate-400 mt-0.5">Catcher&apos;s view</div>
+        <div className="text-center text-[10px] font-bold text-slate-400 mt-0.5">Pitcher&apos;s view</div>
       </section>
 
       {live.done ? (

@@ -38,7 +38,7 @@ export function ClimbBar({ c }: { c: Climb }) {
             {([['Level', `${c.level}/10`], ['Hits', `${c.hits}/${c.need}`]] as const).map(([l, v]) => (
               <div key={l}>
                 <div className="text-[10px] font-extrabold text-white/80">{l}</div>
-                <div className="text-[17px] font-black leading-tight">{v}</div>
+                <div className="text-[19px] font-black leading-tight">{v}</div>
               </div>
             ))}
             <div>

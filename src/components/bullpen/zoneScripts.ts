@@ -1,4 +1,4 @@
-/** Intended Zones → Scripted. These were separate tools until Bullpen Games replaced them. Zones are catcher's view. */
+/** Intended Zones → Scripted. These were separate tools until Bullpen Games replaced them. Zones are pitcher's view, like the screen. */
 const s = (pitch: string, zone: number, target: string, reps: number) => ({ pitch, zone, target, reps })
 export const ZONE_SCRIPTS = [
   { id: 2, title: '4-Quadrant Fastball Command Script', pitch_count: 20, description: null, steps: [s('FB', 7, 'Low Left (Zone 7)', 5), s('FB', 9, 'Low Right (Zone 9)', 5), s('FB', 1, 'High Left (Zone 1)', 5), s('FB', 3, 'High Right (Zone 3)', 5)] },

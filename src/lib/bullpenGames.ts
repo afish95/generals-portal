@@ -93,10 +93,11 @@ const shrink = (ps: GPitch[]) => {
 // ---------- Four Corners ----------
 const CORNER_RING = 9
 const CORNERS = [
-  { x: -7, y: 10, label: 'Up Left' },
-  { x: 7, y: 10, label: 'Up Right' },
-  { x: -7, y: -10, label: 'Down Left' },
-  { x: 7, y: -10, label: 'Down Right' },
+  // names are the pitcher's view, spots are saved (catcher's view) inches
+  { x: 7, y: 10, label: 'Up Left' },
+  { x: -7, y: 10, label: 'Up Right' },
+  { x: 7, y: -10, label: 'Down Left' },
+  { x: -7, y: -10, label: 'Down Right' },
 ]
 const cornerOf = (p: XY) => CORNERS.reduce((b, c, i) => (Math.hypot(c.x - p.x, c.y - p.y) < Math.hypot(CORNERS[b].x - p.x, CORNERS[b].y - p.y) ? i : b), 0)
 const corners = (ps: GPitch[], need: number) => {

@@ -1,7 +1,7 @@
 'use client'
 
 import { useLayoutEffect, useRef, useState } from 'react'
-import { BALL_R, ZONE_HALF_H, ZONE_HALF_W, pitchColor, type ZPitch } from '@/lib/bullpen'
+import { BALL_R, ZONE_HALF_H, ZONE_HALF_W, pitchColor, seenX, type ZPitch } from '@/lib/bullpen'
 
 type Pt = { x: number; y: number }
 
@@ -86,19 +86,20 @@ function useFit(ref: React.RefObject<SVGSVGElement | null>, on: boolean) {
 }
 
 /**
- * Strike zone from the catcher's view, in inches. Tap to place the target or mark where the pitch landed.
+ * Strike zone from the pitcher's view, in inches. Tap to place the target or mark where the pitch landed.
+ * Everything in and out of here is in saved (catcher's view) inches. Only the picture is mirrored.
  */
 export default function ZoneCanvas({
-  target,
-  landed,
+  target: savedTarget,
+  landed: savedLanded,
   onTap,
   history = [],
   showHistory = true,
   hintZone = null,
   small = false,
   ring = 4,
-  spots,
-  areas,
+  spots: savedSpots,
+  areas: savedAreas,
   disc,
 }: {
   target: Pt | null
@@ -106,7 +107,7 @@ export default function ZoneCanvas({
   onTap?: (p: Pt) => void
   history?: ZPitch[]
   showHistory?: boolean
-  /** Scripted sessions: highlight the zone the script calls for */
+  /** Scripted sessions: highlight the zone the script calls for (pitcher's view, like the numbers on screen) */
   hintZone?: number | null
   /** Read-only thumbnail (report rows) */
   small?: boolean
@@ -121,6 +122,10 @@ export default function ZoneCanvas({
 }) {
   const ref = useRef<SVGSVGElement>(null)
   const fit = useFit(ref, !small)
+  const target = savedTarget && { x: seenX(savedTarget.x), y: savedTarget.y }
+  const landed = savedLanded && { x: seenX(savedLanded.x), y: savedLanded.y }
+  const spots = savedSpots?.map((s) => ({ ...s, x: seenX(s.x) }))
+  const areas = savedAreas?.map(([l, r, b, t]): [number, number, number, number] => [-r, -l, b, t])
   const toInches = (e: React.PointerEvent<SVGSVGElement>) => {
     const svg = ref.current
     const ctm = svg?.getScreenCTM()
@@ -129,7 +134,7 @@ export default function ZoneCanvas({
     pt.x = e.clientX
     pt.y = e.clientY
     const p = pt.matrixTransform(ctm.inverse())
-    return { x: Math.max(-MAX_X, Math.min(MAX_X, p.x)), y: Math.max(-MAX_Y, Math.min(MAX_Y, -p.y)) }
+    return { x: seenX(Math.max(-MAX_X, Math.min(MAX_X, p.x))), y: Math.max(-MAX_Y, Math.min(MAX_Y, -p.y)) }
   }
   const third = { w: (2 * ZONE_HALF_W) / 3, h: (2 * ZONE_HALF_H) / 3 }
   return (
@@ -139,7 +144,7 @@ export default function ZoneCanvas({
       style={small ? { maxHeight: 260 } : { width: `min(100%, ${Math.round((fit * VB.w) / VB.h)}px)`, aspectRatio: `${VB.w} / ${VB.h}` }}
       className={`${small ? 'w-full max-w-[240px]' : ''} mx-auto block select-none touch-manipulation ${onTap ? 'cursor-crosshair' : ''}`}
       role="img"
-      aria-label="Strike zone, catcher's view"
+      aria-label="Strike zone, pitcher's view"
       onPointerUp={(e) => {
         if (!onTap) return
         const p = toInches(e)
@@ -179,10 +184,10 @@ export default function ZoneCanvas({
         <rect key={`${l},${b}`} x={l} y={-t} width={r - l} height={t - b} rx="0.6" fill="#ffd447" fillOpacity="0.2" stroke="#ffd447" strokeWidth="0.6" pointerEvents="none" />
       ))}
       {disc && <circle r={disc} fill="#ffd447" fillOpacity="0.2" stroke="#ffd447" strokeWidth="0.6" pointerEvents="none" />}
-      {/* home plate */}
-      <path d={`M -8.5 ${-GROUND} L 8.5 ${-GROUND} L 8.5 ${-GROUND + 1.7} L 0 ${-GROUND + 3.5} L -8.5 ${-GROUND + 1.7} Z`} fill="#e2e8f0" fillOpacity="0.15" stroke="#cbd5e1" strokeWidth="0.4" pointerEvents="none" />
+      {/* home plate, front edge toward the pitcher */}
+      <path d={`M -8.5 ${-GROUND + 3.5} L 8.5 ${-GROUND + 3.5} L 8.5 ${-GROUND + 1.8} L 0 ${-GROUND} L -8.5 ${-GROUND + 1.8} Z`} fill="#e2e8f0" fillOpacity="0.15" stroke="#cbd5e1" strokeWidth="0.4" pointerEvents="none" />
       {showHistory &&
-        history.map((p) => <circle key={p.pitch_number} cx={p.actual_x} cy={-p.actual_y} r={0.9} fill={pitchColor(p.pitch_type)} opacity={0.45} pointerEvents="none" />)}
+        history.map((p) => <circle key={p.pitch_number} cx={seenX(p.actual_x)} cy={-p.actual_y} r={0.9} fill={pitchColor(p.pitch_type)} opacity={0.45} pointerEvents="none" />)}
       {!target &&
         spots?.map((s) => (
           <g key={`${s.x},${s.y}`} pointerEvents="none">

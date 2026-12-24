@@ -2,7 +2,7 @@
  * 9-Pocket Baseball (Coach's game): two pitchers, one phone, 7 innings. The pitcher is the offense: he calls a hit, then has
  * to throw it. Single = any pocket. Double = call the row or column. Homer = call the pocket. A miss is an out.
  */
-import { BALL_R, ZONE_HALF_H, ZONE_HALF_W, isStrike, type ZPitch } from './bullpen'
+import { BALL_R, ZONE_HALF_H, ZONE_HALF_W, isStrike, seenZone, type ZPitch } from './bullpen'
 import type { GPitch, GameResult } from './bullpenGames'
 
 export type Call = '1B' | 'Row' | 'Col' | 'HR'
@@ -23,7 +23,8 @@ const third = (v: number, half: number, size: number) => Math.max(0, Math.min(2,
 export const colOf = (x: number) => third(x, ZONE_HALF_W, W3)
 export const rowOf = (y: number) => 2 - third(y, ZONE_HALF_H, H3)
 const ROWS = ['High', 'Middle', 'Low']
-const COLS = ['Left', 'Center', 'Right']
+/** Names are the pitcher's view, so the first saved column is on his right */
+const COLS = ['Right', 'Center', 'Left']
 
 /** Where the mitt goes for a tap: a homer snaps to the middle of its pocket, the rest stay inside the zone */
 export function mittFor(call: Call, p: XY): XY {
@@ -60,7 +61,7 @@ export const choices = (call: Call): XY[] => {
   if (call === 'Col') return i.map((c) => ({ x: (c - 1) * W3, y: 0 }))
   return i.flatMap((r) => i.map((c) => ({ x: (c - 1) * W3, y: (1 - r) * H3 })))
 }
-export const callName = (call: Call, m: XY) => (call === '1B' ? 'Single · Any Pocket' : call === 'Row' ? `Double · ${ROWS[rowOf(m.y)]} Row` : call === 'Col' ? `Double · ${COLS[colOf(m.x)]} Column` : `Homer · Pocket ${pockets('HR', m)[0]}`)
+export const callName = (call: Call, m: XY) => (call === '1B' ? 'Single · Any Pocket' : call === 'Row' ? `Double · ${ROWS[rowOf(m.y)]} Row` : call === 'Col' ? `Double · ${COLS[colOf(m.x)]} Column` : `Homer · Pocket ${seenZone(pockets('HR', m)[0])}`)
 
 /** Any part of the ball touching the called pocket counts, same as a strike */
 export function gotIt(call: Call, m: XY, a: XY): boolean {
