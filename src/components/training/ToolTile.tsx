@@ -219,7 +219,7 @@ export default function ToolSections<T extends { id: number; title: string; game
           </h2>
           {g.key === keyed && (
             <span className="flex items-center gap-1.5 text-[12px] font-bold text-slate-600">
-              <span className="h-5 px-1.5 rounded-md border-2 border-[#1746b8] text-[#1746b8] text-[11px] font-black leading-none flex items-center">2P</span> 2 Player Game
+              <span className="h-5 px-1.5 rounded-md border-2 border-[#1746b8] text-[#1746b8] text-[11px] font-black leading-none flex items-center">2P</span> 2 Player Option
             </span>
           )}
         </div>
