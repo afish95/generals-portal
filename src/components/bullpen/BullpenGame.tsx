@@ -12,7 +12,8 @@ import { localDate, prettyDate } from '@/lib/training'
 import BullpenReport, { PitchLog } from './BullpenReport'
 import { loadZonePitches } from './BullpenReportSheet'
 import GameReport from './GameReport'
-import { ClimbBar, ClimbCall, climbSky } from './KeizerClimb'
+import { ClimbBar, ClimbCall } from './KeizerClimb'
+import KeizerScene from './KeizerScene'
 import ZoneCanvas from './ZoneCanvas'
 
 type Past = { id: number; session_date: string; total_pitches: number; avg_miss: number | null; game: GameResult }
@@ -137,7 +138,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
     reset()
     setVelo('')
     const now = g.live(next, o, type)
-    if (now.climb) setCall(now.done || next.length % 5 === 0)
+    if (now.climb && live.climb) setCall(now.done || next.length % 5 === 0 || now.climb.rank !== live.climb.rank)
     const ev = now.event
     if (ev) {
       setFlash(true)
@@ -217,7 +218,13 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
   if (phase === 'setup')
     return (
       <div className="space-y-4">
-        <section className="rounded-3xl p-5 text-white bg-gradient-to-br from-[#1746b8] to-[#0b1c4d]">
+        <section className="relative overflow-hidden rounded-3xl p-5 text-white bg-gradient-to-br from-[#1746b8] to-[#0b1c4d]">
+          {game === 'keizer' && (
+            <div className="relative -mx-5 -mt-5 mb-4 h-44 sm:h-64">
+              <KeizerScene slip={0} mid={0.52} />
+              <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#1540a8] to-transparent" />
+            </div>
+          )}
           <h2 className="text-2xl font-black leading-tight">{g.title}</h2>
           <p className="text-sm font-bold text-blue-100 mt-1">{g.goal}</p>
           <ol className="mt-3 space-y-1.5">
@@ -378,7 +385,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, onSav
         )}
       </div>
 
-      <section className="gen-play-zone bg-slate-900 rounded-3xl px-2 pt-2 pb-1.5" style={live.climb ? { background: `linear-gradient(rgb(11 16 38 / .74),rgb(11 16 38 / .74)),${climbSky(live.climb.level)}` } : undefined}>
+      <section className="gen-play-zone bg-slate-900 rounded-3xl px-2 pt-2 pb-1.5">
         <div className="text-center text-[11px] font-extrabold uppercase tracking-wider text-slate-300 h-4 mb-1 truncate px-2">
           {preview ? (
             <span>

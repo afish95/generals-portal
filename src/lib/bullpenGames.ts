@@ -36,8 +36,8 @@ export type Live = {
   climb?: Climb
   done: boolean
 }
-/** pace: the finish he's headed for (or got), an index into KEIZER_ENDS */
-export type Climb = { level: number; cleared: number; hits: number; need: number; used: number; pace: number; done: boolean; champ: boolean }
+/** rank: the best finish still open to him (or the one he got), an index into KEIZER_ENDS. left: pitches before he drops a place */
+export type Climb = { level: number; cleared: number; hits: number; need: number; used: number; rank: number; left: number; done: boolean; champ: boolean }
 /** Saved with the session (bullpen_sessions.game), so a report never has to replay old rules */
 export type GameResult = { key: GameKey; big: string; label: string; value: number; won: boolean | null; goal: string; board: boolean; lines: [string, string][]; next: string; card?: { l: string; v: string; t: Tone }[]; tasks?: number }
 
@@ -253,19 +253,16 @@ export const KEIZER_ENDS = [
 /** Past this he can't make the playoffs, so the pen is over */
 export const KEIZER_CAP = 38
 const finish = (n: number) => KEIZER_ENDS.findIndex((e) => n <= e.max)
-/** Pitches each level takes on average, from our own measured misses */
-const KEIZER_AVG = [3.9, 3, 3.1, 3.4, 3, 3, 2.8, 3, 3.1, 2.9]
+/** 0 through pitch 22, then a little further with every pitch to 1 at the last one */
+export const keizerSlip = (used: number) => Math.max(0, Math.min(1, (used - KEIZER_ENDS[0].max + 1) / (KEIZER_CAP - KEIZER_ENDS[0].max + 1)))
 const climb = (ps: GPitch[], k: ReturnType<typeof keizer>): Climb => {
   const s = k.steps[Math.min(k.at, 9)]
   const all = k.at >= 10
-  const part = all ? 0 : (KEIZER_AVG[k.at] * s.hits) / s.need
-  const past = KEIZER_AVG.slice(0, k.at).reduce((a, b) => a + b, 0) + part
-  const left = KEIZER_AVG.reduce((a, b) => a + b, 0) - past
-  // his speed so far, leaning on average until he has thrown a few
-  const pace = finish(Math.round(ps.length + (all ? 0 : (left * (ps.length + 8)) / (past + 8))))
-  const done = all || ps.length >= KEIZER_CAP
-  const end = done ? (all ? finish(ps.length) : 4) : pace
-  return { level: Math.min(10, k.at + 1), cleared: k.at, hits: s.hits, need: s.need, used: ps.length, pace: end, done, champ: all && end === 0 }
+  const used = ps.length
+  const done = all || used >= KEIZER_CAP
+  // not done yet: the soonest he can finish is on the next pitch
+  const rank = all ? finish(used) : done ? 4 : finish(used + 1)
+  return { level: Math.min(10, k.at + 1), cleared: k.at, hits: s.hits, need: s.need, used, rank, left: done ? 0 : KEIZER_ENDS[rank].max - used, done, champ: all && rank === 0 }
 }
 
 export const GAMES: Record<SoloKey, Game> = {
@@ -389,8 +386,8 @@ export const GAMES: Record<SoloKey, Game> = {
   keizer: {
     key: 'keizer',
     title: 'Keizer Pen',
-    goal: 'Climb 10 levels to Keizer. The faster you get there, the better you finish at state.',
-    rules: ['Hit the lit-up area to clear a level.', 'Hit a string (the edge of the zone) and skip ahead.', `${KEIZER_TRIES} tries on a level, then you move on. ${KEIZER_CAP} pitches total.`],
+    goal: 'Win state in 23 pitches. After that, every pitch you slip.',
+    rules: ['Hit the lit-up area to clear a level. Clear all 10.', 'Hit a string (the edge of the zone) and skip ahead.', `${KEIZER_TRIES} tries on a level, then you move on. ${KEIZER_CAP} pitches total.`],
     pick: { label: 'Steps', options: [10], start: 10 },
     better: 'low',
     show: (v) => (v >= 99 ? '–' : `${v} pitches`),
