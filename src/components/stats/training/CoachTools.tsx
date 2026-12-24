@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { BellRing, CalendarPlus, ChevronDown, ChevronRight, Play, Trash2, Users, X } from 'lucide-react'
+import { BellRing, CalendarPlus, Check, ChevronDown, ChevronRight, Play, Trash2, Users, X } from 'lucide-react'
 import BullpenReportSheet from '@/components/bullpen/BullpenReportSheet'
 import MechanicsCheck from '@/components/mechanics/MechanicsCheck'
 import MechViewer from '@/components/mechanics/MechViewer'
@@ -112,7 +112,7 @@ export default function CoachTools({ initialPlayer = '' }: { initialPlayer?: str
       )}
 
       <ScheduledTools key={`s${key}`} />
-      <ToolLog rows={logs && logs.filter((r) => names.has(r.athlete) && (!him || r.athlete === him.id))} scripts={scripts || []} names={names} />
+      <ToolLog rows={logs && logs.filter((r) => names.has(r.athlete) && (!him || r.athlete === him.id))} scripts={scripts || []} names={names} onDeleted={refresh} />
 
       {tool && (
         <ToolActions
@@ -247,8 +247,74 @@ function PickPlayer({ title, players, last, onlyUsed, onGroup, onPick, onClose }
 
 const LOG_STEP = 20
 
-/** Every time a training tool was used, newest first. Tap one for its report. */
-function ToolLog({ rows, scripts, names }: { rows: LogRow[] | null; scripts: Script[]; names: Map<string, string> }) {
+/** Erases logs for good. A bullpen's pitches go with it. Returns an error to show, or null. */
+async function deleteLogs(rows: LogRow[]): Promise<string | null> {
+  const sb = createClient()
+  const ids = (kind: 'pen' | 'mech') => rows.flatMap((r) => (r.opens?.kind === kind ? [r.opens.id] : []))
+  for (const [table, list] of [['bullpen_sessions', ids('pen')], ['mechanics_checks', ids('mech')]] as const) {
+    if (!list.length) continue
+    const { data, error } = await sb.from(table).delete().in('id', list).select('id')
+    if (error) return error.message
+    if ((data || []).length < list.length) return 'Not deleted. Only coaches can delete logs, and Player View is read-only.'
+  }
+  return null
+}
+
+function DeleteLogs({ rows, names, onClose, onDone }: { rows: LogRow[]; names: Map<string, string>; onClose: () => void; onDone: () => void }) {
+  const page = useRef<HTMLDivElement>(null)
+  usePageLock(page, { hideApp: false })
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const what = rows.length === 1 ? 'Log' : `${rows.length} Logs`
+  return createPortal(
+    <div ref={page} className="gen-page gen-dim-in fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label={`Delete ${what}`} onClick={(e) => e.stopPropagation()} className="gen-wipe-up w-full max-w-md bg-white text-slate-900 rounded-t-3xl sm:rounded-3xl p-5 pb-[calc(env(safe-area-inset-bottom)+20px)] space-y-4">
+        <div className="flex items-start gap-3">
+          <div className="flex-1 min-w-0">
+            <h2 className="text-lg font-black leading-tight">Delete {what}?</h2>
+            <p className="text-xs font-semibold text-slate-600 mt-1">The report, pitches and scores are erased for the player too. This can’t be undone.</p>
+          </div>
+          <CloseX onClick={onClose} />
+        </div>
+        <ul className="max-h-[36dvh] overflow-y-auto overscroll-contain rounded-2xl bg-slate-50 px-4 divide-y divide-slate-200/70">
+          {rows.map((r) => (
+            <li key={r.key} className="py-2.5 flex items-center gap-3">
+              <span className="flex-1 min-w-0">
+                <span className="block text-sm font-extrabold truncate">{names.get(r.athlete)}</span>
+                <span className="block text-[11px] font-semibold text-slate-500 truncate">{r.title}</span>
+              </span>
+              <span className="text-[11px] font-bold text-slate-500">{prettyDate(r.day, { month: 'short', day: 'numeric' })}</span>
+            </li>
+          ))}
+        </ul>
+        {err && <p className="text-xs font-bold text-red-600">{err}</p>}
+        <button
+          type="button"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true)
+            setErr(null)
+            const e = await deleteLogs(rows)
+            setBusy(false)
+            if (e) setErr(e)
+            else onDone()
+          }}
+          className="w-full h-12 rounded-2xl bg-red-600 text-white text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+        >
+          <Trash2 className="w-4 h-4" /> {busy ? 'Deleting…' : `Delete ${what}`}
+        </button>
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+/** Every time a training tool was used, newest first. Tap one for its report, or Edit to delete. */
+function ToolLog({ rows, scripts, names, onDeleted }: { rows: LogRow[] | null; scripts: Script[]; names: Map<string, string>; onDeleted: () => void }) {
+  /** Edit: the logs picked to delete. null = not editing */
+  const [picked, setPicked] = useState<string[] | null>(null)
+  const [ask, setAsk] = useState(false)
+  const chosen = (rows || []).filter((r) => picked?.includes(r.key))
   const [tool, setTool] = useState('all')
   const [n, setN] = useState(LOG_STEP)
   const [open, setOpen] = useState<LogRow | null>(null)
@@ -258,8 +324,19 @@ function ToolLog({ rows, scripts, names }: { rows: LogRow[] | null; scripts: Scr
   const shown = (rows || []).filter((r) => tool === 'all' || r.tool === tool)
   return (
     <section className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs space-y-2.5">
-      <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Tool Log</div>
-      <select aria-label="Filter by tool" value={tool} onChange={(e) => (setTool(e.target.value), setN(LOG_STEP))} className="w-full h-11 px-3 rounded-xl border border-slate-300 text-sm font-bold bg-white">
+      <div className="flex items-center justify-between min-h-8">
+        <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Tool Log</div>
+        {picked ? (
+          <CloseX onClick={() => setPicked(null)} label="Stop editing" />
+        ) : (
+          !!shown.length && (
+            <button type="button" onClick={() => setPicked([])} className="gen-hit h-8 px-3 rounded-lg bg-slate-100 text-slate-700 text-xs font-extrabold cursor-pointer">
+              Edit
+            </button>
+          )
+        )}
+      </div>
+      <select aria-label="Filter by tool" value={tool} onChange={(e) => (setTool(e.target.value), setN(LOG_STEP), setPicked((p) => p && []))} className="w-full h-11 px-3 rounded-xl border border-slate-300 text-sm font-bold bg-white">
         <option value="all">All Tools ({(rows || []).length})</option>
         <option value="mech">Mechanics Check ({count('mech')})</option>
         {scripts.map((s) => (
@@ -282,7 +359,10 @@ function ToolLog({ rows, scripts, names }: { rows: LogRow[] | null; scripts: Scr
           <ul className="divide-y divide-slate-100">
             {shown.slice(0, n).map((r) => (
               <li key={r.key}>
-                <button type="button" onClick={() => setOpen(r)} className="w-full flex items-center gap-3 py-2.5 text-left cursor-pointer">
+                <button type="button" aria-pressed={picked ? picked.includes(r.key) : undefined} onClick={() => (picked ? setPicked(picked.includes(r.key) ? picked.filter((k) => k !== r.key) : [...picked, r.key]) : setOpen(r))} className="w-full flex items-center gap-3 py-2.5 text-left cursor-pointer">
+                  {picked && (
+                    <span className={`w-6 h-6 shrink-0 rounded-full border-2 flex items-center justify-center ${picked.includes(r.key) ? 'bg-red-600 border-red-600 text-white' : 'border-slate-300'}`}>{picked.includes(r.key) && <Check className="w-3.5 h-3.5" strokeWidth={3.5} />}</span>
+                  )}
                   <div className="flex-1 min-w-0">
                     <div className="text-sm font-extrabold text-slate-900 truncate">{names.get(r.athlete)}</div>
                     {tool === 'all' && <div className="text-xs font-bold text-slate-600 truncate">{r.title}</div>}
@@ -290,9 +370,11 @@ function ToolLog({ rows, scripts, names }: { rows: LogRow[] | null; scripts: Scr
                   </div>
                   <div className="shrink-0 flex flex-col items-end gap-1">
                     <span className="text-[11px] font-bold text-slate-500">{prettyDate(r.day, { month: 'short', day: 'numeric' })}</span>
-                    <span className="h-7 pl-2.5 pr-1.5 rounded-lg bg-blue-50 border border-blue-100 text-[#1746b8] text-[11px] font-extrabold flex items-center gap-0.5">
-                      Report <ChevronRight className="w-3.5 h-3.5" />
-                    </span>
+                    {!picked && (
+                      <span className="h-7 pl-2.5 pr-1.5 rounded-lg bg-blue-50 border border-blue-100 text-[#1746b8] text-[11px] font-extrabold flex items-center gap-0.5">
+                        Report <ChevronRight className="w-3.5 h-3.5" />
+                      </span>
+                    )}
                   </div>
                 </button>
               </li>
@@ -305,6 +387,12 @@ function ToolLog({ rows, scripts, names }: { rows: LogRow[] | null; scripts: Scr
           )}
         </>
       )}
+      {chosen.length > 0 && (
+        <button type="button" onClick={() => setAsk(true)} className="sticky bottom-[calc(env(safe-area-inset-bottom)+104px)] z-10 w-full h-12 rounded-2xl bg-red-600 text-white text-sm font-extrabold shadow-lg flex items-center justify-center gap-1.5 cursor-pointer">
+          <Trash2 className="w-4 h-4" /> Delete {chosen.length === 1 ? 'Log' : `${chosen.length} Logs`}
+        </button>
+      )}
+      {ask && chosen.length > 0 && <DeleteLogs rows={chosen} names={names} onClose={() => setAsk(false)} onDone={() => (setAsk(false), setPicked(null), onDeleted())} />}
       {open && <LogOpener row={open} name={names.get(open.athlete)} onClose={() => setOpen(null)} />}
     </section>
   )
