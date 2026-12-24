@@ -12,7 +12,7 @@ import { gameInfo, type GameKey, type GameResult } from '@/lib/bullpenGames'
 import MechanicsCheck from '@/components/mechanics/MechanicsCheck'
 import MechViewer from '@/components/mechanics/MechViewer'
 import MechCard from './MechCard'
-import ToolTile, { ToolGrid, shortTool } from './ToolTile'
+import ToolSections from './ToolTile'
 
 type Script = { id: number; title: string; game: GameKey | null }
 type Session = { id: number; session_date: string; avg_miss: number | null; bullpen_score: number | null; script_id: number | null; session_title: string | null; total_pitches: number; strikes_count: number; intended_hits_count: number; batters_faced: number | null; aheads_count: number | null; created_at: string; game: GameResult | null }
@@ -88,11 +88,7 @@ export default function TrainingTools({ athleteId, refreshKey = 0, onStart }: { 
         onStart={() => setMech('new')}
         onReports={lastMech ? () => setMech('view') : undefined}
       />
-      <ToolGrid>
-        {scripts.map((t) => (
-          <ToolTile key={t.id} title={shortTool(t.title)} game={t.game} line={tile(t)} onOpen={() => onStart(t.id, t.title)} />
-        ))}
-      </ToolGrid>
+      <ToolSections tools={scripts} line={tile} onOpen={(t) => onStart(t.id, t.title)} />
       {sessions.length > 0 && (
         <section className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs">
           <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">Recent Sessions</div>

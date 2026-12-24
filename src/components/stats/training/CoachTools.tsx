@@ -8,7 +8,7 @@ import MechanicsCheck from '@/components/mechanics/MechanicsCheck'
 import MechViewer from '@/components/mechanics/MechViewer'
 import LogOpener from '@/components/training/LogOpener'
 import MechCard from '@/components/training/MechCard'
-import ToolTile, { ToolArt, ToolGrid, shortTool } from '@/components/training/ToolTile'
+import ToolSections, { ToolArt } from '@/components/training/ToolTile'
 import ToolRunnerSheet from '@/components/training/ToolRunnerSheet'
 import { CloseX } from '@/components/ui'
 import type { GameKey } from '@/lib/bullpenGames'
@@ -108,11 +108,7 @@ export default function CoachTools({ initialPlayer = '' }: { initialPlayer?: str
       {scripts === null ? (
         <div className="h-64 rounded-3xl bg-white/60 animate-pulse" />
       ) : (
-        <ToolGrid>
-          {scripts.map((t) => (
-            <ToolTile key={t.id} title={shortTool(t.title)} game={t.game} line={used(String(t.id))} onOpen={() => setTool(t)} />
-          ))}
-        </ToolGrid>
+        <ToolSections tools={scripts} line={(t) => used(String(t.id))} onOpen={setTool} />
       )}
 
       <ScheduledTools key={`s${key}`} />
