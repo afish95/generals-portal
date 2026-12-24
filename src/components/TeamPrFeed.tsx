@@ -14,20 +14,22 @@ export default function TeamPrFeed({ limit = 8, athleteId, title }: { limit?: nu
     const supabase = createClient()
     let cancelled = false
     const load = async () => {
-      let q = supabase.from('pr_events').select('*').neq('pr_type', 'e1rm').order('achieved_at', { ascending: false }).limit(limit)
+      let q = supabase.from('pr_events').select('*').neq('pr_type', 'e1rm').order('achieved_at', { ascending: false }).limit(athleteId ? limit : limit * 5)
       if (athleteId) q = q.eq('athlete_id', athleteId)
       const { data: prs } = await q
       const list = (prs as PrEvent[]) || []
       const athleteIds = [...new Set(list.map((p) => p.athlete_id))]
       const exIds = [...new Set(list.map((p) => p.exercise_id))]
       const [{ data: people }, { data: exs }] = await Promise.all([
-        athleteIds.length ? supabase.from('profiles').select('id, full_name').in('id', athleteIds) : Promise.resolve({ data: [] }),
+        athleteIds.length ? supabase.from('profiles').select('id, full_name, is_alumni').in('id', athleteIds) : Promise.resolve({ data: [] }),
         exIds.length ? supabase.from('exercises').select('*').in('id', exIds) : Promise.resolve({ data: [] }),
       ])
       if (cancelled) return
       const names = new Map(((people as { id: string; full_name: string }[]) || []).map((p) => [p.id, p.full_name]))
       const exMap = new Map(((exs as Exercise[]) || []).map((e) => [e.id, e]))
-      setRows(list.map((p) => ({ ...p, name: names.get(p.athlete_id) ?? 'Teammate', exercise: exMap.get(p.exercise_id) })))
+      // the team feed is current players only; an alum still sees his own PRs
+      const alumni = new Set(athleteId ? [] : ((people as { id: string; is_alumni?: boolean }[]) || []).filter((p) => p.is_alumni).map((p) => p.id))
+      setRows(list.filter((p) => !alumni.has(p.athlete_id)).slice(0, limit).map((p) => ({ ...p, name: names.get(p.athlete_id) ?? 'Teammate', exercise: exMap.get(p.exercise_id) })))
     }
     load()
     return () => {
