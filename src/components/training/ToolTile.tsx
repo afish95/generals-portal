@@ -145,11 +145,36 @@ export function ToolArt({ game, className = '' }: { game: GameKey | null; classN
   )
 }
 
-/** One training tool: its cover, its name, and one line about you */
-export default function ToolTile({ title, game, line: note, onOpen }: { title: string; game: GameKey | null; line: string; onOpen: () => void }) {
+/** What a game trains. The order here is the order on the page. */
+const GOALS = [
+  { key: 'command', label: 'Command' },
+  { key: 'count', label: 'Win the Count' },
+  { key: 'compete', label: 'Compete' },
+] as const
+type Goal = (typeof GOALS)[number]['key']
+/** A new game goes here too; until then it sits under Command */
+const GOAL_OF: Partial<Record<Art, Goal>> = { race2k: 'count', putaway: 'count', pressure: 'compete', ninepocket: 'compete' }
+const goalOf = (g: GameKey | null): Goal => GOAL_OF[g ?? 'zones'] ?? 'command'
+
+/** Crosshair = command, K = win the count, crossed swords = compete */
+function GoalIcon({ goal, className = '' }: { goal: Goal; className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {goal === 'command' && <path d="M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM12 1.500v6M12 16.500v6M1.5 12h6M16.5 12h6" />}
+      {goal === 'count' && <path d="M7 4v16M18 4 7 14M10.8 10.6 18 20" strokeWidth="3.4" />}
+      {goal === 'compete' && <path d="M14.5 17.5 3 6V3h3l11.5 11.500M13 19l6-6M16 16l4 4M19 21l2-2M14.5 6.5 18 3h3v3l-4.5 4.500M5 14l4 4M7 17l-3 3M3 19l2 2" />}
+    </svg>
+  )
+}
+
+/** One training tool: its cover with its goal in the corner, its name, and one line about you */
+function ToolTile({ title, game, line: note, goal, onOpen }: { title: string; game: GameKey | null; line: string; goal: Goal; onOpen: () => void }) {
   return (
     <button type="button" onClick={onOpen} aria-label={`${title}. ${note}`} className="w-full h-full flex flex-col text-left rounded-3xl overflow-hidden bg-white border border-slate-200/90 shadow-xs cursor-pointer">
-      <ToolArt game={game} className="w-full h-24 sm:h-32 py-1.5" />
+      <span className="relative block w-full">
+        <ToolArt game={game} className="w-full h-24 sm:h-32 py-1.5" />
+        <GoalIcon goal={goal} className="absolute top-2.5 right-3 w-[18px] h-[18px] sm:w-6 sm:h-6 text-white" />
+      </span>
       <span className="block px-3.5 pt-2.5 pb-3">
         <span className="block text-[15px] font-black text-slate-900 leading-tight">{title}</span>
         <span className="block text-[11px] font-semibold text-slate-500 mt-0.5 leading-snug">{note}</span>
@@ -158,9 +183,33 @@ export default function ToolTile({ title, game, line: note, onOpen }: { title: s
   )
 }
 
-/** Two across on phones, three on tablets. An odd one out goes full width. */
-export function ToolGrid({ children }: { children: ReactNode }) {
-  return <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 [&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*:last-child:nth-child(odd)]:col-span-1">{children}</div>
+/** Rows always fill: two across on phones, three on tablets, with the leftovers sharing the last row */
+const span = (i: number, n: number) => {
+  const wide = n % 3 === 0 ? 0 : n % 3 === 2 ? 2 : Math.min(n, 4)
+  return `${n % 2 && i === n - 1 ? 'col-span-6' : 'col-span-3'} ${n === 1 ? 'sm:col-span-6' : i >= n - wide ? 'sm:col-span-3' : 'sm:col-span-2'}`
 }
+
+/** Every tool as a tile, grouped by what it trains */
+export default function ToolSections<T extends { id: number; title: string; game: GameKey | null }>({ tools, line: note, onOpen }: { tools: T[]; line: (t: T) => string; onOpen: (t: T) => void }) {
+  return GOALS.map((g) => {
+    const mine = tools.filter((t) => goalOf(t.game) === g.key)
+    if (!mine.length) return null
+    return (
+      <section key={g.key} aria-label={g.label}>
+        <h2 className="flex items-center gap-1.5 px-1 pt-2 pb-2 text-[13px] font-black text-slate-700">
+          <GoalIcon goal={g.key} className="w-4 h-4 text-[#1746b8]" /> {g.label}
+        </h2>
+        <div className="grid grid-cols-6 gap-3">
+          {mine.map((t, i) => (
+            <div key={t.id} className={span(i, mine.length)}>
+              <ToolTile title={shortTool(t.title)} game={t.game} line={note(t)} goal={g.key} onOpen={() => onOpen(t)} />
+            </div>
+          ))}
+        </div>
+      </section>
+    )
+  })
+}
+
 /** "Put Away (2K Execution)" reads as "Put Away" on a tile */
-export const shortTool = (t: string) => t.replace(/ \(.*\)$/, '').replace(' Bullpen', '')
+const shortTool = (t: string) => t.replace(/ \(.*\)$/, '').replace(' Bullpen', '')
