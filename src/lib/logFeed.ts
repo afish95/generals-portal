@@ -20,7 +20,7 @@ export type LogKind = 'stat' | 'pen' | 'mech' | 'combine' | 'rapsodo'
 
 type Ex = { id: number; name: string; tracking: string; unit: string | null }
 export type SetLog = { id: number; athlete_id: string; exercise_id: number; value: number | null; reps: number | null; weight: number | null; attempts: number | null; logged_at: string }
-type Pen = { id: number; player_id: string; script_id: number | null; session_title: string | null; session_date: string; created_at: string; total_pitches: number; strikes_count: number; intended_hits_count: number; batters_faced: number | null; aheads_count: number | null; bullpen_score: number | null }
+type Pen = { id: number; player_id: string; script_id: number | null; session_title: string | null; session_date: string; created_at: string; total_pitches: number; strikes_count: number; intended_hits_count: number; batters_faced: number | null; aheads_count: number | null; bullpen_score: number | null; game: { big: string; label: string } | null }
 type Mech = { id: number; athlete_id: string; created_at: string } & Pick<MechResult, 'metrics' | 'extras'>
 type Comb = { athlete_id: string; test: string; tested_on: string; value: number | null }
 type Rap = { session_date: string; velo: number | null; pitch_type: string | null }
@@ -53,7 +53,7 @@ export async function loadLogs({ athleteId, since, only, all = false }: { athlet
     return since ? q.gte('logged_at', since) : q
   }
   const pens = () => {
-    let q = sb.from('bullpen_sessions').select('id, player_id, script_id, session_title, session_date, created_at, total_pitches, strikes_count, intended_hits_count, batters_faced, aheads_count, bullpen_score').order('created_at', { ascending: false }).limit(all ? 1000 : athleteId ? 60 : 100)
+    let q = sb.from('bullpen_sessions').select('id, player_id, script_id, session_title, session_date, created_at, total_pitches, strikes_count, intended_hits_count, batters_faced, aheads_count, bullpen_score, game').order('created_at', { ascending: false }).limit(all ? 1000 : athleteId ? 60 : 100)
     if (athleteId) q = q.eq('player_id', athleteId)
     return since ? q.gte('created_at', since) : q
   }
@@ -125,7 +125,9 @@ export async function loadLogs({ athleteId, since, only, all = false }: { athlet
       day: s.session_date,
       at: s.created_at,
       title: s.session_title || 'Bullpen',
-      line: s.batters_faced
+      line: s.game
+        ? `${s.game.big} ${s.game.label} · ${s.total_pitches}P`
+        : s.batters_faced
         ? `${s.total_pitches}P · ${pct(s.aheads_count ?? 0, s.batters_faced)}% Ahead`
         : `${s.total_pitches}P · ${pct(s.strikes_count, s.total_pitches)}% K · ${pct(s.intended_hits_count, s.total_pitches)}% Zone${s.bullpen_score != null ? ` · Score ${Number(s.bullpen_score) > 0 ? '+' : ''}${round1(Number(s.bullpen_score))}` : ''}`,
       opens: { kind: 'pen', id: s.id },

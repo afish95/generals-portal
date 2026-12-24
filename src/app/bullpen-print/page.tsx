@@ -52,7 +52,7 @@ export default function BullpenPrintPage() {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/icons/logo-512.png?v=2" alt="" className="w-10 h-10 rounded-lg" />
           <div className="flex-1">
-            <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#1746b8]">Generals Baseball · Intended Zones Bullpen</div>
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#1746b8]">Generals Baseball · Bullpen Report</div>
             <div className="text-xl font-black leading-tight">{data.player}</div>
             <div className="text-sm font-bold text-slate-600">{data.date} · {data.ps.length} pitches · {data.title}</div>
           </div>

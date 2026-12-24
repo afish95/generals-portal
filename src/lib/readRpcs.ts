@@ -9,6 +9,7 @@ export const READ_RPCS = new Set([
   'app_use_cached',
   'leaderboard',
   'position_leaderboard',
+  'bullpen_game_board',
   'progressions',
   'recap',
   'exercise_bests',

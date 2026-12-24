@@ -5,16 +5,18 @@ import { X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { prettyDate } from '@/lib/training'
 import type { ZPitch } from '@/lib/bullpen'
+import type { GPitch, GameResult } from '@/lib/bullpenGames'
 import BullpenReport from './BullpenReport'
+import GameReport from './GameReport'
 import TapReport, { type TapPitch } from './TapReport'
 
-type Sess = { session_title: string | null; session_date: string; player_id: string; total_pitches: number; strikes_count: number; batters_faced: number | null; aheads_count: number | null }
+type Sess = { session_title: string | null; session_date: string; player_id: string; total_pitches: number; strikes_count: number; batters_faced: number | null; aheads_count: number | null; game: GameResult | null }
 
 /** Loads a saved bullpen's pitches in the shape BullpenReport expects. */
 export async function loadZonePitches(sessionId: number): Promise<ZPitch[]> {
   const { data } = await createClient()
     .from('bullpen_pitches')
-    .select('pitch_number, pitch_type, target_x, target_y, actual_x, actual_y, miss_in, miss_x, miss_y, is_strike, velocity_mph, intended_zone, actual_zone')
+    .select('pitch_number, pitch_type, target_x, target_y, actual_x, actual_y, miss_in, miss_x, miss_y, is_strike, velocity_mph, intended_zone, actual_zone, at_bat, delivery, hold_s')
     .eq('session_id', sessionId)
     .order('pitch_number')
   return ((data as ZPitch[]) || [])
@@ -30,7 +32,7 @@ export default function BullpenReportSheet({ sessionId, onClose }: { sessionId: 
     let cancelled = false
     const sb = createClient()
     ;(async () => {
-      const { data: s } = await sb.from('bullpen_sessions').select('session_title, session_date, player_id, total_pitches, strikes_count, batters_faced, aheads_count').eq('id', sessionId).maybeSingle()
+      const { data: s } = await sb.from('bullpen_sessions').select('session_title, session_date, player_id, total_pitches, strikes_count, batters_faced, aheads_count, game').eq('id', sessionId).maybeSingle()
       if (!s) return !cancelled && setData('missing')
       const [ps, { data: prof }] = await Promise.all([loadZonePitches(sessionId), sb.from('profiles').select('full_name').eq('id', (s as Sess).player_id).maybeSingle()])
       // the other tools log zones by tap, not inches
@@ -73,7 +75,10 @@ export default function BullpenReportSheet({ sessionId, onClose }: { sessionId: 
         ) : data === 'missing' ? (
           <p className="text-sm font-bold text-slate-500 py-8 text-center">Session not found.</p>
         ) : data.ps.length ? (
+          <div className="space-y-4">
+          {s!.game && <GameReport r={s!.game} ps={data.ps as GPitch[]} />}
           <BullpenReport ps={data.ps} title={title} date={date} onPrint={() => window.open(`/bullpen-print?session=${sessionId}`, '_blank')} />
+          </div>
         ) : data.taps.length ? (
           <TapReport ps={data.taps} date={date} ahead={s!.batters_faced ? { faced: s!.batters_faced, won: s!.aheads_count ?? 0 } : undefined} />
         ) : (
