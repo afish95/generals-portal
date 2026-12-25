@@ -268,9 +268,10 @@ export function drawGolf(c: C, W: number, H: number, s: GolfShot) {
       c.lineWidth = Math.max(1, u * 0.004)
       c.stroke()
     }
-  if (s.hole === 17) clubhouse(b, c, col)
   const wood = treesFor(s.hole)
-  for (const t of wood) if (t.y > -2) tree(b, c, t, col)
+  for (const t of wood) if (t.y > 40) tree(b, c, t, col)
+  if (s.hole === 17) clubhouse(b, c, col)
+  for (const t of wood) if (t.y > -2 && t.y <= 40) tree(b, c, t, col)
   flag(b, c, s.t)
   for (const t of wood) if (t.y <= -2) tree(b, c, t, col)
 
