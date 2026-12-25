@@ -87,7 +87,7 @@ const lightFor = (slip: number, win: boolean): Light => {
 }
 
 /** Everything one frame needs: the camera turned into numbers, and brushes that know it */
-function brush(c: C, W: number, H: number, cam: Cam, mid: number) {
+export function brush(c: C, W: number, H: number, cam: Cam, mid: number) {
   const f = cam.k * Math.min(W, H * 0.72)
   const cx = W / 2
   const cy = H * mid
@@ -134,8 +134,8 @@ function brush(c: C, W: number, H: number, cam: Cam, mid: number) {
   }
   return { path, fill, ground, spot, deep, board, horizon: cy + f * (F[2] / flat) }
 }
-type Brush = ReturnType<typeof brush>
-const tint = (l: RGB) => {
+export type Brush = ReturnType<typeof brush>
+export const tint = (l: RGB) => {
   const kept = new Map<string, string>()
   return (h: string) => { let v = kept.get(h); if (!v) kept.set(h, (v = `rgb(${hex(h).map((n, i) => Math.round(Math.min(255, n * l[i]))).join()})`)); return v }
 }
@@ -477,7 +477,7 @@ function fireworks(c: C, W: number, H: number, t: number) {
   }
   c.restore()
 }
-function confetti(c: C, W: number, H: number, t: number) {
+export function confetti(c: C, W: number, H: number, t: number) {
   if (t < 0) return
   const s = Math.max(5, Math.min(W, H) * 0.017)
   for (let i = 0; i < 130; i++) {

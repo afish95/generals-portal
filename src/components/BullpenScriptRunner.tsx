@@ -6,6 +6,7 @@ import { clientKey } from '@/lib/offline'
 import { localDate } from '@/lib/training'
 import IntendedZonesBullpen, { INTENDED_ZONES_SCRIPT_ID } from '@/components/bullpen/IntendedZonesBullpen'
 import BullpenGame from '@/components/bullpen/BullpenGame'
+import GolfMatch from '@/components/bullpen/GolfMatch'
 import ModeSelect, { ModeSwitch } from '@/components/bullpen/ModeSelect'
 import NinePocket from '@/components/bullpen/NinePocket'
 import TwoPlayerGame from '@/components/bullpen/TwoPlayerGame'
@@ -136,10 +137,12 @@ function GameOrScript(props: { playerId: string; startScriptId?: number; workout
     const shared = { scriptId: id, playerId: props.playerId, workoutId: props.workoutId, onSaved: (sid: number) => props.onSaved?.(sid, true), onDone: props.onDone }
     if (game === 'ninepocket') return <NinePocket {...shared} />
     if (game === 'horse') return <TwoPlayerGame game="horse" {...shared} />
-    if (!isVersus(game)) return <BullpenGame game={game} {...shared} />
+    const golf = game === 'golf'
+    if (!golf && !isVersus(game)) return <BullpenGame game={game} {...shared} />
     if (!players) return <ModeSelect game={game} title={GAMES[game].title.split(' (')[0]} onPick={setPlayers} />
-    const top = <ModeSwitch value={players} onPick={setPlayers} />
-    return players === 2 ? <TwoPlayerGame game={game} top={top} {...shared} /> : <BullpenGame game={game} top={top} {...shared} />
+    const top = <ModeSwitch value={players} more={golf} onPick={setPlayers} />
+    if (golf && players === 2) return <GolfMatch top={top} {...shared} />
+    return players === 2 && isVersus(game) ? <TwoPlayerGame game={game} top={top} {...shared} /> : <BullpenGame game={game} top={top} {...shared} />
   }
   return <ScriptRunner {...props} />
 }

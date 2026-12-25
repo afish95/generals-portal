@@ -41,7 +41,7 @@ export default function ModeSelect({ game, title, onPick }: { game: GameKey; tit
               {n === 1 ? <Guy x={47} cap="#ffd447" /> : <><Guy x={26} cap="#ffd447" /><Guy x={74} flip cap="#0b1c4d" /></>}
             </svg>
             <span className="absolute inset-x-0 bottom-0 pb-[9%]">
-              <span className="block text-[min(17vw,88px)] font-black italic leading-[0.85] tabular-nums [text-shadow:0_4px_0_rgb(0_0_0/.28)]">{n}</span>
+              <span className="block text-[min(17vw,88px)] font-black italic leading-[0.85] tabular-nums [text-shadow:0_4px_0_rgb(0_0_0/.28)]">{n === 2 && game === 'golf' ? '2–4' : n}</span>
               <span className="block text-lg sm:text-2xl font-black italic uppercase mt-1">{n === 1 ? 'Player' : 'Players'}</span>
             </span>
           </button>
@@ -52,12 +52,12 @@ export default function ModeSelect({ game, title, onPick }: { game: GameKey; tit
 }
 
 /** Top of the setup screen, to change your mind */
-export function ModeSwitch({ value, onPick }: { value: 1 | 2; onPick: (players: 1 | 2) => void }) {
+export function ModeSwitch({ value, more = false, onPick }: { value: 1 | 2; /** up to 4 can play */ more?: boolean; onPick: (players: 1 | 2) => void }) {
   return (
     <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-slate-200/70" role="radiogroup" aria-label="Players">
       {([1, 2] as const).map((n) => (
         <button key={n} type="button" role="radio" aria-checked={value === n} onClick={() => onPick(n)} className={`h-10 rounded-xl text-sm font-black cursor-pointer ${value === n ? (n === 1 ? 'bg-[#1746b8] text-white' : 'bg-[#c81e1e] text-white') : 'text-slate-600'}`}>
-          {n === 1 ? '1 Player' : '2 Players'}
+          {n === 1 ? '1 Player' : more ? '2–4 Players' : '2 Players'}
         </button>
       ))}
     </div>
