@@ -7,7 +7,7 @@ import { ChevronDown, ChevronRight, Info, Play, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { usePageLock } from '@/lib/usePageLock'
 import VideoEmbed, { VideoThumb } from '@/components/library/VideoEmbed'
-import { BUCKET_INFO, BUCKETS, CHECK_INFO, CHECKS, FLAG_INFO, METRIC_INFO, KEY_LEGEND, LOOK_FOR, METRICS, bandsFor, flagsOn, fmt, fmtElite, flagImpact, mph1, mphAdded, mphLost, mphLoss, mphRange, mphShort, slotName, bucketResults, isFastball, type Importance, type MechResult, type MetricDef } from '@/lib/mechanics'
+import { BUCKET_INFO, BUCKETS, CHECK_INFO, CHECKS, FLAG_INFO, METRIC_INFO, KEY_LEGEND, METRICS, bandsFor, flagsOn, fmt, fmtElite, flagImpact, mph1, mphAdded, mphLost, mphLoss, mphRange, mphShort, slotName, bucketResults, isFastball, type Importance, type MechResult, type MetricDef } from '@/lib/mechanics'
 import { DRILL_CARDS, buildPlan, focusOf, needsRefilm, rankFixes, watchList, type DrillCard, type DrillKey, type Fix } from '@/lib/mechPlan'
 
 const IMP: Record<Importance, string> = { High: 'bg-red-100 text-red-700', Med: 'bg-amber-100 text-amber-700', Low: 'bg-slate-200 text-slate-600' }
@@ -503,22 +503,6 @@ export default function MechReport({
                 </div>
               </section>
             ))}
-
-            <div className="text-[11px] font-black tracking-wider text-slate-600 px-1">ALSO LOOK FOR · NOT MEASURED</div>
-            <div className="bg-white rounded-2xl px-3.5">
-              {LOOK_FOR.map(([ph, items], i) => (
-                <div key={ph} className={`flex gap-2.5 py-2.5 ${i < LOOK_FOR.length - 1 ? 'border-b border-slate-100' : ''}`}>
-                  <span className="w-[88px] shrink-0 text-[11px] font-black tracking-wider text-[#1746b8] pt-0.5 whitespace-nowrap">{ph}</span>
-                  <div className="flex-1 flex flex-wrap gap-1.5">
-                    {items.map((t) => (
-                      <span key={t} className="px-2 py-1 rounded-lg bg-slate-100 text-xs font-bold text-slate-700">
-                        {t}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
           </>
         )}
 
