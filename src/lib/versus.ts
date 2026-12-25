@@ -2,27 +2,25 @@
  * Two players, one phone. Any Bullpen Game that takes turns: each side plays the real game with its own pitches, and this
  * decides whose turn it is and who's winning. Worked out from the pitch list, so Undo always works.
  */
-import { fmt1 } from './bullpen'
 import { GAMES, atBats, finishGame, type GPitch, type GameKey, type GameResult, type Live, type Opts, type SoloKey, type Tone } from './bullpenGames'
 
 export type Side = 0 | 1
-export type VKey = Exclude<SoloKey, 'pressure'>
+export type VKey = Exclude<SoloKey, 'pressure' | 'golf'>
 export type VPitch = GPitch & { side: Side }
-/** Games that can be played 1 on 1. 9-Pocket and HORSE are always 1 on 1 */
-export const VERSUS: VKey[] = ['golf', 'race2k', 'putaway', 'corners', 'keizer', 'shrink']
+/** Games that trade turns 1 on 1. Golf has its own match screen; 9-Pocket and HORSE are always 1 on 1 */
+export const VERSUS: VKey[] = ['race2k', 'putaway', 'corners', 'keizer', 'shrink']
 export const isVersus = (k: GameKey | null): k is VKey => !!k && (VERSUS as string[]).includes(k)
-export const hasTwo = (k: GameKey | null) => isVersus(k) || k === 'ninepocket' || k === 'horse'
+export const hasTwo = (k: GameKey | null) => isVersus(k) || k === 'golf' || k === 'ninepocket' || k === 'horse'
 
 /** How each one is won, and how long it is */
 export const VS: Record<VKey, { rules: string[]; pick?: { label: string; options: number[]; start: number }; score: string }> = {
-  golf: { rules: ['First guy calls the spot. You both throw to it.', 'Closest wins the hole.', 'Win a hole, call the next one.'], pick: { label: 'Holes', options: [9, 18], start: 9 }, score: 'Holes' },
   race2k: { rules: ['Trade hitters.', '2 strikes before 2 balls wins the hitter.', 'Most hitters won. Tied? Extra hitters.'], pick: { label: 'Hitters Each', options: [6, 8, 10], start: 8 }, score: 'Won' },
   putaway: { rules: ['Trade hitters. You both get the same counts.', 'Land within 8″ of the mitt: strikeout.', 'Most strikeouts. Tied? Extra hitters.'], pick: { label: 'Hitters Each', options: [6, 8, 10], start: 8 }, score: 'K’s' },
   corners: { rules: ['Trade pitches.', 'Land within 9″ to hit your corner.', 'First to own all four wins.'], pick: { label: 'Hits per Corner', options: [1, 2, 3], start: 2 }, score: 'Hits' },
   keizer: { rules: ['Trade pitches. Same 10 levels.', 'Hit a string and skip ahead.', 'First to clear all 10 wins state.'], score: 'Level' },
   shrink: { rules: ['Trade pitches. You each have your own ring.', 'A hit shrinks it. A miss grows it.', 'Smallest ring hit twice wins.'], pick: { label: 'Pitches Each', options: [10, 15, 20], start: 15 }, score: 'Best' },
 }
-/** Extra holes or hitters before it's called a tie */
+/** Extra hitters before it's called a tie */
 const EXTRA = 5
 
 export type VState = {
@@ -32,15 +30,11 @@ export type VState = {
   /** the number on the board, and a line under the name */
   score: [string, string]
   sub: [string, string]
-  /** hole 4 of 9, hitter 3 of 8 */
+  /** hitter 3 of 8 */
   round: string
   /** the game in front of the guy who's up */
   live: Live
-  /** golf: the spot both guys throw to */
-  spot?: { x: number; y: number }
   last?: { text: string; tone: Tone }
-  /** golf holes: who took each one. null = halved */
-  holes: (Side | null)[]
   extra: number
 }
 
@@ -60,35 +54,6 @@ export function versus(key: VKey, ps: VPitch[], opts: [Opts, Opts], names: [stri
   const lead = (a: number, b: number): Side | null => (a > b ? 0 : b > a ? 1 : null)
   const heard = (more = 0) => { const e = end && at(end.side, more).event; return e ? { text: `${names[end.side]}: ${e.text}`, tone: e.tone } : undefined }
 
-  if (key === 'golf') {
-    const holes: (Side | null)[] = []
-    let first: Side = 0
-    for (let i = 0; i + 1 < ps.length; i += 2) {
-      const [a, b] = [ps[i], ps[i + 1]]
-      const won = a.miss_in === b.miss_in ? null : a.miss_in < b.miss_in ? a.side : b.side
-      holes.push(won)
-      if (won != null) first = won
-    }
-    const w = [0, 1].map((k) => holes.filter((x) => x === k).length)
-    const played = holes.length
-    const half = ps.length % 2 === 1
-    // closed out early, or settled in extra holes
-    const over = !half && (Math.abs(w[0] - w[1]) > Math.max(0, n - played) || played >= n + EXTRA)
-    const turn = half ? other(end.side) : first
-    const live = at(turn, 99)
-    const best = half ? end.miss_in : null
-    const now = Math.min(over ? played : played + 1, n + EXTRA)
-    return {
-      turn, done: over, winner: over ? lead(w[0], w[1]) : null, score: [String(w[0]), String(w[1])],
-      sub: [0, 1].map((k) => (half && end.side === k ? `${fmt1(end.miss_in, '″')} to beat` : '')) as [string, string],
-      round: now > n ? `Extra Hole ${now - n}` : `Hole ${now}/${n}`,
-      live: { ...live, call: best != null ? `Same spot. Beat ${fmt1(best, '″')}` : 'Call the spot for this hole', ring: best != null ? Math.max(1, Math.min(20, best)) : 4 },
-      spot: half ? { x: end.target_x, y: end.target_y } : undefined,
-      last: !end ? undefined : half ? { text: `${names[end.side]}: ${fmt1(end.miss_in, '″')}`, tone: end.miss_in <= 8 ? 'good' : 'ok' } : holes[played - 1] == null ? { text: 'Halved', tone: 'ok' } : { text: `${names[holes[played - 1]!]} wins the hole`, tone: 'gold' },
-      holes, extra: Math.max(0, played - n),
-    }
-  }
-
   if (key === 'race2k' || key === 'putaway') {
     const f = [0, 1].map((k) => faced(key, mine[k], { ...opts[k], n: 99 }))
     const won = [0, 1].map((k) => parseInt(g.result(mine[k], { ...opts[k], n: 99 }).big) || 0)
@@ -105,7 +70,7 @@ export function versus(key: VKey, ps: VPitch[], opts: [Opts, Opts], names: [stri
     return {
       turn, done: over, winner: over ? lead(won[0], won[1]) : null, score: [String(won[0]), String(won[1])],
       sub: [`${f[0]} faced`, `${f[1]} faced`], round: over ? 'Final' : now > n ? `Extra Hitter ${now - n}` : `Hitter ${now}/${n}`,
-      live: { ...at(turn, 99), call: key === 'race2k' ? `Count ${at(turn, 99).tiles[1][1]}-${at(turn, 99).tiles[2][1]}` : at(turn, 99).call }, last: heard(99), holes: [], extra,
+      live: { ...at(turn, 99), call: key === 'race2k' ? `Count ${at(turn, 99).tiles[1][1]}-${at(turn, 99).tiles[2][1]}` : at(turn, 99).call }, last: heard(99), extra,
     }
   }
 
@@ -113,7 +78,7 @@ export function versus(key: VKey, ps: VPitch[], opts: [Opts, Opts], names: [stri
   const L = [at(0), at(1)] as const
   const next: Side = !end ? 0 : L[other(end.side)].done && !L[end.side].done ? end.side : other(end.side)
   const even = mine[0].length === mine[1].length
-  const base = { live: L[next], last: heard(), holes: [], extra: 0 }
+  const base = { live: L[next], last: heard(), extra: 0 }
   // the same number of pitches each, then the closer misses if it's still even
   const closer = () => lead(mean(mine[1]), mean(mine[0]))
   if (key === 'corners') {

@@ -121,7 +121,7 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
   const type = hs?.match?.type ?? s?.live.type ?? types[k]
   const locked = !!hs?.match || !!s?.live.type
   const theCall = hs?.match?.call ?? call
-  const target: XY | null = hs ? (hs.match ? hs.match.target : picked && hMitt(call, picked)) : (s!.spot ?? s!.live.target ?? picked)
+  const target: XY | null = hs ? (hs.match ? hs.match.target : picked && hMitt(call, picked)) : (s!.live.target ?? picked)
   const from = deliveryFor(delivery, holds, seed + k * 500, sideOf(pitches as VPitch[], k).length)
   const area = hs && target ? hArea(theCall, target) : null
   const areas = hs ? (target ? (area ? [area] : undefined) : call === 'Spot' ? undefined : choices(call === 'Zone' ? '1B' : call).map((c) => hArea(call, c)!)) : s!.live.areas

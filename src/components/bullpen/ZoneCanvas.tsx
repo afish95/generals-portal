@@ -101,6 +101,7 @@ export default function ZoneCanvas({
   spots: savedSpots,
   areas: savedAreas,
   disc,
+  green = false,
 }: {
   target: Pt | null
   landed: Pt | null
@@ -119,6 +120,8 @@ export default function ZoneCanvas({
   areas?: [number, number, number, number][]
   /** Same, as a circle in the middle of the zone: radius in inches */
   disc?: number
+  /** Bullpen Golf: the target is a pin on a green */
+  green?: boolean
 }) {
   const ref = useRef<SVGSVGElement>(null)
   const fit = useFit(ref, !small)
@@ -195,7 +198,17 @@ export default function ZoneCanvas({
             {s.done && <path d={`M ${s.x - 1.8} ${-s.y + 0.1} l 1.3 1.4 l 2.4 -2.9`} fill="none" stroke="#fff" strokeWidth="0.9" strokeLinecap="round" strokeLinejoin="round" />}
           </g>
         ))}
-      {target && (
+      {target && green && (
+        <g transform={`translate(${target.x} ${-target.y})`} pointerEvents="none">
+          <circle r={12} fill="#4cc764" fillOpacity="0.4" stroke="#4ade80" strokeWidth="0.5" strokeDasharray="1 0.6" />
+          <circle r={8} fill="#8ddc6c" fillOpacity="0.35" stroke="#fff" strokeOpacity="0.55" strokeWidth="0.25" />
+          <circle r={4} fill="#c5f5a8" fillOpacity="0.45" stroke="#fff" strokeOpacity="0.85" strokeWidth="0.3" />
+          <ellipse rx="1.3" ry="0.6" fill="#06331a" />
+          <path d="M0 0V-10" stroke="#fff" strokeWidth="0.6" strokeLinecap="round" />
+          <path d="M0.2 -10 6 -8 0.2 -5.8z" fill="#ffd447" />
+        </g>
+      )}
+      {target && !green && (
         <>
           <Mitt x={target.x} y={target.y} />
           <circle cx={target.x} cy={-target.y} r={ring} fill={ring === 4 ? 'none' : 'rgba(74,222,128,.10)'} stroke="#4ade80" strokeWidth={ring === 4 ? 0.3 : 0.5} strokeDasharray="1 0.6" pointerEvents="none" />

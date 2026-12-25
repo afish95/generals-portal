@@ -6,6 +6,7 @@ import { CloseX } from '@/components/ui'
 import { buzz } from '@/components/points/PointBurst'
 import { HIT_TARGET_IN, PITCH_TYPES, fmt1, makePitch, missDir, pitchColor, pitchName, summarize } from '@/lib/bullpen'
 import { GAMES, atBats, deliveryFor, finishGame, type DeliveryMode, type GPitch, type GameResult, type SoloKey, type Opts, type Tone } from '@/lib/bullpenGames'
+import { golfNext, holeAt, isAce, marksOf, nine, parText, shotOf, toPar } from '@/lib/golf'
 import { isGuest } from '@/lib/guest'
 import { clientKey } from '@/lib/offline'
 import { createClient } from '@/lib/supabase'
@@ -14,6 +15,8 @@ import BullpenReport, { PitchLog } from './BullpenReport'
 import { loadZonePitches } from './BullpenReportSheet'
 import GuestNote from '@/components/GuestNote'
 import GameReport from './GameReport'
+import { GolfBar, GolfCall, Scorecard } from './GolfParts'
+import GolfScene from './GolfScene'
 import { ClimbBar, ClimbCall } from './KeizerClimb'
 import KeizerScene from './KeizerScene'
 import PitchLine from './PitchLine'
@@ -42,6 +45,8 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, top, 
   const [delivery, setDelivery] = useState<DeliveryMode>('off')
   const [holds, setHolds] = useState(false)
   const [penalty, setPenalty] = useState<string | null>(null)
+  /** Bullpen Golf: he calls his own pins */
+  const [own, setOwn] = useState(false)
   const [seed, setSeed] = useState(1)
   const [past, setPast] = useState<Past[]>([])
   const [board, setBoard] = useState<Board[]>([])
@@ -55,6 +60,8 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, top, 
   const [task, setTask] = useState<string | null>(null)
   /** Keizer Pen: the full-screen call */
   const [call, setCall] = useState(false)
+  /** Bullpen Golf: a big shot first, then the card */
+  const [full, setFull] = useState<'shot' | 'card'>('card')
   const [saving, setSaving] = useState(false)
   const timer = useRef(0)
   // report
@@ -92,13 +99,15 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, top, 
     }
   }, [playerId, scriptId, game, g.better, again])
 
-  const o: Opts = useMemo(() => ({ n, hand, seed, penalty, types: three }), [n, hand, seed, penalty, three])
+  const o: Opts = useMemo(() => ({ n, hand, seed, penalty, types: three, own }), [n, hand, seed, penalty, three, own])
   const live = useMemo(() => g.live(pitches, o, chosen), [g, pitches, o, chosen])
   // Keizer Pen calls the pitch
   const type = live.type ?? chosen
   const better = (a: number, b: number) => (g.better === 'low' ? a < b : a > b)
   const mine = past.filter((p) => p.game.board).map((p) => Number(p.game.value))
   const best = mine.length ? (g.better === 'low' ? Math.min(...mine) : Math.max(...mine)) : null
+  /** Bullpen Golf: what he usually shoots, his last 5 full rounds */
+  const handicap = game === 'golf' && mine.length >= 3 ? parText(Math.round(mine.slice(0, 5).reduce((a, b) => a + b, 0) / Math.min(5, mine.length))) : null
   const target = live.target ?? picked
   const from = deliveryFor(delivery, holds, seed, pitches.length)
 
@@ -141,13 +150,19 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, top, 
     reset()
     setVelo('')
     const now = g.live(next, o, type)
+    if (now.golf) {
+      const i = next.length - 1
+      const big = toPar(next[i].miss_in, holeAt(i).par) === -2
+      setCall(big || now.done || (n === 18 && next.length === 9))
+      setFull(big ? 'shot' : 'card')
+    }
     if (now.climb && live.climb) setCall(now.done || next.length % 5 === 0 || now.climb.rank !== live.climb.rank)
     const ev = now.event
     if (ev) {
       setFlash(true)
       if (ev.tone === 'gold' || ev.tone === 'good') buzz()
       clearTimeout(timer.current)
-      timer.current = window.setTimeout(() => setFlash(false), 2200)
+      timer.current = window.setTimeout(() => setFlash(false), now.golf ? 3000 : 2200)
       if (ev.task) setTask(ev.task)
     }
   }
@@ -200,6 +215,10 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, top, 
     setPhase('report')
   }
 
+  const golf = live.golf
+  const lastOne = pitches[pitches.length - 1]
+  const ball = golf && lastOne ? { ...shotOf(lastOne), miss: lastOne.miss_in, color: '#ffd447' } : null
+
   // ---------- Report ----------
   if (phase === 'report' && report)
     return (
@@ -223,15 +242,21 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, top, 
     return (
       <div className="space-y-4">
         {top}
-        <section className="relative overflow-hidden rounded-3xl p-5 text-white bg-gradient-to-br from-[#1746b8] to-[#0b1c4d]">
+        <section className={`relative overflow-hidden rounded-3xl p-5 text-white bg-gradient-to-br ${game === 'golf' ? 'from-[#178048] to-[#0b4424]' : 'from-[#1746b8] to-[#0b1c4d]'}`}>
           {game === 'keizer' && (
             <div className="relative -mx-5 -mt-5 mb-4 h-44 sm:h-64">
               <KeizerScene slip={0} mid={0.52} />
               <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#1540a8] to-transparent" />
             </div>
           )}
+          {game === 'golf' && (
+            <div className="relative -mx-5 -mt-5 mb-4 h-44 sm:h-64">
+              <GolfScene still hole={17} mid={0.56} />
+              <div className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#157040] to-transparent" />
+            </div>
+          )}
           <h2 className="text-2xl font-black leading-tight">{g.title}</h2>
-          <p className="text-sm font-bold text-blue-100 mt-1">{g.goal}</p>
+          <p className="text-sm font-bold text-white/85 mt-1">{g.goal}</p>
           <ol className="mt-3 space-y-1.5">
             {g.rules.map((r, i) => (
               <li key={r} className="flex gap-2.5 text-[13px] font-semibold">
@@ -243,6 +268,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, top, 
           {best != null && (
             <div className="mt-4 pt-3 border-t border-white/20 flex items-center gap-2 text-sm font-extrabold">
               <Trophy className="w-4 h-4 text-[#ffd447]" /> Your Best: {g.show(best)}
+              {handicap != null && <span className="ml-auto">Handicap: {handicap}</span>}
             </div>
           )}
         </section>
@@ -281,6 +307,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, top, 
         <section className={`${card} space-y-3`}>
           {g.pick.options.length > 1 && <Pick label={g.pick.label} options={g.pick.options.map((x) => [x, String(x)])} value={n} onPick={setN} />}
           {g.penalty && <Pick label="Pressure Mode · Lose a Hitter" options={[[null, 'Off'], ...g.penalty.map((x) => [x, x] as [string, string])]} value={penalty} onPick={setPenalty} />}
+          {game === 'golf' && <Pick label="Pins" options={[[false, 'Play the Course'], [true, 'Call My Own']]} value={own} onPick={setOwn} />}
           <Pick label="Throw From" options={[['off', 'Any'], ['Windup', 'Windup'], ['Stretch', 'Stretch'], ['mix', 'Mix It Up']]} value={delivery} onPick={setDelivery} />
           {(delivery === 'Stretch' || delivery === 'mix') && <Pick label="Hold Times" options={[[false, 'Off'], [true, 'Random 1–5 s']]} value={holds} onPick={setHolds} />}
           {(game === 'putaway' || game === 'keizer') && <Pick label="Throws" options={[['R', 'Right'], ['L', 'Left']]} value={hand} onPick={setHand} />}
@@ -292,7 +319,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, top, 
 
         {board.length > 0 && (
           <section className={card}>
-            <div className={h}>Team Best</div>
+            <div className={h}>{game === 'golf' ? 'Clubhouse Leaders' : 'Team Best'}</div>
             <ol className="divide-y divide-slate-100">
               {board.slice(0, 5).map((b, i) => (
                 <li key={b.athlete_id} className={`flex items-center gap-3 py-2 text-sm ${b.athlete_id === playerId ? 'text-[#1746b8]' : ''}`}>
@@ -349,7 +376,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, top, 
         </button>
       </div>
 
-      {live.climb ? <ClimbBar c={live.climb} /> : <div className="grid grid-cols-5 gap-1.5 text-center">
+      {golf ? <GolfBar g={golf} balls={flash && ball ? [ball] : null} /> : live.climb ? <ClimbBar c={live.climb} /> : <div className="grid grid-cols-5 gap-1.5 text-center">
         {live.tiles.map(([l, v]) => (
           <div key={l} className="rounded-xl bg-white border border-slate-200 py-1.5">
             <div className="text-[15px] font-black text-slate-900 tabular-nums leading-tight">{v}</div>
@@ -409,10 +436,10 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, top, 
           ) : live.spots ? (
             game === 'keizer' ? 'Pick a side' : 'Tap a corner'
           ) : (
-            'Tap to place your target'
+            golf ? 'Tap to place your pin' : 'Tap to place your target'
           )}
         </div>
-        <ZoneCanvas target={live.done ? null : target} landed={landed} onTap={tap} history={pitches} ring={live.ring} spots={live.spots} areas={live.areas} disc={live.disc} />
+        <ZoneCanvas target={live.done ? null : target} landed={landed} onTap={tap} history={pitches} ring={live.ring} green={!!golf} spots={live.spots} areas={live.areas} disc={live.disc} />
         <div className="text-center text-[10px] font-bold text-slate-400 mt-0.5">Pitcher&apos;s view</div>
       </section>
 
@@ -438,6 +465,19 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, top, 
         </section>
       )}
 
+      {call && golf && ball && full === 'shot' && (
+        <GolfCall
+          key={`s${pitches.length}`}
+          hole={pitches.length - 1}
+          ball={ball}
+          gold
+          party={isAce(holeAt(pitches.length - 1), -2)}
+          kick={`Hole ${pitches.length}`}
+          big={isAce(holeAt(pitches.length - 1), -2) ? 'Hole in One!' : 'Eagle!'}
+          onClose={() => (setFlash(false), golf.done || (n === 18 && pitches.length === 9) ? setFull('card') : setCall(false))}
+        />
+      )}
+      {call && golf && full === 'card' && <CardCall key={`c${pitches.length}`} pitches={pitches} n={n} onClose={() => (setFlash(false), setCall(false))} />}
       {call && live.climb && <ClimbCall key={pitches.length} c={live.climb} onClose={() => setCall(false)} />}
       {task && (
         <div role="dialog" aria-modal="true" aria-label={task} className="gen-dim-in fixed inset-0 z-[70] bg-red-600 text-white flex flex-col items-center justify-center p-8 text-center">
@@ -450,6 +490,29 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, top, 
         </div>
       )}
     </div>
+  )
+}
+
+/** The turn after 9, and the signed card after the last hole */
+function CardCall({ pitches, n, onClose }: { pitches: GPitch[]; n: number; onClose: () => void }) {
+  const m = marksOf(pitches, n)
+  const t = nine(m)
+  const end = pitches.length >= n
+  const low = end && t.s < 0
+  const dir = summarize(pitches, 'All').commonMiss
+  const same = pitches.filter((p) => missDir(p.miss_x, p.miss_y) === dir).length
+  // the caddie only speaks up when there's a pattern
+  const tip = end ? golfNext(pitches) : dir && dir !== 'On Target' && same >= 3 ? `Your miss is ${dir}: ${same} of ${pitches.length}.` : null
+  return (
+    <GolfCall wait hole={end ? 17 : 8} party={low} gold={low} kick={end ? (low ? 'Under Par' : 'Final Score') : 'The Turn'} big={parText(t.s) === 'E' ? 'Even' : parText(t.s)} sub={`${t.par + t.s} strokes`} go={end ? 'Sign Your Card' : 'Start the Back 9'} onClose={onClose}>
+      <Scorecard rows={[{ marks: end ? m : m.slice(0, 9) }]} />
+      {tip && (
+        <div className="rounded-2xl bg-white text-[#0b4424] px-4 py-2.5 text-[15px] font-extrabold leading-snug">
+          <span className="text-[#157040] font-black">Caddie: </span>
+          {tip}
+        </div>
+      )}
+    </GolfCall>
   )
 }
 

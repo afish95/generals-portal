@@ -3,12 +3,13 @@
  * out again from the list of pitches each time, so Undo always works and nothing can drift.
  */
 import { NINE } from './ninePocket'
+import { golfLive, golfNext, golfResult, holeAt, parText, shotText, streak, type GolfLive } from './golf'
 import { BALL_R, ZONE_HALF_H, ZONE_HALF_W, byType, fmt1, missDir, pitchCode, pitchName, summarize, type ZPitch } from './bullpen'
 
 export type SoloKey = 'shrink' | 'corners' | 'race2k' | 'putaway' | 'golf' | 'pressure' | 'keizer'
 export type GameKey = SoloKey | 'ninepocket' | 'horse'
 export type GPitch = ZPitch & { at_bat?: number | null; delivery?: 'Windup' | 'Stretch' | null; hold_s?: number | null }
-export type Opts = { n: number; hand: 'R' | 'L'; seed: number; /** Race to 2K: what a lost batter costs */ penalty?: string | null; /** Keizer Pen: fastball, 2nd pitch, 3rd pitch */ types?: string[] }
+export type Opts = { n: number; hand: 'R' | 'L'; seed: number; /** Race to 2K: what a lost batter costs */ penalty?: string | null; /** Keizer Pen: fastball, 2nd pitch, 3rd pitch */ types?: string[]; /** Bullpen Golf: he calls his own spot, not the course's pins */ own?: boolean }
 type XY = { x: number; y: number }
 export type Tone = 'good' | 'ok' | 'bad' | 'gold'
 /** Inches, catcher's view: left, right, bottom, top */
@@ -34,12 +35,14 @@ export type Live = {
   event?: GameEvent
   /** Keizer Pen: where he is on the climb */
   climb?: Climb
+  /** Bullpen Golf: the hole and the card */
+  golf?: GolfLive
   done: boolean
 }
 /** rank: the best finish still open to him (or the one he got), an index into KEIZER_ENDS. left: pitches before he drops a place */
 export type Climb = { level: number; cleared: number; hits: number; need: number; used: number; rank: number; left: number; done: boolean; champ: boolean }
 /** Saved with the session (bullpen_sessions.game), so a report never has to replay old rules */
-export type GameResult = { key: GameKey; big: string; label: string; value: number; won: boolean | null; goal: string; board: boolean; lines: [string, string][]; next: string; card?: { l: string; v: string; t: Tone }[]; tasks?: number; /** played against somebody */ vs?: boolean }
+export type GameResult = { key: GameKey; big: string; label: string; value: number; won: boolean | null; goal: string; board: boolean; lines: [string, string][]; next: string; card?: { l: string; v: string; t: Tone; /** golf: par for the hole */ p?: number }[]; tasks?: number; /** played against somebody */ vs?: boolean }
 
 export type Game = {
   key: SoloKey
@@ -181,12 +184,6 @@ export function putSpot(type: string, hand: 'R' | 'L', i: number, seed: number):
   if (c === 'CT') return { x: g * 9, y: -4, say: 'Off Glove Edge' }
   return draw(seed + 99, i) < 0.5 ? { x: 0, y: 14, say: 'Above the Zone' } : { x: g * 8, y: -10, say: 'Low Glove Corner' }
 }
-
-// ---------- Bullpen Golf ----------
-export const hole = (miss: number): number => (miss <= 4 ? -2 : miss <= 8 ? -1 : miss <= 12 ? 0 : miss <= 20 ? 1 : 2)
-const HOLE = ['Eagle!', 'Birdie!', 'Par', 'Bogey', 'Double Bogey']
-const par = (v: number) => (v === 0 ? 'E' : v > 0 ? `+${v}` : `−${-v}`)
-const holeTone = (s: number): Tone => (s === -2 ? 'gold' : s === -1 ? 'good' : s === 0 ? 'ok' : 'bad')
 
 // ---------- Pressure Pen ----------
 export const PRESSURE_GOAL = 62
@@ -366,23 +363,20 @@ export const GAMES: Record<SoloKey, Game> = {
   golf: {
     key: 'golf',
     title: 'Bullpen Golf',
-    goal: 'One pitch per hole. Beat par.',
-    rules: ['4″ eagle · 8″ birdie · 12″ par', '20″ bogey · past 20″ double bogey', 'Lowest score wins.'],
+    goal: 'One pitch a hole. Closer to the pin, lower your score.',
+    rules: ['Throw at the pin.', 'On the green: par or better.', 'Bunker or rough: bogey. Water or trees: double.'],
     pick: { label: 'Holes', options: [9, 18], start: 18 },
     better: 'low',
-    show: par,
+    show: parText,
     live: (ps, o) => {
-      const h = ps.map((p) => hole(p.miss_in))
-      const l = last(h)
-      const c = (f: (x: number) => boolean) => String(h.filter(f).length)
-      return { tiles: [['Hole', `${Math.min(o.n, ps.length + 1)}/${o.n}`], ['Birdies +', c((x) => x < 0)], ['Pars', c((x) => x === 0)], ['Bogeys +', c((x) => x > 0)]], big: ['Score', ps.length ? par(h.reduce((a, b) => a + b, 0)) : 'E'], call: `Hole ${Math.min(o.n, ps.length + 1)} · Call your spot`, ring: 12, event: l == null ? undefined : { text: `${HOLE[l + 2]} ${last(ps).miss_in.toFixed(1)}″`, tone: holeTone(l) }, done: ps.length >= o.n }
+      const g = golfLive(ps, o.n)
+      const i = ps.length - 1
+      const run = streak(ps)
+      const ev = i < 0 ? undefined : shotText(i, ps[i])
+      return { tiles: [], big: ['Score', ''], call: o.own ? `Par ${holeAt(g.hole).par} · Call your pin` : g.call, target: o.own || g.done ? undefined : holeAt(g.hole).pin, ring: 12, golf: g, event: ev && run > 1 && !/One/.test(ev.text) ? { ...ev, text: `${ev.text} ${run} in a Row` } : ev, done: g.done }
     },
-    result: (ps) => {
-      const h = ps.map((p) => hole(p.miss_in))
-      const t = h.reduce((a, b) => a + b, 0)
-      const c = (x: number) => String(h.filter((y) => y === x).length)
-      return { big: par(t), label: `Through ${ps.length}`, value: t, won: t <= 0, goal: 'Goal: even par', lines: [['Eagles', c(-2)], ['Birdies', c(-1)], ['Pars', c(0)], ['Bogeys', c(1)], ['Doubles', c(2)]], card: h.map((x, i) => ({ l: String(i + 1), v: par(x), t: holeTone(x) })) }
-    },
+    result: (ps, o) => golfResult(ps, o.n),
+    next: golfNext,
   },
   keizer: {
     key: 'keizer',
