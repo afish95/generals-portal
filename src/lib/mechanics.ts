@@ -1141,13 +1141,6 @@ export function flagImpact(f: Flag, r: MechResult): { level: 'big' | 'small' | '
   return { level: mph >= 1 ? 'big' : 'small', mph }
 }
 
-export const LOOK_FOR: [string, string[]][] = [
-  ['LEG LIFT', ['Back Hip Load', 'Back Hip Hinge', 'Pelvic Tilt']],
-  ['SEPARATION', ['Glove Break', 'Thumb Down', 'Scap Retraction', 'Forearm Pronation', 'Glove Disconnect']],
-  ['FP → BR', ['Lead Hip Pullback', 'Hip-Shoulder Separation (29–36°)']],
-  ['POST-THROW', ['Arm Decel', 'Weight Inside Lead Foot', 'Glove Arm Clears']],
-]
-
 /** "i" box text for each area in Details: what it is, why it matters, and how much it matters for velo (from the 90+ mph biomech model) */
 export const BUCKET_INFO: Record<Bucket, { what: string; why: string; weight: string }> = {
   Posture: {
