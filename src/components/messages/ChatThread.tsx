@@ -8,7 +8,8 @@ import GifPicker, { type Gif } from './GifPicker'
 import { createClient } from '@/lib/supabase'
 import { shrinkMedia } from '@/lib/shrinkMedia'
 import { callApi } from '@/lib/api'
-import { BreakdownPlayer, BreakdownStudio, type BreakdownData } from './Breakdown'
+import { BreakdownPlayer, BreakdownStudio } from '@/components/parts'
+import type { BreakdownData } from './Breakdown'
 
 type Attachment = { type: 'image' | 'video' | 'file' | 'gif' | 'breakdown'; path?: string; url?: string; name?: string; mime?: string; w?: number; h?: number; expired?: boolean } & Partial<Omit<BreakdownData, 'type'>>
 type Reaction = { profile_id: string; emoji: string }

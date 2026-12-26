@@ -6,7 +6,7 @@ import { AlertTriangle, BarChart3, KeyRound, Target, Trash2, UserCheck, UserX } 
 import { createClient } from '@/lib/supabase'
 import { callApi } from '@/lib/api'
 import { inputClass, SectionLabel } from '@/components/ui'
-import AthleteSheet from '@/components/coach/AthleteSheet'
+import { AthleteSheet } from '@/components/parts'
 import PlayerPhoto from '@/components/PlayerPhoto'
 import { GROUP_CATEGORIES, type Group, type Profile } from '@/lib/training'
 import ParentsPanel from './ParentsPanel'

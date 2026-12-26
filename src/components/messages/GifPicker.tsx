@@ -19,7 +19,7 @@ export default function GifPicker({ onPick, onClose }: { onPick: (g: Gif) => voi
       const res = await callApi<{ gifs: Gif[] }>(`/api/gifs?q=${encodeURIComponent(q)}`, { method: 'GET' })
       if (!res.ok) return setError(res.error)
       setError(null)
-      setGifs(res.data.gifs)
+      setGifs(res.data.gifs ?? [])
     }, q ? 350 : 0)
   }, [q])
 
