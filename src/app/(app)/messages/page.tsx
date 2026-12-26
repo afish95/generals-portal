@@ -83,8 +83,12 @@ export default function MessagesPage() {
   const names = useMemo(() => new Map(people.map((p) => [p.id, p.full_name])), [people])
   const groupById = useMemo(() => new Map(groups.map((g) => [g.id, g])), [groups])
 
+  /** A coach's chat with himself. Only he can open it */
+  const isSelf = (c: Convo) => c.kind === 'direct' && c.member_a === c.member_b
+  const selfName = `${profile.full_name} (You)`
   const titleOf = (c: Convo) => {
     if (c.kind === 'direct') {
+      if (isSelf(c)) return selfName
       const other = c.member_a === profile.id ? c.member_b : c.member_b === profile.id ? c.member_a : null
       if (other) return names.get(other) ?? 'Direct Message'
       return `${names.get(c.member_a || '') ?? '?'} ↔ ${names.get(c.member_b || '') ?? '?'}`
@@ -94,6 +98,7 @@ export default function MessagesPage() {
   }
   const memberCount = (c: Convo) => (c.kind === 'group' ? members.filter((m) => m.group_id === c.group_id).length : null)
   const subtitleOf = (c: Convo) => {
+    if (isSelf(c)) return 'Only you can see this'
     if (c.kind === 'direct') return 'Direct message · head coaches can see all DMs'
     if (c.kind === 'team') return 'The whole program'
     const n = memberCount(c)
@@ -106,7 +111,9 @@ export default function MessagesPage() {
     .filter((c) => c.kind !== 'direct' && match(c))
     .sort((a, b) => (a.kind === 'team' ? -1 : b.kind === 'team' ? 1 : (groupById.get(a.group_id || 0)?.sort_order ?? 99) - (groupById.get(b.group_id || 0)?.sort_order ?? 99)))
   // A DM someone opened but never wrote in stays hidden (except the one you just opened)
-  const dms = visible.filter((c) => c.kind === 'direct' && (c.last_sender || c.id === openId) && match(c))
+  const dms = visible.filter((c) => c.kind === 'direct' && !isSelf(c) && (c.last_sender || c.id === openId) && match(c))
+
+  const self = visible.find(isSelf)
 
   // Desktop: always show a conversation in the right pane
   useEffect(() => {
@@ -124,25 +131,27 @@ export default function MessagesPage() {
     refresh()
   }
 
+  /** Your own chat, always first. The first tap starts it */
+  const me: Convo = self ?? { id: 0, kind: 'direct', title: null, group_id: null, member_a: profile.id, member_b: profile.id, last_message_at: '', last_body: null, last_sender: null, unread: 0 }
   const row = (c: Convo) => {
     const active = open?.id === c.id
     return (
       <button
         key={c.id}
         type="button"
-        onClick={() => setOpenId(c.id)}
+        onClick={() => (c.id ? setOpenId(c.id) : startDirect(profile.id))}
         className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left cursor-pointer ${active && desktop ? 'bg-[#1746b8] text-white' : 'hover:bg-slate-100'}`}
       >
         {c.kind === 'direct' ? (
           <span className={`w-7 h-7 rounded-lg text-[10px] font-extrabold flex items-center justify-center shrink-0 ${active && desktop ? 'bg-white/20' : 'bg-blue-50 text-[#1746b8]'}`}>
-            {titleOf(c).split(' ').map((s) => s[0]).join('').slice(0, 2)}
+            {(isSelf(c) ? profile.full_name : titleOf(c)).split(' ').map((s) => s[0]).join('').slice(0, 2)}
           </span>
         ) : (
           <Hash className={`w-4 h-4 shrink-0 ${active && desktop ? 'text-white' : 'text-slate-400'}`} />
         )}
         <div className="flex-1 min-w-0">
           <div className={`text-sm truncate ${c.unread ? 'font-black' : 'font-bold'}`}>{titleOf(c)}</div>
-          {!desktop && <div className="text-xs text-slate-500 truncate">{c.last_body ? `${c.last_sender === profile.id ? 'You' : (names.get(c.last_sender || '') ?? '').split(' ')[0]}: ${c.last_body}` : 'No messages yet'}</div>}
+          {!desktop && <div className="text-xs text-slate-500 truncate">{c.last_body ? `${c.last_sender === profile.id ? 'You' : (names.get(c.last_sender || '') ?? '').split(' ')[0]}: ${c.last_body}` : isSelf(c) ? 'Message yourself' : 'No messages yet'}</div>}
         </div>
         {c.unread > 0 ? (
           <span className="min-w-5 h-5 px-1.5 rounded-full bg-red-500 text-white text-[10px] font-extrabold flex items-center justify-center shrink-0">{c.unread}</span>
@@ -214,8 +223,12 @@ export default function MessagesPage() {
                   </>
                 )}
                 {sectionHead(isParent ? 'Coaches' : 'Direct Messages', viewAs.active ? undefined : () => setSheet('dm'))}
-                <div className="space-y-0.5">{dms.map(row)}</div>
-                {dms.length === 0 && <p className="px-3 py-2 text-xs text-slate-500">{isCoach ? 'No DMs yet.' : 'Tap + to message a coach.'}</p>}
+                <div className="space-y-0.5">
+                  {coachTools && match(me) && row(me)}
+                  {dms.map(row)}
+                </div>
+                {error && !sheet && <p className="px-3 py-2 text-xs font-bold text-red-600">{error}</p>}
+                {!coachTools && dms.length === 0 && <p className="px-3 py-2 text-xs text-slate-500">{isCoach ? 'No DMs yet.' : 'Tap + to message a coach.'}</p>}
               </>
             )}
           </aside>
