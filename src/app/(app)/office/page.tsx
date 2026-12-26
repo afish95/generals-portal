@@ -24,7 +24,9 @@ import { SubTabs } from '@/components/office/roster/shared'
 import { PROFILE_FIELDS, type Exercise, type Group, type Profile } from '@/lib/training'
 import NotificationsTab from '@/components/office/NotificationsTab'
 import ScoutingData from '@/components/office/scouting/ScoutingData'
-import ReportBuilder from '@/components/office/scouting/report/ReportBuilder'
+import { part } from '@/lib/part'
+
+const ReportBuilder = part(() => import('@/components/office/scouting/report/ReportBuilder').then((m) => m.default), { inline: true })
 
 const SECTIONS = [
   {

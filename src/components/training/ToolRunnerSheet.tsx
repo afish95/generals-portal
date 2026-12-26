@@ -1,7 +1,7 @@
 'use client'
 
 import { X } from 'lucide-react'
-import BullpenScriptRunner from '@/components/BullpenScriptRunner'
+import { BullpenScriptRunner } from '@/components/parts'
 
 /** Full-screen runner for a training tool (bullpen script), optionally tied to a prescribed workout. */
 export default function ToolRunnerSheet({

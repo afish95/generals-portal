@@ -11,9 +11,11 @@ import PrWall from './training/PrWall'
 import ProgramTrends from './training/ProgramTrends'
 import CoachTools from './training/CoachTools'
 import CoachMech from './training/CoachMech'
-import CoachCombine from '@/components/combine/CoachCombine'
+import { part } from '@/lib/part'
 import { findPrs, useMarks } from './training/marks'
 import { useCohorts } from './training/useCohorts'
+
+const CoachCombine = part(() => import('@/components/combine/CoachCombine').then((m) => m.default), { inline: true })
 
 type Tile = 'mech' | 'combine' | 'arsenals' | 'leaders' | 'prs' | 'pct' | 'trends' | 'tools'
 const TILE_KEY = 'generals.trainingTile'

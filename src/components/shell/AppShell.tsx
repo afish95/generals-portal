@@ -18,6 +18,7 @@ import NavProgress from '@/components/motion/NavProgress'
 import { installFeedback } from '@/lib/feedback'
 import OfflineStatus, { signOutSafely } from '@/components/OfflineStatus'
 import { isOnline, lastUser, startOffline } from '@/lib/offline'
+import { warmParts } from '@/lib/part'
 
 export type ViewAs = {
   /** True while a coach is previewing the app as a player (read-only) */
@@ -132,6 +133,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   }, [router])
 
   // Offline: once signed in and online, have the service worker save every main screen so the app opens without a connection
+  // Big tools and reports download in the background once the first screen is up
+  useEffect(() => {
+    if (status === 'ready') warmParts()
+  }, [status])
   useEffect(() => {
     if (status !== 'ready' || !isOnline() || !('serviceWorker' in navigator)) return
     const t = setTimeout(() => {

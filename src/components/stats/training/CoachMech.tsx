@@ -1,8 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import MechanicsCheck from '@/components/mechanics/MechanicsCheck'
-import MechViewer from '@/components/mechanics/MechViewer'
+import { MechanicsCheck, MechViewer } from '@/components/parts'
 import MechBuckets from '@/components/mechanics/MechBuckets'
 import MechEngine from '@/components/mechanics/MechEngine'
 import { GUEST, GUEST_ID, isGuest } from '@/lib/guest'

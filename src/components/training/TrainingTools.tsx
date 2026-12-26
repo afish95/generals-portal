@@ -2,15 +2,13 @@
 
 import { useEffect, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
-import BullpenReportSheet from '@/components/bullpen/BullpenReportSheet'
+import { BullpenReportSheet, MechanicsCheck, MechViewer } from '@/components/parts'
 import { fmtScore, scoreColor } from '@/lib/bullpen'
 import { createClient } from '@/lib/supabase'
 import { prettyDate, timeAgo } from '@/lib/training'
 import { MECH_SINCE, type MechResult } from '@/lib/mechanics'
 import { focusOf } from '@/lib/mechPlan'
 import { gameInfo, type GameKey, type GameResult } from '@/lib/bullpenGames'
-import MechanicsCheck from '@/components/mechanics/MechanicsCheck'
-import MechViewer from '@/components/mechanics/MechViewer'
 import MechCard from './MechCard'
 import ToolSections from './ToolTile'
 
