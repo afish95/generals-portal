@@ -10,7 +10,7 @@ export const DRILL_CARDS = {
     lib: ['Step Back'],
     goal: 'Load the back hip, then move down the mound in one smooth shift.',
     how: ['Start in your set position.', 'Take a small step back with your back foot and plant it.', 'Let your weight catch in the back hip as the front knee comes up.', 'Ride forward and throw.'],
-    cues: ['Step over a pencil', 'Ride it down the slope'],
+    cues: ['Ride it down the slope', 'Step over a pencil'],
     good: 'Your weight is in the back hip, not the front of your thigh, and nothing stops.',
     miss: 'A big hop back, or turning way too far away from home.',
     dose: '1 set · 6 reps',
