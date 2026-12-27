@@ -7,7 +7,6 @@ import { kindOf, type ScheduleEvent } from '@/lib/schedule'
 
 /** RSVP answers live in `coach_rsvps` (players and coaches): present = Going, absent = Can't Go. */
 export type Rsvp = 'present' | 'absent'
-export const RSVP_LABEL: Record<Rsvp, string> = { present: 'Going', absent: 'Can’t Go' }
 
 /** Games, practices and program events from today on (not cancelled, not program Team Lifts) can be answered. */
 export const rsvpable = (e: Pick<ScheduleEvent, 'id' | 'event_type' | 'event_date' | 'is_cancelled'>) =>

@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { Bell, BellOff, Share, PlusSquare } from 'lucide-react'
 
-export type PushStatus = 'checking' | 'install' | 'unsupported' | 'ready' | 'working' | 'on' | 'blocked' | 'error'
 type Status = 'checking' | 'install' | 'unsupported' | 'ready' | 'working' | 'on' | 'blocked' | 'error'
 
 function base64UrlToBuffer(value: string): ArrayBuffer {

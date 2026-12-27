@@ -57,13 +57,6 @@ export function zoneOf(x: number, y: number) {
   return x < 0 ? 12 : 13
 }
 
-/** Center of a zone (matches the database's zone_x / zone_y). */
-export function zoneCenter(z: number) {
-  const x = [1, 4, 7].includes(z) ? -5.7 : [3, 6, 9].includes(z) ? 5.7 : z === 12 ? -11.3 : z === 13 ? 11.3 : 0
-  const y = [1, 2, 3].includes(z) ? 8 : [7, 8, 9].includes(z) ? -8 : z === 10 ? 16 : z === 11 ? -16 : 0
-  return { x, y }
-}
-
 /** Any part of the ball touches the zone. */
 export const isStrike = (x: number, y: number) => Math.abs(x) <= ZONE_HALF_W + BALL_R && Math.abs(y) <= ZONE_HALF_H + BALL_R
 
