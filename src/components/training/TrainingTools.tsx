@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
-import { BullpenReportSheet, MechanicsCheck, MechViewer } from '@/components/parts'
+import { BullpenReportSheet, MechanicsCheck, MechViewer, MovementScreen, MovementViewer } from '@/components/parts'
 import { fmtScore, scoreColor } from '@/lib/bullpen'
 import { createClient } from '@/lib/supabase'
 import { prettyDate, timeAgo } from '@/lib/training'
@@ -10,6 +10,8 @@ import { MECH_SINCE, type MechResult } from '@/lib/mechanics'
 import { focusOf } from '@/lib/mechPlan'
 import { gameInfo, type GameKey, type GameResult } from '@/lib/bullpenGames'
 import MechCard from './MechCard'
+import MovementCard from '@/components/movement/MovementCard'
+import { useLastScreen } from '@/components/movement/useLastScreen'
 import ToolSections from './ToolTile'
 
 type Script = { id: number; title: string; game: GameKey | null }
@@ -24,6 +26,9 @@ export default function TrainingTools({ athleteId, refreshKey = 0, onStart }: { 
   const [lastMech, setLastMech] = useState<{ id: number; created_at: string; bucket: string | null; ceiling_mph: number | null } | null>(null)
   const [who, setWho] = useState('')
   const [mechKey, setMechKey] = useState(0)
+  const [move, setMove] = useState<'new' | 'view' | null>(null)
+  const [moveKey, setMoveKey] = useState(0)
+  const movement = useLastScreen(athleteId, moveKey)
 
   useEffect(() => {
     const supabase = createClient()
@@ -91,6 +96,7 @@ export default function TrainingTools({ athleteId, refreshKey = 0, onStart }: { 
         onStart={() => setMech('new')}
         onReports={lastMech ? () => setMech('view') : undefined}
       />
+      <MovementCard line={movement.line} reports="Last Report" onStart={() => setMove('new')} onReports={movement.any ? () => setMove('view') : undefined} />
       <ToolSections tools={scripts} line={tile} onOpen={(t) => onStart(t.id, t.title)} />
       {sessions.length > 0 && (
         <section className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs">
@@ -120,6 +126,8 @@ export default function TrainingTools({ athleteId, refreshKey = 0, onStart }: { 
       )}
       {report != null && <BullpenReportSheet sessionId={report} onClose={() => setReport(null)} />}
       {mech === 'new' && <MechanicsCheck athleteId={athleteId} athleteName={who} onClose={() => setMech(null)} onSaved={() => setMechKey((k) => k + 1)} />}
+      {move === 'new' && <MovementScreen athleteId={athleteId} athleteName={who} onClose={() => setMove(null)} onSaved={() => setMoveKey((k) => k + 1)} />}
+      {move === 'view' && <MovementViewer athleteId={athleteId} athleteName={who} onClose={() => setMove(null)} />}
       {mech === 'view' && <MechViewer athleteId={athleteId} athleteName={who} onClose={() => setMech(null)} />}
     </section>
   )

@@ -31,6 +31,7 @@ import LogStat from '@/components/training/LogStat'
 import { useOpponents } from '@/lib/opponents'
 import { useAppText } from '@/lib/appText'
 import Txt from '@/components/Txt'
+import Correctives from '@/components/movement/Correctives'
 import OpponentBadge from '@/components/OpponentBadge'
 import { DrillReveal } from '@/components/library/VideoEmbed'
 
@@ -538,7 +539,13 @@ export default function DayPlan({
     } else coachWorkouts.push({ w, groups: [name] })
   }
 
+  // His Movement Screen drills go before the work, so they show on days with throwing or a lift, and not on a rest day
+  const lifts = !alumni && (!!teamLift || liftWorkouts.length > 0)
+  const correctives = !isCoach && !restingAll && (workouts.length > 0 || lifts)
+
   return (
+    <>
+    {correctives && <Correctives athleteId={athleteId} day={day} throwing={workouts.length > 0} interactive={interactive} preview={preview} refreshKey={refreshKey} />}
     <section data-save-pulse className="bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden">
       {showHeader && (
         <div className="px-5 pt-4 pb-3 space-y-2">
@@ -1042,6 +1049,7 @@ export default function DayPlan({
         </p>
       )}
     </section>
+    </>
   )
 }
 

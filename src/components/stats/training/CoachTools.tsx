@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { BellRing, CalendarPlus, Check, ChevronDown, ChevronRight, Play, Trash2, Users, X } from 'lucide-react'
-import { BullpenReportSheet, MechanicsCheck, MechViewer } from '@/components/parts'
+import { BullpenReportSheet, MechanicsCheck, MechViewer, MovementScreen, MovementViewer } from '@/components/parts'
 import LogOpener from '@/components/training/LogOpener'
 import MechCard from '@/components/training/MechCard'
+import MovementCard from '@/components/movement/MovementCard'
 import ToolSections, { ToolArt } from '@/components/training/ToolTile'
 import ToolRunnerSheet from '@/components/training/ToolRunnerSheet'
 import { CloseX } from '@/components/ui'
@@ -33,7 +34,7 @@ const addDays = (d: string, n: number) => {
 }
 
 /** What was tapped, waiting on who it's for */
-type Ask = { do: 'run' | 'schedule' | 'check' | 'reports'; script?: Script }
+type Ask = { do: 'run' | 'schedule' | 'check' | 'reports' | 'screen' | 'screens'; script?: Script }
 
 /** Stats → Training → Training Tools (coaches): every tool first, then who it's for. What's scheduled and the full log sit below. */
 export default function CoachTools({ initialPlayer = '' }: { initialPlayer?: string }) {
@@ -49,6 +50,8 @@ export default function CoachTools({ initialPlayer = '' }: { initialPlayer?: str
   /** From a Player Card link: every tool here is for him until it's cleared */
   const [forId, setForId] = useState(initialPlayer)
   const [go, setGo] = useState<{ ask: Ask; player?: CPlayer } | null>(null)
+  /** Everybody's latest Movement Screen */
+  const [screens, setScreens] = useState<Map<string, string> | null>(null)
   const refresh = () => setKey((k) => k + 1)
 
   useEffect(() => {
@@ -81,6 +84,12 @@ export default function CoachTools({ initialPlayer = '' }: { initialPlayer?: str
   }, [])
   useEffect(() => {
     let off = false
+    createClient()
+      .from('movement_screens')
+      .select('athlete_id, created_at')
+      .order('created_at', { ascending: true })
+      .limit(1000)
+      .then(({ data }) => !off && setScreens(new Map(((data as { athlete_id: string; created_at: string }[]) || []).map((s) => [s.athlete_id, s.created_at]))))
     loadLogs({ only: ['pen', 'mech'], all: true }).then((r) => !off && setLogs(r))
     return () => {
       off = true
@@ -104,6 +113,12 @@ export default function CoachTools({ initialPlayer = '' }: { initialPlayer?: str
         </div>
       )}
       <MechCard line={used('mech')} reports="Reports" onStart={() => start({ do: 'check' })} onReports={() => start({ do: 'reports' })} />
+      <MovementCard
+        line={him ? (screens?.get(him.id) ? `Last screen ${timeAgo(screens.get(him.id)!)}` : 'Not screened yet') : !screens ? ' ' : screens.size ? `${screens.size} player${screens.size === 1 ? '' : 's'} screened` : 'Not used yet'}
+        reports="Reports"
+        onStart={() => start({ do: 'screen' })}
+        onReports={() => start({ do: 'screens' })}
+      />
       {scripts === null ? (
         <div className="h-64 rounded-3xl bg-white/60 animate-pulse" />
       ) : (
@@ -123,11 +138,11 @@ export default function CoachTools({ initialPlayer = '' }: { initialPlayer?: str
       )}
       {ask && (
         <PickPlayer
-          title={ask.script?.title ?? 'Mechanics Check'}
+          title={ask.script?.title ?? (ask.do === 'screen' || ask.do === 'screens' ? 'Movement Screen' : 'Mechanics Check')}
           players={players}
-          last={(id) => (logs || []).find((r) => r.athlete === id && r.tool === (ask.script ? String(ask.script.id) : 'mech'))?.at}
-          onlyUsed={ask.do === 'reports'}
-          guest={ask.do === 'run' || ask.do === 'check'}
+          last={(id) => ask.do === 'screen' || ask.do === 'screens' ? screens?.get(id) : (logs || []).find((r) => r.athlete === id && r.tool === (ask.script ? String(ask.script.id) : 'mech'))?.at}
+          onlyUsed={ask.do === 'reports' || ask.do === 'screens'}
+          guest={ask.do === 'run' || ask.do === 'check' || ask.do === 'screen'}
           onGroup={ask.do === 'schedule' ? () => (setGo({ ask }), setAsk(null)) : undefined}
           onPick={(player) => (setGo({ ask, player }), setAsk(null))}
           onClose={() => setAsk(null)}
@@ -135,6 +150,8 @@ export default function CoachTools({ initialPlayer = '' }: { initialPlayer?: str
       )}
       {go?.player && go.ask.do === 'check' && <MechanicsCheck athleteId={go.player.id} athleteName={go.player.full_name} onClose={done} onSaved={refresh} />}
       {go?.player && go.ask.do === 'reports' && <MechViewer athleteId={go.player.id} athleteName={go.player.full_name} onClose={done} />}
+      {go?.player && go.ask.do === 'screen' && <MovementScreen athleteId={go.player.id} athleteName={go.player.full_name} onClose={done} onSaved={refresh} />}
+      {go?.player && go.ask.do === 'screens' && <MovementViewer coach athleteId={go.player.id} athleteName={go.player.full_name} onClose={done} />}
       {go?.player && go.ask.do === 'run' && go.ask.script && <ToolRunnerSheet playerId={go.player.id} scriptId={go.ask.script.id} title={`${go.ask.script.title} · ${go.player.full_name}`} onClose={done} onSaved={refresh} />}
       {go?.ask.do === 'schedule' && go.ask.script && (
         <AssignSheet
