@@ -313,6 +313,7 @@ function Reading({ shot, tool, fresh, onSave }: { shot: Shot; tool: Test['tool']
       <span className="min-w-0">
         <span className="block text-[11px] font-extrabold uppercase tracking-wider text-[#7a5b00]">{tape ? 'Measure' : 'Phone Goes Here'}</span>
         <span className="block text-[15px] font-black leading-snug">{shot.spot}</span>
+        {shot.face && <span className="block text-[13px] font-extrabold text-[#1746b8] leading-snug mt-0.5">{shot.face}</span>}
         {shot.hold && <span className="block text-xs font-bold text-slate-600">{shot.hold}</span>}
       </span>
     </section>

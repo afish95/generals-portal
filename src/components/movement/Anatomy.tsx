@@ -100,20 +100,31 @@ export const Joint = ({ x, y }: { x: number; y: number }) => (
     <circle cx={x} cy={y} r="1.6" fill="#0b1c4d" />
   </g>
 )
-/** The phone lying along a limb, on the skin */
+/** The phone with its screen facing you: full size, top end toward `a` */
 export function Phone({ a, b, k = 0.5, off = 0 }: { a: P; b: P; k?: number; off?: number }) {
   const [x, y] = mix(a, b, k, off)
   return (
     <g transform={`translate(${n(x)} ${n(y)}) rotate(${n((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI - 90)})`}>
-      <rect x="-7.500" y="-15" width="15" height="30" rx="3.5" fill={YELLOW} stroke="#0b1c4d" strokeWidth="1.8" />
-      <rect x="-5" y="-11.500" width="10" height="21" rx="1.5" fill="#0b1c4d" fillOpacity=".8" />
+      <rect x="-11.500" y="-22" width="23" height="44" rx="5" fill={YELLOW} stroke="#0b1c4d" strokeWidth="2" />
+      <rect x="-8.500" y="-19" width="17" height="38" rx="3" fill="#f3f7ff" />
+      <rect x="-3.500" y="-17" width="7" height="2.4" rx="1.2" fill="#0b1c4d" />
+      <circle cx="0" cy="0" r="5.6" fill="none" stroke="#1746b8" strokeWidth="2.2" />
+      <path d="M0 0V-5.600" stroke="#1746b8" strokeWidth="2.2" strokeLinecap="round" />
+      <rect x="-5" y="11" width="10" height="3.6" rx="1.8" fill="#1746b8" />
     </g>
   )
 }
-/** The phone seen from its edge, lying on the skin: shows which side of the limb it's on */
-export function PhoneEdge({ a, b, k = 0.5, off }: { a: P; b: P; k?: number; off: number }) {
+/** The phone seen from its side: a thin slab, back against the skin, the screen just showing on the side it faces */
+export function PhoneEdge({ a, b, k = 0.5, off }: { a: P; b: P; k?: number; /** its sign is the side of the limb, and the way the screen faces */ off: number }) {
   const [x, y] = mix(a, b, k, off)
-  return <rect x="-3.500" y="-15" width="7" height="30" rx="2.6" fill={YELLOW} stroke="#0b1c4d" strokeWidth="1.8" transform={`translate(${n(x)} ${n(y)}) rotate(${n((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI - 90)})`} />
+  return (
+    <g transform={`translate(${n(x)} ${n(y)}) rotate(${n((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI - 90)}) scale(${off > 0 ? -1 : 1} 1)`}>
+      <path d="M1 -17L6 -14V20L1 17Z" fill="#f3f7ff" stroke={YELLOW} strokeWidth="1.6" strokeLinejoin="round" />
+      <rect x="-3" y="-18" width="4.6" height="36" rx="1.8" fill={YELLOW} stroke="#0b1c4d" strokeWidth="1.2" />
+      {/* where the screen points */}
+      <path d="M10 1.500H20M16.500 -2L20.500 1.500L16.500 5" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </g>
+  )
 }
 /** The swing, with an arrow at the end. Degrees on the page: 0 right, 90 down. */
 export function Swing({ o, r, from, to }: { o: P; r: number; from: number; to: number }) {

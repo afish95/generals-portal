@@ -60,7 +60,7 @@ function Seated({ deg }: { deg: number }) {
       <Flesh c={LIT} p={[[foot, 6], [tip(knee, 67, 90 - deg), 6.5]]} />
       <PairBone a={knee} b={foot} thick={-1} />
       <Swing o={knee} r={70} from={90} to={90 - deg} />
-      <Phone a={knee} b={foot} k={0.42} />
+      <Phone a={knee} b={foot} k={0.5} />
       <Joint x={knee[0]} y={knee[1]} />
     </>
   )
@@ -85,7 +85,7 @@ function Arm9090({ deg }: { deg: number }) {
       <PairBone a={el} b={wr} />
       <HandBones a={el} b={wr} s={1.1} />
       <Swing o={el} r={78} from={-90} to={deg} />
-      <PhoneEdge a={el} b={wr} k={0.66} off={10} />
+      <PhoneEdge a={el} b={wr} k={0.66} off={9.5} />
       <Joint x={el[0]} y={el[1]} />
     </>
   )
@@ -187,7 +187,9 @@ function TrunkArt() {
           <path d="M108 72Q122 62 140 63L128 76Q118 80 108 72Z" />
           <path d="M192 72Q178 62 160 63L172 76Q182 80 192 72Z" />
         </g>
-        <rect x="133" y="108" width="34" height="9" rx="3" fill={YELLOW} stroke="#0b1c4d" strokeWidth="1.8" />
+        <rect x="134" y="113" width="32" height="5" fill="#f3f7ff" stroke={YELLOW} strokeWidth="1.4" />
+        <rect x="132" y="108" width="36" height="5.5" rx="2" fill={YELLOW} stroke="#0b1c4d" strokeWidth="1.2" />
+        <path d="M150 122V132M146 128.500L150 132.500L154 128.500" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
         <ellipse cx="150" cy="80" rx="14" ry="17" fill={BODY} stroke="#0b1c4d" strokeWidth="1.5" />
         <path d="M145.500 96L150 103L154.500 96Z" fill={BODY} stroke="#0b1c4d" strokeWidth="1.2" strokeLinejoin="round" />
       </g>
@@ -268,7 +270,7 @@ function SeatedSide({ feet }: { feet: boolean }) {
       <Foot at={ank} heel={[171, y + 64]} to={[201, y + 66]} c={feet ? BODY : LIT} />
       {feet ? (
         <>
-          <PhoneEdge a={[126, y - 58]} b={[125, y - 24]} off={0} />
+          <PhoneEdge a={[127, y - 64]} b={[126, y - 28]} off={-0.5} />
           <UpperArm a={[104, y - 48]} b={[108, y - 18]} c={LIT} />
           <Forearm a={[108, y - 18]} b={[130, y - 38]} c={LIT} />
           <Hand a={[108, y - 18]} b={[130, y - 38]} c={LIT} s={0.8} />
@@ -355,42 +357,43 @@ function FromAbove() {
   )
 }
 
-type Tag = [t: string, x: number, y: number, line?: [number, number, number, number]]
+type Tag = [t: string, x: number, y: number, line?: [number, number, number, number], sub?: string]
 type Pic = { box: string; art: React.ReactNode; flip?: boolean; tags: Tag[] }
 /** Two pictures per test, mostly from different angles: how he starts, then the move. Facing you, his left is on the right, like the body map. */
 function picture(m: Measure, side: Side, set: boolean): Pic {
   const R = side === 'R'
-  const phone = (x: number, y: number, ...line: [number, number, number, number]): Tag => ['PHONE', x, y, line]
+  /** `face`: which way the screen points */
+  const phone = (face: string, x: number, y: number, ...line: [number, number, number, number]): Tag => ['PHONE', x, y - 10, line, face]
   const floor = (x: number, y: number): Tag => ['FLOOR', x, y]
   switch (m) {
     case 'ankle':
       return { box: '20 0 260 206', art: <AnkleArt set={set} />, tags: [floor(140, 184), ['WALL', 258, 60], ...(set ? [] : ([['MEASURE', 176, 201]] as Tag[]))] }
     case 'hip_flex':
       return set
-        ? { box: '4 88 292 96', art: <LyingFlat />, tags: [floor(150, 179), phone(196, 106, 196, 110, 196, 128)] }
-        : { box: '4 44 292 140', art: <HipFlexArt />, tags: [floor(150, 179), phone(56, 82, 74, 86, 109, 106), ['HANDS PULL', 214, 84, [184, 86, 160, 98]]] }
+        ? { box: '4 70 292 114', art: <LyingFlat />, tags: [floor(150, 179), phone('SCREEN UP', 238, 104, 222, 107, 206, 124)] }
+        : { box: '4 44 292 140', art: <HipFlexArt />, tags: [floor(150, 179), phone('SCREEN TO CHEST', 52, 84, 72, 88, 106, 108), ['HANDS PULL', 214, 84, [184, 86, 160, 98]]] }
     case 'hip_ir':
     case 'hip_er':
       return set
-        ? { box: '20 -8 260 210', art: <SeatedSide feet={false} />, tags: [floor(222, 197), ['BENCH', 88, 120], phone(240, 108, 218, 109, 196, 117)] }
-        : { box: '20 4 260 206', art: <Seated deg={m === 'hip_ir' ? 32 : -34} />, flip: R, tags: [floor(56, 205), ['BENCH', 98, 114], m === 'hip_ir' ? phone(246, 120, 224, 120, 199, 134) : phone(236, 130, 214, 130, 176, 134), ['HELPER GUIDES', m === 'hip_ir' ? 242 : 226, m === 'hip_ir' ? 146 : 160, m === 'hip_ir' ? [224, 150, 210, 158] : [188, 160, 158, 166]]] }
+        ? { box: '20 -8 260 210', art: <SeatedSide feet={false} />, tags: [floor(222, 197), ['BENCH', 88, 120], phone('SCREEN OUT', 246, 92, 228, 96, 200, 108)] }
+        : { box: '14 4 280 206', art: <Seated deg={m === 'hip_ir' ? 32 : -34} />, flip: R, tags: [floor(56, 205), ['BENCH', 98, 114], m === 'hip_ir' ? phone('SCREEN OUT', 256, 134, 230, 128, 208, 138) : phone('SCREEN OUT', 240, 134, 212, 128, 178, 134), m === 'hip_ir' ? ['HELPER GUIDES', 246, 176, [220, 170, 210, 164]] : ['HELPER GUIDES', 232, 164, [194, 163, 158, 167]]] }
     case 'stride':
       return set
         ? { box: '4 44 292 104', art: <StrideSet />, tags: [floor(130, 109), ['HEELS', 40, 60], ['TOP OF SHOULDER', 176, 54]] }
         : { box: '4 0 292 204', art: <StrideArt side={side} />, tags: [floor(130, 168)] }
     case 'trunk':
       return set
-        ? { box: '20 0 260 202', art: <SeatedSide feet />, tags: [floor(222, 197), ['BENCH', 84, 136], phone(190, 58, 168, 60, 134, 68), ['BALL', 232, 104, [218, 104, 200, 112]]] }
-        : { box: '30 10 240 168', art: <TrunkArt />, flip: !R, tags: [['FROM ABOVE', 66, 24], phone(66, 146, 82, 136, 116, 113), ['BALL', 232, 160, [218, 157, 166, 148]]] }
+        ? { box: '20 0 260 202', art: <SeatedSide feet />, tags: [floor(222, 197), ['BENCH', 84, 136], phone('SCREEN OUT', 206, 46, 178, 44, 137, 52), ['BALL', 232, 104, [218, 104, 200, 112]]] }
+        : { box: '30 10 240 168', art: <TrunkArt />, flip: !R, tags: [['FROM ABOVE', 66, 24], phone('SCREEN OUT', 66, 150, 82, 131, 112, 112), ['BALL', 232, 160, [218, 157, 166, 148]]] }
     case 'sh_flex':
       return set
-        ? { box: '4 86 292 98', art: <ArmDown />, tags: [floor(150, 179), phone(156, 106, 156, 110, 157, 126)] }
-        : { box: '4 60 292 124', art: <ArmsUpArt />, tags: [floor(150, 179), phone(40, 92, 56, 97, 95, 121)] }
+        ? { box: '4 70 292 114', art: <ArmDown />, tags: [floor(150, 179), phone('SCREEN UP', 116, 104, 132, 107, 146, 124)] }
+        : { box: '4 60 292 124', art: <ArmsUpArt />, tags: [floor(150, 179), phone('SCREEN UP', 40, 94, 56, 98, 93, 119)] }
     case 'sh_er':
     case 'sh_ir':
       return set
         ? { box: '28 -4 244 208', art: <FromAbove />, flip: R, tags: [['FROM ABOVE', 74, 18], floor(236, 188), ['ELBOW LEVEL', 222, 22], ['WITH SHOULDER', 220, 33, [228, 37, 228, 50]], ['ROLLED TOWEL', 222, 104, [204, 95, 204, 86]]] }
-        : { box: '4 52 292 132', art: <Arm9090 deg={m === 'sh_er' ? -160 : -38} />, tags: [floor(150, 179), m === 'sh_er' ? phone(40, 78, 52, 83, 80, 114) : phone(208, 78, 196, 83, 153, 124)] }
+        : { box: '4 52 292 132', art: <Arm9090 deg={m === 'sh_er' ? -160 : -38} />, tags: [floor(150, 179), m === 'sh_er' ? phone('SCREEN UP', 40, 82, 52, 86, 74, 114) : phone('SCREEN TO FEET', 222, 82, 204, 86, 152, 122)] }
   }
 }
 export function TestArt({ m, side, set = false }: { m: Measure; side: Side; set?: boolean }) {
@@ -400,10 +403,11 @@ export function TestArt({ m, side, set = false }: { m: Measure; side: Side; set?
   return (
     <svg viewBox={p.box} className={`mx-auto w-full max-w-[340px] ${wide ? 'max-h-[24dvh]' : 'max-h-[31dvh]'} my-1.5`} role="img" aria-label={set ? 'Starting position' : 'The movement'}>
       <g transform={p.flip ? 'translate(300 0) scale(-1 1)' : undefined}>{p.art}</g>
-      {p.tags.map(([t, x, y, l]) => (
+      {p.tags.map(([t, x, y, l, sub]) => (
         <g key={t}>
           {l && <path d={`M${fx(l[0])} ${l[1]}L${fx(l[2])} ${l[3]}`} stroke={t === 'PHONE' ? YELLOW : '#fff'} strokeWidth="1.7" strokeLinecap="round" />}
           <Word x={fx(x)} y={y} t={t} c={t === 'PHONE' || t === 'MEASURE' ? YELLOW : t === 'FLOOR' || t === 'BENCH' || t === 'WALL' ? '#c9d8ff' : '#fff'} s={t === 'PHONE' ? 11.5 : 9.5} />
+          {sub && <Word x={fx(x)} y={y + 10.5} t={sub} s={8.6} />}
         </g>
       ))}
     </svg>

@@ -15,9 +15,9 @@ export const SCREEN_COLS = 'id, athlete_id, created_at, created_by, throws, resu
 export const RETEST_DAYS = 21
 
 /** `spot`: exactly where the phone goes, or what the tape measures. `hold`: how it stays there. */
-export type Shot = { m: Measure; side: Side; label: string; spot: string; hold?: string; /** where everything starts: [part, position] */ set: [string, string][]; /** the movement */ how: string[] }
+export type Shot = { m: Measure; side: Side; label: string; spot: string; /** which way the screen points, and how the phone lies */ face?: string; hold?: string; /** where everything starts: [part, position] */ set: [string, string][]; /** the movement */ how: string[] }
 export type Test = { key: string; name: string; sub: string; tool: 'swing' | 'turn' | 'tape'; shots: Shot[] }
-type Text = Pick<Shot, 'spot' | 'hold' | 'set' | 'how'>
+type Text = Pick<Shot, 'spot' | 'face' | 'hold' | 'set' | 'how'>
 /** `s` is the side being tested, `o` the other one */
 const both = (m: Measure, label: (s: string) => string, t: (s: string, o: string) => Text): Shot[] =>
   (['L', 'R'] as Side[]).map((side) => ({ m, side, label: label(side === 'L' ? 'Left' : 'Right'), ...t(side === 'L' ? 'left' : 'right', side === 'L' ? 'right' : 'left') }))
@@ -26,10 +26,11 @@ const pair = (a: Shot[], b: Shot[]) => a.flatMap((x, i) => [x, b[i]])
 const up = (w: string) => w[0].toUpperCase() + w.slice(1)
 const SHIN = {
   spot: 'Front of your shin, just below the knee',
+  face: 'Screen out, back of the phone on your shin. Top end up',
   hold: 'Helper holds it there with one hand',
   set: [['Body', 'Tall on a bench, backs of your knees at the edge'], ['Legs', 'Shins hang straight down, feet off the floor'], ['Hands', 'Flat on the bench by your hips']] as [string, string][],
 }
-const FOREARM = { spot: 'Palm side of your forearm, just below the wrist', hold: 'Helper holds it. No pushing' }
+const FOREARM = { spot: 'Palm side of your forearm, just below the wrist', face: 'Screen toward your feet. Long way along your forearm', hold: 'Helper holds it. No pushing' }
 const ninety = (s: string, o: string): [string, string][] => [['Body', 'Back on the floor, knees bent, feet flat'], [`${up(s)} arm`, 'Straight out from your shoulder, elbow bent 90°, fingers to the sky. Rolled towel under the upper arm'], [`${up(o)} arm`, 'On the floor at your side, palm down']]
 
 export const TESTS: Test[] = [
@@ -51,6 +52,7 @@ export const TESTS: Test[] = [
     tool: 'swing',
     shots: both('hip_flex', (s) => `${s} Hip · Flexion`, (s, o) => ({
       spot: 'Top of your thigh, just above the knee',
+      face: 'Screen up. Long way along your thigh',
       hold: 'Helper holds it. No pushing',
       set: [['Body', 'Back and head flat on the floor'], ['Legs', 'Both straight, flat on the floor'], ['Hands', 'At your sides']],
       how: [`Grab behind your ${s} thigh with both hands and pull it to your chest. Your hands do the work.`, `${up(o)} leg stays straight, flat on the floor.`],
@@ -84,6 +86,7 @@ export const TESTS: Test[] = [
     tool: 'turn',
     shots: both('trunk', (s) => `Turning ${s}`, (s) => ({
       spot: 'Flat on the middle of your chest',
+      face: 'Screen out, phone upright',
       hold: 'Hug it with both arms',
       set: [['Body', 'Tall on a bench, not leaning back'], ['Legs', 'Hips and knees at 90°, feet flat. Squeeze a soccer ball between your knees'], ['Arms', 'Crossed over the phone, elbows in']],
       how: [`Turn your chest ${s} as far as you can. Head goes with it.`, 'Knees, feet and ball stay still.'],
@@ -96,6 +99,7 @@ export const TESTS: Test[] = [
     tool: 'swing',
     shots: both('sh_flex', (s) => `${s} Shoulder · Flexion`, (s, o) => ({
       spot: 'Front of your upper arm, just above the elbow',
+      face: 'Screen up. Long way along your arm',
       hold: 'Helper holds it. No pushing',
       set: [['Body', 'Back on the floor, knees bent, feet flat'], [`${up(s)} arm`, 'Straight at your side, thumb up, palm facing you'], [`${up(o)} arm`, 'On the floor at your side, palm down']],
       how: ['Reach up and overhead toward the floor. Elbow stays straight.', 'Low back stays on the floor.'],
