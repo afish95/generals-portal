@@ -7,7 +7,7 @@ import { CloseX } from '@/components/ui'
 import { isGuest } from '@/lib/guest'
 import { createClient } from '@/lib/supabase'
 import { usePageLock } from '@/lib/usePageLock'
-import { TESTS, goalLine, show, unit, type Results, type Screen, type Shot, type Side, type Slot, type Test } from '@/lib/movement'
+import { TESTS, goalLine, pastBall, show, unit, type Results, type Screen, type Shot, type Side, type Slot, type Test } from '@/lib/movement'
 import { HOLD_MS, askMotion, held, pose, swing, turn, type Pose } from '@/lib/tilt'
 import { TestArt } from './Figures'
 import MovementReport from './MovementReport'
@@ -282,25 +282,29 @@ function Reading({ shot, tool, onSave }: { shot: Shot; tool: Test['tool']; onSav
         <TestArt m={shot.m} side={shot.side} />
         {typed ? (
           <div className="flex items-center justify-center gap-4">
-            <button type="button" aria-label="Less" onClick={() => nudge(-step)} className="w-14 h-14 shrink-0 rounded-2xl bg-white/15 flex items-center justify-center cursor-pointer">
+            <button type="button" aria-label={shot.m === 'stride' ? 'Shorter' : 'Less'} onClick={() => nudge(-step)} className="w-14 h-14 shrink-0 rounded-2xl bg-white/15 flex items-center justify-center cursor-pointer">
               <Minus className="w-7 h-7" />
             </button>
-            <div role="status" className="min-w-[128px] text-6xl font-black tabular-nums tracking-tight">{show(shot.m, num)}</div>
-            <button type="button" aria-label="More" onClick={() => nudge(step)} className="w-14 h-14 shrink-0 rounded-2xl bg-white/15 flex items-center justify-center cursor-pointer">
+            <div role="status" className="min-w-[128px] text-6xl font-black tabular-nums tracking-tight">{shot.m === 'stride' ? `${Math.abs(num)} in` : show(shot.m, num)}</div>
+            <button type="button" aria-label={shot.m === 'stride' ? 'Farther' : 'More'} onClick={() => nudge(step)} className="w-14 h-14 shrink-0 rounded-2xl bg-white/15 flex items-center justify-center cursor-pointer">
               <Plus className="w-7 h-7" />
             </button>
           </div>
         ) : (
           <div role="status" className="text-7xl font-black tabular-nums tracking-tight leading-none py-1">{stage === 'ready' ? '–' : stage === 'count' ? left : show(shot.m, num)}</div>
         )}
+        {shot.m === 'stride' && <div className={`text-lg font-black ${num < 0 ? 'text-[#ffd447]' : 'text-emerald-300'}`}>{pastBall(num)}</div>}
         {typed && !tape && (
           <input type="range" min={0} max={200} value={num} onChange={(e) => setV(Number(e.target.value))} aria-label="Degrees" className="w-full mt-3 accent-[#ffd447]" />
         )}
         <div className="text-[13px] font-extrabold text-blue-100 mt-1.5">{stage === 'count' ? 'Get set. Hold still.' : stage === 'move' ? 'Move, then hold the end' : goalLine(shot.m)}</div>
       </section>
       <section className="bg-white rounded-3xl border border-slate-200/90 p-4 text-[15px] font-extrabold leading-snug space-y-1.5">
-        {shot.how.map((h) => (
-          <p key={h}>{h}</p>
+        {shot.how.map((h, n) => (
+          <p key={h} className="flex gap-2.5">
+            <span className="w-6 h-6 shrink-0 rounded-lg bg-blue-50 text-[#1746b8] text-xs font-black flex items-center justify-center">{n + 1}</span>
+            <span>{h}</span>
+          </p>
         ))}
         {note && <p className="text-sm font-bold text-amber-700">{note}</p>}
       </section>

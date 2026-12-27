@@ -50,15 +50,7 @@ export function TestArt({ m, side }: { m: Measure; side: Side }) {
         <Phone x={174} y={98} a={31} />
       </>
     ),
-    stride: (
-      <>
-        <Floor />
-        <Head x={124} y={24} />
-        <path d="M124 42V82L58 128M124 82 196 96 238 128" {...W} />
-        <circle cx="192" cy="123" r="8" fill="#fff" stroke="#dc2626" strokeWidth="3" />
-        <path d="M192 144H238M192 139V149M238 139V149" stroke={Y} strokeWidth="4" />
-      </>
-    ),
+    stride: null,
     trunk: (
       <>
         <ellipse cx="150" cy="78" rx="62" ry="24" fill="none" stroke="#33508f" strokeWidth="10" />
@@ -103,9 +95,42 @@ export function TestArt({ m, side }: { m: Measure; side: Side }) {
       </>
     ),
   }[m]
+  if (m === 'stride') return <StrideArt side={side} />
   return (
     <svg viewBox="0 0 300 152" className="mx-auto w-full max-w-[320px] max-h-[22dvh]" aria-hidden="true">
-      <g transform={(m === 'trunk' ? side === 'L' : side === 'R' && ['hip_ir', 'hip_er', 'stride'].includes(m)) ? 'translate(300 0) scale(-1 1)' : undefined}>{art}</g>
+      <g transform={(m === 'trunk' ? side === 'L' : side === 'R' && ['hip_ir', 'hip_er'].includes(m)) ? 'translate(300 0) scale(-1 1)' : undefined}>{art}</g>
+    </svg>
+  )
+}
+
+/** Two parts: lie down to set the balls, then stride from one toward the other. The balls line up top to bottom. */
+function StrideArt({ side }: { side: Side }) {
+  // the balls stay put: going right he starts at ball 2 and heads for ball 1
+  const x = (n: number) => (side === 'L' ? n : 258 - n)
+  const ball = (n: number, at: number, y: number) => (
+    <g key={`${n}${y}`}>
+      <circle cx={at} cy={y} r="11" fill="#fff" stroke="#dc2626" strokeWidth="3" />
+      <text x={at} y={y + 4.5} textAnchor="middle" fontSize="13" fontWeight="900" fill="#0b1c4d">
+        {n}
+      </text>
+    </g>
+  )
+  const go = (p: [number, number][]) => p.map(([a, b]) => `${x(a)},${b}`).join(' ')
+  return (
+    <svg viewBox="0 0 300 226" className="mx-auto w-full max-w-[320px] max-h-[34dvh]" role="img" aria-label="Lying down sets the two balls at your feet and shoulder. Then you stride from one past the other.">
+      <path d="M62 10V24H196" {...W} />
+      <Head x={219} y={22} />
+      {ball(1, 62, 50)}
+      {ball(2, 196, 50)}
+      <Dash d={`M${x(62)} 66V196M${x(196)} 66V196`} />
+      <Head x={x(132)} y={92} />
+      <polyline points={go([[62, 188], [132, 148], [132, 110]])} {...W} />
+      <polyline points={go([[132, 148], [200, 158], [240, 188]])} {...W} />
+      <Floor y={196} />
+      {ball(1, 62, 213)}
+      {ball(2, 196, 213)}
+      <polyline points={go([[213, 213], [240, 213]])} stroke={Y} strokeWidth="5" />
+      <polyline points={go([[240, 205], [240, 221]])} stroke={Y} strokeWidth="5" />
     </svg>
   )
 }

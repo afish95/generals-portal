@@ -33,7 +33,7 @@ export const TESTS: Test[] = [
       ]
     }),
   },
-  { key: 'stride', name: 'Lateral Stride', sub: 'Side step past the ball · tape, inches', tool: 'tape', shots: both('stride', (s) => `Striding ${s}`, (s) => ['Lie down. One ball at your feet, one at the top of your shoulder.', `Stand at a ball. Stride ${s} as far as you can and hold it.`]) },
+  { key: 'stride', name: 'Lateral Stride', sub: 'How far you can stride · tape, inches', tool: 'tape', shots: both('stride', (s) => `Striding ${s}`, (s) => [s === 'left' ? 'Lie down. Ball 1 at your feet, Ball 2 at the top of your shoulder.' : 'Leave the balls where they are.', s === 'left' ? 'Stand up, right foot at Ball 1. Stride left as far as you can and hold it.' : 'Left foot at Ball 2. Stride right as far as you can and hold it.', `Measure from Ball ${s === 'left' ? 2 : 1} to your foot.`]) },
   { key: 'trunk', name: 'Trunk Rotation', sub: 'Seated · phone', tool: 'turn', shots: both('trunk', (s) => `Turning ${s}`, (s) => ['Sit tall, knees together. Hold the phone to your chest.', `Turn ${s}. Knees stay still.`]) },
   { key: 'sh_flex', name: 'Shoulder Flexion', sub: 'Arms overhead · phone level', tool: 'swing', shots: both('sh_flex', (s) => `${s} Shoulder · Flexion`, (s) => [`Lie flat, knees bent. Phone on your ${s} upper arm, arm at your side.`, 'Reach overhead. Ribs stay down.']) },
   {
@@ -60,10 +60,13 @@ export const GOAL: Partial<Record<Measure, { goal: number; low: number; avg?: nu
   trunk: { goal: 60, low: 50, word: 'Goal' },
 }
 export const unit = (m: Measure) => (m === 'ankle' || m === 'stride' ? ' in' : '°')
-export const show = (m: Measure, v: number) => `${m === 'stride' && v > 0 ? '+' : ''}${unit(m) === ' in' ? Math.round(v * 2) / 2 : Math.round(v)}${unit(m)}`.replace('-', '−')
+const half = (v: number) => Math.round(Math.abs(v) * 2) / 2
+/** Where a stride landed against the ball, in words */
+export const pastBall = (v: number) => (half(v) === 0 ? 'At the ball' : v > 0 ? 'Past the ball' : 'Short of the ball')
+export const show = (m: Measure, v: number) => (m === 'stride' ? (half(v) === 0 ? 'At the ball' : `${half(v)} in ${v > 0 ? 'past' : 'short'}`) : m === 'ankle' ? `${half(v)} in` : `${Math.round(v)}°`)
 export const goalLine = (m: Measure) => {
   const g = GOAL[m]
-  return !g ? 'Compared to your other arm' : m === 'stride' ? 'Goal: at the ball or past it' : `${g.word}: ${show(m, g.goal)}`
+  return !g ? 'Compared to your other arm' : m === 'stride' ? 'Goal: reach the far ball or go past it' : `${g.word}: ${show(m, g.goal)}`
 }
 
 export type LimitKey = 'ankle' | 'hip_flex' | 'hip_ir' | 'hip_er' | 'hip_sides' | 'stride' | 'trunk' | 'sh_flex' | 'sh_rot'
