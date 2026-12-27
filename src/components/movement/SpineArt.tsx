@@ -266,3 +266,41 @@ export function HangArt({ down = false }: { down?: boolean }) {
     </>
   )
 }
+
+/** Leg-Lift Control from his right side: the phone rides on the back of his belt. `up`: front foot off the floor. */
+export function LegLiftArt({ up = false }: { up?: boolean }) {
+  const hip: P = [150, 108]
+  return (
+    <>
+      <Floor y={200} x={40} w={220} />
+      {up ? (
+        <>
+          <Thigh a={[152, 110]} b={[176, 146]} c={LIT} />
+          <Shin a={[176, 146]} b={[168, 180]} c={LIT} m={-1} />
+          <Foot at={[168, 180]} heel={[163, 185]} to={[191, 187]} c={LIT} />
+          <path d="M204 199V181M198 188L204 180L210 188" fill="none" stroke={YELLOW} strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
+        </>
+      ) : (
+        <>
+          <Thigh a={[153, 110]} b={[158, 150]} c={LIT} />
+          <Shin a={[158, 150]} b={[156, 187]} c={LIT} m={-1} />
+          <Foot at={[156, 188]} heel={[151, 194]} to={[180, 196]} c={LIT} />
+        </>
+      )}
+      <Thigh a={hip} b={[150, 150]} c={BODY} />
+      <Shin a={[150, 150]} b={[148, 187]} c={BODY} m={-1} />
+      <Foot at={[148, 188]} heel={[143, 194]} to={[171, 196]} c={BODY} />
+      <Flesh c={BODY} p={[[[150, 38], 15], [[150, 74], 14], [hip, 17]]} />
+      <Flesh c={BODY} p={[[[150, 38], 9], [[151, 24], 7]]} />
+      <Head x={156} y={12} />
+      <Spine p={along([143, 28], [140, 66], [142, 98], 11)} />
+      <UpperArm a={[152, 42]} b={[150, 74]} c={FAR} s={0.85} />
+      <Forearm a={[150, 74]} b={[156, 104]} c={FAR} s={0.85} />
+      <Hand a={[150, 74]} b={[156, 104]} c={FAR} s={0.85} />
+      <PhoneEdge a={[150, 90]} b={[150, 128]} k={0.5} off={19} />
+      <path d="M122 103L134 101Q150 105 168 100" fill="none" stroke="#0b1c4d" strokeWidth="7" strokeLinejoin="round" />
+      <path d="M122 103L134 101Q150 105 168 100" fill="none" stroke="#e2e8f0" strokeWidth="4" strokeLinejoin="round" />
+      {up && <path d="M96 92Q92 108 96 124M91 99L96 91L103 97M91 117L96 125L103 119" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />}
+    </>
+  )
+}

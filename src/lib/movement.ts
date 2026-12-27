@@ -5,14 +5,15 @@
  * and ankle norms.
  * Sources and open questions: project doc claude/mobility-screen-plan.md. Say "limitation", never "tight".
  */
+import type { Bats } from './movementWhy'
+
 export type Side = 'L' | 'R'
-export type Measure = 'ankle' | 'hip_flex' | 'hip_ir' | 'hip_er' | 'stride' | 'trunk' | 'sh_flex' | 'sh_er' | 'sh_ir' | 'slr' | 'hip_ext' | 'tspine' | 'back2' | 'back' | 'tx_hi' | 'tx_lo' | 'ckc' | 'bridge'
+export type Measure = 'ankle' | 'hip_flex' | 'hip_ir' | 'hip_er' | 'stride' | 'trunk' | 'sh_flex' | 'sh_er' | 'sh_ir' | 'slr' | 'hip_ext' | 'tspine' | 'back2' | 'back' | 'tx_hi' | 'tx_lo' | 'ckc' | 'bridge' | 'core' | 'toe' | 'squat'
 export type Slot = `${Measure}_${Side}`
-export type Part = 'mobility' | 'stability'
 /** The coach's look from behind, each side: true = looks good */
 export type Scap = Partial<Record<'goal_L' | 'goal_R' | 'raise_L' | 'raise_R', boolean>>
 /** `part` is only written on a stability screen. `scap` never touches a grade or a drill, and only coaches see it. */
-export type Results = { v: Partial<Record<Slot, number>>; hurt: Slot[]; part?: 'stability'; scap?: Scap }
+export type Results = { v: Partial<Record<Slot, number>>; hurt: Slot[]; part?: 'stability'; scap?: Scap; /** side he bats from */ bats?: Bats; /** what the overhead squat showed; empty = clean */ squat?: SquatKey[] }
 export type PlanDrill = { id: number; name: string; dose: string; limit: LimitKey; side?: Side; /** from the harder list */ step?: 2 }
 export type Screen = { id: number; athlete_id: string; created_at: string; created_by: string | null; throws: Side; results: Results; status: 'draft' | 'approved'; plan: PlanDrill[]; approved_at: string | null }
 export const SCREEN_COLS = 'id, athlete_id, created_at, created_by, throws, results, status, plan, approved_at'
@@ -21,7 +22,7 @@ export const isStability = (s: { results: Results }) => s.results.part === 'stab
 
 /** `spot`: exactly where the phone goes, or what the tape measures. `hold`: how it stays there. */
 export type Shot = { m: Measure; side: Side; label: string; spot: string; /** which way the screen points, and how the phone lies */ face?: string; hold?: string; /** where everything starts: [part, position] */ set: [string, string][]; /** the movement */ how: string[] }
-export type Test = { key: string; name: string; sub: string; tool: 'swing' | 'turn' | 'roll' | 'level' | 'tape' | 'pain' | 'touches' | 'timer'; shots: Shot[] }
+export type Test = { key: string; name: string; sub: string; tool: 'swing' | 'turn' | 'roll' | 'level' | 'tape' | 'pain' | 'touches' | 'timer' | 'tip' | 'look'; /** he can skip it without anything hurting */ optional?: boolean; /** only the leg he strides with */ front?: boolean; shots: Shot[] }
 type Text = Pick<Shot, 'spot' | 'face' | 'hold' | 'set' | 'how'>
 /** `s` is the side being tested, `o` the other one */
 const both = (m: Measure, label: (s: string) => string, t: (s: string, o: string) => Text): Shot[] =>
@@ -183,7 +184,7 @@ export const TESTS: Test[] = [
     ),
   },
 ]
-/** Part two, on its own day if he likes. Tracked, not graded: there are no high school norms for either one. */
+/** On their own, any day. Tracked, not graded: there are no high school norms for either one. */
 export const STABILITY: Test[] = [
   {
     key: 'ckc',
@@ -199,8 +200,9 @@ export const STABILITY: Test[] = [
   {
     key: 'bridge',
     name: 'Side Bridge',
-    sub: 'How long you can hold · timer',
+    sub: 'Optional · timer',
     tool: 'timer',
+    optional: true,
     shots: both('bridge', (s) => `Side Bridge · ${s} Side Down`, (s, o) => ({
       spot: '',
       set: [['Body', `On your ${s} side, legs straight`], [`${up(s)} arm`, 'Elbow under your shoulder, forearm flat'], [`${up(o)} arm`, `Across your chest, hand on your ${s} shoulder`], ['Feet', 'Top foot on the floor in front of the bottom one']],
@@ -208,7 +210,56 @@ export const STABILITY: Test[] = [
     })),
   },
 ]
-export const PARTS: Record<Part, Test[]> = { mobility: TESTS, stability: STABILITY }
+/** Most the hips may tip forward or back on a leg lift. From 347 pro pitchers; 8° or more went with more time lost to injury. */
+export const CORE = { good: 4, low: 8 }
+export const coreZone = (v: number): 0 | 1 | 2 => (v < CORE.good ? 0 : v < CORE.low ? 1 : 2)
+const LOOKS: Test[] = [
+  { key: 'toe', name: 'Toe Touch', sub: 'Quick look', tool: 'look', shots: one('toe', 'Toe Touch', { spot: '', set: [], how: ['Feet together, knees straight. Reach for your toes.'] }) },
+  { key: 'squat', name: 'Overhead Squat', sub: 'Quick look · bat or dowel', tool: 'look', shots: one('squat', 'Overhead Squat', { spot: '', set: [], how: ['Feet shoulder width, bat overhead, elbows straight. Squat as deep as you can, heels down.'] }) },
+]
+export type SquatKey = 'heels' | 'depth' | 'arms'
+export const SQUAT: [SquatKey, string][] = [['heels', 'Heels Lift'], ['depth', 'Can’t Get Deep'], ['arms', 'Arms Fall Forward']]
+/** Leg-Lift: only the leg he strides with, like the study */
+const CORE_TEST: Test = {
+    key: 'core',
+    name: 'Leg-Lift Control',
+    sub: 'Core · phone level, 3 lifts',
+    tool: 'tip',
+    front: true,
+    shots: both('core', (s) => `Lifting Your ${s} Foot`, (s, o) => ({
+      spot: 'Back of your hips, just below your belt line',
+      face: 'Screen out. Flat on the bone, centered',
+      hold: 'Under a snug belt, so nobody has to hold it',
+      set: [['Body', 'Stand tall, hands at your sides'], ['Feet', 'Hip width apart, weight even'], ['Phone', 'Ringer on, volume up'], ['Helper', 'Taps Start, then stands close to catch you']],
+      how: [`On the first beep, lift your ${s} foot 4 inches. Hold it, hips level.`, `On the next beep, set it down slowly. Your ${o} knee stays straight.`],
+    })),
+  }
+const T = (k: string): Test => [...LOOKS, ...TESTS, CORE_TEST].find((t) => t.key === k)!
+const only = (t: Test, keep: (s: Shot) => boolean): Test => ({ ...t, shots: t.shots.filter(keep) })
+/** Quick is the default. Full is every range test. Extras stand on their own. */
+export type Mode = 'quick' | 'full' | 'extras'
+/** Ordered by position, so he gets up and down once: standing, bench, floor */
+const FULL = ['ankle', 'stride', 'back', 'tx', 'core', 'hip', 'trunk', 'hip_ext', 'hip_flex', 'slr', 'tspine', 'sh_flex', 'sh']
+const QUICK = ['toe', 'squat', 'back', 'core', 'stride', 'hip', 'tspine', 'sh_flex', 'sh']
+/** A look that came up short, or a short stride, adds the test that finds out why. Clean ones add nothing. */
+export function followUps(r: Results, throws: Side): string[] {
+  const out: string[] = []
+  const s = r.v[`stride_${other(throws)}`]
+  if (r.v.toe_R === 0) out.push('slr')
+  if (r.squat?.includes('heels')) out.push('ankle')
+  if (s != null && s < 0) out.push('hip_ext')
+  if (r.squat?.includes('depth')) out.push('hip_flex')
+  if (r.squat?.includes('arms') && !leanHurt(r)) out.push('tx')
+  return out
+}
+export const testsFor = (mode: Mode, r: Results, throws: Side): Test[] => {
+  const front = other(throws)
+  if (mode === 'extras') return STABILITY
+  const mine = (t: Test) => (t.front ? only(t, (x) => x.side === front) : t)
+  if (mode === 'full') return FULL.map((k) => mine(T(k)))
+  const base = QUICK.map(T).map((t) => (t.key === 'back' ? only(t, (x) => x.m === 'back2') : t.key === 'stride' ? only(t, (x) => x.side === front) : mine(t)))
+  return [...base, ...followUps(r, throws).map(T)]
+}
 /** Leaning back hurt once: don't ask him to lean back again */
 export const LEANS: Measure[] = ['back2', 'back', 'tx_hi', 'tx_lo']
 export const leanHurt = (r: Results) => r.hurt.some((h) => LEANS.includes(h.slice(0, -2) as Measure))
@@ -228,7 +279,7 @@ export const unit = (m: Measure) => (m === 'ckc' ? ' touches' : m === 'bridge' ?
 const half = (v: number) => Math.round(Math.abs(v) * 2) / 2
 /** Where a stride landed against the ball, in words */
 export const pastBall = (v: number) => (half(v) === 0 ? 'At the ball' : v > 0 ? 'Past the ball' : 'Short of the ball')
-export const show = (m: Measure, v: number) => (m === 'hip_ext' ? (Math.round(v) === 0 ? 'Level' : `${Math.abs(Math.round(v))}° ${v > 0 ? 'below' : 'above'} level`) : m === 'ckc' ? `${Math.round(v * 10) / 10} touches` : m === 'bridge' ? `${Math.round(v)} sec` : m === 'stride' ? (half(v) === 0 ? 'At the ball' : `${half(v)} in ${v > 0 ? 'past' : 'short'}`) : m === 'ankle' ? `${half(v)} in` : `${Math.round(v)}°`)
+export const show = (m: Measure, v: number) => (m === 'core' ? `${Math.round(v * 10) / 10}°` : m === 'hip_ext' ? (Math.round(v) === 0 ? 'Level' : `${Math.abs(Math.round(v))}° ${v > 0 ? 'below' : 'above'} level`) : m === 'ckc' ? `${Math.round(v * 10) / 10} touches` : m === 'bridge' ? `${Math.round(v)} sec` : m === 'stride' ? (half(v) === 0 ? 'At the ball' : `${half(v)} in ${v > 0 ? 'past' : 'short'}`) : m === 'ankle' ? `${half(v)} in` : `${Math.round(v)}°`)
 export const goalLine = (m: Measure) => {
   const g = GOAL[m]
   return !g ? 'Compared to your other arm' : m === 'hip_ext' ? 'Goal: thigh level or lower' : m === 'stride' ? 'Goal: reach the far ball or go past it' : `${g.word}: ${show(m, g.goal)}`
@@ -247,13 +298,13 @@ export const zoneOf = (m: Measure, v: number): 0 | 1 | 2 | null => {
   return !g ? null : v >= g.goal ? 0 : v >= g.low ? 1 : 2
 }
 
-export type LimitKey = 'ankle' | 'hip_flex' | 'hip_ir' | 'hip_er' | 'hip_sides' | 'stride' | 'trunk' | 'sh_flex' | 'sh_rot' | 'tspine' | 'back' | 'tx' | 'slr' | 'hip_ext'
+export type LimitKey = 'ankle' | 'hip_flex' | 'hip_ir' | 'hip_er' | 'hip_sides' | 'stride' | 'trunk' | 'sh_flex' | 'sh_rot' | 'tspine' | 'back' | 'tx' | 'slr' | 'hip_ext' | 'core'
 export type Level = 'good' | 'watch' | 'limit' | 'hurt'
 export type Limit = { key: LimitKey; side?: Side; name: string; value: string; note: string; level: Level; /** 0 = at the goal, 1 = at the line */ gap: number; /** 0–100 on its bar, and where the colors change */ at?: number; cuts?: [number, number] }
 
-const NAME: Record<LimitKey, string> = { ankle: 'Ankle Mobility', hip_flex: 'Hip Flexion', hip_ir: 'Hip Internal Rotation', hip_er: 'Hip External Rotation', hip_sides: 'Hip Rotation, Side to Side', stride: 'Lateral Stride', trunk: 'Trunk Rotation', sh_flex: 'Throwing Shoulder Flexion', sh_rot: 'Throwing Shoulder Rotation', tspine: 'T-Spine Rotation', back: 'Low Back Extension', tx: 'T-Spine Extension', slr: 'Straight Leg Raise', hip_ext: 'Hip Extension' }
+const NAME: Record<LimitKey, string> = { ankle: 'Ankle Mobility', hip_flex: 'Hip Flexion', hip_ir: 'Hip Internal Rotation', hip_er: 'Hip External Rotation', hip_sides: 'Hip Rotation, Side to Side', stride: 'Lateral Stride', trunk: 'Trunk Rotation', sh_flex: 'Throwing Shoulder Flexion', sh_rot: 'Throwing Shoulder Rotation', tspine: 'T-Spine Rotation', back: 'Low Back Extension', tx: 'T-Spine Extension', slr: 'Straight Leg Raise', hip_ext: 'Hip Extension', core: 'Leg-Lift Control' }
 /** What the coach's board counts it under */
-export const AREA: Record<LimitKey, string> = { ankle: 'Ankle Mobility', hip_flex: 'Hip Flexion', hip_ir: 'Hip Rotation', hip_er: 'Hip Rotation', hip_sides: 'Hip Rotation', stride: 'Lateral Stride', trunk: 'Trunk Rotation', sh_flex: 'Shoulder Flexion', sh_rot: 'Shoulder Rotation', tspine: 'Trunk Rotation', back: 'Low Back', tx: 'Low Back', slr: 'Hamstrings', hip_ext: 'Hip Extension' }
+export const AREA: Record<LimitKey, string> = { ankle: 'Ankle Mobility', hip_flex: 'Hip Flexion', hip_ir: 'Hip Rotation', hip_er: 'Hip Rotation', hip_sides: 'Hip Rotation', stride: 'Lateral Stride', trunk: 'Trunk Rotation', sh_flex: 'Shoulder Flexion', sh_rot: 'Shoulder Rotation', tspine: 'Trunk Rotation', back: 'Low Back', tx: 'Low Back', slr: 'Hamstrings', hip_ext: 'Hip Extension', core: 'Core Control' }
 const word = (s: Side) => (s === 'L' ? 'Left' : 'Right')
 const other = (s: Side): Side => (s === 'L' ? 'R' : 'L')
 const levelOf = (gap: number): Level => (gap <= 0 ? 'good' : gap > 1 ? 'limit' : 'watch')
@@ -287,6 +338,8 @@ export function readScreen(r: Results, throws: Side): Limit[] {
     if (r.hurt.some((h) => ms.includes(h.slice(0, -2) as Measure))) out.push({ key, name: NAME[key], value: 'Pain', note: 'Stopped. Needs a look.', level: 'hurt', gap: 9 })
     else if (ok) out.push({ key, name: NAME[key], value: ok, note: '', level: 'good', gap: 0 })
   }
+  if (r.hurt.includes('toe_R')) out.push({ ...hurtRow('slr', 'R'), side: undefined, name: 'Toe Touch' })
+  if (r.hurt.includes('squat_R')) out.push({ ...hurtRow('hip_flex', 'R'), side: undefined, name: 'Overhead Squat' })
   plain('back', ['back2', 'back'], v('back2', 'R') != null ? 'No pain' : null)
   plain('tx', ['tx_hi', 'tx_lo'], null)
 
@@ -295,6 +348,13 @@ export function readScreen(r: Results, throws: Side): Limit[] {
   if (hl != null && hr != null && Math.abs(hl - hr) > 5) {
     const low: Side = hl < hr ? 'L' : 'R'
     out.push({ key: 'hip_sides', side: low, name: `${word(low)} Hip Total Rotation`, value: `${Math.round(Math.abs(hl - hr))}° less`, note: `Total: left ${Math.round(hl)}° · right ${Math.round(hr)}°`, level: 'watch', gap: 0.05 })
+  }
+  for (const s of ['L', 'R'] as Side[]) {
+    const x = v('core', s)
+    if (hurts('core', s)) out.push({ ...hurtRow('core', s), name: NAME.core })
+    if (x == null) continue
+    const gap = x < CORE.good ? 0 : (x - CORE.good) / (CORE.low - CORE.good) + 0.01
+    out.push({ key: 'core', side: s, name: NAME.core, value: `${show('core', x)} tip`, note: `Steady: under ${CORE.good}°`, level: levelOf(gap), gap, at: Math.max(2, Math.min(98, (100 * (12 - x)) / 12)), cuts: [100 / 3, 200 / 3] })
   }
   // The shoulder: his throwing arm against his other arm
   const t = throws
@@ -325,39 +385,8 @@ export function topTwo(list: Limit[]): Limit[] {
   return [first, second].filter(Boolean) as Limit[]
 }
 
-/** What it may do to him, on the mound and in the box. "May": a screen points, it doesn't prove. */
-export function means(l: Limit, throws: Side): { mound: string; box: string } {
-  const lead = l.side !== throws
-  switch (l.key) {
-    case 'ankle':
-      return { mound: lead ? 'May limit landing stable and bracing your front leg.' : 'May limit how well you push off your back leg.', box: 'May limit using the ground as you turn.' }
-    case 'hip_flex':
-      return { mound: lead ? 'May limit bracing your front leg.' : 'May limit hinging into your back hip.', box: 'May limit your hinge and holding your posture.' }
-    case 'slr':
-      return { mound: lead ? 'May limit bracing your front leg and finishing over it.' : 'May limit hinging into your back hip.', box: 'May limit your hinge and holding your posture.' }
-    case 'hip_ext':
-      return { mound: lead ? 'May limit your hip turn and finishing tall.' : 'May limit driving off your back leg.', box: 'May limit your hips driving through the ball.' }
-    case 'hip_ir':
-      return { mound: lead ? 'May limit bracing and rotating over your front leg.' : 'May limit loading your back hip.', box: 'May limit loading into your back hip or turning into your front hip.' }
-    case 'hip_er':
-      return { mound: lead ? 'May limit your front hip opening to land in line.' : 'May limit your back hip as you stride.', box: 'May limit your hips opening as you stride.' }
-    case 'hip_sides':
-      return { mound: 'May limit your stride direction and hip turn.', box: 'May limit your hip turn.' }
-    case 'stride':
-      return { mound: 'May limit your stride length.', box: 'May limit your stride and direction.' }
-    case 'trunk':
-    case 'tspine':
-      return { mound: 'May limit separation and staying closed up top.', box: 'May limit separation into your swing.' }
-    case 'sh_flex':
-      return { mound: 'May limit your arm path and layback.', box: 'Less likely to limit your swing.' }
-    case 'sh_rot':
-      return { mound: 'May limit your layback. Worth watching for arm care.', box: 'Less likely to limit your swing.' }
-    default:
-      return { mound: '', box: '' }
-  }
-}
 /** The part of a Mechanics Check it can show up in */
-export const MECH_LINK: Record<LimitKey, string[]> = { ankle: ['Block'], hip_flex: ['Block'], hip_ir: ['Block'], hip_er: ['Block', 'CoG'], hip_sides: ['Block'], stride: ['CoG', 'Block'], trunk: ['Posture'], sh_flex: ['Arm Action'], sh_rot: ['Arm Action'], tspine: ['Posture'], back: [], tx: [], slr: ['Block'], hip_ext: ['CoG'] }
+export const MECH_LINK: Record<LimitKey, string[]> = { ankle: ['Block'], hip_flex: ['Block'], hip_ir: ['Block'], hip_er: ['Block', 'CoG'], hip_sides: ['Block'], stride: ['CoG', 'Block'], trunk: ['Posture'], sh_flex: ['Arm Action'], sh_rot: ['Arm Action'], tspine: ['Posture'], back: [], tx: [], slr: ['Block'], hip_ext: ['CoG'], core: ['CoG', 'Posture'] }
 
 /** Library drills for each limitation, best first. `one`: worked on the limited side only. */
 const D = (id: number, name: string, dose: string, one = false) => ({ id, name, dose, one })
@@ -373,6 +402,7 @@ export const DRILLS: Record<LimitKey, { id: number; name: string; dose: string; 
   trunk: T_ROT,
   tspine: T_ROT,
   back: [],
+  core: [D(237, 'Supine Marching with PPT Hold', '2 × 8 each'), D(275, 'Banded Dead Bugs', '2 × 8 each'), D(356, 'Half Kneeling Pallof Press with OH Reach', '2 × 8 each')],
   tx: [],
   slr: [D(322, 'Walking RDL', '2 × 6 each'), D(360, 'Hinge with Roller', '2 × 8'), D(332, 'Walk Back Hinge', '2 × 8')],
   hip_ext: [D(176, 'Multi-Planar Hip Flexor Stretch w/ Overhead Reach', '2 × 30 s', true), D(319, 'Couch Stretch', '2 × 30 s', true), D(400, '1-Leg Glute Bridge', '2 × 8 each')],
@@ -392,6 +422,7 @@ export const HARDER: typeof DRILLS = {
   trunk: T_ROT_2,
   tspine: T_ROT_2,
   back: [],
+  core: [D(331, 'Split Stance Anti Rotation Fake Throw', '2 × 6 each'), D(395, 'Wide Stance Anti-Rotation with Rope', '2 × 8 each'), D(267, 'Farmers Carry', '2 × 30 yd')],
   tx: [],
   slr: [D(317, 'DB Hamstring Hang', '2 × 20 s'), D(301, '1-Leg Landmine RDL', '2 × 6 each'), D(397, 'Hamstring Curls with Roller', '2 × 8')],
   hip_ext: [D(327, 'Quad Stretch to OH Lunge', '2 × 5 each'), D(285, 'Bretzel Stretch', '2 × 30 s each'), D(311, '1-Leg Glute Bridge with Abduction', '2 × 8 each')],

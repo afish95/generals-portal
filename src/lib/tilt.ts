@@ -29,6 +29,18 @@ export function roll(a: Pose, b: Pose): number {
 export const kneeUp = (a: Pose) => Math.abs(a[7]) > 0.34
 export const level = (a: Pose, b: Pose): number => (-Math.sign(a[7]) * Math.asin(Math.max(-1, Math.min(1, b[7])))) / D
 
+/** Front-to-back lean of whatever the phone's back is flat against, against the horizon. Turning or dropping to the side doesn't count. */
+export const lean = (a: Pose) => Math.asin(Math.max(-1, Math.min(1, a[8]))) / D
+/** The most it leaned from where it started. Each reading is the middle of five, so one jolt can't set the number. */
+export function peakTip(still: number[], moving: number[]): number {
+  const mid = (l: number[]) => [...l].sort((x, y) => x - y)[Math.floor(l.length / 2)]
+  if (!still.length || moving.length < 5) return 0
+  const zero = mid(still)
+  let top = 0
+  for (let i = 4; i < moving.length; i++) top = Math.max(top, Math.abs(mid(moving.slice(i - 4, i + 1)) - zero))
+  return top
+}
+
 type Asks = { requestPermission?: () => Promise<'granted' | 'denied'> }
 /** iPhones ask first, and only from a tap */
 export async function askMotion(): Promise<boolean> {

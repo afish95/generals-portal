@@ -7,36 +7,41 @@ import { CloseX } from '@/components/ui'
 import { isGuest } from '@/lib/guest'
 import { createClient } from '@/lib/supabase'
 import { usePageLock } from '@/lib/usePageLock'
-import { GOAL, PARTS, leanHurt, LEANS, pastBall, show, unit, zoneOf, zones, type Part, type Results, type Screen, type Shot, type Side, type Slot, type Test } from '@/lib/movement'
+import { GOAL, leanHurt, LEANS, pastBall, show, unit, zoneOf, zones, testsFor, type Mode, type Results, type Screen, type Shot, type Side, type Slot, type Test } from '@/lib/movement'
+import type { Bats } from '@/lib/movementWhy'
 import { HOLD_MS, askMotion, held, kneeUp, level, pose, roll, swing, turn, type Pose } from '@/lib/tilt'
 import { TestArt } from './Figures'
 import { HoldTimer, PainCheck, Touches } from './Checks'
+import LegLift from './LegLift'
+import QuickLook from './QuickLook'
 import MovementReport from './MovementReport'
 import ScapCheck from './ScapCheck'
 import StabilityReport from './StabilityReport'
 import { How, SetUp, Tabs, Where, btn, useAwake, useBeep } from './Steps'
 
 type Step = { test: Test; n: number; shot: Shot; slot: Slot }
-const shotsOf = (part: Part): Step[] => PARTS[part].flatMap((test, n) => test.shots.map((shot) => ({ test, n, shot, slot: `${shot.m}_${shot.side}` as Slot })))
-const GEAR: Record<Part, string> = {
-  mobility: 'You need a helper, phone, tape measure, bench, wall, 2 baseballs, a soccer ball and a towel.',
-  stability: 'You need a helper, phone, tape measure and athletic tape.',
+const shotsOf = (mode: Mode, r: Results, throws: Side | null): Step[] => testsFor(mode, r, throws || 'R').flatMap((test, n) => test.shots.map((shot) => ({ test, n, shot, slot: `${shot.m}_${shot.side}` as Slot })))
+const MODE: Record<Mode, { tab: string; time: string; title: string; gear: string; tip: string }> = {
+  quick: { tab: 'Quick', time: 'About 10 min', title: 'What’s Limiting Your Movement?', gear: 'You need a helper, phone, belt, bat, tape measure, bench, 2 baseballs and a towel.', tip: 'Anything that comes up short adds one more test at the end.' },
+  full: { tab: 'Full', time: 'About 25 min', title: 'Every Range, Measured', gear: 'You need a helper, phone, belt, tape measure, bench, wall, 2 baseballs, a soccer ball and a towel.', tip: 'Screen before you warm up, with the same helper each time.' },
+  extras: { tab: 'Extras', time: 'Optional', title: 'How Well Do You Hold It Steady?', gear: 'You need a helper, tape measure and athletic tape.', tip: 'Warm up first. Any day works.' },
 }
 /** Typing starts at the goal. Shoulders have no goal of their own, so they start at the usual clinic normal. */
 const START: Partial<Record<Shot['m'], number>> = { sh_flex: 180, sh_er: 90, sh_ir: 70 }
 const startAt = (m: Shot['m']) => GOAL[m]?.goal ?? START[m] ?? 0
-type Saved = { at: number; part?: Part; i: number; throws: Side; r: Results }
+type Saved = { at: number; mode?: Mode; i: number; throws: Side; r: Results }
 
-/** The Movement Screen in two parts, mobility and stability. The phone or a tape gives every number. */
+/** The Movement Screen. Quick looks at everything once and measures more only where he comes up short. */
 export default function MovementScreen({ athleteId, athleteName, onClose, onSaved }: { athleteId: string; athleteName: string; onClose: () => void; onSaved?: () => void }) {
   const guest = isGuest(athleteId)
   const key = `generals.movement.${athleteId}`
-  const [part, setPart] = useState<Part>('mobility')
-  const SHOTS = useMemo(() => shotsOf(part), [part])
-  const TESTS = PARTS[part]
+  const [mode, setMode] = useState<Mode>('quick')
   const [i, setI] = useState(-1)
   const [throws, setThrows] = useState<Side | null>(null)
+  const [bats, setBats] = useState<Bats | null>(null)
   const [r, setR] = useState<Results>({ v: {}, hurt: [] })
+  const SHOTS = useMemo(() => shotsOf(mode, r, throws), [mode, r, throws])
+  const TESTS = useMemo(() => testsFor(mode, r, throws || 'R'), [mode, r, throws])
   const [back, setBack] = useState<Saved | null>(null)
   const [done, setDone] = useState<Screen | null>(null)
   const [save, setSave] = useState<'busy' | 'saved' | string>('busy')
@@ -47,9 +52,11 @@ export default function MovementScreen({ athleteId, athleteName, onClose, onSave
     if (guest) return
     try {
       const s = JSON.parse(localStorage.getItem(key) || 'null') as Saved | null
-      if (s && Date.now() - s.at < 3600_000 && s.i > 0) (setBack(s), setPart(s.part ?? 'mobility'))
+      if (s && Date.now() - s.at < 3600_000 && s.i > 0) (setBack(s), setMode(s.mode ?? 'quick'))
       const t = localStorage.getItem(`${key}.throws`)
       if (t === 'R' || t === 'L') setThrows(t)
+      const b = localStorage.getItem(`${key}.bats`)
+      if (b === 'R' || b === 'L' || b === 'S') setBats(b)
     } catch {}
   }, [guest, key])
 
@@ -69,35 +76,44 @@ export default function MovementScreen({ athleteId, athleteName, onClose, onSave
   )
 
   /** Once leaning back hurts, the other lean-back shots are skipped, going forward or back */
-  const skipped = (at: number, res: Results) => leanHurt(res) && LEANS.includes(SHOTS[at].shot.m) && !res.hurt.includes(SHOTS[at].slot)
+  const skipped = (x: Step, res: Results) => leanHurt(res) && LEANS.includes(x.shot.m) && !res.hurt.includes(x.slot)
   const next = (res: Results) => {
+    // an answer can add a test at the end, or take one away
+    const list = shotsOf(mode, res, throws)
     let to = i + 1
-    while (to < SHOTS.length && skipped(to, res)) to++
-    SHOTS.forEach((x, at) => skipped(at, res) && delete res.v[x.slot])
+    while (to < list.length && skipped(list[to], res)) to++
+    list.forEach((x) => skipped(x, res) && delete res.v[x.slot])
     setR(res)
-    if (to < SHOTS.length) {
+    if (to < list.length) {
       setI(to)
       if (!guest)
         try {
-          localStorage.setItem(key, JSON.stringify({ at: Date.now(), part, i: to, throws, r: res }))
+          localStorage.setItem(key, JSON.stringify({ at: Date.now(), mode, i: to, throws, r: res }))
         } catch {}
       page.current?.scrollTo({ top: 0 })
       return
     }
-    const s: Screen = { id: 0, athlete_id: athleteId, created_at: new Date().toISOString(), created_by: null, throws: throws || 'R', results: part === 'stability' ? { ...res, part } : res, status: 'draft', plan: [], approved_at: null }
+    const asked = new Set<string>(list.map((x) => x.slot))
+    const clean: Results = { ...res, v: Object.fromEntries(Object.entries(res.v).filter(([k]) => asked.has(k))), hurt: res.hurt.filter((h) => asked.has(h)) }
+    const s: Screen = { id: 0, athlete_id: athleteId, created_at: new Date().toISOString(), created_by: null, throws: throws || 'R', results: mode === 'extras' ? { ...clean, part: 'stability' } : { ...clean, bats: bats || throws || 'R' }, status: 'draft', plan: [], approved_at: null }
     setDone(s)
-    setI(SHOTS.length)
+    setI(list.length)
     send(s)
     page.current?.scrollTo({ top: 0 })
   }
   const cur = SHOTS[i]
   const goBack = () => {
     let to = i - 1
-    while (to > 0 && skipped(to, r)) to--
+    while (to > 0 && skipped(SHOTS[to], r)) to--
     setI(Math.max(0, to))
   }
+  const skip = () => {
+    const res = { ...r, v: { ...r.v }, hurt: r.hurt.filter((h) => h !== cur.slot) }
+    delete res.v[cur.slot]
+    next(res)
+  }
   const hurts = () => {
-    const res = { v: { ...r.v }, hurt: [...new Set([...r.hurt, cur.slot])] }
+    const res = { ...r, v: { ...r.v }, hurt: [...new Set([...r.hurt, cur.slot])] }
     delete res.v[cur.slot]
     next(res)
   }
@@ -125,7 +141,7 @@ export default function MovementScreen({ athleteId, athleteName, onClose, onSave
               )}
             </div>
           )}
-          {part === 'stability' ? (
+          {mode === 'extras' ? (
             <StabilityReport screen={done} guest={guest} />
           ) : (
             <MovementReport screen={done} guest={guest}>
@@ -135,17 +151,17 @@ export default function MovementScreen({ athleteId, athleteName, onClose, onSave
         </>
       ) : !cur ? (
         <div className="max-w-xl mx-auto p-4 pb-[calc(env(safe-area-inset-bottom)+24px)] space-y-3">
-          <div role="tablist" aria-label="Parts" className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-white border border-slate-200">
-            {(['mobility', 'stability'] as Part[]).map((p) => (
-              <button key={p} type="button" role="tab" aria-selected={part === p} onClick={() => setPart(p)} className={`min-h-12 rounded-xl leading-tight cursor-pointer ${part === p ? 'bg-[#1746b8] text-white' : 'text-slate-600'}`}>
-                <span className="block text-sm font-black">{p === 'mobility' ? 'Mobility' : 'Stability'}</span>
-                <span className={`block text-[11px] font-extrabold ${part === p ? 'text-blue-100' : 'text-slate-500'}`}>{PARTS[p].length} tests</span>
+          <div role="tablist" aria-label="Which screen" className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-white border border-slate-200">
+            {(['quick', 'full', 'extras'] as Mode[]).map((p) => (
+              <button key={p} type="button" role="tab" aria-selected={mode === p} onClick={() => setMode(p)} className={`min-h-12 rounded-xl leading-tight cursor-pointer ${mode === p ? 'bg-[#1746b8] text-white' : 'text-slate-600'}`}>
+                <span className="block text-sm font-black">{MODE[p].tab}</span>
+                <span className={`block text-[11px] font-extrabold ${mode === p ? 'text-blue-100' : 'text-slate-500'}`}>{MODE[p].time}</span>
               </button>
             ))}
           </div>
           <section className="rounded-3xl bg-gradient-to-br from-[#1746b8] to-[#0b1c4d] text-white p-4">
-            <h2 className="text-xl font-black leading-tight">{part === 'mobility' ? 'What’s Limiting Your Movement?' : 'How Well Do You Hold It Steady?'}</h2>
-            <p className="text-[13px] font-bold text-blue-100 mt-1">{GEAR[part]}</p>
+            <h2 className="text-xl font-black leading-tight">{MODE[mode].title}</h2>
+            <p className="text-[13px] font-bold text-blue-100 mt-1">{MODE[mode].gear}</p>
           </section>
           <ol className="bg-white rounded-3xl border border-slate-200/90 px-4 py-1.5 shadow-xs divide-y divide-slate-100">
             {TESTS.map((t, n) => (
@@ -178,15 +194,38 @@ export default function MovementScreen({ athleteId, athleteName, onClose, onSave
               </button>
             ))}
           </div>
-          {back && (back.part ?? 'mobility') === part && (
+          {mode !== 'extras' && (
+            <div className="flex items-center gap-2 bg-white rounded-3xl border border-slate-200/90 p-2 pl-4">
+              <span className="flex-1 text-sm font-black">Bats</span>
+              {(['R', 'L', 'S'] as Bats[]).map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  aria-label={`Bats ${s === 'R' ? 'right' : s === 'L' ? 'left' : 'both'}`}
+                  aria-pressed={(bats ?? throws) === s}
+                  onClick={() => {
+                    setBats(s)
+                    if (!guest)
+                      try {
+                        localStorage.setItem(`${key}.bats`, s)
+                      } catch {}
+                  }}
+                  className={`h-11 px-4 rounded-2xl text-sm font-black cursor-pointer ${(bats ?? throws) === s ? 'bg-[#1746b8] text-white' : 'bg-slate-100 text-slate-700'}`}
+                >
+                  {s === 'R' ? 'Right' : s === 'L' ? 'Left' : 'Both'}
+                </button>
+              ))}
+            </div>
+          )}
+          {back && (back.mode ?? 'quick') === mode && (
             <button type="button" onClick={() => (setR(back.r), setThrows(back.throws), setI(back.i), setBack(null))} className={`${btn} bg-[#ffd447] text-[#0b1c4d]`}>
-              Resume at Test {SHOTS[back.i].n + 1}
+              Resume at Test {(shotsOf(mode, back.r, back.throws)[back.i]?.n ?? 0) + 1}
             </button>
           )}
           <button type="button" disabled={!throws} onClick={() => (setR({ v: {}, hurt: [] }), setI(0))} className={`${btn} bg-[#1746b8] text-white disabled:opacity-40`}>
-            {back && (back.part ?? 'mobility') === part ? 'Start Over' : 'Start'}
+            {back && (back.mode ?? 'quick') === mode ? 'Start Over' : 'Start'}
           </button>
-          <p className="text-center text-xs font-bold text-slate-500">{part === 'mobility' ? 'Screen before you warm up, with the same helper each time.' : 'Warm up first. It doesn’t have to be the same day as Mobility.'}</p>
+          <p className="text-center text-xs font-bold text-slate-500">{MODE[mode].tip}</p>
         </div>
       ) : (
         <div className="max-w-xl mx-auto p-4 pb-[calc(env(safe-area-inset-bottom)+24px)] space-y-3">
@@ -196,12 +235,16 @@ export default function MovementScreen({ athleteId, athleteName, onClose, onSave
             ))}
           </div>
           {(() => {
-            const p = { shot: cur.shot, fresh: i === 0 || SHOTS[i - 1].n !== cur.n || cur.shot.m === 'back', onSave: (v: number) => next({ v: { ...r.v, [cur.slot]: v }, hurt: r.hurt.filter((h) => h !== cur.slot) }) }
+            const p = { shot: cur.shot, fresh: i === 0 || SHOTS[i - 1].n !== cur.n || cur.shot.m === 'back', onSave: (v: number) => next({ ...r, v: { ...r.v, [cur.slot]: v }, hurt: r.hurt.filter((h) => h !== cur.slot) }) }
             switch (cur.test.tool) {
               case 'pain':
                 return <PainCheck key={cur.slot} {...p} onPain={hurts} />
               case 'touches':
                 return <Touches key={cur.slot} {...p} />
+              case 'tip':
+                return <LegLift key={cur.slot} {...p} onSkip={skip} />
+              case 'look':
+                return <QuickLook key={cur.slot} m={cur.shot.m} how={cur.shot.how[0]} was={r} onSave={(v, squat) => next({ ...r, v: { ...r.v, [cur.slot]: v }, ...(squat ? { squat } : {}), hurt: r.hurt.filter((h) => h !== cur.slot) })} />
               case 'timer':
                 return <HoldTimer key={cur.slot} {...p} />
               default:
@@ -213,11 +256,16 @@ export default function MovementScreen({ athleteId, athleteName, onClose, onSave
               Go Back
             </button>
             {cur.test.tool !== 'pain' && (
-            <button type="button" onClick={hurts} className="min-h-12 rounded-2xl bg-white border border-red-200 text-red-600 text-sm font-extrabold cursor-pointer">
-              It Hurts · Skip
-            </button>
+              <button type="button" onClick={hurts} className="min-h-12 rounded-2xl bg-white border border-red-200 text-red-600 text-sm font-extrabold cursor-pointer">
+                It Hurts · Skip
+              </button>
             )}
           </div>
+          {cur.test.optional && (
+            <button type="button" onClick={skip} className="w-full min-h-11 text-sm font-extrabold text-[#1746b8] cursor-pointer">
+              Skip · Optional
+            </button>
+          )}
         </div>
       )}
     </div>,
@@ -255,7 +303,7 @@ function Reading({ shot, tool, fresh, onSave }: { shot: Shot; tool: Test['tool']
   const [setup, setSetup] = useState(fresh)
   const [typed, setTyped] = useState(tape)
   const [v, setV] = useState<number>(tape ? startAt(shot.m) : 0)
-  const [left, setLeft] = useState(4)
+  const [left, setLeft] = useState(3)
   const [note, setNote] = useState('')
   const now = useRef<Pose | null>(null)
   const live = useRef(0)
@@ -276,7 +324,7 @@ function Reading({ shot, tool, fresh, onSave }: { shot: Shot; tool: Test['tool']
       return
     }
     now.current = null
-    setLeft(4)
+    setLeft(3)
     setV(0)
     setStage('count')
   }

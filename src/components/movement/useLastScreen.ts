@@ -25,5 +25,5 @@ export function useLastScreen(athleteId: string, key: unknown = 0) {
     }
   }, [athleteId, key])
   const top = s ? topTwo(readScreen(s.results, s.throws))[0] : undefined
-  return { any, line: s === undefined ? ' ' : s ? `${top ? top.name : 'No limitations'} · ${retestLine(s.created_at)}` : 'Mobility and stability · phone and tape' }
+  return { any, line: s === undefined ? ' ' : s ? `${top ? top.name : 'No limitations'} · ${retestLine(s.created_at)}` : 'About 10 minutes · phone and tape' }
 }

@@ -2,8 +2,9 @@
 
 import GuestNote from '@/components/GuestNote'
 import { BodyMap } from './Figures'
+import WhyItMatters from './WhyItMatters'
 import StabilityReport from './StabilityReport'
-import { GOAL, isStability, tExt, goalLine, means, readScreen, retestLine, show, topTwo, type Limit, type Measure, type Screen, type Slot } from '@/lib/movement'
+import { GOAL, isStability, tExt, SQUAT, goalLine, readScreen, retestLine, show, topTwo, type Limit, type Measure, type Screen, type Slot } from '@/lib/movement'
 
 const INK = { good: 'text-emerald-600', watch: 'text-amber-600', limit: 'text-red-600', hurt: 'text-red-600' }
 const label = 'text-[11px] font-extrabold uppercase tracking-wider text-slate-500'
@@ -70,10 +71,10 @@ export default function MovementReport(p: ReportProps) {
 function Mobility({ screen, history = [], guest = false, children }: ReportProps) {
   const list = readScreen(screen.results, screen.throws)
   const [a, b] = topTwo(list)
+  const { v } = screen.results
   const hurt = list.filter((l) => l.level === 'hurt')
   const off = list.filter((l) => l.level === 'limit' || l.level === 'watch')
   const good = list.filter((l) => l.level === 'good')
-  const m = a && means(a, screen.throws)
   const ext = tExt(screen.results)
   const extWas = history.filter((s) => Date.parse(s.created_at) < Date.parse(screen.created_at)).map((s) => tExt(s.results)).find((x) => x != null)
   const lean = hurt.some((h) => h.key === 'back' || h.key === 'tx')
@@ -108,16 +109,7 @@ function Mobility({ screen, history = [], guest = false, children }: ReportProps
           <div className="text-sm font-bold mt-0.5">{lean ? 'Your back hurt leaning back. Tell Coach today, and see a doctor or athletic trainer before you throw or lift.' : 'Tell Coach or the athletic trainer before you throw or lift.'}</div>
         </section>
       )}
-      {m && (
-        <section className="grid grid-cols-2 gap-2.5">
-          {([['On the Mound', m.mound], ['In the Box', m.box]] as const).map(([k, t]) => (
-            <div key={k} className="rounded-3xl bg-blue-50 border border-blue-100 p-3.5">
-              <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#1746b8]">{k}</div>
-              <div className="text-[13px] font-extrabold leading-snug mt-1">{t}</div>
-            </div>
-          ))}
-        </section>
-      )}
+      {[a, b].map((l) => l && <WhyItMatters key={`${l.key}${l.side}`} l={l} throws={screen.throws} bats={screen.results.bats ?? screen.throws} />)}
       {children}
       {(off.length > 0 || good.length > 0) && (
         <section className={card}>
@@ -132,6 +124,19 @@ function Mobility({ screen, history = [], guest = false, children }: ReportProps
                 </span>
               ))}
             </div>
+          )}
+        </section>
+      )}
+      {(v.toe_R != null || v.squat_R != null) && (
+        <section className={`${card} divide-y divide-slate-100 !py-2`}>
+          {([['Toe Touch', v.toe_R, 'Short'], ['Overhead Squat', v.squat_R, SQUAT.filter(([k]) => screen.results.squat?.includes(k)).map(([, t]) => t).join(', ')]] as const).map(
+            ([n, x, off]) =>
+              x != null && (
+                <div key={n} className="flex items-baseline justify-between gap-3 py-2 text-sm font-extrabold">
+                  <span className="shrink-0">{n}</span>
+                  <span className={`text-right font-black ${x ? 'text-emerald-600' : 'text-amber-600'}`}>{x ? 'Good' : off}</span>
+                </div>
+              ),
           )}
         </section>
       )}

@@ -1,6 +1,6 @@
 import type { Limit, Measure, Side } from '@/lib/movement'
 import { BODY, Bench, EDGE, FAR, FaceHead, Floor, Ghost, SLAB, Wall, tip, Flesh, Foot, FootBones, Forearm, Hand, HandBones, Head, Joint, LIT, LongBone, PairBone, Phone, PhoneEdge, Shin, Swing, Thigh, UpperArm, YELLOW, type P } from './Anatomy'
-import { BridgeArt, HangArt, LeanArt, LegRaiseArt, LockedSet, LockedTurn, TouchArt } from './SpineArt'
+import { BridgeArt, HangArt, LeanArt, LegLiftArt, LegRaiseArt, LockedSet, LockedTurn, TouchArt } from './SpineArt'
 
 /** Small print in a picture. Sits outside any flip, so it never reads backward. */
 const Word = ({ x, y, t, c = '#c9d8ff', s = 9.5 }: { x: number; y: number; t: string; c?: string; s?: number }) => (
@@ -383,6 +383,11 @@ function picture(m: Measure, side: Side, set: boolean): Pic {
       return { box: '14 52 272 154', art: <TouchArt reach={!set} />, tags: set ? [['36 INCHES', 150, 200], ['TAPE', 78, 178], ['TAPE', 222, 178]] : [['TOUCH THE OTHER TAPE', 150, 198]] }
     case 'bridge':
       return { box: '4 60 292 124', art: <BridgeArt up={!set} />, flip: !R, tags: [floor(150, 179), ...(set ? [] : ([['ONE STRAIGHT LINE', 206, 88]] as Tag[]))] }
+    case 'core':
+      return { box: '30 -10 240 230', art: <LegLiftArt up={!set} />, flip: !R, tags: [floor(90, 213), phone('SCREEN OUT', 74, 66, 96, 70, 124, 98), set ? ['SNUG BELT', 222, 84, [204, 88, 172, 99]] : ['4 INCHES', 234, 176]] }
+    case 'toe':
+    case 'squat':
+      return { box: '0 0 300 10', art: null, tags: [] }
     case 'sh_flex':
       return set
         ? { box: '4 70 292 114', art: <ArmDown />, tags: [floor(150, 179), phone('SCREEN UP', 116, 104, 132, 107, 146, 124)] }
@@ -424,7 +429,7 @@ export function BodyMap({ list }: { list: Limit[] }) {
   const dots: [number, number, string][] = [
     [62, 72, at(['sh_flex', 'sh_rot'], 'R')],
     [138, 72, at(['sh_flex', 'sh_rot'], 'L')],
-    [100, 106, at(['trunk', 'tspine', 'back', 'tx'])],
+    [100, 106, at(['trunk', 'tspine', 'back', 'tx', 'core'])],
     [80, 148, at(['hip_flex', 'slr', 'hip_ext', 'hip_ir', 'hip_er', 'hip_sides', 'stride'], 'R')],
     [120, 148, at(['hip_flex', 'slr', 'hip_ext', 'hip_ir', 'hip_er', 'hip_sides', 'stride'], 'L')],
     [68, 276, at(['ankle'], 'R')],
