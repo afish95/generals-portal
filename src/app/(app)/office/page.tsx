@@ -1,32 +1,32 @@
 'use client'
 
 import { slideTab } from '@/lib/tabSlide'
-import RsvpsTab from '@/components/office/RsvpsTab'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { useProfile, useSubnav } from '@/components/shell/AppShell'
 import { EmptyState, PageTitle } from '@/components/ui'
-import WorkoutsTab from '@/components/office/WorkoutsTab'
-import RosterArea from '@/components/office/roster/RosterArea'
-import PlayerPlansTab from '@/components/office/plans/PlayerPlansTab'
-import DrillLibrary from '@/components/library/DrillLibrary'
-import AttendanceTab from '@/components/office/AttendanceTab'
-import ThoughtTab from '@/components/office/ThoughtTab'
-import GraphicsTab from '@/components/office/graphics/GraphicsTab'
-import GameStatsImport from '@/components/office/GameStatsImport'
-import RapsodoImport from '@/components/office/RapsodoImport'
-import PracticePlansTab from '@/components/office/PracticePlansTab'
-import ScheduleTab from '@/components/office/ScheduleTab'
-import PlayerDataTab from '@/components/office/PlayerDataTab'
-import AssignmentsTab from '@/components/office/AssignmentsTab'
-import TemplatesTab from '@/components/library/TemplatesTab'
 import { SubTabs } from '@/components/office/roster/shared'
 import { PROFILE_FIELDS, type Exercise, type Group, type Profile } from '@/lib/training'
-import NotificationsTab from '@/components/office/NotificationsTab'
-import ScoutingData from '@/components/office/scouting/ScoutingData'
-import { part } from '@/lib/part'
-
-const ReportBuilder = part(() => import('@/components/office/scouting/report/ReportBuilder').then((m) => m.default), { inline: true })
+import {
+  AssignmentsTab,
+  AttendanceTab,
+  DrillLibrary,
+  GameStatsImport,
+  GraphicsTab,
+  NotificationsTab,
+  PlayerDataTab,
+  PlayerPlansTab,
+  PracticePlansTab,
+  RapsodoImport,
+  ReportBuilder,
+  RosterArea,
+  RsvpsTab,
+  ScheduleTab,
+  ScoutingData,
+  TemplatesTab,
+  ThoughtTab,
+  WorkoutsTab,
+} from '@/components/office/parts'
 
 const SECTIONS = [
   {

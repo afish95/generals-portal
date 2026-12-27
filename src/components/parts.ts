@@ -6,6 +6,7 @@ import { part } from '@/lib/part'
  */
 export const AthleteSheet = part(() => import('./coach/AthleteSheet').then((m) => m.default))
 export const PlayerCard = part(() => import('./player/PlayerCard').then((m) => m.default), { inline: true })
+export const EventSheet = part(() => import('./office/ScheduleTab').then((m) => m.EventSheet))
 export const BullpenReportSheet = part(() => import('./bullpen/BullpenReportSheet').then((m) => m.default))
 export const BullpenScriptRunner = part(() => import('./BullpenScriptRunner').then((m) => m.default), { inline: true })
 export const MechanicsCheck = part(() => import('./mechanics/MechanicsCheck').then((m) => m.default))

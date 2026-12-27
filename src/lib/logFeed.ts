@@ -1,8 +1,8 @@
 import { createClient } from '@/lib/supabase'
 import { localDate, round1 } from '@/lib/training'
 import { STAT_EXERCISES } from '@/lib/trainingMetrics'
-import { MECH_SINCE, mphShort, type MechResult } from '@/lib/mechanics'
-import { focusOf, needsRefilm } from '@/lib/mechPlan'
+import type { MechResult } from '@/lib/mechanics'
+import { MECH_SINCE } from '@/lib/mechSince'
 import { TEST, fmtValue, type TestKey } from '@/lib/combine'
 
 /**
@@ -67,6 +67,8 @@ export async function loadLogs({ athleteId, since, only, all = false }: { athlet
     if (athleteId) q = q.eq('athlete_id', athleteId)
     return since ? q.gte('tested_on', dayOf(since)) : q
   }
+  // The mechanics math is big and every screen's Recent Logs comes through here, so it loads alongside the data, not with the page
+  const mathReady = want('mech') ? Promise.all([import('@/lib/mechanics'), import('@/lib/mechPlan')]).catch(() => null) : null
   let prQ = sb.from('pr_events').select('set_log_id')
   if (athleteId) prQ = prQ.eq('athlete_id', athleteId)
   if (since) prQ = prQ.gte('achieved_at', since)
@@ -135,10 +137,17 @@ export async function loadLogs({ athleteId, since, only, all = false }: { athlet
     })
 
   // A Mechanics Check is usually 3 pitches: one row a day, opening the newest (the report has a button for each pitch)
-  for (const [k, g] of group((m.data as unknown as Mech[]) || [], (x) => `${x.athlete_id}|${dayOf(x.created_at)}`)) {
+  const checks = (m.data as unknown as Mech[]) || []
+  const math = checks.length ? await mathReady : null
+  const verdict = (res: MechResult) => {
+    if (!math) return null
+    const [{ mphShort }, { focusOf, needsRefilm }] = math
+    const f = focusOf(res)
+    return needsRefilm(res) ? 'Re-Film' : f.fix ? `${f.fix.title} −${mphShort(f.mph)}` : 'On Track'
+  }
+  for (const [k, g] of group(checks, (x) => `${x.athlete_id}|${dayOf(x.created_at)}`)) {
     const x = g[0]
     const res = { metrics: x.metrics || {}, extras: x.extras || {} } as MechResult
-    const f = focusOf(res)
     const velo = Math.max(0, ...g.map((q) => Number(q.extras?.velo) || 0))
     out.push({
       key: `m${k}`,
@@ -146,7 +155,7 @@ export async function loadLogs({ athleteId, since, only, all = false }: { athlet
       day: dayOf(x.created_at),
       at: x.created_at,
       title: 'Mechanics Check',
-      line: [g.length > 1 ? `${g.length} pitches` : null, velo ? `${round1(velo)} mph` : null, needsRefilm(res) ? 'Re-Film' : f.fix ? `${f.fix.title} −${mphShort(f.mph)}` : 'On Track'].filter(Boolean).join(' · '),
+      line: [g.length > 1 ? `${g.length} pitches` : null, velo ? `${round1(velo)} mph` : null, verdict(res)].filter(Boolean).join(' · '),
       opens: { kind: 'mech', id: x.id },
       tool: 'mech',
     })
