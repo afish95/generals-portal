@@ -166,11 +166,11 @@ const D = (id: number, name: string, dose: string, one = false) => ({ id, name, 
 const HIP_IR = [D(245, 'Hip IR Pails and Rails', '2 × 30 s', true), D(288, 'Banded Hip IR Distraction', '2 × 8', true), D(296, 'Hip 90/90 Holds', '2 × 30 s each')]
 export const DRILLS: Record<LimitKey, { id: number; name: string; dose: string; one: boolean }[]> = {
   ankle: [D(456, 'Rocking Ankle Mobs', '2 × 10', true), D(461, 'Seated Ankle CARs', '2 × 5', true)],
-  hip_flex: [D(414, 'Hip Adductor Rock Back Stretch', '2 × 8 each'), D(457, 'Supine Hip Flexion w/ Knee Hinge & Leg Whips', '2 × 8 each'), D(286, 'Hip Adductor Rock Back with Rotation', '2 × 6 each')],
+  hip_flex: [D(414, 'Hip Adductor Rock Back Stretch', '2 × 8 each'), D(286, 'Hip Adductor Rock Back with Rotation', '2 × 6 each'), D(323, 'Walking Spider-Man with Rotation', '2 × 5 each')],
   hip_ir: HIP_IR,
   hip_er: [D(246, 'Hip ER Pails and Rails', '2 × 30 s', true), D(321, 'Hip 90/90 to Single Leg Flow', '2 × 5 each'), D(296, 'Hip 90/90 Holds', '2 × 30 s each')],
   hip_sides: HIP_IR,
-  stride: [D(414, 'Hip Adductor Rock Back Stretch', '2 × 8 each'), D(462, 'Frog Stretch w/ Liftoff', '2 × 6'), D(286, 'Hip Adductor Rock Back with Rotation', '2 × 6 each')],
+  stride: [D(414, 'Hip Adductor Rock Back Stretch', '2 × 8 each'), D(286, 'Hip Adductor Rock Back with Rotation', '2 × 6 each'), D(300, 'Lateral Lunge with OH Reach', '2 × 6 each')],
   trunk: [D(498, '2026 Lumbar Lock T Spine Rotation', '2 × 8 each'), D(361, 'Kneeling T-Spine Rotation', '2 × 8 each'), D(511, '2026 Sidelying T Spine Open Books', '2 × 8 each')],
   sh_flex: [D(490, '2026 Kneeling Lat Stretch', '2 × 30 s'), D(376, 'Serratus Wall Slides', '2 × 10'), D(297, 'Banded Lat Stretch', '2 × 30 s', true)],
   sh_rot: [D(487, '2026 Infraspinatus/Teres Minor Self Mobilization', '1 × 60 s', true), D(66, '2026 90/90 ER End Range Control', '2 × 8', true), D(65, '2026 T Spine Levered Extension over Foam Roll', '2 × 8')],
