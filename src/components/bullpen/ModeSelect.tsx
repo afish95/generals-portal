@@ -24,7 +24,7 @@ export default function ModeSelect({ game, title, onPick }: { game: GameKey; tit
       <div className="relative overflow-hidden rounded-3xl">
         <ToolArt game={game} className="w-full h-36 sm:h-52 pt-2 pb-9" />
         <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent pt-8 pb-3 px-4">
-          <h2 className="text-2xl sm:text-3xl font-black italic text-white text-center leading-tight">{title}</h2>
+          <h2 className="text-[clamp(18px,5.9vw,24px)] sm:text-3xl font-black italic text-white text-center leading-tight">{title}</h2>
         </div>
       </div>
       <div className="grid grid-cols-2 gap-3">

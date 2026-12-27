@@ -380,7 +380,7 @@ export const GAMES: Record<SoloKey, Game> = {
   },
   keizer: {
     key: 'keizer',
-    title: 'Keizer Pen',
+    title: 'Keizer Pen - Road to State',
     goal: 'Win state in 23 pitches. After that, every pitch you slip.',
     rules: ['Hit the lit-up area to clear a level. Clear all 10.', 'Hit a string (the edge of the zone) and skip ahead.', `${KEIZER_TRIES} tries on a level, then you move on. ${KEIZER_CAP} pitches total.`],
     pick: { label: 'Steps', options: [10], start: 10 },
