@@ -15,3 +15,15 @@ export function getExercises(): Promise<Exercise[]> {
 }
 /** After a drill is created or edited */
 export const clearExerciseCache = () => void (cache = null)
+/** The saved list, or a fresh one if a coach has just added one of these drills. Empty if it can't load. */
+export async function exercisesFor(ids: number[]): Promise<Exercise[]> {
+  try {
+    const list = await getExercises()
+    const have = new Set(list.map((e) => e.id))
+    if (ids.every((id) => have.has(id))) return list
+    clearExerciseCache()
+    return await getExercises()
+  } catch {
+    return []
+  }
+}
