@@ -5,7 +5,7 @@ import { ChevronRight } from 'lucide-react'
 import LoadRetry from '@/components/LoadRetry'
 import { MovementScreen, MovementViewer } from '@/components/parts'
 import { GUEST, GUEST_ID, isGuest, testFirst } from '@/lib/guest'
-import { AREA, SCREEN_COLS, daysSince, draftPlan, readScreen, retestIn, topTwo, type Screen } from '@/lib/movement'
+import { AREA, SCREEN_COLS, daysSince, draftPlan, isStability, readScreen, retestIn, topTwo, type Screen } from '@/lib/movement'
 import { createClient } from '@/lib/supabase'
 import { useCohorts } from '@/components/stats/training/useCohorts'
 
@@ -39,7 +39,12 @@ export default function CoachMovement({ initialPlayer = '' }: { initialPlayer?: 
   const { test, rest } = useMemo(() => testFirst(players), [players])
   const last = useMemo(() => {
     const m = new Map<string, Screen>()
-    rows?.forEach((s) => !m.has(s.athlete_id) && m.set(s.athlete_id, s))
+    rows?.forEach((s) => !isStability(s) && !m.has(s.athlete_id) && m.set(s.athlete_id, s))
+    return m
+  }, [rows])
+  const steady = useMemo(() => {
+    const m = new Map<string, Screen>()
+    rows?.forEach((s) => isStability(s) && !m.has(s.athlete_id) && m.set(s.athlete_id, s))
     return m
   }, [rows])
   const board = useMemo(() => {
@@ -49,8 +54,13 @@ export default function CoachMovement({ initialPlayer = '' }: { initialPlayer?: 
     let approve = 0
     let due = 0
     for (const p of [...rest, ...(test ? [test] : [])]) {
+      const st = steady.get(p.id)
+      const ache = !!st && st.results.hurt.length > 0 && daysSince(st.created_at) < 14
       const s = last.get(p.id)
-      if (!s) continue
+      if (!s) {
+        if (ache) need.push({ id: p.id, name: p.full_name, line: 'Stability', tag: 'Pain', tone: 'bg-red-100 text-red-700', rank: 0 })
+        continue
+      }
       const list = readScreen(s.results, s.throws)
       const top = topTwo(list)
       const real = p !== test
@@ -65,12 +75,13 @@ export default function CoachMovement({ initialPlayer = '' }: { initialPlayer?: 
         new Set(list.filter((l) => l.level === 'limit' || l.level === 'watch').map((l) => AREA[l.key])).forEach((a) => areas.set(a, (areas.get(a) || 0) + 1))
       }
       const row = (tag: string, line: string, tone: string, rank: number) => need.push({ id: p.id, name: p.full_name, line, tag, tone, rank })
-      if (hurt.length && daysSince(s.created_at) < 14) row('Pain', hurt.map((h) => h.name).join(', '), 'bg-red-100 text-red-700', 0)
+      const sore = [...(daysSince(s.created_at) < 14 ? hurt.map((h) => h.name) : []), ...(ache ? ['Stability'] : [])]
+      if (sore.length) row('Pain', sore.join(', '), 'bg-red-100 text-red-700', 0)
       else if (wants) row('Approve', what, 'bg-blue-100 text-[#1746b8]', 1)
       else if (late) row('Retest', `Last screen ${daysSince(s.created_at)} days ago`, 'bg-amber-100 text-amber-800', 2)
     }
     return { need: need.sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name)), areas: [...areas].sort((a, b) => b[1] - a[1]).slice(0, 5), n, approve, due }
-  }, [rest, test, last])
+  }, [rest, test, last, steady])
 
   const player = isGuest(pid) ? GUEST : players.find((p) => p.id === pid)
   const card = 'bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs'
@@ -95,7 +106,7 @@ export default function CoachMovement({ initialPlayer = '' }: { initialPlayer?: 
           <button type="button" disabled={!player} onClick={() => setOpen('new')} className="flex-1 h-11 rounded-2xl bg-[#1746b8] text-white text-sm font-black cursor-pointer disabled:opacity-40">
             Screen Him
           </button>
-          <button type="button" disabled={!player || !last.has(pid)} onClick={() => setOpen('view')} className="flex-1 h-11 rounded-2xl bg-white border border-slate-300 text-slate-700 text-sm font-extrabold cursor-pointer disabled:opacity-40">
+          <button type="button" disabled={!player || !(last.has(pid) || steady.has(pid))} onClick={() => setOpen('view')} className="flex-1 h-11 rounded-2xl bg-white border border-slate-300 text-slate-700 text-sm font-extrabold cursor-pointer disabled:opacity-40">
             Report
           </button>
         </div>

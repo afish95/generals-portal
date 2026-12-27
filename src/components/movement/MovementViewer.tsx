@@ -4,11 +4,12 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import LoadRetry from '@/components/LoadRetry'
 import { CloseX } from '@/components/ui'
-import { SCREEN_COLS, type Screen } from '@/lib/movement'
+import { SCREEN_COLS, isStability, type Screen } from '@/lib/movement'
 import { createClient } from '@/lib/supabase'
 import { usePageLock } from '@/lib/usePageLock'
 import MovementReport from './MovementReport'
 import PlanBox from './PlanBox'
+import ScapCheck from './ScapCheck'
 
 const day = (s: string) => new Date(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 
@@ -37,7 +38,8 @@ export default function MovementViewer({ athleteId, athleteName, coach = false, 
       off = true
     }
   }, [athleteId, key])
-  const cur = list?.find((s) => s.id === id) ?? list?.[0]
+  const cur = list?.find((s) => s.id === id) ?? list?.find((s) => !isStability(s)) ?? list?.[0]
+  const latest = list?.find((s) => !isStability(s))
   return createPortal(
     <div ref={page} role="dialog" aria-modal="true" aria-label="Movement Screen report" className="gen-page fixed inset-0 z-[70] overflow-y-auto overscroll-contain bg-slate-100 text-slate-900">
       <div className="sticky top-0 z-30 bg-[#1746b8] text-white px-4 pb-3" style={{ paddingTop: 'max(12px, env(safe-area-inset-top))' }}>
@@ -53,6 +55,7 @@ export default function MovementViewer({ athleteId, athleteName, coach = false, 
             {list.map((s) => (
               <button key={s.id} type="button" aria-pressed={s.id === cur?.id} onClick={() => setId(s.id)} className={`shrink-0 px-3 h-8 rounded-full text-xs font-black cursor-pointer ${s.id === cur?.id ? 'bg-white text-[#1746b8]' : 'bg-white/15'}`}>
                 {day(s.created_at)}
+                {isStability(s) ? ' · Stability' : ''}
               </button>
             ))}
           </div>
@@ -68,7 +71,8 @@ export default function MovementViewer({ athleteId, athleteName, coach = false, 
         <div className="m-4 rounded-2xl bg-white p-5 text-sm font-bold text-slate-600">No Movement Screens yet.</div>
       ) : (
         <MovementReport screen={cur} history={list}>
-          {coach && cur.id === list[0].id ? (
+          {coach && cur.id === latest?.id ? (
+            <>
             <PlanBox
               key={`${cur.id}${cur.status}${cur.approved_at}`}
               screen={cur}
@@ -77,6 +81,8 @@ export default function MovementViewer({ athleteId, athleteName, coach = false, 
                 onChange?.()
               }}
             />
+            <ScapCheck key={`scap${cur.id}${JSON.stringify(cur.results.scap ?? {})}`} screen={cur} onChange={() => setKey((k) => k + 1)} />
+            </>
           ) : undefined}
         </MovementReport>
       )}

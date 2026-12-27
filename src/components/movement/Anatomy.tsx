@@ -140,3 +140,31 @@ export function Swing({ o, r, from, to }: { o: P; r: number; from: number; to: n
     </g>
   )
 }
+
+export const EDGE = '#7fa0ea'
+export const SLAB = '#24407f'
+/** The ground, drawn as a solid slab so it reads as a surface */
+export const Floor = ({ y, x = 6, w = 288 }: { y: number; x?: number; w?: number }) => (
+  <g>
+    <rect x={x} y={y} width={w} height="17" fill={SLAB} />
+    <path d={Array.from({ length: Math.floor(w / 12) }, (_, i) => `M${x + 6 + i * 12} ${y + 16}l7 -13`).join('')} stroke={EDGE} strokeOpacity=".22" strokeWidth="1.6" />
+    <path d={`M${x} ${y}H${x + w}`} stroke={EDGE} strokeWidth="3" />
+  </g>
+)
+export const Bench = ({ x, w, y, floor }: { x: number; w: number; y: number; floor: number }) => (
+  <g>
+    <path d={`M${x + 12} ${y + 10}V${floor}M${x + w - 12} ${y + 10}V${floor}`} stroke={SLAB} strokeWidth="8" />
+    <rect x={x} y={y} width={w} height="13" rx="4" fill={SLAB} stroke={EDGE} strokeWidth="2" />
+  </g>
+)
+export const Wall = ({ x, y }: { x: number; y: number }) => (
+  <g>
+    <rect x={x} y="4" width="15" height={y - 4} fill={SLAB} />
+    <path d={Array.from({ length: Math.floor((y - 8) / 12) }, (_, i) => `M${x + 1} ${18 + i * 12}l13 -9`).join('')} stroke={EDGE} strokeOpacity=".22" strokeWidth="1.6" />
+    <path d={`M${x} 4V${y}`} stroke={EDGE} strokeWidth="3" />
+  </g>
+)
+/** Where the limb started */
+export const Ghost = ({ a, b, r = 8 }: { a: P; b: P; r?: number }) => <path d={`M${a.join(' ')}L${b.join(' ')}`} stroke={LIT} strokeOpacity=".3" strokeWidth={r * 2} strokeLinecap="round" />
+export const tip = (o: P, len: number, deg: number): P => [o[0] + len * Math.cos((deg * Math.PI) / 180), o[1] + len * Math.sin((deg * Math.PI) / 180)]
+

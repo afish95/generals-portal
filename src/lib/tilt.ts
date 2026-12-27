@@ -20,6 +20,11 @@ export function turn(a: Pose, b: Pose): number {
   const r = (i: number, j: number) => b[i * 3] * a[j * 3] + b[i * 3 + 1] * a[j * 3 + 1] + b[i * 3 + 2] * a[j * 3 + 2]
   return Math.abs(Math.atan2(r(1, 0) - r(0, 1), r(0, 0) + r(1, 1)) / D)
 }
+/** Roll about the phone's own long side, laid along the spine. A sloped back would make `swing` read low. */
+export function roll(a: Pose, b: Pose): number {
+  const d = Math.abs(Math.atan2(b[6], b[8]) - Math.atan2(a[6], a[8])) / D
+  return d > 180 ? 360 - d : d
+}
 
 type Asks = { requestPermission?: () => Promise<'granted' | 'denied'> }
 /** iPhones ask first, and only from a tap */

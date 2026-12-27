@@ -2,7 +2,8 @@
 
 import GuestNote from '@/components/GuestNote'
 import { BodyMap } from './Figures'
-import { GOAL, goalLine, means, readScreen, retestLine, show, topTwo, type Limit, type Measure, type Screen, type Slot } from '@/lib/movement'
+import StabilityReport from './StabilityReport'
+import { GOAL, isStability, tExt, goalLine, means, readScreen, retestLine, show, topTwo, type Limit, type Measure, type Screen, type Slot } from '@/lib/movement'
 
 const INK = { good: 'text-emerald-600', watch: 'text-amber-600', limit: 'text-red-600', hurt: 'text-red-600' }
 const label = 'text-[11px] font-extrabold uppercase tracking-wider text-slate-500'
@@ -62,13 +63,20 @@ function Trend({ screens, slot, name }: { screens: Screen[]; slot: Slot; name: s
   )
 }
 
-export default function MovementReport({ screen, history = [], guest = false, children }: { screen: Screen; history?: Screen[]; guest?: boolean; /** the coach's plan box sits right under the limitations */ children?: React.ReactNode }) {
+type ReportProps = { screen: Screen; history?: Screen[]; guest?: boolean; /** the coach's plan box sits right under the limitations */ children?: React.ReactNode }
+export default function MovementReport(p: ReportProps) {
+  return isStability(p.screen) ? <StabilityReport {...p} history={(p.history ?? []).filter(isStability)} /> : <Mobility {...p} history={(p.history ?? []).filter((s) => !isStability(s))} />
+}
+function Mobility({ screen, history = [], guest = false, children }: ReportProps) {
   const list = readScreen(screen.results, screen.throws)
   const [a, b] = topTwo(list)
   const hurt = list.filter((l) => l.level === 'hurt')
   const off = list.filter((l) => l.level === 'limit' || l.level === 'watch')
   const good = list.filter((l) => l.level === 'good')
   const m = a && means(a, screen.throws)
+  const ext = tExt(screen.results)
+  const extWas = history.filter((s) => Date.parse(s.created_at) < Date.parse(screen.created_at)).map((s) => tExt(s.results)).find((x) => x != null)
+  const lean = hurt.some((h) => h.key === 'back' || h.key === 'tx')
   const slot = a && (a.key in GOAL ? (`${a.key}_${a.side}` as Slot) : null)
   return (
     <div className="max-w-xl mx-auto p-4 pb-[calc(env(safe-area-inset-bottom)+24px)] space-y-3 text-slate-900">
@@ -97,7 +105,7 @@ export default function MovementReport({ screen, history = [], guest = false, ch
       {hurt.length > 0 && (
         <section role="alert" className="rounded-3xl bg-red-50 border border-red-200 p-4 text-red-800">
           <div className="text-base font-black">Pain: {hurt.map((h) => h.name).join(', ')}</div>
-          <div className="text-sm font-bold mt-0.5">Tell Coach or the athletic trainer before you throw or lift.</div>
+          <div className="text-sm font-bold mt-0.5">{lean ? 'Your back hurt leaning back. Tell Coach today, and see a doctor or athletic trainer before you throw or lift.' : 'Tell Coach or the athletic trainer before you throw or lift.'}</div>
         </section>
       )}
       {m && (
@@ -125,6 +133,15 @@ export default function MovementReport({ screen, history = [], guest = false, ch
               ))}
             </div>
           )}
+        </section>
+      )}
+      {ext != null && (
+        <section className={card}>
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-sm font-extrabold">T-Spine Extension</span>
+            <span className="text-xl font-black tabular-nums">{Math.round(ext)}°</span>
+          </div>
+          <div className="text-xs font-bold text-slate-500 mt-0.5">Tracked, not graded{extWas != null ? ` · last time ${Math.round(extWas)}°` : ''}</div>
         </section>
       )}
       {slot && <Trend screens={history} slot={slot} name={a.name} />}

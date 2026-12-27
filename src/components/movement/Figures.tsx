@@ -1,39 +1,13 @@
 import type { Limit, Measure, Side } from '@/lib/movement'
-import { BODY, FAR, FaceHead, Flesh, Foot, FootBones, Forearm, Hand, HandBones, Head, Joint, LIT, LongBone, PairBone, Phone, PhoneEdge, Shin, Swing, Thigh, UpperArm, YELLOW, type P } from './Anatomy'
+import { BODY, Bench, EDGE, FAR, FaceHead, Floor, Ghost, SLAB, Wall, tip, Flesh, Foot, FootBones, Forearm, Hand, HandBones, Head, Joint, LIT, LongBone, PairBone, Phone, PhoneEdge, Shin, Swing, Thigh, UpperArm, YELLOW, type P } from './Anatomy'
+import { BridgeArt, LeanArt, LockedSet, LockedTurn, TouchArt } from './SpineArt'
 
-const EDGE = '#7fa0ea'
-const SLAB = '#24407f'
-/** The ground, drawn as a solid slab so it reads as a surface */
-const Floor = ({ y, x = 6, w = 288 }: { y: number; x?: number; w?: number }) => (
-  <g>
-    <rect x={x} y={y} width={w} height="17" fill={SLAB} />
-    <path d={Array.from({ length: Math.floor(w / 12) }, (_, i) => `M${x + 6 + i * 12} ${y + 16}l7 -13`).join('')} stroke={EDGE} strokeOpacity=".22" strokeWidth="1.6" />
-    <path d={`M${x} ${y}H${x + w}`} stroke={EDGE} strokeWidth="3" />
-  </g>
-)
-const Bench = ({ x, w, y, floor }: { x: number; w: number; y: number; floor: number }) => (
-  <g>
-    <path d={`M${x + 12} ${y + 10}V${floor}M${x + w - 12} ${y + 10}V${floor}`} stroke={SLAB} strokeWidth="8" />
-    <rect x={x} y={y} width={w} height="13" rx="4" fill={SLAB} stroke={EDGE} strokeWidth="2" />
-  </g>
-)
-const Wall = ({ x, y }: { x: number; y: number }) => (
-  <g>
-    <rect x={x} y="4" width="15" height={y - 4} fill={SLAB} />
-    <path d={Array.from({ length: Math.floor((y - 8) / 12) }, (_, i) => `M${x + 1} ${18 + i * 12}l13 -9`).join('')} stroke={EDGE} strokeOpacity=".22" strokeWidth="1.6" />
-    <path d={`M${x} 4V${y}`} stroke={EDGE} strokeWidth="3" />
-  </g>
-)
 /** Small print in a picture. Sits outside any flip, so it never reads backward. */
 const Word = ({ x, y, t, c = '#c9d8ff', s = 9.5 }: { x: number; y: number; t: string; c?: string; s?: number }) => (
   <text x={x} y={y} textAnchor="middle" fontSize={s} fontWeight="900" letterSpacing=".4" fill={c} stroke="#0b1c4d" strokeWidth="2.6" paintOrder="stroke">
     {t}
   </text>
 )
-/** Where the limb started */
-const Ghost = ({ a, b, r = 8 }: { a: P; b: P; r?: number }) => <path d={`M${a.join(' ')}L${b.join(' ')}`} stroke={LIT} strokeOpacity=".3" strokeWidth={r * 2} strokeLinecap="round" />
-const tip = (o: P, len: number, deg: number): P => [o[0] + len * Math.cos((deg * Math.PI) / 180), o[1] + len * Math.sin((deg * Math.PI) / 180)]
-
 /** Seated, facing you. `deg` swings his left shin: out is internal rotation, in is external. */
 function Seated({ deg }: { deg: number }) {
   const knee: P = [176, 116]
@@ -385,6 +359,22 @@ function picture(m: Measure, side: Side, set: boolean): Pic {
       return set
         ? { box: '20 0 260 202', art: <SeatedSide feet />, tags: [floor(222, 197), ['BENCH', 84, 136], phone('SCREEN OUT', 206, 46, 178, 44, 137, 52), ['BALL', 232, 104, [218, 104, 200, 112]]] }
         : { box: '30 10 240 168', art: <TrunkArt />, flip: !R, tags: [['FROM ABOVE', 66, 24], phone('SCREEN OUT', 66, 150, 82, 131, 112, 112), ['BALL', 232, 160, [218, 157, 166, 148]]] }
+    case 'tspine':
+      return set
+        ? { box: '40 44 262 140', art: <LockedSet />, tags: [floor(150, 179), phone('SCREEN UP', 180, 68, 164, 74, 147, 87), ['HIPS ON HEELS', 246, 98]] }
+        : { box: '30 12 240 186', art: <LockedTurn />, flip: R, tags: [['HEAD-ON VIEW', 74, 24], floor(228, 194), phone('ON UPPER BACK', 74, 66, 92, 72, 124, 100), ['ELBOW TO SKY', 226, 40], ['FOREARM DOWN', 76, 146]] }
+    case 'back2':
+    case 'back':
+      return { box: '40 -8 220 226', art: <LeanArt lean={set ? 0 : 24} leg={m === 'back'} />, flip: m === 'back' && !R, tags: [floor(100, 213), ...(m === 'back' ? ([['WALL', 243, 60]] as Tag[]) : [])] }
+    case 'tx_hi':
+    case 'tx_lo': {
+      const top = m === 'tx_hi'
+      return { box: '40 -8 220 226', art: <LeanArt lean={set ? 0 : 24} spot={top ? 'top' : 'low'} />, tags: [floor(100, 213), set ? phone(top ? 'BASE OF NECK' : 'LOWEST RIBS', 82, top ? 20 : 98, 100, top ? 26 : 90, 128, top ? 36 : 80) : phone(top ? 'BASE OF NECK' : 'LOWEST RIBS', top ? 74 : 82, top ? 98 : 128, 84, top ? 84 : 114, top ? 98 : 118, top ? 60 : 92)] }
+    }
+    case 'ckc':
+      return { box: '14 52 272 154', art: <TouchArt reach={!set} />, tags: set ? [['36 INCHES', 150, 200], ['TAPE', 78, 178], ['TAPE', 222, 178]] : [['TOUCH THE OTHER TAPE', 150, 198]] }
+    case 'bridge':
+      return { box: '4 60 292 124', art: <BridgeArt up={!set} />, flip: !R, tags: [floor(150, 179), ...(set ? [] : ([['ONE STRAIGHT LINE', 206, 88]] as Tag[]))] }
     case 'sh_flex':
       return set
         ? { box: '4 70 292 114', art: <ArmDown />, tags: [floor(150, 179), phone('SCREEN UP', 116, 104, 132, 107, 146, 124)] }
@@ -426,7 +416,7 @@ export function BodyMap({ list }: { list: Limit[] }) {
   const dots: [number, number, string][] = [
     [62, 72, at(['sh_flex', 'sh_rot'], 'R')],
     [138, 72, at(['sh_flex', 'sh_rot'], 'L')],
-    [100, 106, at(['trunk'])],
+    [100, 106, at(['trunk', 'tspine', 'back', 'tx'])],
     [80, 148, at(['hip_flex', 'hip_ir', 'hip_er', 'hip_sides', 'stride'], 'R')],
     [120, 148, at(['hip_flex', 'hip_ir', 'hip_er', 'hip_sides', 'stride'], 'L')],
     [68, 276, at(['ankle'], 'R')],

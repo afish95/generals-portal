@@ -1,26 +1,37 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Minus, Play, Plus, Ruler, Smartphone } from 'lucide-react'
+import { Minus, Plus } from 'lucide-react'
 import { CloseX } from '@/components/ui'
 import { isGuest } from '@/lib/guest'
 import { createClient } from '@/lib/supabase'
 import { usePageLock } from '@/lib/usePageLock'
-import { TESTS, pastBall, show, unit, zoneOf, zones, type Results, type Screen, type Shot, type Side, type Slot, type Test } from '@/lib/movement'
-import { HOLD_MS, askMotion, held, pose, swing, turn, type Pose } from '@/lib/tilt'
+import { PARTS, leanHurt, LEANS, pastBall, show, unit, zoneOf, zones, type Part, type Results, type Screen, type Shot, type Side, type Slot, type Test } from '@/lib/movement'
+import { HOLD_MS, askMotion, held, pose, roll, swing, turn, type Pose } from '@/lib/tilt'
 import { TestArt } from './Figures'
+import { HoldTimer, PainCheck, Touches } from './Checks'
 import MovementReport from './MovementReport'
+import ScapCheck from './ScapCheck'
+import StabilityReport from './StabilityReport'
+import { How, SetUp, Tabs, Where, btn, useAwake, useBeep } from './Steps'
 
-const SHOTS: { test: Test; n: number; shot: Shot; slot: Slot }[] = TESTS.flatMap((test, n) => test.shots.map((shot) => ({ test, n, shot, slot: `${shot.m}_${shot.side}` as Slot })))
-const btn = 'w-full min-h-[52px] rounded-2xl text-base font-black cursor-pointer'
+type Step = { test: Test; n: number; shot: Shot; slot: Slot }
+const shotsOf = (part: Part): Step[] => PARTS[part].flatMap((test, n) => test.shots.map((shot) => ({ test, n, shot, slot: `${shot.m}_${shot.side}` as Slot })))
+const GEAR: Record<Part, string> = {
+  mobility: 'You need a helper, phone, tape measure, bench, wall, 2 baseballs, a soccer ball and a towel.',
+  stability: 'You need a helper, phone, tape measure and athletic tape.',
+}
 const START: Partial<Record<Shot['m'], number>> = { ankle: 4, stride: 0 }
-type Saved = { at: number; i: number; throws: Side; r: Results }
+type Saved = { at: number; part?: Part; i: number; throws: Side; r: Results }
 
-/** The Movement Screen: seven tests, the phone or a tape gives every number */
+/** The Movement Screen in two parts, mobility and stability. The phone or a tape gives every number. */
 export default function MovementScreen({ athleteId, athleteName, onClose, onSaved }: { athleteId: string; athleteName: string; onClose: () => void; onSaved?: () => void }) {
   const guest = isGuest(athleteId)
   const key = `generals.movement.${athleteId}`
+  const [part, setPart] = useState<Part>('mobility')
+  const SHOTS = useMemo(() => shotsOf(part), [part])
+  const TESTS = PARTS[part]
   const [i, setI] = useState(-1)
   const [throws, setThrows] = useState<Side | null>(null)
   const [r, setR] = useState<Results>({ v: {}, hurt: [] })
@@ -34,7 +45,7 @@ export default function MovementScreen({ athleteId, athleteName, onClose, onSave
     if (guest) return
     try {
       const s = JSON.parse(localStorage.getItem(key) || 'null') as Saved | null
-      if (s && Date.now() - s.at < 3600_000 && s.i > 0) setBack(s)
+      if (s && Date.now() - s.at < 3600_000 && s.i > 0) (setBack(s), setPart(s.part ?? 'mobility'))
       const t = localStorage.getItem(`${key}.throws`)
       if (t === 'R' || t === 'L') setThrows(t)
     } catch {}
@@ -55,28 +66,36 @@ export default function MovementScreen({ athleteId, athleteName, onClose, onSave
     [athleteId, guest, key, onSaved],
   )
 
+  /** Once leaning back hurts, the other lean-back shots are skipped, going forward or back */
+  const skipped = (at: number, res: Results) => leanHurt(res) && LEANS.includes(SHOTS[at].shot.m) && !res.hurt.includes(SHOTS[at].slot)
   const next = (res: Results) => {
+    let to = i + 1
+    while (to < SHOTS.length && skipped(to, res)) to++
+    SHOTS.forEach((x, at) => skipped(at, res) && delete res.v[x.slot])
     setR(res)
-    const to = i + 1
     if (to < SHOTS.length) {
       setI(to)
       if (!guest)
         try {
-          localStorage.setItem(key, JSON.stringify({ at: Date.now(), i: to, throws, r: res }))
+          localStorage.setItem(key, JSON.stringify({ at: Date.now(), part, i: to, throws, r: res }))
         } catch {}
       page.current?.scrollTo({ top: 0 })
       return
     }
-    const s: Screen = { id: 0, athlete_id: athleteId, created_at: new Date().toISOString(), created_by: null, throws: throws || 'R', results: res, status: 'draft', plan: [], approved_at: null }
+    const s: Screen = { id: 0, athlete_id: athleteId, created_at: new Date().toISOString(), created_by: null, throws: throws || 'R', results: part === 'stability' ? { ...res, part } : res, status: 'draft', plan: [], approved_at: null }
     setDone(s)
     setI(SHOTS.length)
     send(s)
     page.current?.scrollTo({ top: 0 })
   }
   const cur = SHOTS[i]
-  /** Past everything left in this test */
+  const goBack = () => {
+    let to = i - 1
+    while (to > 0 && skipped(to, r)) to--
+    setI(Math.max(0, to))
+  }
   const hurts = () => {
-    const res = { v: { ...r.v }, hurt: [...r.hurt, cur.slot] }
+    const res = { v: { ...r.v }, hurt: [...new Set([...r.hurt, cur.slot])] }
     delete res.v[cur.slot]
     next(res)
   }
@@ -104,13 +123,27 @@ export default function MovementScreen({ athleteId, athleteName, onClose, onSave
               )}
             </div>
           )}
-          <MovementReport screen={done} guest={guest} />
+          {part === 'stability' ? (
+            <StabilityReport screen={done} guest={guest} />
+          ) : (
+            <MovementReport screen={done} guest={guest}>
+              {guest ? <ScapCheck screen={null} /> : undefined}
+            </MovementReport>
+          )}
         </>
       ) : !cur ? (
         <div className="max-w-xl mx-auto p-4 pb-[calc(env(safe-area-inset-bottom)+24px)] space-y-3">
+          <div role="tablist" aria-label="Parts" className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-white border border-slate-200">
+            {(['mobility', 'stability'] as Part[]).map((p) => (
+              <button key={p} type="button" role="tab" aria-selected={part === p} onClick={() => setPart(p)} className={`min-h-12 rounded-xl leading-tight cursor-pointer ${part === p ? 'bg-[#1746b8] text-white' : 'text-slate-600'}`}>
+                <span className="block text-sm font-black">{p === 'mobility' ? 'Mobility' : 'Stability'}</span>
+                <span className={`block text-[11px] font-extrabold ${part === p ? 'text-blue-100' : 'text-slate-500'}`}>{PARTS[p].length} tests</span>
+              </button>
+            ))}
+          </div>
           <section className="rounded-3xl bg-gradient-to-br from-[#1746b8] to-[#0b1c4d] text-white p-4">
-            <h2 className="text-xl font-black leading-tight">What&apos;s Limiting Your Movement?</h2>
-            <p className="text-[13px] font-bold text-blue-100 mt-1">You need a helper, phone, tape measure, bench, wall, 2 baseballs, a soccer ball and a towel.</p>
+            <h2 className="text-xl font-black leading-tight">{part === 'mobility' ? 'What’s Limiting Your Movement?' : 'How Well Do You Hold It Steady?'}</h2>
+            <p className="text-[13px] font-bold text-blue-100 mt-1">{GEAR[part]}</p>
           </section>
           <ol className="bg-white rounded-3xl border border-slate-200/90 px-4 py-1.5 shadow-xs divide-y divide-slate-100">
             {TESTS.map((t, n) => (
@@ -143,15 +176,15 @@ export default function MovementScreen({ athleteId, athleteName, onClose, onSave
               </button>
             ))}
           </div>
-          {back && (
+          {back && (back.part ?? 'mobility') === part && (
             <button type="button" onClick={() => (setR(back.r), setThrows(back.throws), setI(back.i), setBack(null))} className={`${btn} bg-[#ffd447] text-[#0b1c4d]`}>
               Resume at Test {SHOTS[back.i].n + 1}
             </button>
           )}
-          <button type="button" disabled={!throws} onClick={() => setI(0)} className={`${btn} bg-[#1746b8] text-white disabled:opacity-40`}>
-            {back ? 'Start Over' : 'Start'}
+          <button type="button" disabled={!throws} onClick={() => (setR({ v: {}, hurt: [] }), setI(0))} className={`${btn} bg-[#1746b8] text-white disabled:opacity-40`}>
+            {back && (back.part ?? 'mobility') === part ? 'Start Over' : 'Start'}
           </button>
-          <p className="text-center text-xs font-bold text-slate-500">Screen before you warm up, with the same helper each time.</p>
+          <p className="text-center text-xs font-bold text-slate-500">{part === 'mobility' ? 'Screen before you warm up, with the same helper each time.' : 'Warm up first. It doesn’t have to be the same day as Mobility.'}</p>
         </div>
       ) : (
         <div className="max-w-xl mx-auto p-4 pb-[calc(env(safe-area-inset-bottom)+24px)] space-y-3">
@@ -160,14 +193,28 @@ export default function MovementScreen({ athleteId, athleteName, onClose, onSave
               <i key={t.key} className={`flex-1 h-1.5 rounded-full ${n < cur.n ? 'bg-emerald-500' : n === cur.n ? 'bg-[#1746b8]' : 'bg-slate-300'}`} />
             ))}
           </div>
-          <Reading key={cur.slot} shot={cur.shot} tool={cur.test.tool} fresh={i === 0 || SHOTS[i - 1].n !== cur.n} onSave={(v) => next({ v: { ...r.v, [cur.slot]: v }, hurt: r.hurt.filter((h) => h !== cur.slot) })} />
-          <div className="grid grid-cols-2 gap-2.5">
-            <button type="button" disabled={i === 0} onClick={() => setI(i - 1)} className="min-h-12 rounded-2xl bg-white border border-slate-200 text-slate-700 text-sm font-extrabold cursor-pointer disabled:opacity-40">
+          {(() => {
+            const p = { shot: cur.shot, fresh: i === 0 || SHOTS[i - 1].n !== cur.n || cur.shot.m === 'back', onSave: (v: number) => next({ v: { ...r.v, [cur.slot]: v }, hurt: r.hurt.filter((h) => h !== cur.slot) }) }
+            switch (cur.test.tool) {
+              case 'pain':
+                return <PainCheck key={cur.slot} {...p} onPain={hurts} />
+              case 'touches':
+                return <Touches key={cur.slot} {...p} />
+              case 'timer':
+                return <HoldTimer key={cur.slot} {...p} />
+              default:
+                return <Reading key={cur.slot} {...p} tool={cur.test.tool} />
+            }
+          })()}
+          <div className={`grid gap-2.5 ${cur.test.tool === 'pain' ? '' : 'grid-cols-2'}`}>
+            <button type="button" disabled={i === 0} onClick={goBack} className="min-h-12 rounded-2xl bg-white border border-slate-200 text-slate-700 text-sm font-extrabold cursor-pointer disabled:opacity-40">
               Go Back
             </button>
+            {cur.test.tool !== 'pain' && (
             <button type="button" onClick={hurts} className="min-h-12 rounded-2xl bg-white border border-red-200 text-red-600 text-sm font-extrabold cursor-pointer">
               It Hurts · Skip
             </button>
+            )}
           </div>
         </div>
       )}
@@ -178,6 +225,7 @@ export default function MovementScreen({ athleteId, athleteName, onClose, onSave
 
 /** Good, close, limited: the range he's in lights up once there's a number */
 function Zones({ m, v }: { m: Shot['m']; v: number | null }) {
+  if (m.startsWith('tx_')) return <div className="text-[13px] font-extrabold text-blue-100 mt-2">Tracked over time, not graded</div>
   const at = v == null ? null : zoneOf(m, v)
   const z = zones(m)
   const arm = m.startsWith('sh_')
@@ -196,8 +244,6 @@ function Zones({ m, v }: { m: Shot['m']; v: number | null }) {
   )
 }
 
-const toTop = (el: HTMLElement) => el.closest('[role=dialog]')?.scrollTo({ top: 0 })
-
 type Stage = 'ready' | 'count' | 'move' | 'got'
 /** One reading: tap, get set, move, hold still. The phone locks the number by itself, so nobody has to reach for it. */
 function Reading({ shot, tool, fresh, onSave }: { shot: Shot; tool: Test['tool']; /** first look at this test: open on how to set up */ fresh: boolean; onSave: (v: number) => void }) {
@@ -211,28 +257,13 @@ function Reading({ shot, tool, fresh, onSave }: { shot: Shot; tool: Test['tool']
   const [note, setNote] = useState('')
   const now = useRef<Pose | null>(null)
   const live = useRef(0)
-  const audio = useRef<AudioContext | null>(null)
-  useEffect(() => () => void audio.current?.close().catch(() => {}), [])
+  const { wake, beep } = useBeep()
 
-  const beep = (hz: number, ms = 140) => {
-    const a = audio.current
-    if (!a) return
-    const o = a.createOscillator()
-    const g = a.createGain()
-    o.frequency.value = hz
-    g.gain.value = 0.15
-    o.connect(g).connect(a.destination)
-    o.start()
-    o.stop(a.currentTime + ms / 1000)
-  }
   const start = async () => {
     setNote('')
     // the tap has to ask first: iPhones only listen inside it
     const ok = await askMotion()
-    try {
-      audio.current ??= new AudioContext()
-      audio.current.resume().catch(() => {})
-    } catch {}
+    wake()
     if (!ok) {
       setTyped(true)
       setNote('No motion sensor here. Type the number instead.')
@@ -245,6 +276,9 @@ function Reading({ shot, tool, fresh, onSave }: { shot: Shot; tool: Test['tool']
   }
 
   const listening = stage === 'count' || stage === 'move'
+  useAwake(listening)
+  /** the lower back moves very little, so a small number still counts */
+  const small = shot.m.startsWith('tx_')
   useEffect(() => {
     if (!listening) return
     const on = (e: DeviceOrientationEvent) => {
@@ -272,7 +306,7 @@ function Reading({ shot, tool, fresh, onSave }: { shot: Shot; tool: Test['tool']
       setStage('move')
     }, 1000)
     return () => clearTimeout(t)
-  }, [stage, left])
+  }, [stage, left, beep])
 
   useEffect(() => {
     if (stage !== 'move' || !now.current) return
@@ -280,12 +314,12 @@ function Reading({ shot, tool, fresh, onSave }: { shot: Shot; tool: Test['tool']
     let recent: { t: number; v: number }[] = []
     const id = setInterval(() => {
       if (!now.current) return
-      const a = (tool === 'turn' ? turn : swing)(zero, now.current)
+      const a = (tool === 'turn' ? turn : tool === 'roll' ? roll : swing)(zero, now.current)
       const t = Date.now()
       live.current = a
       setV(a)
       recent = [...recent.filter((x) => t - x.t < HOLD_MS), { t, v: a }]
-      const h = a > 8 ? held(recent) : null
+      const h = a > (small ? 3 : 8) ? held(recent) : null
       if (h == null) return
       live.current = h
       setV(h)
@@ -294,50 +328,17 @@ function Reading({ shot, tool, fresh, onSave }: { shot: Shot; tool: Test['tool']
       setStage('got')
     }, 60)
     return () => clearInterval(id)
-  }, [stage, tool])
+  }, [stage, tool, small, beep])
 
   const num = Math.round(v / step) * step
   const nudge = (d: number) => setV(Math.max(shot.m === 'stride' ? -30 : 0, Math.min(tape ? 30 : 200, num + d)))
-  const tabs = (
-    <div role="tablist" aria-label="Steps" className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-white border border-slate-200">
-      {([['1 · Set Up', true], ['2 · Move', false]] as const).map(([t, on]) => (
-        <button key={t} type="button" role="tab" aria-selected={setup === on} disabled={listening} onClick={(e) => (setSetup(on), toTop(e.currentTarget))} className={`min-h-10 rounded-xl text-sm font-black cursor-pointer ${setup === on ? 'bg-[#1746b8] text-white' : 'text-slate-600'}`}>
-          {t}
-        </button>
-      ))}
-    </div>
-  )
-  const where = (
-    <section className="rounded-3xl bg-[#fff6d6] border-2 border-[#ffd447] px-4 py-3 flex items-center gap-3">
-      <span className="w-10 h-10 shrink-0 rounded-2xl bg-[#ffd447] text-[#0b1c4d] flex items-center justify-center">{tape ? <Ruler className="w-5 h-5" /> : <Smartphone className="w-5 h-5" />}</span>
-      <span className="min-w-0">
-        <span className="block text-[11px] font-extrabold uppercase tracking-wider text-[#7a5b00]">{tape ? 'Measure' : 'Phone Goes Here'}</span>
-        <span className="block text-[15px] font-black leading-snug">{shot.spot}</span>
-        {shot.face && <span className="block text-[13px] font-extrabold text-[#1746b8] leading-snug mt-0.5">{shot.face}</span>}
-        {shot.hold && <span className="block text-xs font-bold text-slate-600">{shot.hold}</span>}
-      </span>
-    </section>
-  )
+  const tabs = <Tabs setup={setup} onPick={setSetup} off={listening} />
+  const where = <Where shot={shot} tape={tape} />
   if (setup)
     return (
       <>
         {tabs}
-        <section className="rounded-3xl bg-[#0b1c4d] text-white text-center px-4 pt-3.5 pb-3">
-          <h2 className="text-[13px] font-extrabold uppercase tracking-wide text-[#ffd447]">{shot.label}</h2>
-          <TestArt m={shot.m} side={shot.side} set />
-        </section>
-        <dl className="bg-white rounded-3xl border border-slate-200/90 px-4 divide-y divide-slate-100">
-          {shot.set.map(([k, t]) => (
-            <div key={k} className="flex gap-3 py-2.5">
-              <dt className="w-[76px] shrink-0 text-[13px] font-extrabold text-[#1746b8] leading-snug pt-px">{k}</dt>
-              <dd className="flex-1 text-[15px] font-extrabold leading-snug">{t}</dd>
-            </div>
-          ))}
-        </dl>
-        {!tape && where}
-        <button type="button" onClick={(e) => (setSetup(false), toTop(e.currentTarget))} className={`${btn} bg-[#1746b8] text-white flex items-center justify-center gap-2`}>
-          <Play className="w-4 h-4" /> I&apos;m Set
-        </button>
+        <SetUp shot={shot} where={tape ? undefined : where} onReady={() => setSetup(false)} />
       </>
     )
   return (
@@ -361,22 +362,14 @@ function Reading({ shot, tool, fresh, onSave }: { shot: Shot; tool: Test['tool']
         )}
         {shot.m === 'stride' && <div className={`text-lg font-black ${num < 0 ? 'text-[#ffd447]' : 'text-emerald-300'}`}>{pastBall(num)}</div>}
         {typed && !tape && (
-          <input type="range" min={0} max={200} value={num} onChange={(e) => setV(Number(e.target.value))} aria-label="Degrees" className="w-full mt-3 accent-[#ffd447]" />
+          <input type="range" min={0} max={small ? 90 : 200} value={num} onChange={(e) => setV(Number(e.target.value))} aria-label="Degrees" className="w-full mt-3 accent-[#ffd447]" />
         )}
         {listening ? <div className="min-h-[52px] flex items-center justify-center text-base font-extrabold text-blue-100 mt-1.5">{stage === 'count' ? 'Hold still at the start' : 'Move, then hold the end'}</div> : <Zones m={shot.m} v={stage === 'got' || (typed && (tape || num > 0)) ? num : null} />}
       </section>
       {where}
-      <section className="bg-white rounded-3xl border border-slate-200/90 p-4 text-[15px] font-extrabold leading-snug space-y-1.5">
-        {shot.how.map((h, n) => (
-          <p key={h} className="flex gap-2.5">
-            <span className="w-6 h-6 shrink-0 rounded-lg bg-blue-50 text-[#1746b8] text-xs font-black flex items-center justify-center">{n + 1}</span>
-            <span>{h}</span>
-          </p>
-        ))}
-        {note && <p className="text-sm font-bold text-amber-700">{note}</p>}
-      </section>
+      <How shot={shot} note={note} />
       {typed || stage === 'got' ? (
-        <button type="button" disabled={!tape && num === 0} onClick={() => onSave(num)} className={`${btn} bg-[#1746b8] text-white disabled:opacity-40`}>
+        <button type="button" disabled={!tape && num === 0 && shot.m !== 'tx_lo'} onClick={() => onSave(num)} className={`${btn} bg-[#1746b8] text-white disabled:opacity-40`}>
           Save {show(shot.m, num)}
         </button>
       ) : (
