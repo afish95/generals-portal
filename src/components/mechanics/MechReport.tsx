@@ -1,10 +1,12 @@
 'use client'
 
+import { EditCard } from './DrillCardEdit'
 import ProofCard from './ProofCard'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronDown, ChevronRight, Info, Play, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
+import { useDrillCards } from '@/lib/drillCards'
 import { usePageLock } from '@/lib/usePageLock'
 import VideoEmbed, { VideoThumb } from '@/components/library/VideoEmbed'
 import { BUCKET_INFO, BUCKETS, CHECK_INFO, CHECKS, FLAG_INFO, METRIC_INFO, KEY_LEGEND, METRICS, bandsFor, flagsOn, fmt, fmtElite, flagImpact, mph1, mphAdded, mphLost, mphLoss, mphRange, mphShort, slotName, bucketResults, isFastball, type Importance, type MechResult, type MetricDef } from '@/lib/mechanics'
@@ -675,6 +677,7 @@ function DrillPlan({ fixes, lib, onClose }: { fixes: Fix[]; lib: Map<DrillKey, L
   const [cause, setCause] = useState(0)
   /** Hip check before Roll-Ins: null = not answered */
   const [hip, setHip] = useState<'ok' | 'tight' | null>(null)
+  const { card } = useDrillCards()
   const f = fixes[fix]
   const c0 = f.causes?.[cause]
   const all = c0?.steps ?? f.steps
@@ -772,7 +775,7 @@ function DrillPlan({ fixes, lib, onClose }: { fixes: Fix[]; lib: Map<DrillKey, L
             </section>
           )}
           {steps.map((st, i) => {
-            const c = st.card
+            const c = card(st.key)
             const v = lib.get(st.key)?.video_url
             const on = open === i
             return (
@@ -815,6 +818,7 @@ function DrillPlan({ fixes, lib, onClose }: { fixes: Fix[]; lib: Map<DrillKey, L
                         {c.miss}
                       </div>
                       {c.care && <p className="text-sm font-semibold text-amber-900 bg-amber-50 rounded-xl px-3 py-2">{c.care}</p>}
+                      <EditCard k={st.key} />
                     </div>
                   </>
                 )}
