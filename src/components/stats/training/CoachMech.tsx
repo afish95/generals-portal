@@ -1,18 +1,21 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { MechanicsCheck, MechViewer } from '@/components/parts'
+import { DrillCards, MechanicsCheck, MechViewer } from '@/components/parts'
+import { ChevronRight, Pencil } from 'lucide-react'
 import MechBuckets from '@/components/mechanics/MechBuckets'
 import MechEngine from '@/components/mechanics/MechEngine'
 import { GUEST, GUEST_ID, isGuest } from '@/lib/guest'
+import { useProfile } from '@/components/shell/AppShell'
 import { useCohorts } from './useCohorts'
 
 /** Stats → Training → Mechanics Check (coaches): run a check for any player, open their reports, and see everyone's bucket. */
 export default function CoachMech() {
   const { players } = useCohorts()
   const [pid, setPid] = useState('')
-  const [open, setOpen] = useState<'new' | 'view' | null>(null)
+  const [open, setOpen] = useState<'new' | 'view' | 'cards' | null>(null)
   const [key, setKey] = useState(0)
+  const { isCoach, profile, viewAs } = useProfile()
   const sorted = useMemo(
     () => [...players].filter((p) => p.full_name !== 'Test Player').sort((a, b) => Number(!['pitcher', 'two_way'].includes(a.position_group ?? '')) - Number(!['pitcher', 'two_way'].includes(b.position_group ?? '')) || a.full_name.localeCompare(b.full_name)),
     [players],
@@ -60,6 +63,17 @@ export default function CoachMech() {
         />
       )}
       {players.length > 0 && <MechBuckets key={key} names={names} onOpen={(id) => { setPid(id); setOpen('view') }} />}
+      {isCoach && !viewAs.active && profile?.coach_access === 'full' && (
+        <button type="button" onClick={() => setOpen('cards')} className="w-full min-h-14 rounded-3xl bg-white border border-slate-200/90 px-4 py-3 shadow-xs flex items-center gap-3 text-left cursor-pointer">
+          <Pencil className="w-5 h-5 text-[#1746b8] shrink-0" />
+          <span className="flex-1">
+            <span className="block text-sm font-black">Edit Drill Cards</span>
+            <span className="block text-xs font-bold text-slate-500">Cues, steps, sets and reps</span>
+          </span>
+          <ChevronRight className="w-4 h-4 text-slate-300 shrink-0" />
+        </button>
+      )}
+      {open === 'cards' && <DrillCards onClose={() => setOpen(null)} />}
       {open === 'new' && player && <MechanicsCheck athleteId={player.id} athleteName={player.full_name} onClose={() => setOpen(null)} onSaved={() => setKey((k) => k + 1)} />}
       {open === 'view' && player && <MechViewer key={`${pid}-${key}`} athleteId={player.id} athleteName={player.full_name} onClose={() => setOpen(null)} />}
     </div>
