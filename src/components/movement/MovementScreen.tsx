@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Minus, Plus, Ruler, Smartphone } from 'lucide-react'
+import { Minus, Play, Plus, Ruler, Smartphone } from 'lucide-react'
 import { CloseX } from '@/components/ui'
 import { isGuest } from '@/lib/guest'
 import { createClient } from '@/lib/supabase'
@@ -110,7 +110,7 @@ export default function MovementScreen({ athleteId, athleteName, onClose, onSave
         <div className="max-w-xl mx-auto p-4 pb-[calc(env(safe-area-inset-bottom)+24px)] space-y-3">
           <section className="rounded-3xl bg-gradient-to-br from-[#1746b8] to-[#0b1c4d] text-white p-4">
             <h2 className="text-xl font-black leading-tight">What&apos;s Limiting Your Movement?</h2>
-            <p className="text-[13px] font-bold text-blue-100 mt-1">You need a phone, a helper, tape measure, bench, wall and 2 baseballs. About 7 minutes.</p>
+            <p className="text-[13px] font-bold text-blue-100 mt-1">You need a helper, phone, tape measure, bench, wall, 2 baseballs, a soccer ball and a towel.</p>
           </section>
           <ol className="bg-white rounded-3xl border border-slate-200/90 px-4 py-1.5 shadow-xs divide-y divide-slate-100">
             {TESTS.map((t, n) => (
@@ -160,7 +160,7 @@ export default function MovementScreen({ athleteId, athleteName, onClose, onSave
               <i key={t.key} className={`flex-1 h-1.5 rounded-full ${n < cur.n ? 'bg-emerald-500' : n === cur.n ? 'bg-[#1746b8]' : 'bg-slate-300'}`} />
             ))}
           </div>
-          <Reading key={cur.slot} shot={cur.shot} tool={cur.test.tool} onSave={(v) => next({ v: { ...r.v, [cur.slot]: v }, hurt: r.hurt.filter((h) => h !== cur.slot) })} />
+          <Reading key={cur.slot} shot={cur.shot} tool={cur.test.tool} fresh={i === 0 || SHOTS[i - 1].n !== cur.n} onSave={(v) => next({ v: { ...r.v, [cur.slot]: v }, hurt: r.hurt.filter((h) => h !== cur.slot) })} />
           <div className="grid grid-cols-2 gap-2.5">
             <button type="button" disabled={i === 0} onClick={() => setI(i - 1)} className="min-h-12 rounded-2xl bg-white border border-slate-200 text-slate-700 text-sm font-extrabold cursor-pointer disabled:opacity-40">
               Go Back
@@ -196,12 +196,15 @@ function Zones({ m, v }: { m: Shot['m']; v: number | null }) {
   )
 }
 
+const toTop = (el: HTMLElement) => el.closest('[role=dialog]')?.scrollTo({ top: 0 })
+
 type Stage = 'ready' | 'count' | 'move' | 'got'
 /** One reading: tap, get set, move, hold still. The phone locks the number by itself, so nobody has to reach for it. */
-function Reading({ shot, tool, onSave }: { shot: Shot; tool: Test['tool']; onSave: (v: number) => void }) {
+function Reading({ shot, tool, fresh, onSave }: { shot: Shot; tool: Test['tool']; /** first look at this test: open on how to set up */ fresh: boolean; onSave: (v: number) => void }) {
   const tape = tool === 'tape'
   const step = tape ? 0.5 : 1
   const [stage, setStage] = useState<Stage>('ready')
+  const [setup, setSetup] = useState(fresh)
   const [typed, setTyped] = useState(tape)
   const [v, setV] = useState<number>(START[shot.m] ?? 0)
   const [left, setLeft] = useState(4)
@@ -295,8 +298,50 @@ function Reading({ shot, tool, onSave }: { shot: Shot; tool: Test['tool']; onSav
 
   const num = Math.round(v / step) * step
   const nudge = (d: number) => setV(Math.max(shot.m === 'stride' ? -30 : 0, Math.min(tape ? 30 : 200, num + d)))
+  const tabs = (
+    <div role="tablist" aria-label="Steps" className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-white border border-slate-200">
+      {([['1 · Set Up', true], ['2 · Move', false]] as const).map(([t, on]) => (
+        <button key={t} type="button" role="tab" aria-selected={setup === on} disabled={listening} onClick={(e) => (setSetup(on), toTop(e.currentTarget))} className={`min-h-10 rounded-xl text-sm font-black cursor-pointer ${setup === on ? 'bg-[#1746b8] text-white' : 'text-slate-600'}`}>
+          {t}
+        </button>
+      ))}
+    </div>
+  )
+  const where = (
+    <section className="rounded-3xl bg-[#fff6d6] border-2 border-[#ffd447] px-4 py-3 flex items-center gap-3">
+      <span className="w-10 h-10 shrink-0 rounded-2xl bg-[#ffd447] text-[#0b1c4d] flex items-center justify-center">{tape ? <Ruler className="w-5 h-5" /> : <Smartphone className="w-5 h-5" />}</span>
+      <span className="min-w-0">
+        <span className="block text-[11px] font-extrabold uppercase tracking-wider text-[#7a5b00]">{tape ? 'Measure' : 'Phone Goes Here'}</span>
+        <span className="block text-[15px] font-black leading-snug">{shot.spot}</span>
+        {shot.hold && <span className="block text-xs font-bold text-slate-600">{shot.hold}</span>}
+      </span>
+    </section>
+  )
+  if (setup)
+    return (
+      <>
+        {tabs}
+        <section className="rounded-3xl bg-[#0b1c4d] text-white text-center px-4 pt-3.5 pb-3">
+          <h2 className="text-[13px] font-extrabold uppercase tracking-wide text-[#ffd447]">{shot.label}</h2>
+          <TestArt m={shot.m} side={shot.side} set />
+        </section>
+        <dl className="bg-white rounded-3xl border border-slate-200/90 px-4 divide-y divide-slate-100">
+          {shot.set.map(([k, t]) => (
+            <div key={k} className="flex gap-3 py-2.5">
+              <dt className="w-[76px] shrink-0 text-[13px] font-extrabold text-[#1746b8] leading-snug pt-px">{k}</dt>
+              <dd className="flex-1 text-[15px] font-extrabold leading-snug">{t}</dd>
+            </div>
+          ))}
+        </dl>
+        {!tape && where}
+        <button type="button" onClick={(e) => (setSetup(false), toTop(e.currentTarget))} className={`${btn} bg-[#1746b8] text-white flex items-center justify-center gap-2`}>
+          <Play className="w-4 h-4" /> I&apos;m Set
+        </button>
+      </>
+    )
   return (
     <>
+      {tabs}
       <section className="rounded-3xl bg-[#0b1c4d] text-white text-center px-4 pt-3.5 pb-4">
         <h2 className="text-[13px] font-extrabold uppercase tracking-wide text-[#ffd447]">{shot.label}</h2>
         <TestArt m={shot.m} side={shot.side} />
@@ -319,14 +364,7 @@ function Reading({ shot, tool, onSave }: { shot: Shot; tool: Test['tool']; onSav
         )}
         {listening ? <div className="min-h-[52px] flex items-center justify-center text-base font-extrabold text-blue-100 mt-1.5">{stage === 'count' ? 'Hold still at the start' : 'Move, then hold the end'}</div> : <Zones m={shot.m} v={stage === 'got' || (typed && (tape || num > 0)) ? num : null} />}
       </section>
-      <section className="rounded-3xl bg-[#fff6d6] border-2 border-[#ffd447] px-4 py-3 flex items-center gap-3">
-        <span className="w-10 h-10 shrink-0 rounded-2xl bg-[#ffd447] text-[#0b1c4d] flex items-center justify-center">{tape ? <Ruler className="w-5 h-5" /> : <Smartphone className="w-5 h-5" />}</span>
-        <span className="min-w-0">
-          <span className="block text-[11px] font-extrabold uppercase tracking-wider text-[#7a5b00]">{tape ? 'Measure' : 'Phone Goes Here'}</span>
-          <span className="block text-[15px] font-black leading-snug">{shot.spot}</span>
-          {shot.hold && <span className="block text-xs font-bold text-slate-600">{shot.hold}</span>}
-        </span>
-      </section>
+      {where}
       <section className="bg-white rounded-3xl border border-slate-200/90 p-4 text-[15px] font-extrabold leading-snug space-y-1.5">
         {shot.how.map((h, n) => (
           <p key={h} className="flex gap-2.5">

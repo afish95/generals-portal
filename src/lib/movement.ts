@@ -15,16 +15,22 @@ export const SCREEN_COLS = 'id, athlete_id, created_at, created_by, throws, resu
 export const RETEST_DAYS = 21
 
 /** `spot`: exactly where the phone goes, or what the tape measures. `hold`: how it stays there. */
-export type Shot = { m: Measure; side: Side; label: string; spot: string; hold?: string; how: string[] }
+export type Shot = { m: Measure; side: Side; label: string; spot: string; hold?: string; /** where everything starts: [part, position] */ set: [string, string][]; /** the movement */ how: string[] }
 export type Test = { key: string; name: string; sub: string; tool: 'swing' | 'turn' | 'tape'; shots: Shot[] }
-type Text = Pick<Shot, 'spot' | 'hold' | 'how'>
+type Text = Pick<Shot, 'spot' | 'hold' | 'set' | 'how'>
 /** `s` is the side being tested, `o` the other one */
 const both = (m: Measure, label: (s: string) => string, t: (s: string, o: string) => Text): Shot[] =>
   (['L', 'R'] as Side[]).map((side) => ({ m, side, label: label(side === 'L' ? 'Left' : 'Right'), ...t(side === 'L' ? 'left' : 'right', side === 'L' ? 'right' : 'left') }))
 /** Left in and out, then right in and out */
 const pair = (a: Shot[], b: Shot[]) => a.flatMap((x, i) => [x, b[i]])
-const SHIN = { spot: 'Front of your shin, just above the ankle', hold: 'Helper holds it, or tuck it in a tall sock' }
-const FOREARM = { spot: 'Palm side of your forearm, just below the wrist', hold: 'Helper holds it flat' }
+const up = (w: string) => w[0].toUpperCase() + w.slice(1)
+const SHIN = {
+  spot: 'Front of your shin, just below the knee',
+  hold: 'Helper holds it there with one hand',
+  set: [['Body', 'Tall on a bench, backs of your knees at the edge'], ['Legs', 'Shins hang straight down, feet off the floor'], ['Hands', 'Flat on the bench by your hips']] as [string, string][],
+}
+const FOREARM = { spot: 'Palm side of your forearm, just below the wrist', hold: 'Helper holds it. No pushing' }
+const ninety = (s: string, o: string): [string, string][] => [['Body', 'Back on the floor, knees bent, feet flat'], [`${up(s)} arm`, 'Straight out from your shoulder, elbow bent 90°, fingers to the sky. Rolled towel under the upper arm'], [`${up(o)} arm`, 'On the floor at your side, palm down']]
 
 export const TESTS: Test[] = [
   {
@@ -32,14 +38,23 @@ export const TESTS: Test[] = [
     name: 'Ankle Mobility',
     sub: 'Knee to wall · tape, inches',
     tool: 'tape',
-    shots: both('ankle', (s) => `${s} Ankle`, (s) => ({ spot: 'Big toe to the wall', how: [`Kneel at a wall, ${s} foot in front, flat.`, `Touch your ${s} knee to the wall. Heel stays down.`, 'Slide back and repeat. Stop when your heel has to lift.'] })),
+    shots: both('ankle', (s) => `${s} Ankle`, (s, o) => ({
+      spot: 'Big toe to the wall',
+      set: [['Body', `${up(o)} knee on the floor, facing a wall`], [`${up(s)} foot`, 'Flat in front, toes straight at the wall'], ['Hands', 'On the wall for balance']],
+      how: [`Touch your ${s} knee to the wall. Heel stays down.`, 'Slide back and repeat. Stop when your heel has to lift.'],
+    })),
   },
   {
     key: 'hip_flex',
     name: 'Hip Flexion',
     sub: 'Knee to chest · phone level',
     tool: 'swing',
-    shots: both('hip_flex', (s) => `${s} Hip · Flexion`, (s, o) => ({ spot: 'Top of your thigh, just above the knee', hold: 'One hand holds it, the other pulls', how: ['Lie flat, both legs straight.', `Pull your ${s} knee to your chest. ${o === 'left' ? 'Left' : 'Right'} leg stays flat.`] })),
+    shots: both('hip_flex', (s) => `${s} Hip · Flexion`, (s, o) => ({
+      spot: 'Top of your thigh, just above the knee',
+      hold: 'Helper holds it. No pushing',
+      set: [['Body', 'Back and head flat on the floor'], ['Legs', 'Both straight, flat on the floor'], ['Hands', 'At your sides']],
+      how: [`Grab behind your ${s} thigh with both hands and pull it to your chest. Your hands do the work.`, `${up(o)} leg stays straight, flat on the floor.`],
+    })),
   },
   {
     key: 'hip',
@@ -47,8 +62,8 @@ export const TESTS: Test[] = [
     sub: 'Internal and external · phone level',
     tool: 'swing',
     shots: pair(
-      both('hip_ir', (s) => `${s} Hip · Internal Rotation`, (s, o) => ({ ...SHIN, how: ['Sit tall on a bench, shins hanging straight down.', `Swing your ${s} foot out, away from your ${o} leg. Both hips stay down.`] })),
-      both('hip_er', (s) => `${s} Hip · External Rotation`, (s, o) => ({ ...SHIN, how: ['Same seat, shins hanging straight down.', `Swing your ${s} foot in, past your ${o} leg. Both hips stay down.`] })),
+      both('hip_ir', (s) => `${s} Hip · Internal Rotation`, (s, o) => ({ ...SHIN, how: [`Relax. Helper slowly guides your ${s} foot out, away from your ${o} leg.`, 'Stop when it won’t go farther or your hip starts to lift. Don’t force it.'] })),
+      both('hip_er', (s) => `${s} Hip · External Rotation`, (s, o) => ({ ...SHIN, how: [`Relax. Helper slowly guides your ${s} foot in, past your ${o} leg.`, 'Stop when it won’t go farther or your hip starts to lift. Don’t force it.'] })),
     ),
   },
   {
@@ -56,12 +71,10 @@ export const TESTS: Test[] = [
     name: 'Lateral Stride',
     sub: 'How far you can stride · tape, inches',
     tool: 'tape',
-    shots: both('stride', (s) => `Striding ${s}`, (s) => ({
+    shots: both('stride', (s) => `Striding ${s}`, (s, o) => ({
       spot: `Ball ${s === 'left' ? 2 : 1} to the middle of your ${s} foot`,
-      how:
-        s === 'left'
-          ? ['Lie down. Ball 1 at your heels, Ball 2 at the top of your shoulder.', 'Stand up, middle of your right foot at Ball 1.', 'Stride left as far as you can and hold it.']
-          : ['Leave the balls where they are.', 'Middle of your left foot at Ball 2.', 'Stride right as far as you can and hold it.'],
+      set: [['Body', 'Flat on your back on the floor, legs straight'], ['Ball 1', 'On the floor at your heels'], ['Ball 2', 'On the floor at the top of your shoulder']],
+      how: [`Stand up, hands on hips, middle of your ${o} foot at Ball ${s === 'left' ? 1 : 2}.`, `Stride ${s} as far as you can and hold it. Both feet stay flat.`],
     })),
   },
   {
@@ -69,14 +82,24 @@ export const TESTS: Test[] = [
     name: 'Trunk Rotation',
     sub: 'Seated · phone',
     tool: 'turn',
-    shots: both('trunk', (s) => `Turning ${s}`, (s) => ({ spot: 'Flat on the middle of your chest', hold: 'Both hands hug it, elbows in', how: ['Sit tall, knees together, feet flat.', `Turn your chest ${s} as far as you can. Knees stay still.`] })),
+    shots: both('trunk', (s) => `Turning ${s}`, (s) => ({
+      spot: 'Flat on the middle of your chest',
+      hold: 'Hug it with both arms',
+      set: [['Body', 'Tall on a bench, not leaning back'], ['Legs', 'Hips and knees at 90°, feet flat. Squeeze a soccer ball between your knees'], ['Arms', 'Crossed over the phone, elbows in']],
+      how: [`Turn your chest ${s} as far as you can. Head goes with it.`, 'Knees, feet and ball stay still.'],
+    })),
   },
   {
     key: 'sh_flex',
     name: 'Shoulder Flexion',
     sub: 'Arms overhead · phone level',
     tool: 'swing',
-    shots: both('sh_flex', (s) => `${s} Shoulder · Flexion`, (s) => ({ spot: 'Front of your upper arm, just above the elbow', hold: 'Helper holds it flat', how: [`Lie flat, knees bent, ${s} arm at your side, thumb up.`, 'Reach overhead. Elbow straight, ribs down.'] })),
+    shots: both('sh_flex', (s) => `${s} Shoulder · Flexion`, (s, o) => ({
+      spot: 'Front of your upper arm, just above the elbow',
+      hold: 'Helper holds it. No pushing',
+      set: [['Body', 'Back on the floor, knees bent, feet flat'], [`${up(s)} arm`, 'Straight at your side, thumb up, palm facing you'], [`${up(o)} arm`, 'On the floor at your side, palm down']],
+      how: ['Reach up and overhead toward the floor. Elbow stays straight.', 'Low back stays on the floor.'],
+    })),
   },
   {
     key: 'sh',
@@ -84,8 +107,8 @@ export const TESTS: Test[] = [
     sub: '90/90 · phone level, both arms',
     tool: 'swing',
     shots: pair(
-      both('sh_er', (s) => `${s} Shoulder · External Rotation`, (s) => ({ ...FOREARM, how: [`Lie flat, ${s} elbow straight out from your shoulder, fingers to the sky.`, 'Let your hand fall back past your head. Shoulder stays down.'] })),
-      both('sh_ir', (s) => `${s} Shoulder · Internal Rotation`, () => ({ ...FOREARM, how: ['Same spot, fingers to the sky.', 'Lower your hand toward your feet. Stop when your shoulder lifts.'] })),
+      both('sh_er', (s) => `${s} Shoulder · External Rotation`, (s, o) => ({ ...FOREARM, set: ninety(s, o), how: ['Start with your fingers to the sky. Let your hand fall back past your head.', 'Gravity does the work. Shoulder stays down, no pushing.'] })),
+      both('sh_ir', (s) => `${s} Shoulder · Internal Rotation`, (s, o) => ({ ...FOREARM, set: ninety(s, o), how: ['Start with your fingers to the sky. Lower your hand toward your feet.', 'Stop when the front of your shoulder starts to lift off the floor.'] })),
     ),
   },
 ]
@@ -96,7 +119,7 @@ export const GOAL: Partial<Record<Measure, { goal: number; low: number; avg?: nu
   hip_ir: { goal: 30, low: 25, word: 'High school average' },
   hip_er: { goal: 35, low: 30, word: 'Goal' },
   stride: { goal: 0, low: -3, word: 'Goal' },
-  trunk: { goal: 60, low: 50, word: 'Goal' },
+  trunk: { goal: 60, low: 45, word: 'Goal' },
 }
 export const unit = (m: Measure) => (m === 'ankle' || m === 'stride' ? ' in' : '°')
 const half = (v: number) => Math.round(Math.abs(v) * 2) / 2

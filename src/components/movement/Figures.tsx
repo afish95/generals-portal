@@ -1,7 +1,35 @@
 import type { Limit, Measure, Side } from '@/lib/movement'
 import { BODY, FAR, FaceHead, Flesh, Foot, FootBones, Forearm, Hand, HandBones, Head, Joint, LIT, LongBone, PairBone, Phone, PhoneEdge, Shin, Swing, Thigh, UpperArm, YELLOW, type P } from './Anatomy'
 
-const Floor = ({ y }: { y: number }) => <rect x="8" y={y} width="284" height="5" rx="2.5" fill="#33508f" />
+const EDGE = '#7fa0ea'
+const SLAB = '#24407f'
+/** The ground, drawn as a solid slab so it reads as a surface */
+const Floor = ({ y, x = 6, w = 288 }: { y: number; x?: number; w?: number }) => (
+  <g>
+    <rect x={x} y={y} width={w} height="17" fill={SLAB} />
+    <path d={Array.from({ length: Math.floor(w / 12) }, (_, i) => `M${x + 6 + i * 12} ${y + 16}l7 -13`).join('')} stroke={EDGE} strokeOpacity=".22" strokeWidth="1.6" />
+    <path d={`M${x} ${y}H${x + w}`} stroke={EDGE} strokeWidth="3" />
+  </g>
+)
+const Bench = ({ x, w, y, floor }: { x: number; w: number; y: number; floor: number }) => (
+  <g>
+    <path d={`M${x + 12} ${y + 10}V${floor}M${x + w - 12} ${y + 10}V${floor}`} stroke={SLAB} strokeWidth="8" />
+    <rect x={x} y={y} width={w} height="13" rx="4" fill={SLAB} stroke={EDGE} strokeWidth="2" />
+  </g>
+)
+const Wall = ({ x, y }: { x: number; y: number }) => (
+  <g>
+    <rect x={x} y="4" width="15" height={y - 4} fill={SLAB} />
+    <path d={Array.from({ length: Math.floor((y - 8) / 12) }, (_, i) => `M${x + 1} ${18 + i * 12}l13 -9`).join('')} stroke={EDGE} strokeOpacity=".22" strokeWidth="1.6" />
+    <path d={`M${x} 4V${y}`} stroke={EDGE} strokeWidth="3" />
+  </g>
+)
+/** Small print in a picture. Sits outside any flip, so it never reads backward. */
+const Word = ({ x, y, t, c = '#c9d8ff', s = 9.5 }: { x: number; y: number; t: string; c?: string; s?: number }) => (
+  <text x={x} y={y} textAnchor="middle" fontSize={s} fontWeight="900" letterSpacing=".4" fill={c} stroke="#0b1c4d" strokeWidth="2.6" paintOrder="stroke">
+    {t}
+  </text>
+)
 /** Where the limb started */
 const Ghost = ({ a, b, r = 8 }: { a: P; b: P; r?: number }) => <path d={`M${a.join(' ')}L${b.join(' ')}`} stroke={LIT} strokeOpacity=".3" strokeWidth={r * 2} strokeLinecap="round" />
 const tip = (o: P, len: number, deg: number): P => [o[0] + len * Math.cos((deg * Math.PI) / 180), o[1] + len * Math.sin((deg * Math.PI) / 180)]
@@ -13,7 +41,8 @@ function Seated({ deg }: { deg: number }) {
   const start = tip(knee, 56, 90)
   return (
     <>
-      <rect x="82" y="104" width="136" height="13" rx="5" fill="#33508f" />
+      <Bench x={78} w={144} y={104} floor={192} />
+      <Floor y={192} x={26} w={248} />
       <Flesh c={BODY} p={[[[150, 40], 7], [[150, 52], 9]]} />
       <FaceHead x={150} y={24} />
       <Flesh c={BODY} p={[[[126, 58], 10], [[174, 58], 10], [[164, 92], 14], [[136, 92], 14], [[126, 58], 10]]} />
@@ -30,8 +59,8 @@ function Seated({ deg }: { deg: number }) {
       <Shin a={knee} b={foot} c={LIT} m={deg > 0 ? -1 : 1} />
       <Flesh c={LIT} p={[[foot, 6], [tip(knee, 67, 90 - deg), 6.5]]} />
       <PairBone a={knee} b={foot} thick={-1} />
-      <Swing o={knee} r={84} from={90} to={90 - deg} />
-      <Phone a={knee} b={foot} k={0.68} />
+      <Swing o={knee} r={70} from={90} to={90 - deg} />
+      <Phone a={knee} b={foot} k={0.42} />
       <Joint x={knee[0]} y={knee[1]} />
     </>
   )
@@ -49,6 +78,7 @@ function Arm9090({ deg }: { deg: number }) {
       <Shin a={[222, 112]} b={[250, 154]} c={BODY} m={-1} />
       <Foot at={[250, 155]} heel={[247, 161]} to={[270, 163]} c={BODY} />
       <Ghost a={el} b={tip(el, 56, -90)} r={7} />
+      <ellipse cx={el[0]} cy="161" rx="13" ry="5.5" fill="#eef2ff" stroke="#8b9cc7" strokeWidth="1.4" />
       <circle cx={el[0]} cy={el[1]} r="13" fill={LIT} />
       <Forearm a={el} b={wr} c={LIT} s={1.15} />
       <Hand a={el} b={wr} c={LIT} s={1.15} />
@@ -60,27 +90,29 @@ function Arm9090({ deg }: { deg: number }) {
     </>
   )
 }
-function AnkleArt() {
-  const [hip, knee, ank]: P[] = [[150, 92], [214, 108], [182, 156]]
+/** `set`: before he drives the knee */
+function AnkleArt({ set = false }: { set?: boolean }) {
+  const [hip, knee, ank]: P[] = [set ? [132, 98] : [150, 98], set ? [190, 106] : [213, 110], [182, 156]]
+  const dx = hip[0] - 150
   return (
     <>
-      <Floor y={171} />
-      <rect x="226" y="6" width="8" height="165" rx="3" fill="#33508f" />
-      <Thigh a={[146, 94]} b={[122, 142]} c={FAR} />
-      <Shin a={[122, 142]} b={[74, 152]} c={FAR} m={1} />
-      <Foot at={[73, 152]} heel={[66, 150]} to={[78, 168]} c={FAR} />
-      <UpperArm a={[166, 50]} b={[188, 74]} c={FAR} />
-      <Forearm a={[188, 74]} b={[214, 60]} c={FAR} />
-      <Hand a={[214, 74]} b={[218, 56]} c={FAR} s={0.8} />
-      <Flesh c={BODY} p={[[[167, 34], 7], [[162, 52], 15], [[153, 76], 14], [hip, 15]]} />
-      <Head x={173} y={20} a={6} />
+      <Floor y={171} x={20} w={260} />
+      <Wall x={226} y={171} />
+      <Thigh a={[hip[0] - 4, hip[1]]} b={[116, 158]} c={FAR} />
+      <Shin a={[116, 160]} b={[66, 163]} c={FAR} m={-1} s={0.95} />
+      <Foot at={[64, 163]} heel={[56, 158]} to={[58, 168]} c={FAR} s={0.8} />
+      <UpperArm a={[166 + dx, 56]} b={[190 + dx * 0.5, 80]} c={FAR} />
+      <Forearm a={[190 + dx * 0.5, 80]} b={[215, 66]} c={FAR} />
+      <Hand a={[215, 80]} b={[218, 62]} c={FAR} s={0.8} />
+      <Flesh c={BODY} p={[[[167 + dx, 40], 7], [[162 + dx, 58], 15], [[153 + dx, 82], 14], [hip, 15]]} />
+      <Head x={173 + dx} y={26} a={6} />
       <Thigh a={hip} b={knee} c={BODY} />
       <Shin a={knee} b={ank} c={LIT} m={1} />
       <Foot at={ank} heel={[176, 165]} to={[206, 167]} c={LIT} />
       <PairBone a={knee} b={ank} thick={1} />
       <FootBones at={ank} heel={[176, 164]} to={[203, 167]} />
       <Joint x={ank[0]} y={ank[1]} />
-      <path d="M210 184H226M210 179V189M226 179V189" stroke={YELLOW} strokeWidth="3.6" strokeLinecap="round" />
+      {!set && <path d="M210 197H226M210 191V203M226 191V203" stroke={YELLOW} strokeWidth="3.6" strokeLinecap="round" />}
     </>
   )
 }
@@ -99,12 +131,12 @@ function HipFlexArt() {
       <Ghost a={hip} b={[208, 148]} r={11} />
       <Shin a={knee} b={ank} c={BODY} m={1} />
       <Foot at={ank} heel={[ank[0] + 3, ank[1] + 7]} to={[ank[0] + 20, ank[1] - 8]} c={BODY} />
+      <UpperArm a={[84, 140]} b={[104, 108]} c={FAR} />
+      <Forearm a={[104, 108]} b={[146, 100]} c={FAR} />
       <Thigh a={hip} b={knee} c={LIT} />
       <LongBone a={hip} b={knee} />
-      <UpperArm a={[80, 142]} b={[92, 106]} c={BODY} />
-      <Forearm a={[92, 106]} b={[122, 84]} c={BODY} />
-      <Hand a={[92, 106]} b={[122, 84]} c={BODY} />
-      <Swing o={hip} r={46} from={0} to={-88} />
+      <Flesh c={BODY} p={[[[150, 96], 6.5], [[153, 108], 6.5], [[147, 116], 4.5]]} />
+      <Swing o={hip} r={62} from={0} to={-62} />
       <PhoneEdge a={hip} b={knee} k={0.68} off={-15} />
       <Joint x={hip[0]} y={hip[1]} />
     </>
@@ -138,11 +170,12 @@ function ArmsUpArt() {
 function TrunkArt() {
   return (
     <>
-      <rect x="104" y="44" width="92" height="66" rx="12" fill="#33508f" />
+      <rect x="104" y="44" width="92" height="66" rx="8" fill={SLAB} stroke={EDGE} strokeWidth="2" />
       <Thigh a={[134, 92]} b={[130, 148]} c={FAR} s={1.05} />
       <Thigh a={[166, 92]} b={[170, 148]} c={FAR} s={1.05} />
       <Flesh c={FAR} p={[[[130, 150], 8], [[129, 166], 6]]} />
       <Flesh c={FAR} p={[[[170, 150], 8], [[171, 166], 6]]} />
+      <circle cx="150" cy="146" r="13" fill="#fff" stroke="#8b9cc7" strokeWidth="2" />
       <path d="M86 80H214" stroke={LIT} strokeOpacity=".28" strokeWidth="26" strokeLinecap="round" />
       <g transform="rotate(40 150 80)">
         <Flesh c={LIT} p={[[[106, 80], 13], [[136, 80], 21], [[164, 80], 21], [[194, 80], 13]]} />
@@ -162,91 +195,217 @@ function TrunkArt() {
     </>
   )
 }
-/** Two parts: lie down to set the balls, then stride from one toward the other. The balls line up top to bottom. */
-function StrideArt({ side }: { side: Side }) {
-  const ball = (k: number, at: number, y: number) => (
-    <g key={`${k}${y}`}>
-      <circle cx={at} cy={y} r="11" fill="#fff" stroke="#dc2626" strokeWidth="3" />
-      <text x={at} y={y + 4.5} textAnchor="middle" fontSize="13" fontWeight="900" fill="#0b1c4d">
-        {k}
-      </text>
-    </g>
-  )
-  const [hip, knee, ank]: P[] = [[146, 158], [198, 166], [238, 206]]
+const BallMark = ({ k, x, y }: { k: number; x: number; y: number }) => (
+  <g>
+    <circle cx={x} cy={y} r="11" fill="#fff" stroke="#dc2626" strokeWidth="3" />
+    <text x={x} y={y + 4.5} textAnchor="middle" fontSize="13" fontWeight="900" fill="#0b1c4d">
+      {k}
+    </text>
+  </g>
+)
+/** Lying down sets the balls: heels to the top of the shoulder */
+function StrideSet() {
   return (
-    <svg viewBox="0 0 300 250" className="mx-auto w-full max-w-[330px] max-h-[36dvh]" role="img" aria-label="Lying down sets the two balls at your feet and shoulder. Then you stride from one past the other.">
-      <Head x={222} y={25} a={90} s={0.9} left />
-      <Flesh c={BODY} p={[[[206, 26], 6], [[190, 25], 13], [[160, 27], 10.5], [[140, 27], 11], [[100, 28], 8], [[88, 28], 8.5], [[68, 30], 5]]} />
-      <Foot at={[66, 29]} heel={[63, 33]} to={[60, 12]} c={BODY} s={0.9} />
-      <UpperArm a={[188, 24]} b={[160, 22]} c={FAR} s={0.75} />
-      <Forearm a={[160, 22]} b={[136, 25]} c={FAR} s={0.75} />
-      {ball(1, 62, 54)}
-      {ball(2, 196, 54)}
-      <path d="M62 70V210M196 70V210" stroke="#fff" strokeOpacity=".45" strokeWidth="2.4" strokeDasharray="4 6" />
-      <Floor y={214} />
-      {/* the balls stay put: going right he starts at ball 2 and heads for ball 1 */}
+    <>
+      <Floor y={96} />
+      <Head x={222} y={76} a={90} left />
+      <Flesh c={BODY} p={[[[204, 80], 7], [[190, 79], 15], [[156, 82], 12], [[134, 82], 13], [[96, 85], 9], [[84, 85], 9.5], [[66, 88], 5.5]]} />
+      <Foot at={[64, 87]} heel={[60, 91]} to={[57, 67]} c={BODY} />
+      <UpperArm a={[188, 80]} b={[156, 84]} c={FAR} s={0.8} />
+      <Forearm a={[156, 84]} b={[128, 88]} c={FAR} s={0.8} />
+      <path d="M62 62V116M196 58V116" stroke="#fff" strokeOpacity=".5" strokeWidth="2.2" strokeDasharray="4 5" />
+      <BallMark k={1} x={62} y={130} />
+      <BallMark k={2} x={196} y={130} />
+      <path d="M78 130H180" stroke={YELLOW} strokeWidth="2.4" strokeDasharray="1 6" strokeLinecap="round" />
+    </>
+  )
+}
+/** The balls stay put: going right he starts at ball 2 and heads for ball 1 */
+function StrideArt({ side }: { side: Side }) {
+  const [hip, knee, ank]: P[] = [[146, 98], [198, 106], [238, 146]]
+  return (
+    <>
+      <Floor y={155} />
       <g transform={side === 'L' ? undefined : 'translate(258 0) scale(-1 1)'}>
-        <Thigh a={[120, 158]} b={[92, 182]} c={BODY} />
-        <Shin a={[92, 182]} b={[66, 203]} c={BODY} m={1} />
-        <Flesh c={BODY} p={[[[66, 204], 5.5], [[56, 210], 4]]} />
-        <Flesh c={BODY} p={[[[133, 98], 6.5], [[133, 108], 8]]} />
-        <FaceHead x={133} y={84} s={0.95} />
-        <Flesh c={BODY} p={[[[112, 114], 9], [[154, 114], 9], [hip, 13], [[121, 158], 13], [[112, 114], 9]]} />
-        <Flesh c={BODY} p={[[[133, 116], 15], [[133, 156], 16]]} />
-        <UpperArm a={[110, 115]} b={[94, 140]} c={BODY} s={0.9} />
-        <Forearm a={[94, 140]} b={[112, 156]} c={BODY} s={0.9} />
-        <UpperArm a={[156, 115]} b={[172, 140]} c={BODY} s={0.9} />
-        <Forearm a={[172, 140]} b={[154, 156]} c={BODY} s={0.9} />
+        <Thigh a={[120, 98]} b={[92, 122]} c={BODY} />
+        <Shin a={[92, 122]} b={[66, 143]} c={BODY} m={1} />
+        <Flesh c={BODY} p={[[[66, 144], 5.5], [[56, 150], 4]]} />
+        <Flesh c={BODY} p={[[[133, 38], 6.5], [[133, 48], 8]]} />
+        <FaceHead x={133} y={24} s={0.95} />
+        <Flesh c={BODY} p={[[[112, 54], 9], [[154, 54], 9], [hip, 13], [[121, 98], 13], [[112, 54], 9]]} />
+        <Flesh c={BODY} p={[[[133, 56], 15], [[133, 96], 16]]} />
+        <UpperArm a={[110, 55]} b={[92, 78]} c={BODY} s={0.9} />
+        <Forearm a={[92, 78]} b={[113, 94]} c={BODY} s={0.9} />
+        <UpperArm a={[156, 55]} b={[174, 78]} c={BODY} s={0.9} />
+        <Forearm a={[174, 78]} b={[153, 92]} c={BODY} s={0.9} />
         <Thigh a={hip} b={knee} c={LIT} />
         <Shin a={knee} b={ank} c={LIT} m={-1} />
-        <Flesh c={LIT} p={[[ank, 5.5], [[250, 210], 4]]} />
+        <Flesh c={LIT} p={[[ank, 5.5], [[250, 150], 4]]} />
         <LongBone a={hip} b={knee} />
         <PairBone a={knee} b={ank} thick={-1} />
         <Joint x={hip[0]} y={hip[1]} />
-        <path d="M212 232H238M238 225V239" stroke={YELLOW} strokeWidth="4" strokeLinecap="round" />
+        <path d="M212 188H241M241 181V195" stroke={YELLOW} strokeWidth="4" strokeLinecap="round" />
       </g>
-      {ball(1, 62, 232)}
-      {ball(2, 196, 232)}
-    </svg>
+      <BallMark k={1} x={62} y={188} />
+      <BallMark k={2} x={196} y={188} />
+    </>
   )
 }
 
-/** One picture per test. Facing you, his left is on the right, like the body map. */
-export function TestArt({ m, side }: { m: Measure; side: Side }) {
-  if (m === 'stride') return <StrideArt side={side} />
-  const art = {
-    ankle: <AnkleArt />,
-    hip_flex: <HipFlexArt />,
-    hip_ir: <Seated deg={32} />,
-    hip_er: <Seated deg={-34} />,
-    trunk: <TrunkArt />,
-    sh_flex: <ArmsUpArt />,
-    sh_er: <Arm9090 deg={-160} />,
-    sh_ir: <Arm9090 deg={-38} />,
-  }[m]
-  const flip = m === 'trunk' ? side === 'L' : side === 'R' && (m === 'hip_ir' || m === 'hip_er')
-  // the word (x, y), then its line: from, to
-  const tag = ({
-    hip_flex: [50, 88, 66, 93, 109, 110],
-    hip_ir: [250, 138, 228, 137, 206, 145],
-    hip_er: [246, 146, 224, 145, 166, 148],
-    trunk: [66, 146, 82, 136, 116, 113],
-    sh_flex: [46, 92, 60, 97, 97, 122],
-    sh_er: [40, 82, 52, 87, 80, 116],
-    sh_ir: [208, 82, 196, 87, 152, 126],
-  } as Partial<Record<Measure, number[]>>)[m]
-  const fx = (x: number) => (flip ? 300 - x : x)
+/** Set Up for the seated tests, from the side. `feet`: on the floor (trunk) or hanging (hips). */
+function SeatedSide({ feet }: { feet: boolean }) {
+  const y = feet ? 112 : 96
+  const [hip, knee, ank]: P[] = [[112, y], [176, y], [176, y + 56]]
   return (
-    <svg viewBox={{ hip_flex: '4 30 292 150', sh_flex: '4 34 292 150', sh_er: '4 34 292 150', sh_ir: '4 34 292 150', trunk: '30 22 240 152' }[m as string] ?? '20 0 260 206'} className="mx-auto w-full max-w-[330px] max-h-[29dvh]" aria-hidden="true">
-      <g transform={flip ? 'translate(300 0) scale(-1 1)' : undefined}>{art}</g>
-      {tag && (
-        <g>
-          <path d={`M${fx(tag[2])} ${tag[3]}L${fx(tag[4])} ${tag[5]}`} stroke={YELLOW} strokeWidth="1.8" strokeLinecap="round" />
-          <text x={fx(tag[0])} y={tag[1]} textAnchor="middle" fontSize="11.5" fontWeight="900" fill={YELLOW} stroke="#0b1c4d" strokeWidth="3" paintOrder="stroke">
-            PHONE
-          </text>
-        </g>
+    <>
+      <Floor y={184} x={20} w={260} />
+      <Bench x={58} w={feet ? 100 : 108} y={y + 14} floor={184} />
+      <Flesh c={BODY} p={[[[114, y - 68], 7], [[108, y - 50], 15], [[107, y - 24], 14], [hip, 15]]} />
+      <Head x={119} y={y - 82} a={2} />
+      {feet && <circle cx={knee[0] + 5} cy={knee[1] + 9} r="15" fill="#fff" stroke="#8b9cc7" strokeWidth="2" />}
+      <Thigh a={hip} b={knee} c={BODY} />
+      <Shin a={knee} b={ank} c={feet ? BODY : LIT} m={1} />
+      <Foot at={ank} heel={[171, y + 64]} to={[201, y + 66]} c={feet ? BODY : LIT} />
+      {feet ? (
+        <>
+          <PhoneEdge a={[126, y - 58]} b={[125, y - 24]} off={0} />
+          <UpperArm a={[104, y - 48]} b={[108, y - 18]} c={LIT} />
+          <Forearm a={[108, y - 18]} b={[130, y - 38]} c={LIT} />
+          <Hand a={[108, y - 18]} b={[130, y - 38]} c={LIT} s={0.8} />
+        </>
+      ) : (
+        <>
+          <PairBone a={knee} b={ank} thick={-1} />
+          <PhoneEdge a={knee} b={ank} k={0.42} off={-14} />
+          <UpperArm a={[104, y - 48]} b={[92, y - 16]} c={FAR} />
+          <Forearm a={[92, y - 16]} b={[98, y + 8]} c={FAR} />
+          <Joint x={knee[0]} y={knee[1]} />
+        </>
       )}
+    </>
+  )
+}
+/** Set Up on his back, legs straight */
+function LyingFlat() {
+  return (
+    <>
+      <Floor y={166} />
+      <Head x={38} y={146} a={-90} />
+      <Thigh a={[150, 151]} b={[212, 153]} c={LIT} />
+      <Shin a={[212, 153]} b={[266, 157]} c={BODY} m={1} />
+      <Foot at={[268, 156]} heel={[273, 160]} to={[277, 137]} c={BODY} />
+      <Flesh c={BODY} p={[[[52, 150], 8], [[82, 148], 17], [[126, 151], 14], [[150, 151], 15]]} />
+      <LongBone a={[152, 150]} b={[212, 152]} />
+      <UpperArm a={[82, 148]} b={[120, 153]} c={FAR} />
+      <Forearm a={[120, 153]} b={[154, 159]} c={FAR} />
+      <Hand a={[120, 153]} b={[154, 159]} c={FAR} />
+      <PhoneEdge a={[152, 150]} b={[212, 152]} k={0.74} off={-15} />
+      <Joint x={152} y={150} />
+    </>
+  )
+}
+/** Set Up on his back, knees bent, working arm at his side */
+function ArmDown() {
+  const [sh, el, wr]: P[] = [[128, 144], [172, 146], [212, 150]]
+  return (
+    <>
+      <Floor y={166} />
+      <Head x={78} y={147} a={-90} />
+      <Flesh c={BODY} p={[[[94, 151], 8], [[128, 148], 17], [[172, 151], 14], [[198, 152], 14]]} />
+      <Thigh a={[200, 152]} b={[240, 112]} c={BODY} />
+      <Shin a={[240, 112]} b={[262, 154]} c={BODY} m={-1} />
+      <Foot at={[262, 155]} heel={[259, 161]} to={[282, 163]} c={BODY} />
+      <Forearm a={el} b={wr} c={LIT} />
+      <Hand a={el} b={wr} c={LIT} />
+      <UpperArm a={sh} b={el} c={LIT} />
+      <PairBone a={el} b={wr} s={0.9} />
+      <LongBone a={sh} b={el} s={0.95} />
+      <PhoneEdge a={sh} b={el} k={0.66} off={-12} />
+      <Joint x={sh[0]} y={sh[1]} />
+    </>
+  )
+}
+/** Set Up for 90/90, looking straight down at him on the floor. His left is on the right. */
+function FromAbove() {
+  return (
+    <>
+      <rect x="34" y="2" width="232" height="196" rx="8" fill={SLAB} stroke={EDGE} strokeWidth="2" />
+      <Flesh c={FAR} p={[[[137, 132], 12], [[135, 160], 9]]} />
+      <Flesh c={FAR} p={[[[163, 132], 12], [[165, 160], 9]]} />
+      <Flesh c={FAR} p={[[[134, 176], 6], [[133, 188], 5]]} />
+      <Flesh c={FAR} p={[[[166, 176], 6], [[167, 188], 5]]} />
+      <Flesh c={BODY} p={[[[136, 122], 13], [[134, 150], 11]]} />
+      <Flesh c={BODY} p={[[[164, 122], 13], [[166, 150], 11]]} />
+      <Flesh c={BODY} p={[[[150, 44], 7], [[150, 56], 9]]} />
+      <FaceHead x={150} y={27} />
+      <Flesh c={BODY} p={[[[126, 66], 10], [[174, 66], 10], [[164, 112], 14], [[136, 112], 14], [[126, 66], 10]]} />
+      <Flesh c={BODY} p={[[[150, 70], 16], [[150, 108], 18]]} />
+      <UpperArm a={[122, 68]} b={[106, 104]} c={BODY} />
+      <Forearm a={[106, 104]} b={[100, 138]} c={BODY} />
+      <Hand a={[106, 104]} b={[100, 138]} c={BODY} />
+      <path d="M96 66H256" stroke="#fff" strokeOpacity=".55" strokeWidth="2" strokeDasharray="4 5" />
+      <rect x="196" y="48" width="15" height="36" rx="7" fill="#eef2ff" stroke="#8b9cc7" strokeWidth="1.6" />
+      <UpperArm a={[178, 66]} b={[228, 66]} c={LIT} />
+      <LongBone a={[180, 66]} b={[222, 66]} s={0.95} />
+      {/* the forearm comes straight up at you, so it's just the fist */}
+      <circle cx="229" cy="66" r="13" fill={LIT} stroke="#0b1c4d" strokeWidth="1.5" />
+      <path d="M223 62h12M223 66.500h12M224 71h10" stroke="#4b5d8a" strokeWidth="1.6" strokeLinecap="round" />
+      <Joint x={180} y={66} />
+    </>
+  )
+}
+
+type Tag = [t: string, x: number, y: number, line?: [number, number, number, number]]
+type Pic = { box: string; art: React.ReactNode; flip?: boolean; tags: Tag[] }
+/** Two pictures per test, mostly from different angles: how he starts, then the move. Facing you, his left is on the right, like the body map. */
+function picture(m: Measure, side: Side, set: boolean): Pic {
+  const R = side === 'R'
+  const phone = (x: number, y: number, ...line: [number, number, number, number]): Tag => ['PHONE', x, y, line]
+  const floor = (x: number, y: number): Tag => ['FLOOR', x, y]
+  switch (m) {
+    case 'ankle':
+      return { box: '20 0 260 206', art: <AnkleArt set={set} />, tags: [floor(140, 184), ['WALL', 258, 60], ...(set ? [] : ([['MEASURE', 176, 201]] as Tag[]))] }
+    case 'hip_flex':
+      return set
+        ? { box: '4 88 292 96', art: <LyingFlat />, tags: [floor(150, 179), phone(196, 106, 196, 110, 196, 128)] }
+        : { box: '4 44 292 140', art: <HipFlexArt />, tags: [floor(150, 179), phone(56, 82, 74, 86, 109, 106), ['HANDS PULL', 214, 84, [184, 86, 160, 98]]] }
+    case 'hip_ir':
+    case 'hip_er':
+      return set
+        ? { box: '20 -8 260 210', art: <SeatedSide feet={false} />, tags: [floor(222, 197), ['BENCH', 88, 120], phone(240, 108, 218, 109, 196, 117)] }
+        : { box: '20 4 260 206', art: <Seated deg={m === 'hip_ir' ? 32 : -34} />, flip: R, tags: [floor(56, 205), ['BENCH', 98, 114], m === 'hip_ir' ? phone(246, 120, 224, 120, 199, 134) : phone(236, 130, 214, 130, 176, 134), ['HELPER GUIDES', m === 'hip_ir' ? 242 : 226, m === 'hip_ir' ? 146 : 160, m === 'hip_ir' ? [224, 150, 210, 158] : [188, 160, 158, 166]]] }
+    case 'stride':
+      return set
+        ? { box: '4 44 292 104', art: <StrideSet />, tags: [floor(130, 109), ['HEELS', 40, 60], ['TOP OF SHOULDER', 176, 54]] }
+        : { box: '4 0 292 204', art: <StrideArt side={side} />, tags: [floor(130, 168)] }
+    case 'trunk':
+      return set
+        ? { box: '20 0 260 202', art: <SeatedSide feet />, tags: [floor(222, 197), ['BENCH', 84, 136], phone(190, 58, 168, 60, 134, 68), ['BALL', 232, 104, [218, 104, 200, 112]]] }
+        : { box: '30 10 240 168', art: <TrunkArt />, flip: !R, tags: [['FROM ABOVE', 66, 24], phone(66, 146, 82, 136, 116, 113), ['BALL', 232, 160, [218, 157, 166, 148]]] }
+    case 'sh_flex':
+      return set
+        ? { box: '4 86 292 98', art: <ArmDown />, tags: [floor(150, 179), phone(156, 106, 156, 110, 157, 126)] }
+        : { box: '4 60 292 124', art: <ArmsUpArt />, tags: [floor(150, 179), phone(40, 92, 56, 97, 95, 121)] }
+    case 'sh_er':
+    case 'sh_ir':
+      return set
+        ? { box: '28 -4 244 208', art: <FromAbove />, flip: R, tags: [['FROM ABOVE', 74, 18], floor(236, 188), ['ELBOW LEVEL', 222, 22], ['WITH SHOULDER', 220, 33, [228, 37, 228, 50]], ['ROLLED TOWEL', 222, 104, [204, 95, 204, 86]]] }
+        : { box: '4 52 292 132', art: <Arm9090 deg={m === 'sh_er' ? -160 : -38} />, tags: [floor(150, 179), m === 'sh_er' ? phone(40, 78, 52, 83, 80, 114) : phone(208, 78, 196, 83, 153, 124)] }
+  }
+}
+export function TestArt({ m, side, set = false }: { m: Measure; side: Side; set?: boolean }) {
+  const p = picture(m, side, set)
+  const fx = (x: number) => (p.flip ? 300 - x : x)
+  const wide = Number(p.box.split(' ')[3]) < 150
+  return (
+    <svg viewBox={p.box} className={`mx-auto w-full max-w-[340px] ${wide ? 'max-h-[24dvh]' : 'max-h-[31dvh]'} my-1.5`} role="img" aria-label={set ? 'Starting position' : 'The movement'}>
+      <g transform={p.flip ? 'translate(300 0) scale(-1 1)' : undefined}>{p.art}</g>
+      {p.tags.map(([t, x, y, l]) => (
+        <g key={t}>
+          {l && <path d={`M${fx(l[0])} ${l[1]}L${fx(l[2])} ${l[3]}`} stroke={t === 'PHONE' ? YELLOW : '#fff'} strokeWidth="1.7" strokeLinecap="round" />}
+          <Word x={fx(x)} y={y} t={t} c={t === 'PHONE' || t === 'MEASURE' ? YELLOW : t === 'FLOOR' || t === 'BENCH' || t === 'WALL' ? '#c9d8ff' : '#fff'} s={t === 'PHONE' ? 11.5 : 9.5} />
+        </g>
+      ))}
     </svg>
   )
 }
