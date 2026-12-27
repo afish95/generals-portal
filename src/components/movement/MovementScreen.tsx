@@ -22,8 +22,8 @@ import { How, SetUp, Tabs, Where, btn, useAwake, useBeep } from './Steps'
 type Step = { test: Test; n: number; shot: Shot; slot: Slot }
 const shotsOf = (mode: Mode, r: Results, throws: Side | null): Step[] => testsFor(mode, r, throws || 'R').flatMap((test, n) => test.shots.map((shot) => ({ test, n, shot, slot: `${shot.m}_${shot.side}` as Slot })))
 const MODE: Record<Mode, { tab: string; time: string; title: string; gear: string; tip: string }> = {
-  quick: { tab: 'Quick', time: 'About 10 min', title: 'What’s Limiting Your Movement?', gear: 'You need a helper, phone, belt, bat, tape measure, bench, 2 baseballs and a towel.', tip: 'Anything that comes up short adds one more test at the end.' },
-  full: { tab: 'Full', time: 'About 25 min', title: 'Every Range, Measured', gear: 'You need a helper, phone, belt, tape measure, bench, wall, 2 baseballs, a soccer ball and a towel.', tip: 'Screen before you warm up, with the same helper each time.' },
+  quick: { tab: 'Quick', time: 'About 10 min', title: 'What’s Limiting Your Movement?', gear: 'You need a helper, phone, belt, bat, tape measure, bench, 2 baseballs and a towel.', tip: 'Screen before you warm up, not the day after a hard outing. Anything short adds a test at the end.' },
+  full: { tab: 'Full', time: 'About 25 min', title: 'Every Range, Measured', gear: 'You need a helper, phone, belt, tape measure, bench, wall, 2 baseballs, a soccer ball and a towel.', tip: 'Screen before you warm up, not the day after a hard outing. Same helper each time.' },
   extras: { tab: 'Extras', time: 'Optional', title: 'How Well Do You Hold It Steady?', gear: 'You need a helper, tape measure and athletic tape.', tip: 'Warm up first. Any day works.' },
 }
 /** Typing starts at the goal. Shoulders have no goal of their own, so they start at the usual clinic normal. */

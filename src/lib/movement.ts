@@ -300,7 +300,7 @@ export const zoneOf = (m: Measure, v: number): 0 | 1 | 2 | null => {
 
 export type LimitKey = 'ankle' | 'hip_flex' | 'hip_ir' | 'hip_er' | 'hip_sides' | 'stride' | 'trunk' | 'sh_flex' | 'sh_rot' | 'tspine' | 'back' | 'tx' | 'slr' | 'hip_ext' | 'core'
 export type Level = 'good' | 'watch' | 'limit' | 'hurt'
-export type Limit = { key: LimitKey; side?: Side; name: string; value: string; note: string; level: Level; /** 0 = at the goal, 1 = at the line */ gap: number; /** 0–100 on its bar, and where the colors change */ at?: number; cuts?: [number, number] }
+export type Limit = { key: LimitKey; side?: Side; name: string; value: string; note: string; level: Level; /** 0 = at the goal, 1 = at the line */ gap: number; /** 0–100 on its bar, and where the colors change */ at?: number; cuts?: [number, number]; /** shown in yellow, but never his focus and never a drill */ only?: 'watch' }
 
 const NAME: Record<LimitKey, string> = { ankle: 'Ankle Mobility', hip_flex: 'Hip Flexion', hip_ir: 'Hip Internal Rotation', hip_er: 'Hip External Rotation', hip_sides: 'Hip Rotation, Side to Side', stride: 'Lateral Stride', trunk: 'Trunk Rotation', sh_flex: 'Throwing Shoulder Flexion', sh_rot: 'Throwing Shoulder Rotation', tspine: 'T-Spine Rotation', back: 'Low Back Extension', tx: 'T-Spine Extension', slr: 'Straight Leg Raise', hip_ext: 'Hip Extension', core: 'Leg-Lift Control' }
 /** What the coach's board counts it under */
@@ -334,6 +334,16 @@ export function readScreen(r: Results, throws: Side): Limit[] {
     out.push(...pain, ...(worst && !pain.length ? [worst] : []))
   }
   ;(['ankle', 'hip_flex', 'slr', 'hip_ext', 'hip_ir', 'hip_er', 'stride', 'trunk', 'tspine'] as const).forEach(sided)
+  /** swaps a passing row for a yellow one */
+  const watch = (key: LimitKey, row: Omit<Limit, 'key' | 'level' | 'gap'>) => {
+    const i = out.findIndex((l) => l.key === key && l.level === 'good')
+    if (i >= 0) out[i] = { key, level: 'watch', gap: 0.05, ...row }
+  }
+  const [al, ar] = [v('ankle', 'L'), v('ankle', 'R')]
+  if (al != null && ar != null && Math.abs(al - ar) >= ANKLE_GAP) {
+    const low: Side = al < ar ? 'L' : 'R'
+    watch('ankle', { side: low, name: `${word(low)} Ankle, Side to Side`, value: `${half(al - ar)} in less`, note: `Left ${show('ankle', al)} · right ${show('ankle', ar)}` })
+  }
   const plain = (key: 'back' | 'tx', ms: Measure[], ok: string | null) => {
     if (r.hurt.some((h) => ms.includes(h.slice(0, -2) as Measure))) out.push({ key, name: NAME[key], value: 'Pain', note: 'Stopped. Needs a look.', level: 'hurt', gap: 9 })
     else if (ok) out.push({ key, name: NAME[key], value: ok, note: '', level: 'good', gap: 0 })
@@ -370,16 +380,24 @@ export function readScreen(r: Results, throws: Side): Limit[] {
   const [tt, to] = [total('sh_er', 'sh_ir', t), total('sh_er', 'sh_ir', other(t))]
   const [et, eo] = [v('sh_er', t), v('sh_er', other(t))]
   arm('sh_rot', ['sh_er', 'sh_ir'], tt != null && to != null && et != null && eo != null ? Math.max(to - tt, eo - et) : null, `Total: throwing ${Math.round(tt ?? 0)}° · other arm ${Math.round(to ?? 0)}°`)
+  if (et != null && eo != null && et - eo < LAYBACK_GAIN) {
+    const more = Math.round(et - eo)
+    watch('sh_rot', { only: 'watch', side: t, name: 'Throwing Shoulder Layback', value: more > 0 ? `Only ${more}° more` : more < 0 ? `${-more}° less` : 'Even', note: `Throwing ${Math.round(et)}° · other arm ${Math.round(eo)}° · look for ${LAYBACK_GAIN}° more` })
+  }
   const top = (l: Limit) => (l.level === 'hurt' ? 100 : l.gap)
   return out.sort((a, b) => top(b) - top(a))
 }
 /** How much the upper back itself bends back: the top spot minus the bottom one. A number to follow, with no goal. */
 export const tExt = (r: Results): number | null => (r.v.tx_hi_R != null && r.v.tx_lo_R != null ? Math.max(0, r.v.tx_hi_R - r.v.tx_lo_R) : null)
+/** Ankles this many inches apart get a look even when both pass. 2 cm; the tape reads in half inches, so in practice 1 in. */
+export const ANKLE_GAP = 0.75
+/** A throwing arm usually lays back at least this much farther than the other. Less was a shoulder risk in pros, unproven in teens: a watch, never a limit. */
+export const LAYBACK_GAIN = 5
 /** Side bridge: past this many seconds apart is worth a look. Ours: repeat tries differ by 10 to 19 s. */
 export const BRIDGE_GAP = 20
 /** The two that matter most, never two rows about the same area */
 export function topTwo(list: Limit[]): Limit[] {
-  const off = list.filter((l) => l.level === 'limit' || l.level === 'watch')
+  const off = list.filter((l) => !l.only && (l.level === 'limit' || l.level === 'watch'))
   const first = off[0]
   const second = off.find((l) => first && AREA[l.key] !== AREA[first.key])
   return [first, second].filter(Boolean) as Limit[]

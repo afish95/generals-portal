@@ -72,7 +72,7 @@ export default function CoachMovement({ initialPlayer = '' }: { initialPlayer?: 
         n++
         if (wants) approve++
         if (late) due++
-        new Set(list.filter((l) => l.level === 'limit' || l.level === 'watch').map((l) => AREA[l.key])).forEach((a) => areas.set(a, (areas.get(a) || 0) + 1))
+        new Set(list.filter((l) => !l.only && (l.level === 'limit' || l.level === 'watch')).map((l) => AREA[l.key])).forEach((a) => areas.set(a, (areas.get(a) || 0) + 1))
       }
       const row = (tag: string, line: string, tone: string, rank: number) => need.push({ id: p.id, name: p.full_name, line, tag, tone, rank })
       const sore = [...(daysSince(s.created_at) < 14 ? hurt.map((h) => h.name) : []), ...(ache ? ['Stability'] : [])]
