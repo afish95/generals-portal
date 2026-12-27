@@ -366,7 +366,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, top, 
         </button>
         <div className="flex-1 min-w-0">
           <div className="text-[10px] font-extrabold uppercase tracking-wider text-red-600">Live</div>
-          <div className="text-sm font-black text-slate-900 truncate">{g.title.split(' (')[0]}</div>
+          <div className="text-sm font-black text-slate-900 truncate">{g.title.split(' (')[0].split(' - ').pop()}</div>
         </div>
         <button type="button" onClick={undo} disabled={!pitches.length} aria-label="Undo last pitch" className="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center cursor-pointer disabled:opacity-40">
           <Undo2 className="w-4 h-4 text-slate-600" />

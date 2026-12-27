@@ -355,7 +355,7 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
           <ChevronLeft className="w-4 h-4 text-slate-600" />
         </button>
         <div className="flex-1 min-w-0">
-          <div className="text-[10px] font-extrabold uppercase tracking-wider text-red-600">{title}</div>
+          <div className="text-[10px] font-extrabold uppercase tracking-wider text-red-600 truncate">{title.split(' - ').pop()}</div>
           <div key={k} className="text-base font-black text-slate-900 truncate animate-gen-pop origin-left" style={done ? undefined : { color: TEAM[k] }}>
             {done ? 'Final' : `${short[k]} is up`}
           </div>
