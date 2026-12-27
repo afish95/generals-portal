@@ -76,6 +76,7 @@ export default function MovementViewer({ athleteId, athleteName, coach = false, 
             <PlanBox
               key={`${cur.id}${cur.status}${cur.approved_at}`}
               screen={cur}
+              prev={list.find((s) => !isStability(s) && s.status === 'approved' && s.plan.length > 0 && s.created_at < cur.created_at)}
               onChange={() => {
                 setKey((k) => k + 1)
                 onChange?.()

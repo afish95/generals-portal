@@ -1,4 +1,4 @@
-import { BODY, FAR, FaceHead, Flesh, Floor, Foot, Forearm, Ghost, Hand, Head, Joint, LIT, LongBone, PairBone, PhoneEdge, Shin, Swing, Thigh, UpperArm, Wall, YELLOW, tip, type P } from './Anatomy'
+import { BODY, Bench, FAR, FaceHead, Flesh, Floor, Foot, Forearm, Ghost, Hand, Head, Joint, LIT, LongBone, PairBone, PhoneEdge, Shin, Swing, Thigh, UpperArm, Wall, YELLOW, tip, type P } from './Anatomy'
 
 const BONE = { fill: '#f8fafc', stroke: '#4b5d8a', strokeWidth: 1, strokeLinejoin: 'round' as const }
 /** The spine as a row of blocks along a bend */
@@ -203,5 +203,66 @@ export function ArmRaiseArt() {
       <Blade x={126} y={86} r={34} />
       <Blade x={174} y={86} r={34} flip />
     </svg>
+  )
+}
+
+/** On his back: `up` lifts the leg straight with a helper's hand at the heel */
+export function LegRaiseArt({ up = false }: { up?: boolean }) {
+  const hip: P = [150, 148]
+  const g = up ? -72 : 3
+  const [knee, ank] = [tip(hip, 58, g), tip(hip, 110, g)]
+  const at = (d: number, off: number): P => { const r = (g * Math.PI) / 180; const p = tip(hip, d, g); return [p[0] - Math.sin(r) * off, p[1] + Math.cos(r) * off] }
+  return (
+    <>
+      <Floor y={166} />
+      <Head x={38} y={146} a={-90} />
+      <Thigh a={[152, 151]} b={[212, 154]} c={FAR} />
+      <Shin a={[212, 154]} b={[266, 158]} c={FAR} m={1} />
+      <Foot at={[268, 157]} heel={[273, 160]} to={[277, 138]} c={FAR} />
+      <Flesh c={BODY} p={[[[52, 150], 8], [[82, 148], 17], [[126, 151], 14], [hip, 15]]} />
+      {up && <Ghost a={hip} b={[252, 153]} r={9} />}
+      <Thigh a={hip} b={knee} c={LIT} />
+      <Shin a={knee} b={ank} c={LIT} m={1} />
+      <Foot at={ank} heel={at(116, 4)} to={at(118, -20)} c={LIT} />
+      <LongBone a={hip} b={knee} />
+      <PairBone a={knee} b={ank} />
+      {!up && (
+        <>
+          <UpperArm a={[82, 148]} b={[120, 153]} c={FAR} />
+          <Forearm a={[120, 153]} b={[154, 159]} c={FAR} />
+        </>
+      )}
+      {up && <Flesh c={BODY} p={[[at(112, 34), 6], [at(110, 14), 6.5], [at(118, 6), 4]]} />}
+      {up && <Swing o={hip} r={92} from={0} to={-62} />}
+      <PhoneEdge a={knee} b={ank} k={0.36} off={-14} />
+      <Joint x={hip[0]} y={hip[1]} />
+    </>
+  )
+}
+/** Tailbone at the end of a bench. `down` lets the near leg hang; the other knee stays hugged. */
+export function HangArt({ down = false }: { down?: boolean }) {
+  const hip: P = [172, 98]
+  const far = tip(hip, 56, -128)
+  const knee = down ? tip(hip, 60, 8) : tip(hip, 60, -112)
+  const ank = down ? tip(knee, 54, 78) : tip(knee, 50, 14)
+  return (
+    <>
+      <Floor y={196} x={14} w={272} />
+      <Bench x={24} w={152} y={116} floor={196} />
+      <Thigh a={hip} b={far} c={FAR} />
+      <Shin a={far} b={tip(far, 50, 26)} c={FAR} m={1} />
+      <Head x={48} y={97} a={-90} />
+      <Flesh c={BODY} p={[[[62, 101], 8], [[92, 99], 16], [[138, 102], 13], [hip, 15]]} />
+      <UpperArm a={[94, 92]} b={[112, 66]} c={BODY} />
+      <Forearm a={[112, 66]} b={[far[0] + 2, far[1] + 6]} c={BODY} />
+      {down && <path d="M172 98H252" stroke="#fff" strokeOpacity=".6" strokeWidth="2" strokeDasharray="4 5" />}
+      <Shin a={knee} b={ank} c={LIT} m={1} />
+      <Foot at={ank} heel={down ? [ank[0] - 5, ank[1] + 7] : [ank[0] + 3, ank[1] + 7]} to={down ? [ank[0] + 20, ank[1] + 8] : [ank[0] + 20, ank[1] - 6]} c={LIT} />
+      <Thigh a={hip} b={knee} c={LIT} />
+      <LongBone a={hip} b={knee} />
+      {down && <Swing o={hip} r={84} from={-86} to={-42} />}
+      <PhoneEdge a={hip} b={knee} k={0.68} off={-15} />
+      <Joint x={hip[0]} y={hip[1]} />
+    </>
   )
 }

@@ -1,6 +1,6 @@
 import type { Limit, Measure, Side } from '@/lib/movement'
 import { BODY, Bench, EDGE, FAR, FaceHead, Floor, Ghost, SLAB, Wall, tip, Flesh, Foot, FootBones, Forearm, Hand, HandBones, Head, Joint, LIT, LongBone, PairBone, Phone, PhoneEdge, Shin, Swing, Thigh, UpperArm, YELLOW, type P } from './Anatomy'
-import { BridgeArt, LeanArt, LockedSet, LockedTurn, TouchArt } from './SpineArt'
+import { BridgeArt, HangArt, LeanArt, LegRaiseArt, LockedSet, LockedTurn, TouchArt } from './SpineArt'
 
 /** Small print in a picture. Sits outside any flip, so it never reads backward. */
 const Word = ({ x, y, t, c = '#c9d8ff', s = 9.5 }: { x: number; y: number; t: string; c?: string; s?: number }) => (
@@ -346,6 +346,14 @@ function picture(m: Measure, side: Side, set: boolean): Pic {
       return set
         ? { box: '4 70 292 114', art: <LyingFlat />, tags: [floor(150, 179), phone('SCREEN UP', 238, 104, 222, 107, 206, 124)] }
         : { box: '4 44 292 140', art: <HipFlexArt />, tags: [floor(150, 179), phone('SCREEN TO CHEST', 52, 84, 72, 88, 106, 108), ['HANDS PULL', 214, 84, [184, 86, 160, 98]]] }
+    case 'slr':
+      return set
+        ? { box: '4 70 292 114', art: <LegRaiseArt />, tags: [floor(150, 179), phone('SCREEN UP', 234, 102, 232, 107, 226, 126)] }
+        : { box: '4 12 292 172', art: <LegRaiseArt up />, tags: [floor(150, 179), phone('SCREEN TO YOU', 100, 76, 122, 78, 150, 80), ['HELPER LIFTS', 254, 34, [228, 38, 212, 46]], ['KNEE STRAIGHT', 92, 118, [130, 113, 160, 98]]] }
+    case 'hip_ext':
+      return set
+        ? { box: '10 6 280 208', art: <HangArt />, tags: [floor(230, 209), ['BENCH', 100, 142], ['LOW BACK FLAT', 128, 158], phone('SCREEN OUT', 90, 34, 108, 36, 132, 52)] }
+        : { box: '10 6 280 208', art: <HangArt down />, tags: [floor(60, 209), ['BENCH', 100, 142], ['LOW BACK FLAT', 128, 158], phone('SCREEN UP', 260, 74, 244, 74, 224, 86), ['LEVEL', 268, 97], ['HUG THIS KNEE', 70, 30, [104, 32, 130, 46]]] }
     case 'hip_ir':
     case 'hip_er':
       return set
@@ -417,8 +425,8 @@ export function BodyMap({ list }: { list: Limit[] }) {
     [62, 72, at(['sh_flex', 'sh_rot'], 'R')],
     [138, 72, at(['sh_flex', 'sh_rot'], 'L')],
     [100, 106, at(['trunk', 'tspine', 'back', 'tx'])],
-    [80, 148, at(['hip_flex', 'hip_ir', 'hip_er', 'hip_sides', 'stride'], 'R')],
-    [120, 148, at(['hip_flex', 'hip_ir', 'hip_er', 'hip_sides', 'stride'], 'L')],
+    [80, 148, at(['hip_flex', 'slr', 'hip_ext', 'hip_ir', 'hip_er', 'hip_sides', 'stride'], 'R')],
+    [120, 148, at(['hip_flex', 'slr', 'hip_ext', 'hip_ir', 'hip_er', 'hip_sides', 'stride'], 'L')],
     [68, 276, at(['ankle'], 'R')],
     [132, 276, at(['ankle'], 'L')],
   ]

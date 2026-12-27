@@ -6,7 +6,7 @@ import { DrillReveal } from '@/components/library/VideoEmbed'
 import { exercisesFor } from '@/lib/exerciseCache'
 import { MECH_SINCE, type MechResult } from '@/lib/mechanics'
 import { focusOf } from '@/lib/mechPlan'
-import { MECH_LINK, draftPlan, readScreen, swapsFor, topTwo, type PlanDrill, type Screen } from '@/lib/movement'
+import { MECH_LINK, draftPlan, readScreen, stepUp, swapsFor, topTwo, type PlanDrill, type Screen } from '@/lib/movement'
 import { createClient } from '@/lib/supabase'
 import type { Exercise } from '@/lib/training'
 
@@ -25,9 +25,11 @@ export function useDrillInfo(plan: PlanDrill[]) {
 }
 
 /** Coach: his drafted drills. Swap any of them, then approve. Nothing reaches the player before that. */
-export default function PlanBox({ screen, onChange }: { screen: Screen; onChange: () => void }) {
+export default function PlanBox({ screen, prev, onChange }: { screen: Screen; /** his last approved plan, to see if he's ready for harder drills */ prev?: Screen; onChange: () => void }) {
   const list = readScreen(screen.results, screen.throws)
   const [plan, setPlan] = useState<PlanDrill[]>(() => (screen.status === 'approved' ? screen.plan : draftPlan(list)))
+  /** days he did his last plan; null while it loads */
+  const [days, setDays] = useState<number | null>(screen.status === 'approved' || !prev ? 0 : null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [mech, setMech] = useState<{ bucket: string | null; mph: number } | null>(null)
@@ -55,6 +57,26 @@ export default function PlanBox({ screen, onChange }: { screen: Screen; onChange
     }
   }, [screen.athlete_id])
 
+  const waiting = days == null
+  useEffect(() => {
+    if (!waiting || !prev) return
+    let off = false
+    createClient()
+      .from('movement_checks')
+      .select('check_date')
+      .eq('athlete_id', screen.athlete_id)
+      .eq('screen_id', prev.id)
+      .then(({ data }) => {
+        if (off) return
+        const n = new Set(((data as { check_date: string }[] | null) || []).map((c) => c.check_date)).size
+        setPlan(draftPlan(readScreen(screen.results, screen.throws), stepUp(prev, n)))
+        setDays(n)
+      })
+    return () => {
+      off = true
+    }
+  }, [waiting, prev, screen])
+
   const write = async (row: Record<string, unknown>) => {
     setBusy(true)
     setErr('')
@@ -68,6 +90,7 @@ export default function PlanBox({ screen, onChange }: { screen: Screen; onChange
     if (to) setPlan(plan.map((p, i) => (i === n ? to : p)))
   }
   const match = mech?.bucket && topTwo(list).some((l) => MECH_LINK[l.key].includes(mech.bucket!))
+  if (waiting) return <div className="h-48 rounded-3xl bg-white/60 animate-pulse" />
   if (!plan.length) return <section className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs text-sm font-extrabold">{list.some((l) => l.level === 'hurt') ? 'No drills drafted. Look at the pain first.' : 'No corrective drills needed.'}</section>
   return (
     <section className="bg-white rounded-3xl border-2 border-[#1746b8] p-4 shadow-xs">
@@ -81,6 +104,11 @@ export default function PlanBox({ screen, onChange }: { screen: Screen; onChange
           {mech!.mph > 0 ? `, ${mech!.mph.toFixed(1)} mph` : ''}. If mobility improves and the video doesn&apos;t, it&apos;s a skill, not a physical limitation.
         </p>
       )}
+      {!live && prev && plan.some((p) => prev.plan.some((x) => x.limit === p.limit)) && (
+        <p className="mt-2 rounded-2xl bg-amber-50 text-amber-800 text-[13px] font-bold p-3 leading-snug">
+          Still limited. He did his last drills on {days} day{days === 1 ? '' : 's'}{plan.some((p) => p.step === 2) ? ', so these are harder.' : ', so they stay the same.'}
+        </p>
+      )}
       <ul className="divide-y divide-slate-100 mt-1">
         {plan.map((p, n) => (
           <li key={p.id} className="flex items-start gap-2 py-2.5">
@@ -88,6 +116,7 @@ export default function PlanBox({ screen, onChange }: { screen: Screen; onChange
               <DrillReveal name={p.name} videoUrl={info.get(p.id)?.video_url} notes={info.get(p.id)?.notes} />
               <div className="text-xs font-bold text-slate-500">
                 {p.dose}
+                {p.step === 2 && <span className="text-[#1746b8]"> · harder</span>}
                 {info.size > 0 && !info.get(p.id)?.video_url && <span className="text-amber-700"> · needs a video</span>}
               </div>
             </div>

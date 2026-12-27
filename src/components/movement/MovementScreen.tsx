@@ -8,7 +8,7 @@ import { isGuest } from '@/lib/guest'
 import { createClient } from '@/lib/supabase'
 import { usePageLock } from '@/lib/usePageLock'
 import { GOAL, PARTS, leanHurt, LEANS, pastBall, show, unit, zoneOf, zones, type Part, type Results, type Screen, type Shot, type Side, type Slot, type Test } from '@/lib/movement'
-import { HOLD_MS, askMotion, held, pose, roll, swing, turn, type Pose } from '@/lib/tilt'
+import { HOLD_MS, askMotion, held, kneeUp, level, pose, roll, swing, turn, type Pose } from '@/lib/tilt'
 import { TestArt } from './Figures'
 import { HoldTimer, PainCheck, Touches } from './Checks'
 import MovementReport from './MovementReport'
@@ -308,11 +308,16 @@ function Reading({ shot, tool, fresh, onSave }: { shot: Shot; tool: Test['tool']
         setNote('No reading from this phone. Type the number instead.')
         return
       }
+      if (tool === 'level' && !kneeUp(now.current)) {
+        setStage('ready')
+        setNote('Start with your knee hugged up to your chest, then try again.')
+        return
+      }
       beep(880, 220)
       setStage('move')
     }, 1000)
     return () => clearTimeout(t)
-  }, [stage, left, beep, typeIt])
+  }, [stage, left, beep, typeIt, tool])
 
   useEffect(() => {
     if (stage !== 'move' || !now.current) return
@@ -320,12 +325,13 @@ function Reading({ shot, tool, fresh, onSave }: { shot: Shot; tool: Test['tool']
     let recent: { t: number; v: number }[] = []
     const id = setInterval(() => {
       if (!now.current) return
-      const a = (tool === 'turn' ? turn : tool === 'roll' ? roll : swing)(zero, now.current)
+      const a = tool === 'level' ? level(zero, now.current) : (tool === 'turn' ? turn : tool === 'roll' ? roll : swing)(zero, now.current)
       const t = Date.now()
       live.current = a
       setV(a)
       recent = [...recent.filter((x) => t - x.t < HOLD_MS), { t, v: a }]
-      const h = a > (small ? 3 : 8) ? held(recent) : null
+      const moved = tool === 'level' ? swing(zero, now.current) > 30 : a > (small ? 3 : 8)
+      const h = moved ? held(recent) : null
       if (h == null) return
       live.current = h
       setV(h)
@@ -337,7 +343,7 @@ function Reading({ shot, tool, fresh, onSave }: { shot: Shot; tool: Test['tool']
   }, [stage, tool, small, beep])
 
   const num = Math.round(v / step) * step
-  const nudge = (d: number) => setV(Math.max(shot.m === 'stride' ? -30 : 0, Math.min(tape ? 30 : 200, num + d)))
+  const nudge = (d: number) => setV(Math.max(shot.m === 'stride' ? -30 : tool === 'level' ? -40 : 0, Math.min(tape ? 30 : tool === 'level' ? 40 : 200, num + d)))
   const tabs = <Tabs setup={setup} onPick={setSetup} off={listening} />
   const where = <Where shot={shot} tape={tape} />
   if (setup)
@@ -358,24 +364,25 @@ function Reading({ shot, tool, fresh, onSave }: { shot: Shot; tool: Test['tool']
             <button type="button" aria-label={shot.m === 'stride' ? 'Shorter' : 'Less'} onClick={() => nudge(-step)} className="w-14 h-14 shrink-0 rounded-2xl bg-white/15 flex items-center justify-center cursor-pointer">
               <Minus className="w-7 h-7" />
             </button>
-            <div role="status" className="min-w-[128px] text-6xl font-black tabular-nums tracking-tight">{shot.m === 'stride' ? `${Math.abs(num)} in` : show(shot.m, num)}</div>
+            <div role="status" className="min-w-[128px] text-6xl font-black tabular-nums tracking-tight">{shot.m === 'stride' ? `${Math.abs(num)} in` : tool === 'level' ? `${Math.abs(num)}°` : show(shot.m, num)}</div>
             <button type="button" aria-label={shot.m === 'stride' ? 'Farther' : 'More'} onClick={() => nudge(step)} className="w-14 h-14 shrink-0 rounded-2xl bg-white/15 flex items-center justify-center cursor-pointer">
               <Plus className="w-7 h-7" />
             </button>
           </div>
         ) : stage === 'ready' ? null : (
-          <div role="status" className="text-7xl font-black tabular-nums tracking-tight leading-none py-1">{stage === 'count' ? left : show(shot.m, num)}</div>
+          <div role="status" className="text-7xl font-black tabular-nums tracking-tight leading-none py-1">{stage === 'count' ? left : tool === 'level' ? `${Math.abs(num)}°` : show(shot.m, num)}</div>
         )}
+        {tool === 'level' && (typed || stage === 'move' || stage === 'got') && <div className={`text-lg font-black ${num < 0 ? 'text-[#ffd447]' : 'text-emerald-300'}`}>{num === 0 ? 'Level' : num > 0 ? 'Below level' : 'Above level'}</div>}
         {shot.m === 'stride' && <div className={`text-lg font-black ${num < 0 ? 'text-[#ffd447]' : 'text-emerald-300'}`}>{pastBall(num)}</div>}
         {typed && !tape && (
-          <input type="range" min={0} max={small ? 90 : 200} value={num} onChange={(e) => setV(Number(e.target.value))} aria-label="Degrees" className="w-full mt-3 accent-[#ffd447]" />
+          <input type="range" min={tool === 'level' ? -40 : 0} max={tool === 'level' ? 40 : small ? 90 : 200} value={num} onChange={(e) => setV(Number(e.target.value))} aria-label="Degrees" className="w-full mt-3 accent-[#ffd447]" />
         )}
-        {listening ? <div className="min-h-[52px] flex items-center justify-center text-base font-extrabold text-blue-100 mt-1.5">{stage === 'count' ? 'Hold still at the start' : 'Move, then hold the end'}</div> : <Zones m={shot.m} v={stage === 'got' || (typed && (tape || num > 0)) ? num : null} />}
+        {listening ? <div className="min-h-[52px] flex items-center justify-center text-base font-extrabold text-blue-100 mt-1.5">{stage === 'count' ? 'Hold still at the start' : 'Move, then hold the end'}</div> : <Zones m={shot.m} v={stage === 'got' || (typed && (tape || num > 0 || tool === 'level')) ? num : null} />}
       </section>
       {where}
       <How shot={shot} note={note} />
       {typed || stage === 'got' ? (
-        <button type="button" disabled={!tape && num === 0 && shot.m !== 'tx_lo'} onClick={() => onSave(num)} className={`${btn} bg-[#1746b8] text-white disabled:opacity-40`}>
+        <button type="button" disabled={!tape && num === 0 && shot.m !== 'tx_lo' && tool !== 'level'} onClick={() => onSave(num)} className={`${btn} bg-[#1746b8] text-white disabled:opacity-40`}>
           Save {show(shot.m, num)}
         </button>
       ) : (

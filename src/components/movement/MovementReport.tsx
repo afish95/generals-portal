@@ -54,7 +54,7 @@ function Trend({ screens, slot, name }: { screens: Screen[]; slot: Slot; name: s
           <g key={p.d}>
             <circle cx={x(i)} cy={y(p.v)} r="6" fill="#1746b8" stroke="#fff" strokeWidth="2" />
             <text x={x(i)} y={y(p.v) + 21} textAnchor="middle" fontSize="12" fontWeight="900" fill="#0f172a">
-              {show(m, p.v).replace(' in ', ' ')}
+              {show(m, p.v).replace(' in ', ' ').replace(' level', '')}
             </text>
           </g>
         ))}

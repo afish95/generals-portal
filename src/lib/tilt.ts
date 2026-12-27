@@ -25,6 +25,9 @@ export function roll(a: Pose, b: Pose): number {
   const d = Math.abs(Math.atan2(b[6], b[8]) - Math.atan2(a[6], a[8])) / D
   return d > 180 ? 360 - d : d
 }
+/** How far a thigh hangs past level: + is knee lower than hip. He starts with the knee up, which tells us which end of the phone is which. */
+export const kneeUp = (a: Pose) => Math.abs(a[7]) > 0.34
+export const level = (a: Pose, b: Pose): number => (-Math.sign(a[7]) * Math.asin(Math.max(-1, Math.min(1, b[7])))) / D
 
 type Asks = { requestPermission?: () => Promise<'granted' | 'denied'> }
 /** iPhones ask first, and only from a tap */
