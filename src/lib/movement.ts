@@ -1,7 +1,8 @@
 /**
  * Movement Screen: what's limiting a player on the mound and in the box.
  * Goals: hip rotation (under 25° in, sides more than 5° apart), trunk 60°, and the throwing shoulder within 5° of the
- * other arm follow the Driveline course and assessment sheet. High school averages come from the youth pitcher studies.
+ * other arm follow the Driveline course and assessment sheet. Hip flexion, hip external and ankle come from published baseball
+ * and ankle norms.
  * Sources and open questions: project doc claude/mobility-screen-plan.md. Say "limitation", never "tight".
  */
 export type Side = 'L' | 'R'
@@ -13,41 +14,79 @@ export type Screen = { id: number; athlete_id: string; created_at: string; creat
 export const SCREEN_COLS = 'id, athlete_id, created_at, created_by, throws, results, status, plan, approved_at'
 export const RETEST_DAYS = 21
 
-export type Shot = { m: Measure; side: Side; label: string; how: string[] }
+/** `spot`: exactly where the phone goes, or what the tape measures. `hold`: how it stays there. */
+export type Shot = { m: Measure; side: Side; label: string; spot: string; hold?: string; how: string[] }
 export type Test = { key: string; name: string; sub: string; tool: 'swing' | 'turn' | 'tape'; shots: Shot[] }
-const both = (m: Measure, label: (s: string) => string, how: (s: string) => string[]): Shot[] => (['L', 'R'] as Side[]).map((side) => ({ m, side, label: label(side === 'L' ? 'Left' : 'Right'), how: how(side === 'L' ? 'left' : 'right') }))
+type Text = Pick<Shot, 'spot' | 'hold' | 'how'>
+/** `s` is the side being tested, `o` the other one */
+const both = (m: Measure, label: (s: string) => string, t: (s: string, o: string) => Text): Shot[] =>
+  (['L', 'R'] as Side[]).map((side) => ({ m, side, label: label(side === 'L' ? 'Left' : 'Right'), ...t(side === 'L' ? 'left' : 'right', side === 'L' ? 'right' : 'left') }))
+/** Left in and out, then right in and out */
+const pair = (a: Shot[], b: Shot[]) => a.flatMap((x, i) => [x, b[i]])
+const SHIN = { spot: 'Front of your shin, just above the ankle', hold: 'Helper holds it, or tuck it in a tall sock' }
+const FOREARM = { spot: 'Palm side of your forearm, just below the wrist', hold: 'Helper holds it flat' }
 
 export const TESTS: Test[] = [
-  { key: 'ankle', name: 'Ankle Mobility', sub: 'Knee to wall · tape, inches', tool: 'tape', shots: both('ankle', (s) => `${s} Ankle`, (s) => [`Drive your ${s} knee to the wall. Heel stays down.`, 'Measure from your big toe to the wall.']) },
-  { key: 'hip_flex', name: 'Hip Flexion', sub: 'Knee to chest · phone level', tool: 'swing', shots: both('hip_flex', (s) => `${s} Hip · Flexion`, (s) => [`Lie flat. Phone on your ${s} thigh.`, 'Pull your knee up. Other leg stays flat.']) },
+  {
+    key: 'ankle',
+    name: 'Ankle Mobility',
+    sub: 'Knee to wall · tape, inches',
+    tool: 'tape',
+    shots: both('ankle', (s) => `${s} Ankle`, (s) => ({ spot: 'Big toe to the wall', how: [`Kneel at a wall, ${s} foot in front, flat.`, `Touch your ${s} knee to the wall. Heel stays down.`, 'Slide back and repeat. Stop when your heel has to lift.'] })),
+  },
+  {
+    key: 'hip_flex',
+    name: 'Hip Flexion',
+    sub: 'Knee to chest · phone level',
+    tool: 'swing',
+    shots: both('hip_flex', (s) => `${s} Hip · Flexion`, (s, o) => ({ spot: 'Top of your thigh, just above the knee', hold: 'One hand holds it, the other pulls', how: ['Lie flat, both legs straight.', `Pull your ${s} knee to your chest. ${o === 'left' ? 'Left' : 'Right'} leg stays flat.`] })),
+  },
   {
     key: 'hip',
     name: 'Hip Rotation',
     sub: 'Internal and external · phone level',
     tool: 'swing',
-    shots: (['L', 'R'] as Side[]).flatMap((side) => {
-      const s = side === 'L' ? 'Left' : 'Right'
-      return [
-        { m: 'hip_ir' as Measure, side, label: `${s} Hip · Internal Rotation`, how: ['Sit tall. Phone flat on your shin.', 'Swing your foot out. Both hips stay down.'] },
-        { m: 'hip_er' as Measure, side, label: `${s} Hip · External Rotation`, how: ['Same seat. Phone flat on your shin.', 'Swing your foot in. Both hips stay down.'] },
-      ]
-    }),
+    shots: pair(
+      both('hip_ir', (s) => `${s} Hip · Internal Rotation`, (s, o) => ({ ...SHIN, how: ['Sit tall on a bench, shins hanging straight down.', `Swing your ${s} foot out, away from your ${o} leg. Both hips stay down.`] })),
+      both('hip_er', (s) => `${s} Hip · External Rotation`, (s, o) => ({ ...SHIN, how: ['Same seat, shins hanging straight down.', `Swing your ${s} foot in, past your ${o} leg. Both hips stay down.`] })),
+    ),
   },
-  { key: 'stride', name: 'Lateral Stride', sub: 'How far you can stride · tape, inches', tool: 'tape', shots: both('stride', (s) => `Striding ${s}`, (s) => [s === 'left' ? 'Lie down. Ball 1 at your feet, Ball 2 at the top of your shoulder.' : 'Leave the balls where they are.', s === 'left' ? 'Stand up, right foot at Ball 1. Stride left as far as you can and hold it.' : 'Left foot at Ball 2. Stride right as far as you can and hold it.', `Measure from Ball ${s === 'left' ? 2 : 1} to your foot.`]) },
-  { key: 'trunk', name: 'Trunk Rotation', sub: 'Seated · phone', tool: 'turn', shots: both('trunk', (s) => `Turning ${s}`, (s) => ['Sit tall, knees together. Hold the phone to your chest.', `Turn ${s}. Knees stay still.`]) },
-  { key: 'sh_flex', name: 'Shoulder Flexion', sub: 'Arms overhead · phone level', tool: 'swing', shots: both('sh_flex', (s) => `${s} Shoulder · Flexion`, (s) => [`Lie flat, knees bent. Phone on your ${s} upper arm, arm at your side.`, 'Reach overhead. Ribs stay down.']) },
+  {
+    key: 'stride',
+    name: 'Lateral Stride',
+    sub: 'How far you can stride · tape, inches',
+    tool: 'tape',
+    shots: both('stride', (s) => `Striding ${s}`, (s) => ({
+      spot: `Ball ${s === 'left' ? 2 : 1} to the middle of your ${s} foot`,
+      how:
+        s === 'left'
+          ? ['Lie down. Ball 1 at your heels, Ball 2 at the top of your shoulder.', 'Stand up, middle of your right foot at Ball 1.', 'Stride left as far as you can and hold it.']
+          : ['Leave the balls where they are.', 'Middle of your left foot at Ball 2.', 'Stride right as far as you can and hold it.'],
+    })),
+  },
+  {
+    key: 'trunk',
+    name: 'Trunk Rotation',
+    sub: 'Seated · phone',
+    tool: 'turn',
+    shots: both('trunk', (s) => `Turning ${s}`, (s) => ({ spot: 'Flat on the middle of your chest', hold: 'Both hands hug it, elbows in', how: ['Sit tall, knees together, feet flat.', `Turn your chest ${s} as far as you can. Knees stay still.`] })),
+  },
+  {
+    key: 'sh_flex',
+    name: 'Shoulder Flexion',
+    sub: 'Arms overhead · phone level',
+    tool: 'swing',
+    shots: both('sh_flex', (s) => `${s} Shoulder · Flexion`, (s) => ({ spot: 'Front of your upper arm, just above the elbow', hold: 'Helper holds it flat', how: [`Lie flat, knees bent, ${s} arm at your side, thumb up.`, 'Reach overhead. Elbow straight, ribs down.'] })),
+  },
   {
     key: 'sh',
     name: 'Shoulder Rotation',
     sub: '90/90 · phone level, both arms',
     tool: 'swing',
-    shots: (['L', 'R'] as Side[]).flatMap((side) => {
-      const s = side === 'L' ? 'Left' : 'Right'
-      return [
-        { m: 'sh_er' as Measure, side, label: `${s} Shoulder · External Rotation`, how: ['Lie flat, elbow out at 90°. Phone on your forearm, fist to the sky.', 'Let it fall back. Shoulder stays down.'] },
-        { m: 'sh_ir' as Measure, side, label: `${s} Shoulder · Internal Rotation`, how: ['Same spot, fist to the sky.', 'Rotate it forward. Stop when your shoulder lifts.'] },
-      ]
-    }),
+    shots: pair(
+      both('sh_er', (s) => `${s} Shoulder · External Rotation`, (s) => ({ ...FOREARM, how: [`Lie flat, ${s} elbow straight out from your shoulder, fingers to the sky.`, 'Let your hand fall back past your head. Shoulder stays down.'] })),
+      both('sh_ir', (s) => `${s} Shoulder · Internal Rotation`, () => ({ ...FOREARM, how: ['Same spot, fingers to the sky.', 'Lower your hand toward your feet. Stop when your shoulder lifts.'] })),
+    ),
   },
 ]
 /** Goal and the line where it's a clear limitation */
@@ -55,7 +94,7 @@ export const GOAL: Partial<Record<Measure, { goal: number; low: number; avg?: nu
   ankle: { goal: 4, low: 3, word: 'Goal' },
   hip_flex: { goal: 120, low: 110, word: 'Goal' },
   hip_ir: { goal: 30, low: 25, word: 'High school average' },
-  hip_er: { goal: 44, low: 33, word: 'High school average' },
+  hip_er: { goal: 35, low: 30, word: 'Goal' },
   stride: { goal: 0, low: -3, word: 'Goal' },
   trunk: { goal: 60, low: 50, word: 'Goal' },
 }
@@ -67,6 +106,18 @@ export const show = (m: Measure, v: number) => (m === 'stride' ? (half(v) === 0 
 export const goalLine = (m: Measure) => {
   const g = GOAL[m]
   return !g ? 'Compared to your other arm' : m === 'stride' ? 'Goal: reach the far ball or go past it' : `${g.word}: ${show(m, g.goal)}`
+}
+
+/** The three ranges under every picture. The last one is where it counts as a limitation. */
+export const zones = (m: Measure): [string, string, string] => {
+  const g = GOAL[m]
+  if (!g) return ['Within 5°', '6–10° less', 'Over 10° less']
+  if (m === 'stride') return ['At or past ball', `Up to ${-g.low} in short`, `Over ${-g.low} in short`]
+  return m === 'ankle' ? [`${g.goal} in or more`, `${g.low}–${g.goal - 0.5} in`, `Under ${g.low} in`] : [`${g.goal}° or more`, `${g.low}–${g.goal - 1}°`, `Under ${g.low}°`]
+}
+export const zoneOf = (m: Measure, v: number): 0 | 1 | 2 | null => {
+  const g = GOAL[m]
+  return !g ? null : v >= g.goal ? 0 : v >= g.low ? 1 : 2
 }
 
 export type LimitKey = 'ankle' | 'hip_flex' | 'hip_ir' | 'hip_er' | 'hip_sides' | 'stride' | 'trunk' | 'sh_flex' | 'sh_rot'

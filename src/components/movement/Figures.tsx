@@ -1,5 +1,5 @@
 import type { Limit, Measure, Side } from '@/lib/movement'
-import { BODY, FAR, FaceHead, Flesh, Foot, FootBones, Forearm, Hand, HandBones, Head, Joint, LIT, LongBone, PairBone, Phone, Shin, Swing, Thigh, UpperArm, YELLOW, type P } from './Anatomy'
+import { BODY, FAR, FaceHead, Flesh, Foot, FootBones, Forearm, Hand, HandBones, Head, Joint, LIT, LongBone, PairBone, Phone, PhoneEdge, Shin, Swing, Thigh, UpperArm, YELLOW, type P } from './Anatomy'
 
 const Floor = ({ y }: { y: number }) => <rect x="8" y={y} width="284" height="5" rx="2.5" fill="#33508f" />
 /** Where the limb started */
@@ -31,7 +31,7 @@ function Seated({ deg }: { deg: number }) {
       <Flesh c={LIT} p={[[foot, 6], [tip(knee, 67, 90 - deg), 6.5]]} />
       <PairBone a={knee} b={foot} thick={-1} />
       <Swing o={knee} r={84} from={90} to={90 - deg} />
-      <Phone a={knee} b={foot} k={0.52} />
+      <Phone a={knee} b={foot} k={0.68} />
       <Joint x={knee[0]} y={knee[1]} />
     </>
   )
@@ -54,8 +54,8 @@ function Arm9090({ deg }: { deg: number }) {
       <Hand a={el} b={wr} c={LIT} s={1.15} />
       <PairBone a={el} b={wr} />
       <HandBones a={el} b={wr} s={1.1} />
-      <Swing o={el} r={84} from={-90} to={deg} />
-      <Phone a={el} b={wr} k={0.56} />
+      <Swing o={el} r={78} from={-90} to={deg} />
+      <PhoneEdge a={el} b={wr} k={0.66} off={10} />
       <Joint x={el[0]} y={el[1]} />
     </>
   )
@@ -105,7 +105,7 @@ function HipFlexArt() {
       <Forearm a={[92, 106]} b={[122, 84]} c={BODY} />
       <Hand a={[92, 106]} b={[122, 84]} c={BODY} />
       <Swing o={hip} r={46} from={0} to={-88} />
-      <Phone a={hip} b={knee} k={0.5} off={-13} />
+      <PhoneEdge a={hip} b={knee} k={0.68} off={-15} />
       <Joint x={hip[0]} y={hip[1]} />
     </>
   )
@@ -129,7 +129,7 @@ function ArmsUpArt() {
       <PairBone a={el} b={wr} s={0.9} />
       <LongBone a={sh} b={el} s={0.95} />
       <Swing o={sh} r={58} from={-8} to={-138} />
-      <Phone a={sh} b={el} k={0.55} off={9} />
+      <PhoneEdge a={sh} b={el} k={0.62} off={11} />
       <Joint x={sh[0]} y={sh[1]} />
     </>
   )
@@ -225,9 +225,28 @@ export function TestArt({ m, side }: { m: Measure; side: Side }) {
     sh_ir: <Arm9090 deg={-38} />,
   }[m]
   const flip = m === 'trunk' ? side === 'L' : side === 'R' && (m === 'hip_ir' || m === 'hip_er')
+  // the word (x, y), then its line: from, to
+  const tag = ({
+    hip_flex: [50, 88, 66, 93, 109, 110],
+    hip_ir: [250, 138, 228, 137, 206, 145],
+    hip_er: [246, 146, 224, 145, 166, 148],
+    trunk: [66, 146, 82, 136, 116, 113],
+    sh_flex: [46, 92, 60, 97, 97, 122],
+    sh_er: [40, 82, 52, 87, 80, 116],
+    sh_ir: [208, 82, 196, 87, 152, 126],
+  } as Partial<Record<Measure, number[]>>)[m]
+  const fx = (x: number) => (flip ? 300 - x : x)
   return (
-    <svg viewBox={{ hip_flex: '4 30 292 150', sh_flex: '4 34 292 150', sh_er: '4 34 292 150', sh_ir: '4 34 292 150', trunk: '40 -8 220 190' }[m as string] ?? '20 0 260 206'} className="mx-auto w-full max-w-[330px] max-h-[29dvh]" aria-hidden="true">
+    <svg viewBox={{ hip_flex: '4 30 292 150', sh_flex: '4 34 292 150', sh_er: '4 34 292 150', sh_ir: '4 34 292 150', trunk: '30 22 240 152' }[m as string] ?? '20 0 260 206'} className="mx-auto w-full max-w-[330px] max-h-[29dvh]" aria-hidden="true">
       <g transform={flip ? 'translate(300 0) scale(-1 1)' : undefined}>{art}</g>
+      {tag && (
+        <g>
+          <path d={`M${fx(tag[2])} ${tag[3]}L${fx(tag[4])} ${tag[5]}`} stroke={YELLOW} strokeWidth="1.8" strokeLinecap="round" />
+          <text x={fx(tag[0])} y={tag[1]} textAnchor="middle" fontSize="11.5" fontWeight="900" fill={YELLOW} stroke="#0b1c4d" strokeWidth="3" paintOrder="stroke">
+            PHONE
+          </text>
+        </g>
+      )}
     </svg>
   )
 }

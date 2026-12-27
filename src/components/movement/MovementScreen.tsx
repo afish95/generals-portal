@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Minus, Plus } from 'lucide-react'
+import { Minus, Plus, Ruler, Smartphone } from 'lucide-react'
 import { CloseX } from '@/components/ui'
 import { isGuest } from '@/lib/guest'
 import { createClient } from '@/lib/supabase'
 import { usePageLock } from '@/lib/usePageLock'
-import { TESTS, goalLine, pastBall, show, unit, type Results, type Screen, type Shot, type Side, type Slot, type Test } from '@/lib/movement'
+import { TESTS, pastBall, show, unit, zoneOf, zones, type Results, type Screen, type Shot, type Side, type Slot, type Test } from '@/lib/movement'
 import { HOLD_MS, askMotion, held, pose, swing, turn, type Pose } from '@/lib/tilt'
 import { TestArt } from './Figures'
 import MovementReport from './MovementReport'
@@ -110,7 +110,7 @@ export default function MovementScreen({ athleteId, athleteName, onClose, onSave
         <div className="max-w-xl mx-auto p-4 pb-[calc(env(safe-area-inset-bottom)+24px)] space-y-3">
           <section className="rounded-3xl bg-gradient-to-br from-[#1746b8] to-[#0b1c4d] text-white p-4">
             <h2 className="text-xl font-black leading-tight">What&apos;s Limiting Your Movement?</h2>
-            <p className="text-[13px] font-bold text-blue-100 mt-1">You need a phone, tape measure, chair, wall and 2 baseballs. About 7 minutes.</p>
+            <p className="text-[13px] font-bold text-blue-100 mt-1">You need a phone, a helper, tape measure, bench, wall and 2 baseballs. About 7 minutes.</p>
           </section>
           <ol className="bg-white rounded-3xl border border-slate-200/90 px-4 py-1.5 shadow-xs divide-y divide-slate-100">
             {TESTS.map((t, n) => (
@@ -173,6 +173,26 @@ export default function MovementScreen({ athleteId, athleteName, onClose, onSave
       )}
     </div>,
     document.body,
+  )
+}
+
+/** Good, close, limited: the range he's in lights up once there's a number */
+function Zones({ m, v }: { m: Shot['m']; v: number | null }) {
+  const at = v == null ? null : zoneOf(m, v)
+  const z = zones(m)
+  const arm = m.startsWith('sh_')
+  return (
+    <div className="mt-2.5">
+      <div className="grid grid-cols-3 gap-1.5">
+        {(['Good', 'Close', 'Limited'] as const).map((k, i) => (
+          <div key={k} aria-current={at === i || undefined} className={`rounded-xl px-1 py-1.5 leading-tight ${['bg-emerald-400', 'bg-amber-300', 'bg-red-300'][i]} text-[#0b1c4d] ${at === i ? 'ring-[3px] ring-white' : at != null ? 'opacity-40' : ''}`}>
+            <div className="text-[12px] font-black">{k}</div>
+            <div className="text-[11px] font-extrabold">{z[i]}</div>
+          </div>
+        ))}
+      </div>
+      {arm && <div className="text-xs font-bold text-blue-100 mt-1.5">{m === 'sh_flex' ? 'Throwing arm vs. your other arm' : 'Throwing arm’s total vs. your other arm'}</div>}
+    </div>
   )
 }
 
@@ -290,14 +310,22 @@ function Reading({ shot, tool, onSave }: { shot: Shot; tool: Test['tool']; onSav
               <Plus className="w-7 h-7" />
             </button>
           </div>
-        ) : (
-          <div role="status" className="text-7xl font-black tabular-nums tracking-tight leading-none py-1">{stage === 'ready' ? '–' : stage === 'count' ? left : show(shot.m, num)}</div>
+        ) : stage === 'ready' ? null : (
+          <div role="status" className="text-7xl font-black tabular-nums tracking-tight leading-none py-1">{stage === 'count' ? left : show(shot.m, num)}</div>
         )}
         {shot.m === 'stride' && <div className={`text-lg font-black ${num < 0 ? 'text-[#ffd447]' : 'text-emerald-300'}`}>{pastBall(num)}</div>}
         {typed && !tape && (
           <input type="range" min={0} max={200} value={num} onChange={(e) => setV(Number(e.target.value))} aria-label="Degrees" className="w-full mt-3 accent-[#ffd447]" />
         )}
-        <div className="text-[13px] font-extrabold text-blue-100 mt-1.5">{stage === 'count' ? 'Get set. Hold still.' : stage === 'move' ? 'Move, then hold the end' : goalLine(shot.m)}</div>
+        {listening ? <div className="min-h-[52px] flex items-center justify-center text-base font-extrabold text-blue-100 mt-1.5">{stage === 'count' ? 'Hold still at the start' : 'Move, then hold the end'}</div> : <Zones m={shot.m} v={stage === 'got' || (typed && (tape || num > 0)) ? num : null} />}
+      </section>
+      <section className="rounded-3xl bg-[#fff6d6] border-2 border-[#ffd447] px-4 py-3 flex items-center gap-3">
+        <span className="w-10 h-10 shrink-0 rounded-2xl bg-[#ffd447] text-[#0b1c4d] flex items-center justify-center">{tape ? <Ruler className="w-5 h-5" /> : <Smartphone className="w-5 h-5" />}</span>
+        <span className="min-w-0">
+          <span className="block text-[11px] font-extrabold uppercase tracking-wider text-[#7a5b00]">{tape ? 'Measure' : 'Phone Goes Here'}</span>
+          <span className="block text-[15px] font-black leading-snug">{shot.spot}</span>
+          {shot.hold && <span className="block text-xs font-bold text-slate-600">{shot.hold}</span>}
+        </span>
       </section>
       <section className="bg-white rounded-3xl border border-slate-200/90 p-4 text-[15px] font-extrabold leading-snug space-y-1.5">
         {shot.how.map((h, n) => (

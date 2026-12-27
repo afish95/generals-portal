@@ -110,6 +110,11 @@ export function Phone({ a, b, k = 0.5, off = 0 }: { a: P; b: P; k?: number; off?
     </g>
   )
 }
+/** The phone seen from its edge, lying on the skin: shows which side of the limb it's on */
+export function PhoneEdge({ a, b, k = 0.5, off }: { a: P; b: P; k?: number; off: number }) {
+  const [x, y] = mix(a, b, k, off)
+  return <rect x="-3.500" y="-15" width="7" height="30" rx="2.6" fill={YELLOW} stroke="#0b1c4d" strokeWidth="1.8" transform={`translate(${n(x)} ${n(y)}) rotate(${n((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI - 90)})`} />
+}
 /** The swing, with an arrow at the end. Degrees on the page: 0 right, 90 down. */
 export function Swing({ o, r, from, to }: { o: P; r: number; from: number; to: number }) {
   const at = (g: number, q = r): P => [o[0] + q * Math.cos((g * Math.PI) / 180), o[1] + q * Math.sin((g * Math.PI) / 180)]
