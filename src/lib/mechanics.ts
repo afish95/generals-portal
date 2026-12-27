@@ -29,7 +29,7 @@ export type MetricDef = {
   camera: 'side' | 'front'
 }
 /** Checks saved before this used hip speed and a longer stride (PR #255), so nothing in the app reads them (Coach, Dec 22 2026) */
-export const MECH_SINCE = '2026-12-23T04:52:00Z'
+export { MECH_SINCE } from '@/lib/mechSince'
 
 /** Side bend isn't here on purpose (Coach, Dec 22 2026): the same pitch read 5 to 18 degrees at layback, so it's shown as a
  * checkpoint (CHECKS) and never counts toward velo, scores, the ceiling or a plan. */

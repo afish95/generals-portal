@@ -180,6 +180,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   // ----- Coach "view as player" (read-only preview) -----
   const realIsCoach = profile?.role === 'coach'
+  // Coach Office tabs join that background download, so they open offline too
+  const usesOffice = realIsCoach && profile?.coach_access !== 'staff'
+  useEffect(() => {
+    if (usesOffice) import('@/components/office/parts').catch(() => {})
+  }, [usesOffice])
   const [viewAsId, setViewAsId] = useState<string | null>(null)
   const [viewMode, setViewMode] = useState<'player' | 'parent'>('player')
   const [viewed, setViewed] = useState<Profile | null>(null)
