@@ -53,18 +53,22 @@ export function useGcData(skip = false, forPlayer?: string) {
     }
     const fetchAll = async (supabase: ReturnType<typeof createClient>) => {
       const all: GcLine[] = []
-      // The API returns at most 1000 rows per request, so read in pages
-      for (let from = 0; ; from += 1000) {
-        const { data, error } = await supabase
+      const page = async (from: number) =>
+        supabase
           .from('gc_season_stats')
           .select('id, player_id, player_name, season_year, season_type, stat_type, stats')
           .order('id')
           .range(from, from + 999)
+      // The API returns at most 1000 rows per request and the history fills two, so ask for both (and Early/Ahead) at once
+      const early = (async () => supabase.from('pitcher_early_ahead').select('player_name, early, ahead, season_year, season_type'))()
+      const first = [page(0), page(1000)]
+      for (let i = 0; ; i++) {
+        const { data, error } = await (first[i] ?? page(i * 1000))
         if (error || !data) break
         all.push(...(data as GcLine[]))
         if (data.length < 1000) break
       }
-      const { data: e } = await supabase.from('pitcher_early_ahead').select('player_name, early, ahead, season_year, season_type')
+      const { data: e } = await early
       return { lines: all, ea: (e as EarlyAheadRow[]) || [] }
     }
     withTimeout(load(), 30000).catch(() => {

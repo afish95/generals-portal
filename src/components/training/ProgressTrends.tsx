@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase'
+import { exercisesFor, getExercises } from '@/lib/exerciseCache'
 import LineChart, { type Point } from '@/components/charts/LineChart'
-import { addDays, localDate, prettyDate, round1, type Exercise } from '@/lib/training'
+import { addDays, localDate, prettyDate, round1 } from '@/lib/training'
 import { normalizePoints, pct } from '@/lib/points'
 import { weekStart } from '@/components/stats/WeeklyRecap'
 import Trend from '@/components/Trend'
@@ -35,8 +36,9 @@ export default function ProgressTrends({ athleteId }: { athleteId: string }) {
       supabase.rpc('athlete_points', { p_athlete: athleteId, p_from: pointsFrom, p_to: today }),
       supabase.from('daily_checkins').select('check_date, readiness').eq('athlete_id', athleteId).gte('check_date', since).order('check_date'),
       supabase.rpc('drill_trends', { p_athlete: athleteId, p_since: days ? since : '2000-01-01' }),
-      supabase.from('exercises').select('*'),
-    ]).then(([dp, ci, dt, ex]) => {
+      getExercises().catch(() => []), // warm the drill list alongside
+    ]).then(async ([dp, ci, dt]) => {
+      const ex = await exercisesFor([...new Set(((dt.data as { exercise_id: number }[]) || []).map((r) => r.exercise_id))])
       if (cancelled) return
       // Daily points, as a weekly % (8 weeks)
       const mine = normalizePoints(dp.data).filter((r) => r.athlete_id === athleteId)
@@ -62,7 +64,7 @@ export default function ProgressTrends({ athleteId }: { athleteId: string }) {
         },
       ]
       // One series per drill that has data, most-logged first
-      const exMap = new Map(((ex.data as Exercise[]) || []).map((e) => [e.id, e]))
+      const exMap = new Map(ex.map((e) => [e.id, e]))
       const byEx = new Map<number, Point[]>()
       for (const r of (dt.data as { exercise_id: number; d: string; best: number }[]) || []) {
         const list = byEx.get(r.exercise_id) || []
