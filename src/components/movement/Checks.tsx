@@ -64,7 +64,7 @@ export function Touches({ shot, fresh, onSave }: Props) {
   const [setup, setSetup] = useState(fresh)
   const [stage, setStage] = useState<'ready' | 'count' | 'go' | 'enter' | 'rest' | 'done'>('ready')
   const [got, setGot] = useState<number[]>([])
-  const [n, setN] = useState(20)
+  const [n, setN] = useState(24) // the middle of the college range
   const [left, setLeft] = useState(0)
   const end = useRef(0)
   const { wake, beep } = useBeep()

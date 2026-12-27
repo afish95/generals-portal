@@ -7,7 +7,7 @@ import { CloseX } from '@/components/ui'
 import { isGuest } from '@/lib/guest'
 import { createClient } from '@/lib/supabase'
 import { usePageLock } from '@/lib/usePageLock'
-import { PARTS, leanHurt, LEANS, pastBall, show, unit, zoneOf, zones, type Part, type Results, type Screen, type Shot, type Side, type Slot, type Test } from '@/lib/movement'
+import { GOAL, PARTS, leanHurt, LEANS, pastBall, show, unit, zoneOf, zones, type Part, type Results, type Screen, type Shot, type Side, type Slot, type Test } from '@/lib/movement'
 import { HOLD_MS, askMotion, held, pose, roll, swing, turn, type Pose } from '@/lib/tilt'
 import { TestArt } from './Figures'
 import { HoldTimer, PainCheck, Touches } from './Checks'
@@ -22,7 +22,9 @@ const GEAR: Record<Part, string> = {
   mobility: 'You need a helper, phone, tape measure, bench, wall, 2 baseballs, a soccer ball and a towel.',
   stability: 'You need a helper, phone, tape measure and athletic tape.',
 }
-const START: Partial<Record<Shot['m'], number>> = { ankle: 4, stride: 0 }
+/** Typing starts at the goal. Shoulders have no goal of their own, so they start at the usual clinic normal. */
+const START: Partial<Record<Shot['m'], number>> = { sh_flex: 180, sh_er: 90, sh_ir: 70 }
+const startAt = (m: Shot['m']) => GOAL[m]?.goal ?? START[m] ?? 0
 type Saved = { at: number; part?: Part; i: number; throws: Side; r: Results }
 
 /** The Movement Screen in two parts, mobility and stability. The phone or a tape gives every number. */
@@ -252,20 +254,24 @@ function Reading({ shot, tool, fresh, onSave }: { shot: Shot; tool: Test['tool']
   const [stage, setStage] = useState<Stage>('ready')
   const [setup, setSetup] = useState(fresh)
   const [typed, setTyped] = useState(tape)
-  const [v, setV] = useState<number>(START[shot.m] ?? 0)
+  const [v, setV] = useState<number>(tape ? startAt(shot.m) : 0)
   const [left, setLeft] = useState(4)
   const [note, setNote] = useState('')
   const now = useRef<Pose | null>(null)
   const live = useRef(0)
   const { wake, beep } = useBeep()
 
+  const typeIt = useCallback(() => {
+    setV(startAt(shot.m))
+    setTyped(true)
+  }, [shot.m])
   const start = async () => {
     setNote('')
     // the tap has to ask first: iPhones only listen inside it
     const ok = await askMotion()
     wake()
     if (!ok) {
-      setTyped(true)
+      typeIt()
       setNote('No motion sensor here. Type the number instead.')
       return
     }
@@ -298,7 +304,7 @@ function Reading({ shot, tool, fresh, onSave }: { shot: Shot; tool: Test['tool']
       }
       if (!now.current) {
         setStage('ready')
-        setTyped(true)
+        typeIt()
         setNote('No reading from this phone. Type the number instead.')
         return
       }
@@ -306,7 +312,7 @@ function Reading({ shot, tool, fresh, onSave }: { shot: Shot; tool: Test['tool']
       setStage('move')
     }, 1000)
     return () => clearTimeout(t)
-  }, [stage, left, beep])
+  }, [stage, left, beep, typeIt])
 
   useEffect(() => {
     if (stage !== 'move' || !now.current) return
@@ -396,7 +402,7 @@ function Reading({ shot, tool, fresh, onSave }: { shot: Shot; tool: Test['tool']
               setTyped(false)
               setNote('')
               setStage('ready')
-            } else if (stage === 'ready') setTyped(true)
+            } else if (stage === 'ready') typeIt()
             else setStage('ready')
           }}
           className="w-full min-h-11 text-sm font-extrabold text-[#1746b8] cursor-pointer"
