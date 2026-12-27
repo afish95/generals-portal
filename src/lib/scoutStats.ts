@@ -169,9 +169,7 @@ const NOT_AB = new Set(['Walk', 'Intentional Walk', 'Hit By Pitch', 'Sacrifice B
 export const isPa = (p: SPa) => p.pa_result !== 'Runner Out'
 const SWING = new Set(['Swinging Strike', 'Foul', 'In Play'])
 export const TRAJ = ['GB', 'LD', 'FB', 'PF', 'B'] as const
-export const TRAJ_NAME: Record<string, string> = { GB: 'Ground Ball', LD: 'Line Drive', FB: 'Fly Ball', PF: 'Pop Fly', B: 'Bunt' }
 export const TRAJ_COLOR: Record<string, string> = { GB: '#b45309', LD: '#dc2626', FB: '#2563eb', PF: '#7c3aed', B: '#64748b' }
-export const FIELDS = ['LF', 'CF', 'RF', '3B', 'SS', '2B', '1B', 'P', 'C'] as const
 
 export type HitterLine = {
   name: string

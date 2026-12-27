@@ -30,10 +30,4 @@ export const CUP_SEASON_START = '2026-11-25'
 /** The four classes in the Class Cup. */
 export const CUP_CLASSES = [2027, 2028, 2029, 2030]
 
-/** Start of the school-year season: Aug 1 of the current school year. */
-export function seasonStart(today: string) {
-  const [y, m] = today.split('-').map(Number)
-  return `${m >= 8 ? y : y - 1}-08-01`
-}
-
 export const className = (grad: number | null) => (grad ? `Class of ${grad}` : 'No class set')

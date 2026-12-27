@@ -53,5 +53,3 @@ export function useStatTrends(athleteId: string, refreshKey = 0) {
   }, [athleteId, refreshKey])
   return trends
 }
-
-export const metricLowerIsBetter = (metric: string) => LOWER.has(metric) || metric === 'miss_in'

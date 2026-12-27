@@ -136,7 +136,6 @@ const TEACH_ORDER: Bucket[] = ['CoG', 'Posture', 'Block', 'Arm Action']
 export const bucketRank = (b: Bucket) => TEACH_ORDER.indexOf(b)
 
 // ---- Pose geometry (MediaPipe landmark indexes) ----
-export const LM = { nose: 0, lSh: 11, rSh: 12, lEl: 13, rEl: 14, lWr: 15, rWr: 16, lHip: 23, rHip: 24, lKn: 25, rKn: 26, lAn: 27, rAn: 28, lHeel: 29, rHeel: 30, lToe: 31, rToe: 32 }
 /** Joints we keep per frame (saved skeleton is just these) */
 export const KEEP = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32]
 /** pinned = a coach moved this dot by hand: never repaired or filtered */

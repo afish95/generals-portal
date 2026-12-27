@@ -56,7 +56,6 @@ export function setReadOnlyMode(on: boolean) {
   readOnly = on
   if (on) patchFetch()
 }
-export const isReadOnlyMode = () => readOnly
 
 function baseClient() {
   // offlineFetch keeps a copy of what screens load and queues everyday logging when there's no connection (src/lib/offline.ts)
