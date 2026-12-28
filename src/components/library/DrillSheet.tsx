@@ -10,6 +10,7 @@ import { SheetFrame } from '@/components/office/roster/shared'
 import { DISCIPLINES, TRACKING, type Discipline, type Tracking } from '@/lib/training'
 import { folderPath, type Drill, type Folder } from '@/lib/library'
 import DrillProgressions from './DrillProgressions'
+import { canMirror, filmedHand, withHand } from '@/lib/video'
 import VideoEmbed from './VideoEmbed'
 
 export async function uploadDrillVideo(drillId: number, file: File) {
@@ -102,6 +103,8 @@ export default function DrillSheet({ drill, folders, onClose, onChanged, onSaved
     onClose()
   }
 
+  // Grips only: which hand is in the video, so players can see it on theirs
+  const isGrip = /^pitch grips/i.test(folderPath(folders, f.folder_id) || '')
   const fmtNotes = (s: string) => s.replace(/; (?=\d\)|Heat Zone|\*\*)/g, '\n')
 
   return (
@@ -163,6 +166,16 @@ export default function DrillSheet({ drill, folders, onClose, onChanged, onSaved
             Video link (YouTube, Vimeo, Google Drive or a video file)
             <input value={f.video_url} onChange={(e) => setF({ ...f, video_url: e.target.value })} placeholder="https://youtube.com/watch?v=…" className={inputClass} />
           </label>
+          {isGrip && canMirror(f.video_url) && (
+            <label className="block text-[11px] font-bold text-slate-500">
+              Hand in the video (adds a Righty / Lefty button)
+              <select value={filmedHand(f.video_url) ?? ''} onChange={(e) => setF({ ...f, video_url: withHand(f.video_url, (e.target.value || null) as 'L' | 'R' | null) })} className={inputClass}>
+                <option value="">Not set</option>
+                <option value="L">Left-Handed</option>
+                <option value="R">Right-Handed</option>
+              </select>
+            </label>
+          )}
           {!isNew && (
             <label className="flex items-center justify-center gap-2 py-2.5 rounded-xl border-2 border-dashed border-slate-300 text-xs font-extrabold text-[#1746b8] cursor-pointer">
               <Upload className="w-4 h-4" /> Upload a Video File
