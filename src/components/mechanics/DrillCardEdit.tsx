@@ -1,5 +1,6 @@
 'use client'
 
+import { useBackClose } from '@/lib/backNav'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronRight, Minus, Pencil, Plus } from 'lucide-react'
@@ -20,6 +21,7 @@ export function useCanEditCards() {
 function Page({ title, sub, z, onClose, children }: { title: string; sub?: string; z: string; onClose: () => void; children: React.ReactNode }) {
   const page = useRef<HTMLDivElement>(null)
   usePageLock(page)
+  useBackClose(onClose)
   return createPortal(
     <div ref={page} role="dialog" aria-modal="true" aria-label={title} className={`gen-page fixed inset-0 ${z} bg-[#f2f2f7] text-slate-900 overflow-y-auto overscroll-contain`}>
       <div className="w-full max-w-lg mx-auto">

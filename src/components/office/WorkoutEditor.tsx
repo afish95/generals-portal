@@ -1,5 +1,6 @@
 'use client'
 
+import { useBackClose } from '@/lib/backNav'
 import { useNotifyDefault } from '@/lib/notifyDefaults'
 
 import { useEffect, useState } from 'react'
@@ -88,6 +89,7 @@ export default function WorkoutEditor({
   onClose: () => void
   onSaved: () => void
 }) {
+  useBackClose(onClose)
   const [draft, setDraft] = useState<DraftWorkout>(() =>
     workout
       ? {

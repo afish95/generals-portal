@@ -1,5 +1,6 @@
 'use client'
 
+import { useBackClose } from '@/lib/backNav'
 import { CloseX } from '@/components/ui'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpToLine, BoxSelect, Copy, CopyPlus, LayoutGrid, Maximize2, Minimize2, Plus, Printer, RotateCcw, Save, Trash2, Undo2, Users, X } from 'lucide-react'
@@ -83,6 +84,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
       } catch {}
       return !v
     })
+  useBackClose(toggleFull, full)
   useEffect(() => {
     if (!full) return
     const prev = document.body.style.overflow

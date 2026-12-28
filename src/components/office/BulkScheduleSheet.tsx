@@ -1,5 +1,6 @@
 'use client'
 
+import { useBackClose } from '@/lib/backNav'
 import { useState } from 'react'
 import { X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
@@ -20,6 +21,7 @@ export default function BulkScheduleSheet({
   onDone: (created: number) => void
 }) {
   const today = localDate()
+  useBackClose(onClose)
   // Start on the Sunday of this week; show 3 weeks.
   const start = (() => {
     const [y, m, d] = today.split('-').map(Number)

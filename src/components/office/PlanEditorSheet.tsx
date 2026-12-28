@@ -1,5 +1,6 @@
 'use client'
 
+import { useBackClose } from '@/lib/backNav'
 import { CloseX } from '@/components/ui'
 import { useNotifyDefault } from '@/lib/notifyDefaults'
 
@@ -41,6 +42,7 @@ export default function PlanEditorSheet({
   onClose: () => void
   onSaved: (message: string) => void
 }) {
+  useBackClose(onClose)
   const original = mode === 'event' ? event?.plan ?? null : template?.plan ?? null
   const [plan, setPlan] = useState<PracticePlan>(() => structuredClone(original ?? emptyPlan()))
   const [name, setName] = useState(template?.name ?? '')

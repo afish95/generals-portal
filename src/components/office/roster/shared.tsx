@@ -1,5 +1,6 @@
 'use client'
 
+import { useBackClose } from '@/lib/backNav'
 import { CloseX } from '@/components/ui'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { MessageSquare } from 'lucide-react'
@@ -107,6 +108,7 @@ export function SubTabs<T extends string>({ tabs, active, onChange }: { tabs: { 
 }
 
 export function SheetFrame({ title, subtitle, onClose, children }: { title: string; subtitle?: string; onClose: () => void; children: React.ReactNode }) {
+  useBackClose(onClose)
   return (
     <div className="gen-wipe-up fixed inset-0 lg:left-[var(--side-w,220px)] z-50 bg-[#f3f5f9] overflow-y-auto">
       <div className="bg-white border-b border-slate-200 sticky top-0 z-10" style={{ paddingTop: 'env(safe-area-inset-top)' }}>

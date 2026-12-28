@@ -1,7 +1,8 @@
 'use client'
 
+import { inHistory, useScreen } from '@/lib/backNav'
 import { slideTab } from '@/lib/tabSlide'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { useProfile, useSubnav } from '@/components/shell/AppShell'
 import { PageTitle } from '@/components/ui'
 import GameStatsHub from '@/components/stats/GameStatsHub'
@@ -14,11 +15,11 @@ export default function StatsPage() {
   // Staff coaches have no desktop top bar, so they keep the on-page toggle
   const deskTabs = isCoach && !isStaff
   type Mode = 'game' | 'percentiles' | 'training'
-  const [mode, setMode] = useState<Mode>('game')
+  const [mode, setMode] = useScreen<Mode>('stats.mode', 'game')
   // Deep link from the Player Card: /stats?mode=training&tile=pct&player=ID
   useEffect(() => {
     const m = new URLSearchParams(window.location.search).get('mode') as Mode | null
-    if (m && ['game', 'percentiles', 'training'].includes(m)) setMode(m)
+    if (m && ['game', 'percentiles', 'training'].includes(m) && !inHistory('stats.mode')) setMode(m, { replace: true })
   }, [])
   // Coaches also get Training (leaderboards and any player's training percentiles); players have these on their Training tab
   const modes: Mode[] = isCoach ? ['game', 'percentiles', 'training'] : ['game', 'percentiles']

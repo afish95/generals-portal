@@ -1,5 +1,6 @@
 'use client'
 
+import { useBackClose } from '@/lib/backNav'
 import { EditCard } from './DrillCardEdit'
 import ProofCard from './ProofCard'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -685,6 +686,7 @@ function DrillPlan({ fixes, lib, onClose }: { fixes: Fix[]; lib: Map<DrillKey, L
   // Its own full page, with the report hidden behind it: as a sheet inside the report, iPhones showed a strip of the report below it
   const page = useRef<HTMLDivElement>(null)
   usePageLock(page)
+  useBackClose(onClose)
   const steps = hip === 'tight' ? all.filter((s) => !s.card.hip).map((s, i) => ({ ...s, step: i === 0 ? 'Main Drill' : s.step })) : all
   return createPortal(
     <div ref={page} className="gen-page fixed inset-0 z-[85] bg-[#f2f2f7] text-slate-900 overflow-y-auto overscroll-contain" role="dialog" aria-modal="true" aria-label="Your Drill Plan">

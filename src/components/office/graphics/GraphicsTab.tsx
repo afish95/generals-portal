@@ -2,6 +2,7 @@
 
 // Coach Office → Content → Graphics: pick a template, tweak it, then download, share or post it to a chat.
 
+import { useBackClose } from '@/lib/backNav'
 import LoadRetry from '@/components/LoadRetry'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, Download, MessageSquare, Share2 } from 'lucide-react'
@@ -296,6 +297,7 @@ export default function GraphicsTab() {
   const { d, error: gfxError, retry: gfxRetry } = useGraphicsData()
   const { profile } = useProfile()
   const [open, setOpen] = useState<Tpl | null>(null)
+  useBackClose(() => setOpen(null), !!open)
   const [o, setO] = useState<Opts>({})
   const [busy, setBusy] = useState<string | null>(null)
   const [msg, setMsg] = useState<string | null>(null)

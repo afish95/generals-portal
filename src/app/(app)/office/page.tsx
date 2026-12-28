@@ -1,5 +1,6 @@
 'use client'
 
+import { inHistory, useScreen } from '@/lib/backNav'
 import { slideTab } from '@/lib/tabSlide'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
@@ -96,13 +97,13 @@ const TAB_KEY = 'generals.officeTab'
 
 export default function CoachOfficePage() {
   const { isCoach } = useProfile()
-  const [tab, setTabRaw] = useState<TabKey>('assignments')
+  const [tab, setTabRaw] = useScreen<TabKey>('office.tab', 'assignments')
   const lastSub = useRef<Record<string, TabKey>>({})
   const lastLib = useRef<TabKey>('progressions')
-  const setTab = (k: TabKey) => {
+  const setTab = (k: TabKey, how?: { replace?: boolean }) => {
     lastSub.current[sectionOf(k).key] = k
     if (LIBRARY.includes(k)) lastLib.current = k
-    setTabRaw(k)
+    setTabRaw(k, how)
     try {
       sessionStorage.setItem(TAB_KEY, k)
     } catch {}
@@ -135,14 +136,15 @@ export default function CoachOfficePage() {
     const q = new URLSearchParams(window.location.search)
     const t = q.get('tab')
     if (t === 'groups' || t === 'sandbox' || t === 'coaches' || t === 'transfer') {
-      setTab('roster')
+      setTab('roster', { replace: true })
       setRosterSub(t)
-    } else if (t === 'drills' && ['progressions', 'programs', 'dow', 'import'].includes(q.get('sub') || '')) setTab(q.get('sub') as TabKey)
-    else if (t && ALL_KEYS.includes(t)) setTab(t as TabKey)
-    else if (!t) {
+    } else if (t === 'drills' && ['progressions', 'programs', 'dow', 'import'].includes(q.get('sub') || '')) setTab(q.get('sub') as TabKey, { replace: true })
+    else if (t && ALL_KEYS.includes(t)) setTab(t as TabKey, { replace: true })
+    // Back or a refresh: the phone's history already knows which tab
+    else if (!t && !inHistory('office.tab')) {
       try {
         const last = sessionStorage.getItem(TAB_KEY)
-        if (last && ALL_KEYS.includes(last)) setTab(last as TabKey)
+        if (last && ALL_KEYS.includes(last)) setTab(last as TabKey, { replace: true })
       } catch {}
     }
     const pl = q.get('player')

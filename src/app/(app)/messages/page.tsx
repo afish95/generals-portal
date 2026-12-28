@@ -1,5 +1,6 @@
 'use client'
 
+import { inHistory, useBackClose, useScreen } from '@/lib/backNav'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Hash, Megaphone, Plus, Search, Users, X } from 'lucide-react'
@@ -41,7 +42,7 @@ function useIsDesktop() {
 export default function MessagesPage() {
   const { profile, isCoach, isParent, viewAs } = useProfile()
   const desktop = useIsDesktop()
-  const [tab, setTab] = useState<'chats' | 'announcements'>('chats')
+  const [tab, setTab] = useScreen<'chats' | 'announcements'>('messages.tab', 'chats')
   const [convos, setConvos] = useState<Convo[] | null>(null)
   const [people, setPeople] = useState<Person[]>([])
   const [groups, setGroups] = useState<Group[]>([])
@@ -55,7 +56,7 @@ export default function MessagesPage() {
   const refresh = useCallback(() => setReload((n) => n + 1), [])
   const coachTools = isCoach && !viewAs.active
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('tab') === 'announcements') setTab('announcements')
+    if (new URLSearchParams(window.location.search).get('tab') === 'announcements' && !inHistory('messages.tab')) setTab('announcements', { replace: true })
     const c = Number(new URLSearchParams(window.location.search).get('c'))
     if (c) setOpenId(c)
   }, [])
@@ -322,6 +323,7 @@ export default function MessagesPage() {
 }
 
 function Overlay({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  useBackClose(onClose)
   return (
     <div className="gen-dim-in fixed inset-0 z-50 bg-[#0b1f55]/40 flex items-end sm:items-center justify-center lg:left-[var(--side-w,220px)]" onClick={onClose}>
       <div className="gen-wipe-up bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl p-5 space-y-3 max-h-[88vh] flex flex-col" onClick={(e) => e.stopPropagation()}>

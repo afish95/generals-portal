@@ -4,6 +4,7 @@
 // Nothing is re-encoded. A breakdown is the coach's voice (a small audio file) plus a timeline of what they did
 // (play, pause, seek, speed, drawings), replayed on top of the original video. A few KB of data + ~0.5 MB a minute of voice.
 
+import { useBackClose } from '@/lib/backNav'
 import { CloseX } from '@/components/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { callApi } from '@/lib/api'
@@ -274,6 +275,9 @@ export function BreakdownStudio({
   const [cmpPlaying, setCmpPlaying] = useState(false)
   const cmpPlayingRef = useRef(false)
   const [linkOpen, setLinkOpen] = useState(false)
+  // Mid-recording the X is off, so a swipe back does nothing either
+  useBackClose(() => !recording && onClose())
+  useBackClose(() => setLinkOpen(false), linkOpen)
   const [linkText, setLinkText] = useState('')
   const [linkBusy, setLinkBusy] = useState(false)
   const lastCmpSeek = useRef(0)
@@ -1098,6 +1102,7 @@ function Scrubber({ value, max, onChange }: { value: number; max: number; onChan
 // Player (everyone): replays the coach's voice-over and moves on the original video
 // =====================================================================
 export function BreakdownPlayer({ videoSrc, audioSrc, data, title, onClose }: { videoSrc: string | null; audioSrc?: string | null; data: BreakdownData; title?: string; onClose: () => void }) {
+  useBackClose(onClose)
   const video = useRef<HTMLVideoElement>(null)
   const audio = useRef<HTMLAudioElement>(null)
   const box = useRef<HTMLDivElement>(null)

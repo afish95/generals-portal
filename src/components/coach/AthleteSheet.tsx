@@ -1,5 +1,6 @@
 'use client'
 
+import { useBackClose } from '@/lib/backNav'
 import PlayerPhoto from '@/components/PlayerPhoto'
 import { useEffect, useState } from 'react'
 import { Flag, Trash2, X } from 'lucide-react'
@@ -17,6 +18,7 @@ type Note = { id: number; body: string; created_at: string }
 type Flagged = { reason: string | null; flagged_at: string } | null
 
 export default function AthleteSheet({ athlete, onClose, onChanged }: { athlete: Profile; onClose: () => void; onChanged?: () => void }) {
+  useBackClose(onClose)
   const [flag, setFlag] = useState<Flagged | undefined>(undefined)
   const [reason, setReason] = useState('')
   const [notes, setNotes] = useState<Note[]>([])

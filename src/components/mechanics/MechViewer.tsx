@@ -1,5 +1,6 @@
 'use client'
 
+import { useBackClose } from '@/lib/backNav'
 import { useEffect, useMemo, useState, useRef } from 'react'
 import { usePageLock } from '@/lib/usePageLock'
 import { createPortal } from 'react-dom'
@@ -40,6 +41,7 @@ export default function MechViewer({ athleteId, athleteName, initialId, onClose 
   }, [athleteId])
   const page = useRef<HTMLDivElement>(null)
   usePageLock(page)
+  useBackClose(onClose)
 
   // Skeletons are the heavy part: load only the one being looked at
   const [skel, setSkel] = useState<Record<number, SavedCheck['skeleton'] | null>>({})

@@ -1,5 +1,6 @@
 'use client'
 
+import { useScreen } from '@/lib/backNav'
 import { useCallback, useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { PROFILE_FIELDS, type Group, type Profile } from '@/lib/training'
@@ -16,14 +17,16 @@ type Sub = 'players' | 'coaches' | 'parents' | 'groups' | 'sandbox' | 'transfer'
 
 /** Coach Office → Roster: players, coaches, groups & tags, and the sandbox roster builder. */
 export default function RosterArea({ initial = 'players', onChanged }: { initial?: Sub; onChanged: () => void }) {
-  const [sub, setSub] = useState<Sub>(initial)
+  const [sub, setSub] = useScreen<Sub>('office.roster', initial)
   const [people, setPeople] = useState<Profile[]>([])
   const [groups, setGroups] = useState<Group[]>([])
   const [members, setMembers] = useState<Member[]>([])
   const [loaded, setLoaded] = useState(false)
   const [version, setVersion] = useState(0)
 
-  useEffect(() => setSub(initial), [initial])
+  useEffect(() => {
+    if (initial !== 'players') setSub(initial, { replace: true })
+  }, [initial, setSub])
 
   useEffect(() => {
     const supabase = createClient()

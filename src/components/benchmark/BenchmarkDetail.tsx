@@ -1,5 +1,6 @@
 'use client'
 
+import { useBackClose } from '@/lib/backNav'
 import { ArrowRight, X } from 'lucide-react'
 import { LEVEL_LABEL, curve, fmtBench, percentile, typical, valueAt, xRange, type BenchMetric, type Level } from '@/lib/benchmarks'
 
@@ -75,6 +76,7 @@ function Chart({ m, levels, value, colors, showAvg }: { m: BenchMetric; levels: 
 
 /** Full breakdown of one stat: where the player sits at each level, and how levels line up. */
 export default function BenchmarkDetail({ m, value, mine, vs, section, onClose }: { m: BenchMetric; value: number | null; mine: Level; vs: Level; section: string; onClose: () => void }) {
+  useBackClose(onClose)
   const levels: Level[] = vs === mine || m.levels[vs] === m.levels[mine] ? [mine] : [mine, vs]
   const name = m.label.toLowerCase()
   return (

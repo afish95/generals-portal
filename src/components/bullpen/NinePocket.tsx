@@ -1,5 +1,6 @@
 'use client'
 
+import { useBackClose } from '@/lib/backNav'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Flag, Play, RotateCcw, Save, Undo2 } from 'lucide-react'
 import { CloseX } from '@/components/ui'
@@ -171,6 +172,9 @@ export default function NinePocket({ scriptId, playerId, workoutId, onSaved, onD
     if (!error && data != null) onSaved?.(data as number)
   }
 
+  const leaveGame = () => (pitches.length && !confirm('Leave this game? It won’t be saved.') ? null : setPhase('setup'))
+  useBackClose(leaveGame, phase === 'live')
+
   // ---------- Report ----------
   if (phase === 'report') {
     const ps = old ? old.ps : (mine(show) as GPitch[])
@@ -303,7 +307,7 @@ export default function NinePocket({ scriptId, playerId, workoutId, onSaved, onD
   return (
     <div className="gen-play space-y-2">
       <div className="flex items-center gap-2">
-        <button type="button" onClick={() => (pitches.length && !confirm('Leave this game? It won’t be saved.') ? null : setPhase('setup'))} className="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center cursor-pointer" aria-label="Back to setup">
+        <button type="button" onClick={leaveGame} className="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center cursor-pointer" aria-label="Back to setup">
           <ChevronLeft className="w-4 h-4 text-slate-600" />
         </button>
         <div className="flex-1 min-w-0">

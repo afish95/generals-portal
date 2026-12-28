@@ -1,5 +1,6 @@
 'use client'
 
+import { useBackClose } from '@/lib/backNav'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import LoadRetry from '@/components/LoadRetry'
@@ -21,6 +22,7 @@ export default function MovementViewer({ athleteId, athleteName, coach = false, 
   const [key, setKey] = useState(0)
   const page = useRef<HTMLDivElement>(null)
   usePageLock(page)
+  useBackClose(onClose)
   useEffect(() => {
     let off = false
     createClient()

@@ -1,5 +1,6 @@
 'use client'
 
+import { useBackClose } from '@/lib/backNav'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { BellRing, CalendarPlus, Check, ChevronDown, ChevronRight, Play, Trash2, Users, X } from 'lucide-react'
@@ -184,6 +185,7 @@ export default function CoachTools({ initialPlayer = '' }: { initialPlayer?: str
 function ToolActions({ tool, onRun, onSchedule, onClose }: { tool: Script; onRun: () => void; onSchedule: () => void; onClose: () => void }) {
   const page = useRef<HTMLDivElement>(null)
   usePageLock(page, { hideApp: false })
+  useBackClose(onClose)
   return createPortal(
     <div ref={page} className="gen-page gen-dim-in fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label={tool.title} onClick={(e) => e.stopPropagation()} className="gen-wipe-up w-full max-w-md bg-white text-slate-900 rounded-t-3xl sm:rounded-3xl p-5 pb-[calc(env(safe-area-inset-bottom)+20px)] space-y-4">
@@ -213,6 +215,7 @@ function ToolActions({ tool, onRun, onSchedule, onClose }: { tool: Script; onRun
 function PickPlayer({ title, players, last, onlyUsed, guest, onGroup, onPick, onClose }: { /** somebody off the roster: runs, saves nothing */ guest?: boolean; title: string; players: CPlayer[]; last: (id: string) => string | undefined; /** Reports: only players who have one */ onlyUsed?: boolean; onGroup?: () => void; onPick: (p: CPlayer) => void; onClose: () => void }) {
   const page = useRef<HTMLDivElement>(null)
   usePageLock(page, { hideApp: false })
+  useBackClose(onClose)
   const [q, setQ] = useState('')
   const pitches = (p: CPlayer) => ['pitcher', 'two_way'].includes(p.position_group ?? '')
   const { test, rest } = testFirst(players)
@@ -296,6 +299,7 @@ async function deleteLogs(rows: LogRow[]): Promise<string | null> {
 function DeleteLogs({ rows, names, onClose, onDone }: { rows: LogRow[]; names: Map<string, string>; onClose: () => void; onDone: () => void }) {
   const page = useRef<HTMLDivElement>(null)
   usePageLock(page, { hideApp: false })
+  useBackClose(onClose)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const what = rows.length === 1 ? 'Log' : `${rows.length} Logs`
@@ -432,6 +436,7 @@ function ToolLog({ rows, scripts, names, onDeleted }: { rows: LogRow[] | null; s
 }
 
 function AssignSheet({ name, title, onClose, onSave, groups }: { name: string; title: string; onClose: () => void; onSave: (date: string, notes: string, notify: boolean, groupIds: number[]) => Promise<string | null>; /** Group mode: pick one or more groups */ groups?: Grp[] }) {
+  useBackClose(onClose)
   const [picked, setPicked] = useState<number[]>([])
   const today = localDate()
   const [date, setDate] = useState(addDays(today, 1))

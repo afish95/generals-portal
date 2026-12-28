@@ -1,5 +1,6 @@
 'use client'
 
+import { useBackClose } from '@/lib/backNav'
 import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
@@ -12,6 +13,7 @@ type P = { id: string; full_name: string; grad_year: number | null }
 
 /** Staff coaches take player attendance for a practice (same records as Coach Office → Attendance → Practice). */
 export default function PlayerAttendanceSheet({ e, onClose }: { e: ScheduleEvent; onClose: () => void }) {
+  useBackClose(onClose)
   const [players, setPlayers] = useState<P[] | null>(null)
   const [marks, setMarks] = useState<Map<string, AttendanceStatus>>(new Map())
   const [error, setError] = useState<string | null>(null)

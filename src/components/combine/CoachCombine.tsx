@@ -1,5 +1,6 @@
 'use client'
 
+import { useScreen } from '@/lib/backNav'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { SAMPLE_COMBINES, SAMPLE_PLAYERS, isSample, sampleLines, sampleRows, sampleScores } from '@/lib/combineSample'
 import { GUEST, isGuest, isTest, testFirst } from '@/lib/guest'
@@ -20,7 +21,7 @@ export default function CoachCombine() {
   const { players } = useCohorts()
   const [list, setList] = useState<Combine[] | null>(null)
   const [all, setAll] = useState<Raw[]>([])
-  const [openId, setOpenId] = useState<number | null>(null)
+  const [openId, setOpenId] = useScreen<number | null>('combine.open', null, { under: null })
   // the sample combine lives only on this screen: changes reset when you leave it
   const [sample, setSample] = useState<{ list: Combine[]; rows: Raw[] }>(() => ({ list: SAMPLE_COMBINES, rows: sampleRows() }))
   const [err, setErr] = useState<string | null>(null)
@@ -160,7 +161,7 @@ function StartCard({ onStart }: { onStart: (name: string, from: string, to: stri
 }
 
 function Session({ combine, older, players: roster, all: saved, setAll, track, read, patch, reload, onBack, onGone }: { /** change the combine itself: dates, open to players, names */ patch: (p: Partial<Combine>) => Promise<string | null>; combine: Combine; older: Combine[]; players: CPlayer[]; all: Raw[]; setAll: React.Dispatch<React.SetStateAction<Raw[]>>; track: ReturnType<typeof useSafeReads>['track']; read: ReturnType<typeof useSafeReads>['read']; reload: () => Promise<void>; onBack: () => void; onGone: () => void }) {
-  const [tab, setTab] = useState<'results' | 'enter' | 'player'>('results')
+  const [tab, setTab] = useScreen<'results' | 'enter' | 'player'>('combine.tab', 'results')
   const demo = isSample(combine.id)
   // A guest's scores live on this screen only: graded against the team, never saved, never counted
   const [guestRows, setGuestRows] = useState<Raw[]>([])

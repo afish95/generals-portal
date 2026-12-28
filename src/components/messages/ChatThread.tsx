@@ -1,5 +1,6 @@
 'use client'
 
+import { useBackClose } from '@/lib/backNav'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ClipboardEvent as RClipboardEvent, DragEvent as RDragEvent } from 'react'
 import Linkify from '@/components/Linkify'
@@ -88,6 +89,9 @@ export default function ChatThread({
   const [replyTo, setReplyTo] = useState<Msg | null>(null)
   const [flash, setFlash] = useState<number | null>(null)
   const [picking, setPicking] = useState(false)
+  useBackClose(onClose, !embedded)
+  useBackClose(() => (setMenuFor(null), setPicking(false)), !!menuFor)
+  useBackClose(() => setViewing(null), !!viewing?.attachment)
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const held = useRef(false)
   const holdProps = (m: Msg) =>
