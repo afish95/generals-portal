@@ -1,7 +1,7 @@
 'use client'
 
 import { useProfile } from '@/components/shell/AppShell'
-import { pickTemplate, templateDrills, templateName, type Intent, type SwapDrill } from '@/lib/swaps'
+import { boardDrills, pickTemplate, templateDrills, templateName, type Intent, type SwapDrill } from '@/lib/swaps'
 import EditEventButton, { useScheduleVersion } from '@/components/EditEventButton'
 import RsvpButtons from '@/components/RsvpButtons'
 import PlayerRollCall from '@/components/coach/PlayerRollCall'
@@ -31,7 +31,8 @@ import LogStat from '@/components/training/LogStat'
 import { useOpponents } from '@/lib/opponents'
 import { useAppText } from '@/lib/appText'
 import Txt from '@/components/Txt'
-import Correctives from '@/components/movement/Correctives'
+import Correctives, { CorrectivesInline, useCorrectives } from '@/components/movement/Correctives'
+import TodaysWork, { type WorkItem } from '@/components/training/TodaysWork'
 import OpponentBadge from '@/components/OpponentBadge'
 import { DrillReveal } from '@/components/library/VideoEmbed'
 
@@ -51,6 +52,15 @@ const isSchoolDay = (iso: string) => {
   const [y, m, d] = iso.split('-').map(Number)
   const dow = new Date(y, m - 1, d).getDay()
   return dow >= 1 && dow <= 5
+}
+
+const isThrowing = (w: Workout) => (w as Workout & { program_kind?: string | null }).program_kind === 'throwing'
+/** The day's drills for the step-by-step view: the plan's, or the effort he switched to */
+function workItems(w: Workout, its: WorkoutItem[], labels: Map<number, string>, swapped: SwapDrill[] | null, ex: Map<number, Exercise>): WorkItem[] {
+  if (swapped)
+    // same drill as today's plan: keep its check. A drill only the switched day has uses a number of its own.
+    return swapped.map((x, n) => ({ id: its.find((i) => sectionOf(i.notes) === x.section && ex.get(i.exercise_id)?.name === x.name)?.id ?? -(w.id * 1000 + n), section: x.section, label: (x.block || '').split(' ')[0], name: x.name, video: x.video_url, notes: x.notes, dose: [x.sets, x.reps].filter(Boolean).join(' × ') }))
+  return its.map((i) => ({ id: i.id, section: sectionOf(i.notes), label: labels.get(i.id) || '', name: ex.get(i.exercise_id)?.name ?? 'Drill', video: ex.get(i.exercise_id)?.video_url ?? null, notes: ex.get(i.exercise_id)?.notes ?? null, dose: [i.sets, i.reps].filter(Boolean).join(' × ') }))
 }
 
 export default function DayPlan({
@@ -83,7 +93,8 @@ export default function DayPlan({
   // Players check items off for today and the past week (to catch up on forgotten items); older days are read-only.
   const interactive = !isCoach && canLogDay(day, today)
   // Coach previewing a player (Player View): intensity swaps and Rest show on screen so the coach can see what they do, but nothing is saved
-  const preview = useProfile().viewAs.active
+  const { viewAs, profile } = useProfile()
+  const preview = viewAs.active
 
   const [events, setEvents] = useState<Event[]>([])
   const [workouts, setWorkouts] = useState<Workout[]>([])
@@ -115,6 +126,10 @@ export default function DayPlan({
   const [scripts, setScripts] = useState<Map<number, Script>>(new Map())
   const [toolDone, setToolDone] = useState<Set<string>>(new Set())
   const [focus, setFocus] = useState<{ title: string; drills: FocusDrill[] }[]>([])
+  // Throwing Board: his drill group, and the step-by-step day that's open
+  const [team, setTeam] = useState<{ name: string; why: string | null } | null>(null)
+  const [working, setWorking] = useState<number | null>(null)
+  const cor = useCorrectives({ athleteId, day, on: !isCoach && !alumni, interactive, preview, refreshKey: refreshKey + reload })
 
   useEffect(() => {
     const supabase = createClient()
@@ -169,7 +184,7 @@ export default function DayPlan({
     const load = async () => {
       // One request for the whole day (day_plan_bundle); falls back to the separate reads if it fails
       type B = Record<string, unknown>
-      let d: { ev: Event[]; w: Workout[]; gr: unknown; off: unknown; it: unknown; ex: unknown; tl: unknown; sc: unknown; bs: unknown; pf: unknown; lg: unknown; pc: unknown; hl: unknown; dp: unknown; ci: unknown; ca: unknown; sw?: unknown }
+      let d: { ev: Event[]; w: Workout[]; gr: unknown; off: unknown; it: unknown; ex: unknown; tl: unknown; sc: unknown; bs: unknown; pf: unknown; lg: unknown; pc: unknown; hl: unknown; dp: unknown; ci: unknown; ca: unknown; sw?: unknown; tg?: unknown }
       const [{ data: bundle, error: bErr }, ex] = await Promise.all([
         supabase.rpc('day_plan_bundle2', { p_athlete: athleteId, p_day: day, p_coach: isCoach }),
         getExercises(),
@@ -206,6 +221,7 @@ export default function DayPlan({
           ci: b.ci,
           ca: b.ca,
           sw: b.sw,
+          tg: b.tg,
         }
       }
       const { ev: evList, w: wList, gr, off, it, tl, sc, bs, pf, lg, pc, hl, dp, ci, ca } = d
@@ -237,7 +253,9 @@ export default function DayPlan({
       setToolDone(new Set(((bs as { workout_id: number; script_id: number }[]) || []).map((b) => `${b.workout_id}:${b.script_id}`)))
       const sw = new Map(((d.sw as { workout_id: number; intent: Intent; template_id: number | null }[]) || []).map((x) => [x.workout_id, { intent: x.intent, template_id: x.template_id }]))
       setSwaps(sw)
-      sw.forEach((x) => x.template_id && loadSwapDrills(x.template_id))
+      const boards = new Set(wList.filter((x) => x.board_id).map((x) => x.id))
+      sw.forEach((x, id) => (boards.has(id) ? loadBoardSwap(id, x.intent) : x.template_id && loadSwapDrills(x.template_id)))
+      setTeam((d.tg as { name: string; why: string | null } | null) ?? null)
       setLoadedFor(day)
     }
     load()
@@ -264,6 +282,9 @@ export default function DayPlan({
   const loadSwapDrills = (tid: number) =>
     Promise.all([templateDrills(tid), templateName(tid)]).then(([drills, name]) => setSwapDrills((m) => new Map(m).set(tid, { name, drills })))
 
+  /** Throwing Board days: his own drill group at that effort (kept under the workout's own number, negative) */
+  const loadBoardSwap = (id: number, intent: Intent) => boardDrills(id, athleteId, intent).then((drills) => setSwapDrills((m) => new Map(m).set(-id, { name: `your ${INTENT_LABEL[intent]} day`, drills })))
+
   /** "Today I Did": a different intensity than assigned. Same as assigned = back to the plan. */
   const setSwap = async (w: Workout, intent: Intent) => {
     if (!interactive) return
@@ -281,7 +302,8 @@ export default function DayPlan({
       const { error } = await supabase.from('workout_swaps').delete().eq('athlete_id', athleteId).eq('workout_id', w.id)
       if (error && prev) setSwaps((m) => new Map(m).set(w.id, prev))
     } else {
-      const tpl = await pickTemplate(kind, intent, (w as Workout & { template_id?: number | null }).template_id ?? null)
+      const tpl = w.board_id ? null : await pickTemplate(kind, intent, (w as Workout & { template_id?: number | null }).template_id ?? null)
+      if (w.board_id) loadBoardSwap(w.id, intent)
       const next = { intent, template_id: tpl?.id ?? null }
       setSwaps((m) => new Map(m).set(w.id, next))
       if (tpl) loadSwapDrills(tpl.id)
@@ -466,6 +488,24 @@ export default function DayPlan({
     after()
   }
 
+  /** Drills checked off in the step-by-step day. No points of their own: the workout's check earns the point. */
+  const checkDrills = async (ids: number[], on: boolean) => {
+    if (!interactive || !ids.length) return
+    const flip = (c: Set<string>, v: boolean) => {
+      const n = new Set(c)
+      ids.forEach((id) => (v ? n.add(`drill:${id}`) : n.delete(`drill:${id}`)))
+      return n
+    }
+    setChecks((c) => flip(c, on))
+    if (on) buzz()
+    if (preview) return
+    const t = createClient().from('plan_checks')
+    const { error } = on
+      ? await t.upsert(ids.map((id) => ({ athlete_id: athleteId, check_date: day, item_type: 'drill', item_id: id })), { onConflict: 'athlete_id,check_date,item_type,item_id', ignoreDuplicates: true })
+      : await t.delete().eq('athlete_id', athleteId).eq('check_date', day).eq('item_type', 'drill').in('item_id', ids)
+    if (error) setChecks((c) => flip(c, !on))
+  }
+
   // Lift: 'done' earns the point; 'rest' answers the row (keeps the streak, no point).
   const setLift = async (status: 'done' | 'rest') => {
     if (!interactive) return
@@ -541,11 +581,13 @@ export default function DayPlan({
 
   // His Movement Screen drills go before the work, so they show on days with throwing or a lift, and not on a rest day
   const lifts = !alumni && (!!teamLift || liftWorkouts.length > 0)
-  const correctives = !isCoach && !restingAll && (workouts.length > 0 || lifts)
+  // (on a throwing day they're inside the throwing program instead)
+  const throwsToday = workouts.some(isThrowing)
+  const correctives = !isCoach && !alumni && !restingAll && !throwsToday && (workouts.length > 0 || lifts)
 
   return (
     <>
-    {correctives && <Correctives athleteId={athleteId} day={day} throwing={workouts.length > 0} interactive={interactive} preview={preview} refreshKey={refreshKey} />}
+    {correctives && <Correctives c={cor} throwing={workouts.length > 0} />}
     <section data-save-pulse className="bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden">
       {showHeader && (
         <div className="px-5 pt-4 pb-3 space-y-2">
@@ -774,7 +816,8 @@ export default function DayPlan({
         {(isCoach ? coachWorkouts.map((c) => c.w) : workouts).map((w) => {
           const k = `w${w.id}`
           const sameAs = isCoach ? coachWorkouts.find((c) => c.w.id === w.id)?.groups ?? [] : []
-          const its = items.filter((i) => i.workout_id === w.id).sort((a, b) => a.block_index - b.block_index || a.item_index - b.item_index)
+          // a coach's own calendar shows what everyone does; each player also gets his group's drills
+          const its = items.filter((i) => i.workout_id === w.id && !(isCoach && i.series_id)).sort((a, b) => a.block_index - b.block_index || a.item_index - b.item_index)
           const counts = new Map<number, number>()
           its.forEach((i) => counts.set(i.block_index, (counts.get(i.block_index) || 0) + 1))
           const labels = itemLabels(its)
@@ -786,7 +829,8 @@ export default function DayPlan({
           const offDay = checks.has(`off_day:${w.id}`)
           const rested = offDay || checks.has(`rest:${w.id}`)
           const sw = isCoach ? undefined : swaps.get(w.id)
-          const swInfo = sw?.template_id ? swapDrills.get(sw.template_id) : undefined
+          const swInfo = sw ? swapDrills.get(w.board_id ? -w.id : sw.template_id ?? 0) : undefined
+          const throwing = !isCoach && isThrowing(w)
           const pk = (w as Workout & { program_kind?: string | null }).program_kind
           const intentChoice = !!w.intent && !!pk && pk !== 'lifting'
           return (
@@ -868,6 +912,35 @@ export default function DayPlan({
                       )}
                     </div>
                   )}
+                  {throwing && !rested && (its.length > 0 || swInfo) && (
+                    <button type="button" onClick={() => setWorking(w.id)} className="w-full min-h-12 rounded-2xl bg-[#ffd447] text-[#0b1c4d] text-[15px] font-black cursor-pointer">
+                      {interactive ? 'Start Today’s Work' : 'See the Day, Step by Step'}
+                    </button>
+                  )}
+                  {throwing && working === w.id && (
+                    <TodaysWork
+                      athleteId={athleteId}
+                      day={day}
+                      title={w.title}
+                      intent={sw?.intent ?? w.intent ?? 'med'}
+                      plan={w.intent ?? 'med'}
+                      items={workItems(w, its, labels, sw && swInfo ? swInfo.drills : null, exercises)}
+                      note={sw ? null : w.notes}
+                      board={!!w.board_id}
+                      group={w.board_id ? team : null}
+                      tools={wTools.map((t) => ({ id: t.script_id, title: scripts.get(t.script_id)?.title ?? 'Bullpen', done: toolDone.has(`${w.id}:${t.script_id}`), start: onStartTool ? () => onStartTool(t.script_id, w.id, scripts.get(t.script_id)?.title ?? 'Bullpen') : undefined }))}
+                      correctives={cor}
+                      lift={liftDay ? { done: liftStatus === 'done', rest: liftStatus === 'rest', line: teamLift ? timeRange(teamLift) || 'Team Lift' : 'From your lifting program', toggle: () => setLift(liftStatus === 'rest' ? 'rest' : 'done') } : null}
+                      checks={checks}
+                      complete={checks.has(`workout:${w.id}`)}
+                      interactive={interactive}
+                      workoutId={w.id}
+                      onCheck={checkDrills}
+                      onIntent={(i) => setSwap(w, i)}
+                      onFinish={() => !checks.has(`workout:${w.id}`) && toggleCheck('workout', w.id)}
+                      onClose={() => setWorking(null)}
+                    />
+                  )}
                   {wTools.length > 0 && (
                     <ul className="space-y-1.5">
                       {wTools.map((t) => {
@@ -905,11 +978,13 @@ export default function DayPlan({
                       ))}
                     </div>
                   )}
+                  {isCoach && w.board_id && <p className="text-xs font-semibold text-slate-600 pl-1">Each player also gets his own group&rsquo;s drills.</p>}
                   <div className="flex flex-wrap gap-x-4 gap-y-1 pl-1">
-                    <CoachEdit href={w.program_assignment_id ? '/office?tab=drills&sub=programs' : `/office?tab=workouts&date=${day}&workout=${w.id}`} label={w.program_assignment_id ? 'Edit Program' : 'Edit Workout'} />
+                    <CoachEdit href={w.board_id ? '/office?tab=board' : w.program_assignment_id ? '/office?tab=drills&sub=programs' : `/office?tab=workouts&date=${day}&workout=${w.id}`} label={w.board_id ? 'Throwing Board' : w.program_assignment_id ? 'Edit Program' : 'Edit Workout'} />
                   </div>
                   {!isCoach && dow.team && <DrillOfWeekCard drill={dow.team} />}
                   {!isCoach && <LogStat athleteId={athleteId} date={day} interactive={interactive} />}
+                  {throwing && !rested && <CorrectivesInline c={cor} athleteId={athleteId} athleteName={profile.full_name} onSaved={after} />}
                   {sw && !rested && swInfo ? (
                     <ul className="pl-[3.25rem] space-y-1.5">
                       {swInfo.drills.map((x, n) => (

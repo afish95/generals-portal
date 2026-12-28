@@ -1,49 +1,55 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Check, PlayCircle } from 'lucide-react'
+import { Check, ChevronRight, PlayCircle } from 'lucide-react'
 import { Grow } from '@/components/motion'
-import VideoEmbed from '@/components/library/VideoEmbed'
+import VideoEmbed, { DrillReveal } from '@/components/library/VideoEmbed'
+import { MovementScreen } from '@/components/parts'
 import { buzz } from '@/components/points/PointBurst'
-import { SCREEN_COLS, retestIn, type Screen } from '@/lib/movement'
+import { SCREEN_COLS, isStability, retestIn, type Screen } from '@/lib/movement'
 import { createClient } from '@/lib/supabase'
 import { videoThumb } from '@/lib/video'
 import { useDrillInfo } from './PlanBox'
 
-/** His approved drills, above the Day Plan on days he throws or lifts */
-export default function Correctives({ athleteId, day, throwing, interactive, preview, refreshKey = 0 }: { athleteId: string; day: string; throwing: boolean; interactive: boolean; /** a coach looking in: taps show, nothing saves */ preview: boolean; refreshKey?: number }) {
+export type CorrectivesState = ReturnType<typeof useCorrectives>
+/** His approved Movement Screen drills and today's checks. Loaded once by the Day Plan, shown wherever they go. */
+export function useCorrectives({ athleteId, day, on, interactive, preview, refreshKey = 0 }: { athleteId: string; day: string; on: boolean; interactive: boolean; /** a coach looking in: taps show, nothing saves */ preview: boolean; refreshKey?: number }) {
   const [screen, setScreen] = useState<Screen | null>(null)
+  const [any, setAny] = useState<boolean | null>(null)
   const [done, setDone] = useState<Set<number>>(new Set())
-  const [open, setOpen] = useState<number | null>(null)
   const [err, setErr] = useState(false)
   useEffect(() => {
+    if (!on) return
     let off = false
     const sb = createClient()
     Promise.all([
-      sb.from('movement_screens').select(SCREEN_COLS).eq('athlete_id', athleteId).eq('status', 'approved').order('created_at', { ascending: false }).limit(1),
+      sb.from('movement_screens').select(SCREEN_COLS).eq('athlete_id', athleteId).order('created_at', { ascending: false }).limit(12),
       sb.from('movement_checks').select('drill_id, screen_id').eq('athlete_id', athleteId).eq('check_date', day),
     ]).then(([s, c]) => {
-      if (off) return
-      const x = ((s.data as unknown as Screen[]) || [])[0] ?? null
+      if (off || s.error) return
+      const all = (s.data as unknown as Screen[]) || []
+      const x = all.find((y) => y.status === 'approved') ?? null
+      setAny(all.some((y) => !isStability(y)))
       setScreen(x)
       setDone(new Set(((c.data as { drill_id: number; screen_id: number }[]) || []).filter((k) => k.screen_id === x?.id).map((k) => k.drill_id)))
     })
     return () => {
       off = true
     }
-  }, [athleteId, day, refreshKey])
-  const plan = screen?.plan ?? []
-  const info = useDrillInfo(plan)
+  }, [athleteId, day, refreshKey, on])
   // the plan starts the day it's approved
-  if (!screen || !plan.length || (screen.approved_at && new Date(`${day}T23:59:59`).getTime() < Date.parse(screen.approved_at))) return null
+  const started = !!screen && !(screen.approved_at && new Date(`${day}T23:59:59`).getTime() < Date.parse(screen.approved_at))
+  const plan = started ? screen!.plan ?? [] : []
+  const info = useDrillInfo(plan)
 
-  const flip = async (id: number) => {
-    if (!interactive) return
+  const flip = async (id: number, to?: boolean) => {
+    if (!interactive || !screen) return
     const was = done.has(id)
-    const set = (on: boolean) =>
+    if (to === was) return
+    const set = (v: boolean) =>
       setDone((d) => {
         const n = new Set(d)
-        if (on) n.add(id)
+        if (v) n.add(id)
         else n.delete(id)
         return n
       })
@@ -60,8 +66,58 @@ export default function Correctives({ athleteId, day, throwing, interactive, pre
       setErr(true)
     }
   }
+  return { screen, any, plan, done, info, err, flip, interactive, due: !!screen && plan.length > 0 && retestIn(screen.created_at) <= 0 }
+}
+
+/** Inside the throwing program, above Pre-Throw: same look as the drills under it */
+export function CorrectivesInline({ c, athleteId, athleteName, onSaved }: { c: CorrectivesState; athleteId: string; athleteName: string; onSaved: () => void }) {
+  const [screening, setScreening] = useState(false)
+  if (c.any == null) return null
+  const head = <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Correctives</div>
+  if (!c.plan.length)
+    return (
+      <div className="space-y-1.5">
+        {head}
+        {c.any ? (
+          <p className="text-xs font-bold text-slate-600">Your Movement Screen is in. Drills show here once Coach approves them.</p>
+        ) : (
+          <button type="button" disabled={!c.interactive} onClick={() => setScreening(true)} className="w-full min-h-11 px-3 rounded-xl bg-blue-50 text-[#113694] text-[13px] font-extrabold flex items-center justify-between gap-2 text-left cursor-pointer disabled:cursor-default">
+            Do Your Movement Screen
+            <ChevronRight className="w-4 h-4 shrink-0" />
+          </button>
+        )}
+        {screening && <MovementScreen athleteId={athleteId} athleteName={athleteName} onClose={() => setScreening(false)} onSaved={onSaved} />}
+      </div>
+    )
+  return (
+    <div className="space-y-1.5">
+      {head}
+      <ul className="space-y-1.5">
+        {c.plan.map((p, i) => {
+          const on = c.done.has(p.id)
+          return (
+            <li key={p.id} className="flex items-start gap-2">
+              <span className="w-7 h-6 rounded-md bg-amber-50 text-amber-700 text-[10px] font-extrabold flex items-center justify-center shrink-0">{String.fromCharCode(65 + i)}</span>
+              <DrillReveal compact className="flex-1 min-w-0 pt-0.5" name={p.name} videoUrl={c.info.get(p.id)?.video_url} notes={c.info.get(p.id)?.notes} meta={p.dose} />
+              <button type="button" role="checkbox" aria-checked={on} aria-label={`${p.name} done`} disabled={!c.interactive} onClick={() => c.flip(p.id)} className={`gen-hit shrink-0 w-6 h-6 rounded-full border-2 flex items-center justify-center cursor-pointer disabled:cursor-default ${on ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-300 bg-white'}`}>
+                {on && <Check className="w-3.5 h-3.5" strokeWidth={3.5} />}
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      {c.err && <p role="alert" className="text-xs font-bold text-red-700">Not saved. Check your signal and tap again.</p>}
+      {c.due && <p className="text-xs font-extrabold text-amber-700">Retest due: Training &gt; Tools &gt; Movement Screen</p>}
+    </div>
+  )
+}
+
+/** On a day he only lifts: his drills above the Day Plan */
+export default function Correctives({ c, throwing }: { c: CorrectivesState; throwing: boolean }) {
+  const { plan, done, info, err, flip, due, interactive } = c
+  const [open, setOpen] = useState<number | null>(null)
+  if (!plan.length) return null
   const n = plan.filter((p) => done.has(p.id)).length
-  const due = retestIn(screen.created_at) <= 0
   return (
     <section data-save-pulse className="bg-white rounded-3xl border-2 border-[#1746b8] p-4 mb-3 shadow-xs text-slate-900">
       <div className="flex items-center gap-2">

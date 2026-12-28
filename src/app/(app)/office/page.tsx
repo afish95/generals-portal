@@ -26,6 +26,7 @@ import {
   ScoutingData,
   TemplatesTab,
   ThoughtTab,
+  ThrowingBoard,
   WorkoutsTab,
 } from '@/components/office/parts'
 
@@ -44,6 +45,7 @@ const SECTIONS = [
     key: 'training',
     label: 'Training',
     subs: [
+      { key: 'board', label: 'Throwing Board' },
       { key: 'assignments', label: 'Assignments' },
       { key: 'programs', label: 'Programs' },
       { key: 'templates', label: 'Workouts' },
@@ -89,7 +91,7 @@ type TabKey = (typeof SECTIONS)[number]['subs'][number]['key']
 const ALL_KEYS = SECTIONS.flatMap((s) => s.subs.map((x) => x.key as string))
 const sectionOf = (k: TabKey) => SECTIONS.find((s) => s.subs.some((x) => x.key === k))!
 const MAIN = SECTIONS.map((s) => ({ key: s.key, label: s.label }))
-/** Hick's law: Training shows 3 everyday tabs + Library; the library pieces sit one level down */
+/** Hick's law: Training shows the board, 3 everyday tabs + Library; the library pieces sit one level down */
 const LIBRARY: TabKey[] = ['progressions', 'drills', 'workouts']
 const LIB_LABEL: Record<string, string> = { progressions: 'Progressions', drills: 'Drills', workouts: 'Daily' }
 /** Last Office tab this browser session, so coming back (e.g. from a print view) lands where you were */
@@ -210,6 +212,7 @@ export default function CoachOfficePage() {
       )}
       {tab === 'schedule' && <ScheduleTab groups={groups} openEventId={openEventId} />}
       {tab === 'rsvps' && <RsvpsTab groups={groups} />}
+      {tab === 'board' && <ThrowingBoard />}
       {tab === 'assignments' && (
         <AssignmentsTab exercises={exercises} onOpenLibrary={(s) => pickTab(s)} />
       )}

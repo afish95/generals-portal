@@ -29,6 +29,12 @@ export async function pickTemplate(kind: string, intent: Intent, currentTemplate
 
 export const templateName = async (id: number | null) => (id ? (await allTemplates()).find((t) => t.id === id)?.name ?? null : null)
 
+/** Throwing Board day at another effort: his own drill group's version */
+export async function boardDrills(workoutId: number, athleteId: string, intent: Intent): Promise<SwapDrill[]> {
+  const { data } = await createClient().rpc('throwing_swap', { p_workout: workoutId, p_athlete: athleteId, p_intent: intent })
+  return (data as SwapDrill[]) || []
+}
+
 const drillCache = new Map<number, Promise<SwapDrill[]>>()
 /** A workout template's drills in order: each section (Pre-Throw, Throwing, Post-Throw…) and its progression's drills. */
 export function templateDrills(templateId: number): Promise<SwapDrill[]> {

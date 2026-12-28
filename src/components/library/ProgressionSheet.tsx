@@ -231,6 +231,8 @@ export default function ProgressionSheet({
         return setError(e.message)
       }
     }
+    // a live Throwing Board rebuilds its coming days with the new list
+    if (!isNew) await sb.rpc('refresh_throwing_boards')
     setBusy(false)
     onChanged()
     onClose()
