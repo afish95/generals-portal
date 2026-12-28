@@ -41,7 +41,9 @@ $('reset').onclick = () => { change(s => { const n = { ...first(s.tpl), id: s.id
 addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !/INPUT/.test(e.target.tagName)) { e.preventDefault(); $(e.shiftKey ? 'redo' : 'undo').click(); } });
 
 /* pictures */
-const url = id => ups[id] ? ups[id].url : HOST && /^o\d+$/.test(id) ? '/api/opponent-logo?id=' + id.slice(1) : id.startsWith('u_') || (HOST && (BUILT[id] || id === 'park')) ? '' : `img/${id}.webp`;
+// sharper copies than the ones saved on the opponent
+const sharp = id => { const k = Object.keys(OPP).find(k => OPP[k] === id); return k ? `img/${k}.webp` : ''; };
+const url = id => ups[id] ? ups[id].url : HOST && /^o\d+$/.test(id) ? sharp(id) || '/api/opponent-logo?id=' + id.slice(1) : id.startsWith('u_') || (HOST && (BUILT[id] || id === 'park')) ? '' : `img/${id}.webp`;
 const need = (s = S) => Promise.all([s.own, s.opp, s.big, s.photo, s.back, s.p2, s.p3, TPL[s.tpl].kind === 'match' && s.own === 'grant' && 'grantw', ...s.logos.map(l => l.id), ...(TPL[s.tpl].kind === 'list' ? Object.keys(LIB).filter(i => LIB[i].k === 'opponents' && s.rows.toLowerCase().includes(LIB[i].n.toLowerCase())) : [])].filter(i => i && LIB[i]).map(id => url(id) && loadImg(id, url(id))));
 const base = ['paper', 'bluegrain', 'tearpaper', 'tearblue', 'teardark', 'wearpaper', 'wearblue', 'park', 'general'];
 async function shrink(f, max) { const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = URL.createObjectURL(f); }); let W = im.naturalWidth || 800, H = im.naturalHeight || 800; const r = Math.min(1, max / Math.max(W, H)); W = Math.round(W * r); H = Math.round(H * r); const c = cv(W, H), g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, W, H);
