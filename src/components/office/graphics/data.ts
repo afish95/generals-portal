@@ -55,13 +55,6 @@ async function toDataUrl(url: string): Promise<string | null> {
     return null
   }
 }
-/** Opponent logos are on other sites: embed them as data so the PNG export can draw them (falls back to initials). */
-const logoCache = new Map<string, Promise<string | null>>()
-export const embedImage = (url: string) => {
-  if (!logoCache.has(url)) logoCache.set(url, toDataUrl(url))
-  return logoCache.get(url)!
-}
-
 const num = (r: Record<string, unknown>) => ({ ...r, value: Number(r.value), sample: Number(r.sample) }) as LbRow
 const cupRows = (data: unknown) => {
   const got = new Map(((data as Standing[]) || []).map((r) => [Number(r.grad_year), { grad_year: Number(r.grad_year), players: Number(r.players), earned: Number(r.earned), available: Number(r.available), pct: Number(r.pct), perfect_days: Number(r.perfect_days) }]))
