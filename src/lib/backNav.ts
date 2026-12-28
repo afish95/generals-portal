@@ -25,6 +25,7 @@ type Reg = { get: () => Val; set: (v: Val) => void; under?: Val; replace: boolea
 const KEY = 'gen'
 const screens = new Map<string, Reg>()
 const layers = new Map<number, () => void>()
+const came = new Map<string, boolean>() // did history already have this screen when it came up? Asked later, sync() may have written it by then.
 let ids = 0
 let moving = 0 // a step back we asked for: the time it gives up waiting
 let holdUntil = 0 // a link was tapped: let that page open before tidying up
@@ -160,6 +161,7 @@ export function useScreen<T extends Val>(key: string, first: T, opts: { under?: 
     screens.set(key, { get: () => live.current, set: put, under, replace: false })
     // Next keeps old pages in memory: when one comes back, history decides which screen it shows
     const s = entry().s
+    came.set(key, !!s && key in s)
     if (s && key in s && s[key] !== live.current) put(s[key])
     soon()
     return () => {
@@ -183,7 +185,7 @@ export function useScreen<T extends Val>(key: string, first: T, opts: { under?: 
   return [value, set] as const
 }
 /** Is this screen already set by the phone's history? Then don't restore an older one over it. */
-export const inHistory = (key: string) => key in (entry().s ?? {})
+export const inHistory = (key: string) => came.get(key) ?? key in (entry().s ?? {})
 
 /** Something open over the page. A swipe back does what its X does, so pass the same function, "are you sure?" included. */
 export function useBackClose(onClose: () => void, open = true) {
