@@ -5,11 +5,28 @@ export type VideoInfo =
   | { kind: 'file'; src: string }
   | { kind: 'link'; href: string; host: string }
 
-export function parseVideo(raw: string | null | undefined): VideoInfo | null {
+/** Which hand holds the ball in a grip video, kept on the end of its link (#lefty or #righty) so it follows the drill everywhere. */
+const HAND = /#(lefty|righty)$/i
+export const filmedHand = (raw: string | null | undefined): 'L' | 'R' | null => {
+  const m = raw?.trim().match(HAND)
+  return m ? (m[1].toLowerCase() === 'lefty' ? 'L' : 'R') : null
+}
+export const withHand = (raw: string, hand: 'L' | 'R' | null) => {
+  const url = raw.trim().replace(HAND, '')
+  return url && hand ? `${url}#${hand === 'L' ? 'lefty' : 'righty'}` : url
+}
+/** Only videos we play ourselves can be mirrored; YouTube and Vimeo come in their own player */
+export const canMirror = (raw: string | null | undefined) => {
+  const v = parseVideo(raw)
+  return v?.kind === 'file' || (v?.kind === 'iframe' && v.host === 'Google Drive')
+}
+
+export function parseVideo(link: string | null | undefined): VideoInfo | null {
+  const raw = link?.trim().replace(HAND, '')
   if (!raw) return null
   let u: URL
   try {
-    u = new URL(raw.trim())
+    u = new URL(raw)
   } catch {
     return null
   }

@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, ExternalLink, PlayCircle } from 'lucide-react'
-import { videoThumb, parseVideo } from '@/lib/video'
+import { filmedHand, videoThumb, parseVideo } from '@/lib/video'
+import GripVideo from './GripVideo'
 
 /** Plays a drill video inside the app (YouTube, Vimeo, Drive, uploaded files); other sites get an Open button. */
 export default function VideoEmbed({ url, title }: { url: string | null | undefined; title?: string }) {
@@ -17,6 +18,8 @@ export default function VideoEmbed({ url, title }: { url: string | null | undefi
   // Google Drive: play the file in the phone's own player (Drive's embedded player covers small frames with its controls).
   // If Drive won't stream it, fall back to Drive's player.
   if (v.kind === 'iframe' && v.host === 'Google Drive') return <DriveVideo id={v.src.match(/\/d\/([\w-]+)/)?.[1] || ''} url={url || ''} title={title} />
+  const hand = filmedHand(url)
+  if (v.kind === 'file' && hand) return <GripVideo key={v.src} src={`${v.src}#t=0.1`} filmed={hand} title={title} />
   if (v.kind === 'iframe' && v.host === 'Vimeo') return <VimeoVideo key={v.src} src={v.src} url={url || ''} title={title} />
   return (
     <div className="w-full aspect-video rounded-2xl overflow-hidden bg-black">
@@ -77,6 +80,8 @@ function VimeoVideo({ src, url, title }: { src: string; url: string; title?: str
 
 function DriveVideo({ id, url, title }: { id: string; url: string; title?: string }) {
   const [failed, setFailed] = useState(false)
+  const hand = filmedHand(url)
+  if (hand && !failed) return <GripVideo key={id} src={`/api/drive-video?id=${id}`} poster={`https://drive.google.com/thumbnail?id=${id}&sz=w800`} filmed={hand} title={title} onFail={() => setFailed(true)} />
   return (
     <div className="space-y-1">
       <div className="w-full aspect-video rounded-2xl overflow-hidden bg-black">
