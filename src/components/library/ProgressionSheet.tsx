@@ -46,6 +46,7 @@ export default function ProgressionSheet({
   defaultFolder = null,
   startEditing = false,
   onDuplicated,
+  quiet = false,
 }: {
   /** opens the new copy (Duplicate) */
   onDuplicated?: (p: Progression) => void
@@ -55,9 +56,13 @@ export default function ProgressionSheet({
   drills: Drill[]
   folders: Folder[]
   onClose: () => void
-  onChanged: () => void
+  /** days = upcoming player days the save updated */
+  onChanged: (days?: number) => void
+  /** the screen behind shows its own Saved note */
+  quiet?: boolean
 }) {
   const isNew = !progression
+  const [updated, setUpdated] = useState(0)
   const [blocks, setBlocks] = useState<Block[] | null>(isNew ? [{ key: nk('b'), title: '', items: [] }] : null)
   const [name, setName] = useState(progression?.name || '')
   const [desc, setDesc] = useState(progression?.description || '')
@@ -231,10 +236,23 @@ export default function ProgressionSheet({
         return setError(e.message)
       }
     }
-    // a live Throwing Board rebuilds its coming days with the new list
-    if (!isNew) await sb.rpc('refresh_throwing_boards')
+    // Everyone on it gets the new list: programs, assignments and the Throwing Board. Days already used are kept.
+    let days = 0
+    if (!isNew) {
+      const { data, error: e } = await sb.rpc('refresh_progression', { p_progression: id })
+      if (e) {
+        setBusy(false)
+        return setError('Saved, but players’ upcoming days didn’t update. Tap Save Progression again.')
+      }
+      days = Number(data) || 0
+    }
     setBusy(false)
-    onChanged()
+    onChanged(days)
+    if (days && !quiet) {
+      setUpdated(days)
+      setEditing(false)
+      return
+    }
     onClose()
   }
 
@@ -259,14 +277,17 @@ export default function ProgressionSheet({
   const line = (b: string, i: number) => drop && drop.block === b && drop.index === i
 
   return (
-    <SheetFrame title={isNew ? 'New Progression' : progression!.name} subtitle={`${folderPath(folders, folderId) || 'Unfiled'}${blocks ? ` · ${nDrills} drills` : ''}`} onClose={onClose}>
+    <SheetFrame title={isNew ? 'New Progression' : updated ? name.trim() : progression!.name} subtitle={`${folderPath(folders, folderId) || 'Unfiled'}${blocks ? ` · ${nDrills} drills` : ''}`} onClose={onClose}>
+      {!editing && updated > 0 && (
+        <p role="status" className="px-3 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-sm font-extrabold text-emerald-800">Saved. {updated} upcoming day{updated === 1 ? '' : 's'} updated for players.</p>
+      )}
       {!editing && progression && (
         <button type="button" onClick={() => setAssigning((a) => !a)} className="w-full py-2.5 rounded-xl bg-[#1746b8] text-white text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer">
           <CalendarPlus className="w-4 h-4" /> {assigning ? 'Hide Assigning' : 'Assign to players or a group'}
         </button>
       )}
       {!editing && progression && assigning && <AssignPanel progressionId={progression.id} progressionName={progression.name} />}
-      {!editing && (progression?.description || tagList.length > 0) && (
+      {!editing && ((updated ? desc.trim() : progression?.description) || tagList.length > 0) && (
         <div className="bg-white rounded-2xl border border-slate-200 p-3 space-y-2">
           {tagList.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
@@ -275,7 +296,7 @@ export default function ProgressionSheet({
               ))}
             </div>
           )}
-          {progression?.description && <p className="text-sm text-slate-700 whitespace-pre-line">{progression.description}</p>}
+          {(updated ? desc.trim() : progression?.description) && <p className="text-sm text-slate-700 whitespace-pre-line">{updated ? desc.trim() : progression?.description}</p>}
         </div>
       )}
 

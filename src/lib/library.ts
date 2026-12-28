@@ -237,6 +237,7 @@ export async function importLibrary(sb: SupabaseClient, drillsText: string | nul
         })
       const { error: ie } = await sb.from('progression_items').insert(items)
       if (ie) throw new Error(`Slots for "${name}": ${ie.message}`)
+      await sb.rpc('refresh_progression', { p_progression: prog.id })
       progs++
       slots += items.length
     }
