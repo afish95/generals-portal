@@ -23,11 +23,14 @@ const TITLE: Record<string, string> = { 'Pre-Throw': 'Pre-Throw Arm Care', Throw
 
 /** Today's throwing day, one step at a time: correctives, pre-throw, drills, throwing, post-throw, lift. Same checks as the Day Plan. */
 export default function TodaysWork({
-  athleteId, day, title, intent, plan, items, note, board, group, tools, correctives, lift, checks, complete, interactive, workoutId, onCheck, onIntent, onFinish, onClose,
+  athleteId, day, title, wait, onRetry, intent, plan, items, note, board, group, tools, correctives, lift, checks, complete, interactive, workoutId, onCheck, onIntent, onFinish, onClose,
 }: {
   athleteId: string
   day: string
   title: string
+  /** the effort he switched to is still loading, or didn't load */
+  wait?: 'loading' | 'failed' | null
+  onRetry?: () => void
   intent: Intent
   /** what the program has today */
   plan: Intent
@@ -121,7 +124,7 @@ export default function TodaysWork({
         <div className="max-w-2xl mx-auto px-4 pt-3 pb-3 space-y-2.5">
           <div className="flex items-center gap-3">
             <h1 className="flex-1 min-w-0 truncate text-xl font-black">{prettyDate(day, { weekday: 'long' })}</h1>
-            <span className="text-sm font-extrabold">{n} of {steps.length}</span>
+            {!wait && <span className="text-sm font-extrabold">{n} of {steps.length}</span>}
             <CloseX tone="dark" onClick={onClose} />
           </div>
           <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#113694]">
@@ -137,7 +140,13 @@ export default function TodaysWork({
       </div>
 
       <div className="max-w-2xl mx-auto px-3 py-3 space-y-2" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 2rem)' }}>
-        {steps.map((s, i) => {
+        {wait === 'loading' && <div role="status" aria-label="Loading" className="h-64 rounded-3xl bg-slate-200 animate-pulse" />}
+        {wait === 'failed' && (
+          <button type="button" onClick={onRetry} className="w-full min-h-20 rounded-3xl bg-white border border-slate-200 px-4 text-[15px] font-black text-[#1746b8] cursor-pointer">
+            Your {INTENT_LABEL[intent]} Day Didn’t Load. Try Again
+          </button>
+        )}
+        {!wait && steps.map((s, i) => {
           const done = full(s)
           const on = open === s.key
           return (
