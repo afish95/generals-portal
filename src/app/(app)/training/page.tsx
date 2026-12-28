@@ -72,6 +72,10 @@ export default function TrainingPage() {
     refresh()
   }
 
+  // Alumni: only their own work. Anything about the team lives on the Stats page (Coach, Dec 28)
+  const alum = !!profile.is_alumni
+  const tabs = alum ? TABS.filter((t) => t.key !== 'leaderboard') : TABS
+
   if (isCoach) {
     return <EmptyState title="Training is the player view" body="Build workouts and prescribe tools in Coach Office." />
   }
@@ -88,9 +92,9 @@ export default function TrainingPage() {
       )}
 
       <PageTitle title="Training" />
-      <div data-still className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-white border border-slate-200 shadow-xs sticky top-[calc(env(safe-area-inset-top)+3.5rem)] lg:top-2 z-20 gen-tabs">
-        {TABS.map((t) => (
-          <button key={t.key} type="button" onClick={() => slideTab(TABS.map((x) => x.key), tab, t.key, setTab)} className={`py-2 rounded-xl text-[11px] font-extrabold cursor-pointer ${tab === t.key ? 'bg-[#1746b8] text-white' : 'text-slate-500'}`}>
+      <div data-still className={`grid ${alum ? 'grid-cols-3' : 'grid-cols-4'} gap-1 p-1 rounded-2xl bg-white border border-slate-200 shadow-xs sticky top-[calc(env(safe-area-inset-top)+3.5rem)] lg:top-2 z-20 gen-tabs`}>
+        {tabs.map((t) => (
+          <button key={t.key} type="button" onClick={() => slideTab(tabs.map((x) => x.key), tab, t.key, setTab)} className={`py-2 rounded-xl text-[11px] font-extrabold cursor-pointer ${tab === t.key ? 'bg-[#1746b8] text-white' : 'text-slate-500'}`}>
             {t.label}
           </button>
         ))}
@@ -98,10 +102,10 @@ export default function TrainingPage() {
 
       {tab === 'overview' && (
         <>
-          {!profile.is_alumni && <StrengthCombineCard athleteId={profile.id} name={profile.full_name} grad={profile.grad_year ?? null} position={profile.position_group ?? null} />}
-          <TrainingOverview athleteId={profile.id} position={profile.position_group} key={`ov-${refreshKey}`} />
+          {!alum && <StrengthCombineCard athleteId={profile.id} name={profile.full_name} grad={profile.grad_year ?? null} position={profile.position_group ?? null} />}
+          {!alum && <TrainingOverview athleteId={profile.id} position={profile.position_group} key={`ov-${refreshKey}`} />}
           <ArsenalCard athleteId={profile.id} />
-          <ProfileCard athleteId={profile.id} position={profile.position_group} />
+          {!alum && <ProfileCard athleteId={profile.id} position={profile.position_group} />}
           <MyPlan athleteId={profile.id} title={`${profile.full_name.split(' ')[0]}’s Personal Development`} onStartTool={(scriptId, title) => setRunning({ scriptId, title })} />
           <StatLogCard athleteId={profile.id} refreshKey={refreshKey} onLogged={refresh} />
         </>
@@ -126,7 +130,7 @@ export default function TrainingPage() {
         </>
       )}
 
-      {tab === 'leaderboard' && (
+      {tab === 'leaderboard' && !alum && (
         <>
           <section className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs space-y-3">
             <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Training Leaderboards</div>

@@ -99,6 +99,8 @@ export default function CoachTools({ initialPlayer = '' }: { initialPlayer?: str
   }, [key])
 
   const him = players.find((p) => p.id === forId)
+  /** current players only: alumni keep their screens to themselves */
+  const screened = players.filter((p) => screens?.has(p.id)).length
   const start = (a: Ask) => (him ? setGo({ ask: a, player: him }) : setAsk(a))
   const used = (tool: string) => {
     const mine = (logs || []).filter((r) => r.tool === tool && names.has(r.athlete) && (!him || r.athlete === him.id))
@@ -117,7 +119,7 @@ export default function CoachTools({ initialPlayer = '' }: { initialPlayer?: str
       <div className="space-y-3 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-3">
       <MechCard line={used('mech')} reports="Reports" onStart={() => start({ do: 'check' })} onReports={() => start({ do: 'reports' })} />
       <MovementCard
-        line={him ? (screens?.get(him.id) ? `Last screen ${timeAgo(screens.get(him.id)!)}` : 'Not screened yet') : !screens ? ' ' : screens.size ? `${screens.size} player${screens.size === 1 ? '' : 's'} screened` : 'Not used yet'}
+        line={him ? (screens?.get(him.id) ? `Last screen ${timeAgo(screens.get(him.id)!)}` : 'Not screened yet') : !screens ? ' ' : screened ? `${screened} player${screened === 1 ? '' : 's'} screened` : 'Not used yet'}
         reports="Reports"
         onStart={() => start({ do: 'screen' })}
         onReports={() => start({ do: 'screens' })}

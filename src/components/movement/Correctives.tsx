@@ -74,6 +74,8 @@ export function CorrectivesInline({ c, athleteId, athleteName, onSaved }: { c: C
   const [screening, setScreening] = useState(false)
   if (c.any == null) return null
   const head = <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Correctives</div>
+  // his last screen called for no drills
+  if (c.screen && !c.screen.plan.length) return null
   if (!c.plan.length)
     return (
       <div className="space-y-1.5">
@@ -113,7 +115,7 @@ export function CorrectivesInline({ c, athleteId, athleteName, onSaved }: { c: C
 }
 
 /** On a day he only lifts: his drills above the Day Plan */
-export default function Correctives({ c, throwing }: { c: CorrectivesState; throwing: boolean }) {
+export default function Correctives({ c, before }: { c: CorrectivesState; /** null: nothing else that day (alumni) */ before: 'Throw' | 'Lift' | null }) {
   const { plan, done, info, err, flip, due, interactive } = c
   const [open, setOpen] = useState<number | null>(null)
   if (!plan.length) return null
@@ -122,7 +124,7 @@ export default function Correctives({ c, throwing }: { c: CorrectivesState; thro
     <section data-save-pulse className="bg-white rounded-3xl border-2 border-[#1746b8] p-4 mb-3 shadow-xs text-slate-900">
       <div className="flex items-center gap-2">
         <div className="flex-1 min-w-0">
-          <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Before You {throwing ? 'Throw' : 'Lift'} · {plan.length + 1} Min</div>
+          <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">{before ? `Before You ${before} · ` : ''}{plan.length + 1} Min</div>
           <h2 className="text-lg font-black leading-tight">Your Correctives</h2>
         </div>
         <span className={`rounded-lg text-xs font-black px-2.5 py-1 ${n === plan.length ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-50 text-[#1746b8]'}`}>
