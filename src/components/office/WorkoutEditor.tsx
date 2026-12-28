@@ -302,7 +302,7 @@ export default function WorkoutEditor({
           }
         }
       }
-      if (notify) {
+      if (notify && !workout?.paused) {
         const when = new Date(`${draft.workout_date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })
         await notifyPlayers({ title: fields.title, body: draft.id ? `Updated · ${when}` : when, url: '/', groupId: draft.group_id, everyone: draft.group_id == null, kind: 'workout' })
       }

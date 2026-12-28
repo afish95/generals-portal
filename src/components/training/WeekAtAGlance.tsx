@@ -28,7 +28,7 @@ export default function WeekAtAGlance({ athleteId, date, onPick, refreshKey = 0,
     const end = addDays(start, 6)
     ;(async () => {
       const [{ data: w }, { data: gm }, { data: pts }, { data: ev }] = await Promise.all([
-        sb.from('workouts').select('id, title, workout_date, group_id, intent, program_assignment_id, program_kind, start_time, location').gte('workout_date', start).lte('workout_date', end),
+        sb.from('workouts').select('id, title, workout_date, group_id, intent, program_assignment_id, program_kind, start_time, location').eq('paused', false).gte('workout_date', start).lte('workout_date', end),
         sb.from('group_members').select('group_id').eq('athlete_id', athleteId),
         sb.rpc('athlete_points', { p_athlete: athleteId, p_from: start, p_to: end }),
         sb.from('team_schedule').select('event_date, event_type, start_time, group_ids, is_cancelled').gte('event_date', start).lte('event_date', end).or('event_type.ilike.%lift%,event_type.ilike.training'),

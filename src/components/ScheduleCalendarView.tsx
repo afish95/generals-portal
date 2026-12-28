@@ -83,6 +83,7 @@ export default function ScheduleCalendarView({
       let wq = supabase
         .from('workouts')
         .select('id, title, workout_date, group_id, sort_order, intent, program_kind, start_time, end_time, location, location_url, notes')
+        .eq('paused', false)
         .gte('workout_date', start)
         .lte('workout_date', end)
         .order('sort_order', { ascending: true })

@@ -129,6 +129,16 @@ export default function ThrowingBoard() {
     }
   }, [key])
 
+  const [resuming, setResuming] = useState(false)
+  const resume = async () => {
+    if (!d) return
+    setResuming(true)
+    const { error } = await createClient().rpc('set_training_paused', { p_kind: 'board', p_ids: [d.board.id], p_paused: false })
+    setResuming(false)
+    setErr(error ? error.message : '')
+    reload()
+  }
+
   const place = async (p: Person, s: Series, why: string | null) => {
     if (!d) return
     setErr('')
@@ -182,6 +192,12 @@ export default function ThrowingBoard() {
           </button>
         ))}
       </div>
+      {board.status === 'live' && board.paused && (
+        <div className="rounded-2xl bg-amber-50 border border-amber-200 pl-4 pr-2 py-2 flex items-center gap-2">
+          <span className="flex-1 text-[13px] font-extrabold text-amber-900">Paused. Players can&rsquo;t see it.</span>
+          <button type="button" disabled={resuming} onClick={resume} className="min-h-11 px-4 rounded-xl bg-emerald-700 text-white text-[13px] font-extrabold cursor-pointer disabled:opacity-50">Resume</button>
+        </div>
+      )}
       {err && <p role="alert" className="text-sm font-bold text-red-700">{err}</p>}
 
       {tab === 'groups' && (

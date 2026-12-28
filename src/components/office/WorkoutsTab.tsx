@@ -197,7 +197,7 @@ export default function WorkoutsTab({ groups, exercises, openWorkoutId, openDate
               <section key={w.id} className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="text-base font-extrabold text-slate-900">{w.title}</div>
+                    <div className="text-base font-extrabold text-slate-900">{w.title}{w.paused && <span className="ml-2 align-middle px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 text-[11px] font-extrabold">Paused</span>}</div>
                     <div className="text-[11px] font-bold text-slate-500">
                       {groupName(w.group_id)} · {phaseLabel(w.phase)} · {loggedCounts[w.id] || 0} logged
                     </div>

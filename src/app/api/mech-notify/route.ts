@@ -51,9 +51,9 @@ export async function POST(req: Request) {
 
   if (typeof input.group === 'string') {
     if (me.role !== 'coach' || me.coach_access !== 'full') return none
-    const { data: pl } = await admin.from('throwing_placements').select('why, updated_at, board:throwing_boards(status), series:throwing_series(area, progression:progressions!throwing_series_progression_id_fkey(name))').eq('athlete_id', input.group).order('updated_at', { ascending: false }).limit(1).maybeSingle()
-    const p = pl as unknown as { why: string | null; updated_at: string; board: { status: string } | null; series: { area: string | null; progression: { name: string } | null } | null } | null
-    if (!p?.series?.progression || p.board?.status !== 'live' || !fresh(p.updated_at)) return none
+    const { data: pl } = await admin.from('throwing_placements').select('why, updated_at, board:throwing_boards(status, paused), series:throwing_series(area, progression:progressions!throwing_series_progression_id_fkey(name))').eq('athlete_id', input.group).order('updated_at', { ascending: false }).limit(1).maybeSingle()
+    const p = pl as unknown as { why: string | null; updated_at: string; board: { status: string; paused: boolean } | null; series: { area: string | null; progression: { name: string } | null } | null } | null
+    if (!p?.series?.progression || p.board?.status !== 'live' || p.board.paused || !fresh(p.updated_at)) return none
     const title = `New Drills: ${p.series.progression.name}`
     // a second tap on the same group doesn't buzz him again
     const { data: dup } = await admin.from('notifications').select('id').eq('profile_id', input.group).eq('title', title).gte('created_at', new Date(Date.now() - 10 * 60000).toISOString()).limit(1)
