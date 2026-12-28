@@ -27,7 +27,7 @@ export async function POST(req: Request) {
     admin.from('group_members').select('athlete_id, group_id'),
     admin.from('team_groups').select('id, category'),
     admin.from('team_schedule').select('id, title, group_ids, start_time, is_cancelled, event_type').eq('event_date', tomorrow),
-    admin.from('workouts').select('id, workout_date, group_id, program_kind, start_time, location').eq('workout_date', tomorrow).eq('program_kind', 'lifting'),
+    admin.from('workouts').select('id, workout_date, group_id, program_kind, start_time, location').eq('workout_date', tomorrow).eq('program_kind', 'lifting').eq('paused', false),
     admin.from('coach_rsvps').select('user_id, kind, ref_id'),
   ])
   const cat = new Map((gs || []).map((g) => [g.id as number, g.category as string]))

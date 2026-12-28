@@ -3,7 +3,7 @@
 import { useScreen } from '@/lib/backNav'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import BaseballIcon from '@/components/BaseballIcon'
-import { CalendarDays, ChevronRight, Layers, Pencil, Plus, Search, Square, Target, Trash2, Users } from 'lucide-react'
+import { CalendarDays, ChevronRight, Layers, Pause, Pencil, Play, Plus, Search, Square, Target, Trash2, Users } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { inputClass, SectionLabel } from '@/components/ui'
 import type { Exercise, Group, Profile, Workout, WorkoutItem } from '@/lib/training'
@@ -31,6 +31,7 @@ type Row = {
   start: string
   end: string
   status: 'active' | 'stopped'
+  paused: boolean
   weeks?: number
   pattern?: Pattern
   weekdays?: number[]
@@ -38,8 +39,8 @@ type Row = {
 }
 type Item = { id: number; name: string; weeks?: number; kind?: string }
 /** The live Throwing Board: one program for a whole group, run from the Throwing Board tab */
-type LiveBoard = { id: number; name: string; group_id: number; week: string[] }
-type OneOff = { id: number; title: string; workout_date: string; group_id: number | null }
+type LiveBoard = { id: number; name: string; group_id: number; week: string[]; paused: boolean }
+type OneOff = { id: number; title: string; workout_date: string; group_id: number | null; paused: boolean }
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const parse = (s: string) => new Date(`${s}T12:00:00`)
@@ -88,14 +89,14 @@ export default function AssignmentsTab({ exercises, onOpenLibrary }: { exercises
     const sb = createClient()
     Promise.all([
       sb.from('program_assignments').select('*').order('start_date', { ascending: false }),
-      sb.from('progression_assignments').select('id, progression_id, group_id, target_label, pattern, weekdays, start_date, end_date, status, source_group_ids').order('start_date', { ascending: false }),
+      sb.from('progression_assignments').select('id, progression_id, group_id, target_label, pattern, weekdays, start_date, end_date, status, paused, source_group_ids').order('start_date', { ascending: false }),
       sb.from('programs').select('id, name, weeks, kind').order('name'),
       sb.from('progressions').select('id, name, is_active').order('name'),
       sb.from('program_days').select('program_id, week, dow'),
       sb.from('team_groups').select('*').order('sort_order').order('name'),
       sb.from('profiles').select('id, username, full_name, role, position_group, grad_year, is_active, is_demo, is_alumni').eq('role', 'player').eq('is_active', true).order('full_name'),
-      sb.from('workouts').select('id, title, workout_date, group_id').is('assignment_id', null).is('program_assignment_id', null).is('board_id', null).gte('workout_date', today).order('workout_date').limit(60),
-      sb.from('throwing_boards').select('id, name, group_id, week').eq('status', 'live'),
+      sb.from('workouts').select('id, title, workout_date, group_id, paused').is('assignment_id', null).is('program_assignment_id', null).is('board_id', null).gte('workout_date', today).order('workout_date').limit(60),
+      sb.from('throwing_boards').select('id, name, group_id, week, paused').eq('status', 'live'),
     ]).then(async ([pa, pr, pg, ps, pd, g, p, w, tb]) => {
       const live = (tb.data as LiveBoard[]) || []
       const progs = (pg.data as Item[]) || []
@@ -106,7 +107,7 @@ export default function AssignmentsTab({ exercises, onOpenLibrary }: { exercises
         return wk1.length ? `${wk1.length}x / Week · ${wk1.map((d) => ISO_DOW[d]).join(' / ')}` : 'No days set'
       }
       const list: Row[] = [
-        ...((pa.data as { id: number; program_id: number; group_id: number | null; target_label: string | null; start_date: string; weeks: number; status: 'active' | 'stopped'; source_group_ids: number[] | null }[]) || []).map((a) => ({
+        ...((pa.data as { id: number; program_id: number; group_id: number | null; target_label: string | null; start_date: string; weeks: number; status: 'active' | 'stopped'; paused: boolean; source_group_ids: number[] | null }[]) || []).map((a) => ({
           kind: 'program' as const,
           id: a.id,
           itemId: a.program_id,
@@ -117,10 +118,11 @@ export default function AssignmentsTab({ exercises, onOpenLibrary }: { exercises
           start: a.start_date,
           end: endOf(a.start_date, a.weeks),
           status: a.status,
+          paused: !!a.paused,
           weeks: a.weeks,
           freq: `${KIND_INFO[(progs.find((x) => x.id === a.program_id)?.kind || 'throwing') as ProgramKind].label} · ${freqOf(a.program_id)}`,
         })),
-        ...((pr.data as { id: number; progression_id: number; group_id: number | null; target_label: string | null; pattern: Pattern; weekdays: number[]; start_date: string; end_date: string; status: 'active' | 'stopped'; source_group_ids: number[] | null }[]) || []).map((a) => ({
+        ...((pr.data as { id: number; progression_id: number; group_id: number | null; target_label: string | null; pattern: Pattern; weekdays: number[]; start_date: string; end_date: string; status: 'active' | 'stopped'; paused: boolean; source_group_ids: number[] | null }[]) || []).map((a) => ({
           kind: 'progression' as const,
           id: a.id,
           itemId: a.progression_id,
@@ -131,6 +133,7 @@ export default function AssignmentsTab({ exercises, onOpenLibrary }: { exercises
           start: a.start_date,
           end: a.end_date,
           status: a.status,
+          paused: !!a.paused,
           pattern: a.pattern,
           weekdays: a.weekdays || [],
           freq: patternText(a.pattern, a.weekdays || []),
@@ -177,11 +180,11 @@ export default function AssignmentsTab({ exercises, onOpenLibrary }: { exercises
   }, [rows, players, members, q, today])
 
   const oneOffByTitle = useMemo(() => {
-    const out: { title: string; group: number | null; dates: { date: string; id: number }[] }[] = []
+    const out: { title: string; group: number | null; paused: boolean; dates: { date: string; id: number }[] }[] = []
     for (const w of oneOffs) {
-      const hit = out.find((o) => o.title === w.title && o.group === w.group_id)
+      const hit = out.find((o) => o.title === w.title && o.group === w.group_id && o.paused === w.paused)
       if (hit) hit.dates.push({ date: w.workout_date, id: w.id })
-      else out.push({ title: w.title, group: w.group_id, dates: [{ date: w.workout_date, id: w.id }] })
+      else out.push({ title: w.title, group: w.group_id, paused: w.paused, dates: [{ date: w.workout_date, id: w.id }] })
     }
     return out
   }, [oneOffs])
@@ -240,6 +243,18 @@ export default function AssignmentsTab({ exercises, onOpenLibrary }: { exercises
     const kept = ids.length - free.length
     finish(error, free.length ? `${o.title} deleted${kept ? ` · ${kept} logged day${kept === 1 ? '' : 's'} kept` : ''}` : 'Kept: players already logged it')
   }
+  /** Pause hides it from players and parents while a coach works on it. Nothing is deleted. */
+  const pause = async (kind: Kind | 'board' | 'workout', ids: number[], name: string, on: boolean) => {
+    setDeleting(true)
+    const { error } = await createClient().rpc('set_training_paused', { p_kind: kind, p_ids: ids, p_paused: on })
+    finish(error, on ? `${name} paused. Players can't see it until you resume it.` : `${name} is back on for players`)
+  }
+  const PauseBtn = ({ name, paused, onClick }: { name: string; paused: boolean; onClick: () => void }) => (
+    <button type="button" aria-label={`${paused ? 'Resume' : 'Pause'} ${name}`} title={paused ? 'Resume' : 'Pause'} disabled={deleting} onClick={onClick} className={`h-11 min-w-11 shrink-0 rounded-xl flex items-center justify-center gap-1 text-xs font-extrabold cursor-pointer disabled:opacity-40 ${paused ? 'px-2.5 bg-emerald-50 text-emerald-800' : 'text-slate-600 hover:bg-slate-100'}`}>
+      {paused ? <><Play className="w-4 h-4" /><span className="hidden sm:inline">Resume</span></> : <Pause className="w-4 h-4" />}
+    </button>
+  )
+  const PausedTag = () => <span className="shrink-0 px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 text-[10px] font-extrabold">Paused</span>
   const Trash = ({ label, onClick }: { label: string; onClick: () => void }) => (
     <button type="button" aria-label={label} title={label} disabled={deleting} onClick={onClick} className="w-11 h-11 mr-2 shrink-0 rounded-xl flex items-center justify-center text-red-700 hover:bg-red-50 cursor-pointer disabled:opacity-40">
       <Trash2 className="w-4 h-4" />
@@ -291,12 +306,13 @@ export default function AssignmentsTab({ exercises, onOpenLibrary }: { exercises
                 <button type="button" onClick={() => onOpenLibrary('board')} className="flex-1 min-w-0 text-left pl-4 pr-1 py-3 flex items-center gap-3 hover:bg-slate-50 cursor-pointer">
                   <span className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0"><BaseballIcon className="w-4 h-4" /></span>
                   <div className="min-w-0 flex-1">
-                    <div className="text-sm font-extrabold text-slate-900 truncate">{b.name}</div>
-                    <div className="text-[11px] font-semibold text-slate-500 truncate flex items-center gap-1"><Users className="w-3 h-3 shrink-0" />{groupName(b.group_id)?.name || 'Group'} · {boardReach(b)} players</div>
+                    <div className="text-sm font-extrabold text-slate-900 line-clamp-2">{b.name}</div>
+                    <div className="text-[11px] font-semibold text-slate-500 truncate flex items-center gap-1">{b.paused && <PausedTag />}<Users className="w-3 h-3 shrink-0" />{groupName(b.group_id)?.name || 'Group'} · {boardReach(b)} players</div>
                     <div className="text-[11px] font-semibold text-slate-400 truncate">Throwing Board · {b.week.filter((d) => d !== 'off').length}x / Week</div>
                   </div>
-                  <ChevronRight className="w-4 h-4 text-slate-300 shrink-0" />
+                  {!b.paused && <ChevronRight className="w-4 h-4 text-slate-300 shrink-0" />}
                 </button>
+                <PauseBtn name={b.name} paused={b.paused} onClick={() => pause('board', [b.id], b.name, !b.paused)} />
                 <Trash label={`Stop ${b.name}`} onClick={() => removeBoard(b)} />
               </div>
             ))}
@@ -305,15 +321,16 @@ export default function AssignmentsTab({ exercises, onOpenLibrary }: { exercises
               <button type="button" onClick={() => setOpen(r)} className="flex-1 min-w-0 text-left pl-4 pr-1 py-3 flex items-center gap-3 hover:bg-slate-50 cursor-pointer">
                 <Badge kind={r.kind} />
                 <div className="min-w-0 flex-1">
-                  <div className="text-sm font-extrabold text-slate-900 truncate">{r.name}</div>
-                  <div className="text-[11px] font-semibold text-slate-500 truncate flex items-center gap-1"><Users className="w-3 h-3 shrink-0" />{whoText(r)}</div>
+                  <div className="text-sm font-extrabold text-slate-900 line-clamp-2">{r.name}</div>
+                  <div className="text-[11px] font-semibold text-slate-500 truncate flex items-center gap-1">{r.paused && isLive(r) && <PausedTag />}<Users className="w-3 h-3 shrink-0" />{whoText(r)}</div>
                   {isLive(r) && reach(r).length === 0 && (
                     <div className="mt-0.5 inline-flex items-center gap-1 rounded-md bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-800">No players: active but nobody gets it</div>
                   )}
                   <div className="text-[11px] font-semibold text-slate-400 truncate">{r.freq} · {short(r.start)} – {short(r.end)}{r.status === 'stopped' ? ' · Stopped' : ''}</div>
                 </div>
-                <ChevronRight className="w-4 h-4 text-slate-300 shrink-0" />
+                {!(r.paused && isLive(r)) && <ChevronRight className="w-4 h-4 text-slate-300 shrink-0" />}
               </button>
+              {isLive(r) && <PauseBtn name={r.name} paused={r.paused} onClick={() => pause(r.kind, [r.id], r.name, !r.paused)} />}
               {isLive(r) && <Trash label={`Delete ${r.name}`} onClick={() => removeRow(r)} />}
               </div>
             ))}
@@ -323,11 +340,11 @@ export default function AssignmentsTab({ exercises, onOpenLibrary }: { exercises
             <section className="bg-white rounded-3xl border border-slate-200 p-4 space-y-2">
               <SectionLabel>One-Off Workouts</SectionLabel>
               {oneOffByTitle.map((o) => (
-                <div key={`${o.title}${o.group}`} className="flex items-start gap-3">
+                <div key={`${o.title}${o.group}${o.paused}`} className="flex items-start gap-3">
                   <span className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0"><BaseballIcon className="w-4 h-4" /></span>
                   <div className="min-w-0 flex-1">
                     <button type="button" onClick={() => openWorkout(o.dates[0].id)} className="w-full text-left cursor-pointer">
-                      <div className="text-sm font-extrabold text-slate-900 truncate flex items-center gap-1.5">{o.title}<Pencil className="w-3 h-3 text-slate-400" /></div>
+                      <div className="text-sm font-extrabold text-slate-900 truncate flex items-center gap-1.5"><span className="truncate">{o.title}</span><Pencil className="w-3 h-3 shrink-0 text-slate-400" />{o.paused && <PausedTag />}</div>
                       <div className="text-[11px] font-semibold text-slate-500 truncate">{groupName(o.group)?.name || 'Everyone'}</div>
                     </button>
                     <div className="flex flex-wrap gap-1 mt-1">
@@ -337,6 +354,7 @@ export default function AssignmentsTab({ exercises, onOpenLibrary }: { exercises
                       {o.dates.length > 8 && <span className="text-[10px] font-bold text-slate-400 self-center">+{o.dates.length - 8}</span>}
                     </div>
                   </div>
+                  <PauseBtn name={o.title} paused={o.paused} onClick={() => pause('workout', o.dates.map((d) => d.id), o.title, !o.paused)} />
                   <Trash label={`Delete ${o.title}`} onClick={() => removeOneOff(o)} />
                 </div>
               ))}
@@ -356,11 +374,11 @@ export default function AssignmentsTab({ exercises, onOpenLibrary }: { exercises
               ) : (
                 <div className="flex flex-wrap gap-1 mt-1">
                   {boards.filter((b) => members[b.group_id]?.includes(p.id)).map((b) => (
-                    <button key={`board${b.id}`} type="button" onClick={() => onOpenLibrary('board')} className="px-2 py-0.5 rounded-md text-[11px] font-extrabold cursor-pointer bg-amber-50 text-amber-800">{b.name}</button>
+                    <button key={`board${b.id}`} type="button" onClick={() => onOpenLibrary('board')} className="px-2 py-0.5 rounded-md text-[11px] font-extrabold cursor-pointer bg-amber-50 text-amber-800">{b.name}{b.paused ? ' · Paused' : ''}</button>
                   ))}
                   {list.map((r) => (
                     <button key={`${r.kind}${r.id}`} type="button" onClick={() => setOpen(r)} className={`px-2 py-0.5 rounded-md text-[11px] font-extrabold cursor-pointer ${r.kind === 'program' ? 'bg-sky-50 text-sky-700' : 'bg-indigo-50 text-indigo-700'}`}>
-                      {r.name}
+                      {r.name}{r.paused ? ' · Paused' : ''}
                     </button>
                   ))}
                 </div>
@@ -561,7 +579,7 @@ function AssignmentSheet({
       setBusy(false)
       return setError(res.error.message)
     }
-    if (notify) {
+    if (notify && !row?.paused) {
       const pGroup = pGroups.length === 1 ? pGroups[0] : null
       let recipients = pAthletes
       if (pGroups.length > 1) {
@@ -594,7 +612,7 @@ function AssignmentSheet({
   const shownPlayers = players.filter((p) => !findP || p.full_name.toLowerCase().includes(findP.toLowerCase()))
 
   return (
-    <SheetFrame title={row ? row.name : kind === 'program' ? 'Assign a Program' : 'Assign a Progression'} subtitle={row ? 'Changes apply from today · logged days are kept' : undefined} onClose={() => onClose(false)}>
+    <SheetFrame title={row ? row.name : kind === 'program' ? 'Assign a Program' : 'Assign a Progression'} subtitle={row ? row.paused ? 'Paused · players can’t see it' : 'Changes apply from today · logged days are kept' : undefined} onClose={() => onClose(false)}>
       <section className="bg-white rounded-3xl border border-slate-200 p-5 space-y-3">
         <SectionLabel>What</SectionLabel>
         {row ? (
@@ -710,7 +728,7 @@ function AssignmentSheet({
         )}
       </section>
 
-      <SendNotification checked={notify} onChange={setNotify} />
+      {!row?.paused && <SendNotification checked={notify} onChange={setNotify} />}
       {error && <p className="text-xs font-bold text-red-600">{error}</p>}
       <button type="button" onClick={save} disabled={busy || !ready} className="w-full py-3 rounded-xl bg-[#1746b8] text-white text-sm font-extrabold disabled:opacity-40 cursor-pointer">
         {busy ? 'Saving…' : row ? 'Save Changes' : label ? `Assign to ${label}` : 'Assign'}

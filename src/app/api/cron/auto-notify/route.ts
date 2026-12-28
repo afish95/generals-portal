@@ -33,7 +33,7 @@ export async function POST(req: Request) {
   // Throwing Board, Test Week at 4 PM: Monday to everyone, Friday to anyone who hasn't done both. These players skip the 21-day reminder below.
   const onBoard = new Set<string>()
   if (now.mins >= 16 * 60 && now.mins < 16 * 60 + 15) {
-    const { data: boards } = await admin.from('throwing_boards').select('*').eq('status', 'live').eq('reminders', true).lte('start_date', now.date)
+    const { data: boards } = await admin.from('throwing_boards').select('*').eq('status', 'live').eq('paused', false).eq('reminders', true).lte('start_date', now.date)
     for (const b of (boards || []) as Board[]) {
       const { data: gm } = await admin.from('group_members').select('athlete_id, profiles!inner(is_active, is_alumni)').eq('group_id', b.group_id).eq('profiles.role', 'player')
       const ids = ((gm || []) as unknown as { athlete_id: string; profiles: { is_active: boolean; is_alumni: boolean | null } }[]).filter((g) => g.profiles.is_active && !g.profiles.is_alumni).map((g) => g.athlete_id)

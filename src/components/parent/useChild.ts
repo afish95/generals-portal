@@ -14,7 +14,7 @@ export function useChildEvents(childId: string | undefined, from: string, to: st
     Promise.all([
       sb.from('group_members').select('group_id').eq('athlete_id', childId),
       sb.from('team_schedule').select('*').gte('event_date', from).lte('event_date', to).order('event_date').order('start_time'),
-      sb.from('workouts').select('id, workout_date, group_id, program_kind, start_time, end_time, location, location_url, notes').eq('program_kind', 'lifting').gte('workout_date', from).lte('workout_date', to),
+      sb.from('workouts').select('id, workout_date, group_id, program_kind, start_time, end_time, location, location_url, notes').eq('program_kind', 'lifting').eq('paused', false).gte('workout_date', from).lte('workout_date', to),
     ]).then(([{ data: gm }, { data: ev }, { data: lw }]) => {
       if (cancelled) return
       const mine = new Set(((gm as { group_id: number }[]) || []).map((g) => g.group_id))

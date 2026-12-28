@@ -77,6 +77,7 @@ export default function UpcomingEvents({ athleteId, refreshKey = 0 }: { athleteI
           .from('workouts')
           .select('id, workout_date, group_id, program_kind, start_time, end_time, location, location_url, notes')
           .eq('program_kind', 'lifting')
+          .eq('paused', false)
           .gte('workout_date', localDate())
           .order('workout_date')
           .limit(400),

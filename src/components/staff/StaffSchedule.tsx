@@ -33,7 +33,7 @@ export function useStaffSchedule(from: string, to: string) {
       const [{ data: gm }, { data: ev }, { data: wk }, { data: rv }, { data: gs }, { data: rl }] = await Promise.all([
         supabase.from('group_members').select('group_id').eq('athlete_id', profile.id),
         supabase.from('team_schedule').select('*').gte('event_date', from).lte('event_date', to).order('event_date'),
-        supabase.from('workouts').select('id, workout_date, group_id, program_kind, start_time, end_time, location, location_url, notes').eq('program_kind', 'lifting').gte('workout_date', from).lte('workout_date', to),
+        supabase.from('workouts').select('id, workout_date, group_id, program_kind, start_time, end_time, location, location_url, notes').eq('program_kind', 'lifting').eq('paused', false).gte('workout_date', from).lte('workout_date', to),
         supabase.from('coach_rsvps').select('kind, ref_id, status').eq('user_id', profile.id),
         supabase.from('team_groups').select('id, name, category'),
         supabase.from('event_staff_roles').select('kind, ref_id, role').eq('coach_id', profile.id),

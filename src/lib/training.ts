@@ -82,6 +82,8 @@ export type Workout = {
   program_assignment_id?: number | null
   /** a day built by the Throwing Board */
   board_id?: number | null
+  /** a coach paused it: hidden from players and parents until it's resumed */
+  paused?: boolean
 }
 
 export type WorkoutItem = {
