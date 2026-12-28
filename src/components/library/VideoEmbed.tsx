@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, ExternalLink, PlayCircle } from 'lucide-react'
 import { videoThumb, parseVideo } from '@/lib/video'
 
@@ -17,6 +17,7 @@ export default function VideoEmbed({ url, title }: { url: string | null | undefi
   // Google Drive: play the file in the phone's own player (Drive's embedded player covers small frames with its controls).
   // If Drive won't stream it, fall back to Drive's player.
   if (v.kind === 'iframe' && v.host === 'Google Drive') return <DriveVideo id={v.src.match(/\/d\/([\w-]+)/)?.[1] || ''} url={url || ''} title={title} />
+  if (v.kind === 'iframe' && v.host === 'Vimeo') return <VimeoVideo key={v.src} src={v.src} url={url || ''} title={title} />
   return (
     <div className="w-full aspect-video rounded-2xl overflow-hidden bg-black">
       {v.kind === 'file' ? (
@@ -31,6 +32,45 @@ export default function VideoEmbed({ url, title }: { url: string | null | undefi
           loading="lazy"
         />
       )}
+    </div>
+  )
+}
+
+/** Some Vimeo owners only let a video play on their own page. The player tells us, so show a button that opens it there. */
+function VimeoVideo({ src, url, title }: { src: string; url: string; title?: string }) {
+  const frame = useRef<HTMLIFrameElement>(null)
+  const [blocked, setBlocked] = useState(false)
+  useEffect(() => {
+    let ready = false
+    const hear = (e: MessageEvent) => {
+      if (e.origin !== 'https://player.vimeo.com' || !frame.current || e.source !== frame.current.contentWindow) return
+      let d = e.data
+      try {
+        if (typeof d === 'string') d = JSON.parse(d)
+      } catch {
+        return
+      }
+      if (d?.event === 'ready') ready = true
+      // An error after it has loaded is a playback hiccup, not a locked video
+      if (d?.event === 'error' && !ready) setBlocked(true)
+    }
+    window.addEventListener('message', hear)
+    return () => window.removeEventListener('message', hear)
+  }, [])
+  const img = videoThumb(url)?.img
+  if (blocked)
+    return (
+      <a href={url.trim()} target="_blank" rel="noreferrer" aria-label={`Watch ${title || 'this video'} on Vimeo`} className="relative w-full aspect-video rounded-2xl overflow-hidden bg-[#0b1c4d] flex items-center justify-center">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {img && <img src={img} alt="" onError={(e) => (e.currentTarget.style.display = 'none')} className="absolute inset-0 w-full h-full object-cover opacity-50" />}
+        <span className="relative min-h-11 px-4 rounded-xl bg-white text-[#1746b8] text-sm font-extrabold inline-flex items-center gap-1.5">
+          Watch on Vimeo <ExternalLink className="w-4 h-4" />
+        </span>
+      </a>
+    )
+  return (
+    <div className="w-full aspect-video rounded-2xl overflow-hidden bg-black">
+      <iframe ref={frame} src={src} title={title || 'Drill Video'} className="w-full h-full" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowFullScreen loading="lazy" />
     </div>
   )
 }
