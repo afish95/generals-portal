@@ -152,7 +152,7 @@ function Mobility({ screen, history = [], guest = false, children }: ReportProps
       {slot && <Trend screens={history} slot={slot} name={a.name} />}
       {!children && !guest && a && (
         <section className={`${card} text-sm font-extrabold`}>
-          {screen.status === 'approved' && screen.plan.length ? 'Your corrective drills are in your Day Plan.' : 'Your corrective drills go in your Day Plan once Coach approves them.'} {retestLine(screen.created_at)}.
+          {screen.status !== 'approved' ? 'Your corrective drills go in your Day Plan once Coach approves them.' : screen.plan.length ? 'Your corrective drills are in your Day Plan.' : 'No corrective drills this time.'} {retestLine(screen.created_at)}.
         </section>
       )}
       <p className="text-center text-xs font-extrabold text-slate-700 px-3">Built by Coach Fisher, Driveline Certified in Strength &amp; Conditioning</p>
