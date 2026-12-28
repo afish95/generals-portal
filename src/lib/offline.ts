@@ -391,7 +391,7 @@ const mem = new Map<string, Mem>()
 const inflight = new Map<string, Promise<Mem | Response>>()
 const LONG_TTL = new Set(['team_groups', 'school_days_off', 'bullpen_scripts', 'notify_settings', 'app_text', 'drills_of_week', 'exercises', 'thoughts_of_week', 'opponents', 'library_folders', 'progressions', 'progression_items', 'workout_templates', 'workout_template_items', 'programs', 'program_days', 'practice_templates', 'college_pitch_benchmarks'])
 const NO_HOLD = new Set(['messages', 'message_reads', 'message_reactions', 'conversations', 'conversation_members', 'notifications', 'announcements', 'dismissals'])
-const NO_HOLD_RPC = new Set(['my_unread_count', 'my_conversations', 'conversations_for', 'conversation_reads', 'unread_counts'])
+const NO_HOLD_RPC = new Set(['my_unread_count', 'my_badges', 'my_notifications', 'my_conversations', 'conversations_for', 'conversation_reads', 'unread_counts'])
 const ttlOf = (table: string, url: URL) => {
   if (table === 'rpc') return NO_HOLD_RPC.has(url.pathname.split('/').pop() || '') ? 0 : 20_000
   if (NO_HOLD.has(table)) return 0

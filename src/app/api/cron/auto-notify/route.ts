@@ -1,9 +1,10 @@
 import { createClient } from '@supabase/supabase-js'
 import { SUPABASE_URL } from '@/lib/server-auth'
-import { notifyPeople } from '@/lib/pushServer'
+import { dayEnd, notifyPeople } from '@/lib/pushServer'
 import { mergeNotify, planAutoNotify, portlandNow } from '@/lib/autoNotify'
 import { MECH_SINCE } from '@/lib/mechanics'
 import { STATUS_COLS, teamStatus, type MRow } from '@/lib/mechStatus'
+import { addDays } from '@/lib/training'
 import { blockNow, type Board } from '@/lib/throwingBoard'
 
 // Automatic reminders (every 5 min from a Supabase scheduled job): event reminders N minutes before start,
@@ -26,7 +27,7 @@ export async function POST(req: Request) {
     // claim it first so overlapping runs can't double-send
     const { error } = await admin.from('auto_notify_log').insert({ key: r.key, recipients: r.ids.length })
     if (error) continue
-    await notifyPeople(admin, r.ids, { title: r.title, body: r.body, url: r.url, tag: r.key, kind: 'reminder' })
+    await notifyPeople(admin, r.ids, { title: r.title, body: r.body, url: r.url, tag: r.key, kind: 'reminder', ...(r.kind === 'checkin' && { need: 'checkin' as const, refs: [`day:${now.date}`], due: dayEnd(now.date) }) })
     sent.push({ key: r.key, recipients: r.ids.length })
   }
   // Throwing Board, Test Week at 4 PM: Monday to everyone, Friday to anyone who hasn't done both. These players skip the 21-day reminder below.
@@ -55,7 +56,16 @@ export async function POST(req: Request) {
       const key = `test-week:${b.id}:${now.date}`
       const { error } = await admin.from('auto_notify_log').insert({ key, recipients: to.length })
       if (error) continue
-      await notifyPeople(admin, to, { title: dow === 1 ? 'Test Week' : 'Test Week: Not Done Yet', body: 'Movement Screen on a Low day, Mechanics Check on your High day. Training > Tools.', url: '/training', tag: key, kind: 'reminder' })
+      // one push, two things to do. Each clears on its own.
+      const mon = dow === 1 ? now.date : addDays(now.date, -4)
+      const test = { url: '/training', refs: [`since:${mon}`], due: dayEnd(addDays(mon, 6)) }
+      await notifyPeople(admin, to, {
+        title: dow === 1 ? 'Test Week' : 'Test Week: Not Done Yet', body: 'Movement Screen on a Low day, Mechanics Check on your High day.', url: '/messages?tab=notifications', tag: key, kind: 'reminder',
+        rows: [
+          { ...test, title: 'Test Week: Mechanics Check', body: 'On your High day', need: 'testmech' },
+          { ...test, title: 'Test Week: Movement Screen', body: 'About 10 minutes, on a Low day', need: 'testscreen' },
+        ],
+      })
       sent.push({ key, recipients: to.length })
     }
   }
@@ -76,7 +86,7 @@ export async function POST(req: Request) {
         const key = `mech-retest:${x.athleteId}:${x.due}`
         const { error } = await admin.from('auto_notify_log').insert({ key, recipients: 1 })
         if (error) continue
-        await notifyPeople(admin, [x.athleteId], { title: 'Mechanics Check Due', body: '3 weeks since your last check. Film 3 pitches from both phone spots, same setup as last time.', url: '/training', tag: key, kind: 'reminder' })
+        await notifyPeople(admin, [x.athleteId], { title: 'Mechanics Check Due', body: '3 weeks since your last check. Film 3 pitches from both phone spots, same setup as last time.', url: '/messages?tab=notifications&go=mechdue', tag: key, kind: 'reminder', need: 'mechdue', refs: [`since:${now.date}`], due: new Date(Date.now() + 14 * 86400000).toISOString() })
         sent.push({ key, recipients: 1 })
       }
     }
@@ -94,7 +104,7 @@ export async function POST(req: Request) {
         const { data: coaches } = await admin.from('profiles').select('id').eq('role', 'coach').eq('is_active', true)
         const ids = (coaches || []).map((c) => c.id)
         const body = `${team.length - need.length} on track · ${need.length} need you${parts.length ? ` (${parts.join(', ')})` : ''}`
-        await notifyPeople(admin, ids, { title: 'Mechanics: This Week', body, url: '/stats', tag: key, kind: 'mechanics' })
+        await notifyPeople(admin, ids, { title: 'Mechanics: This Week', body, url: '/stats?mode=training&tile=mech', tag: key, kind: 'mechanics' })
         sent.push({ key, recipients: ids.length })
       }
     }

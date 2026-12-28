@@ -13,6 +13,7 @@ export const MechanicsCheck = part(() => import('./mechanics/MechanicsCheck').th
 export const MovementScreen = part(() => import('./movement/MovementScreen').then((m) => m.default))
 export const MovementViewer = part(() => import('./movement/MovementViewer').then((m) => m.default))
 export const DrillCards = part(() => import('./mechanics/DrillCardEdit').then((m) => m.default))
+export const AssignBox = part(() => import('./mechanics/AssignBox').then((m) => m.default), { inline: true })
 export const MechViewer = part(() => import('./mechanics/MechViewer').then((m) => m.default))
 export const BreakdownStudio = part(() => import('./messages/Breakdown').then((m) => m.BreakdownStudio))
 export const BreakdownPlayer = part(() => import('./messages/Breakdown').then((m) => m.BreakdownPlayer))

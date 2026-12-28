@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { dayEnd } from '@/lib/pushServer'
 import { sendWebPush } from '@/lib/webpush'
 
 const SUPABASE_URL = 'https://nyttsmwrvnuehqdvtmyj.supabase.co'
@@ -33,7 +34,7 @@ export async function POST(req: Request) {
     return Response.json({ error: 'Only active coaches can post announcements' }, { status: 403 })
   }
 
-  let input: { title?: unknown; body?: unknown; audience?: unknown; link_url?: unknown; video_url?: unknown; send_push?: unknown; recipient_ids?: unknown; group_id?: unknown; kind?: unknown }
+  let input: { title?: unknown; body?: unknown; audience?: unknown; link_url?: unknown; video_url?: unknown; send_push?: unknown; recipient_ids?: unknown; group_id?: unknown; kind?: unknown; rsvp_event?: unknown }
   try {
     input = await req.json()
   } catch {
@@ -75,7 +76,7 @@ export async function POST(req: Request) {
   if (annErr || !ann) return Response.json({ error: annErr?.message || 'Could not save announcement' }, { status: 500 })
 
   // A video opens straight to the announcement in Messages, expanded to play
-  const openUrl = video_url ? `/messages?tab=announcements&open=${ann.id}` : link_url || '/'
+  let openUrl = video_url ? `/messages?tab=announcements&open=${ann.id}` : link_url || '/'
 
   let recipientIds: string[]
   if (targeted) recipientIds = targeted
@@ -86,6 +87,15 @@ export async function POST(req: Request) {
     recipientIds = (recipients || []).map((r) => r.id as string)
   }
 
+  // An RSVP stays in Needs You until he answers or the day is over
+  let ask = {}
+  if (Number.isInteger(input.rsvp_event)) {
+    const { data: ev } = await admin.from('team_schedule').select('event_date').eq('id', Number(input.rsvp_event)).maybeSingle()
+    if (ev) {
+      ask = { need: 'rsvp', refs: [`event:${input.rsvp_event}`], due: dayEnd(ev.event_date as string) }
+      openUrl = `/messages?tab=notifications&go=rsvp:event:${input.rsvp_event}`
+    }
+  }
   if (recipientIds.length > 0) {
     await admin.from('notifications').insert(
       recipientIds.map((profile_id) => ({
@@ -95,6 +105,7 @@ export async function POST(req: Request) {
         body: body || null,
         url: openUrl,
         announcement_id: ann.id,
+        ...ask,
       }))
     )
   }

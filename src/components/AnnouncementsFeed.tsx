@@ -35,7 +35,7 @@ function timeAgo(iso: string) {
  * Announcements. On Home (`dismissible`) each one can be swiped away or marked read and then stays out of Home;
  * the full history always lives in Messages → Announcements.
  */
-export default function AnnouncementsFeed({ limit = 5, refreshKey = 0, topSlot, dismissible = false }: { limit?: number; refreshKey?: number; topSlot?: React.ReactNode; dismissible?: boolean }) {
+export default function AnnouncementsFeed({ limit = 5, refreshKey = 0, topSlot, dismissible = false, openId = null }: { limit?: number; refreshKey?: number; topSlot?: React.ReactNode; dismissible?: boolean; /** scroll to this one */ openId?: number | null }) {
   const [items, setItems] = useState<Announcement[] | null>(null)
   const { isCoach, profile, viewAs } = useProfile()
   const { dismissed, dismiss } = useDismissals('announcement', dismissible ? profile.id : null)
@@ -62,9 +62,9 @@ export default function AnnouncementsFeed({ limit = 5, refreshKey = 0, topSlot, 
 
   // Opened from a notification (/messages?tab=announcements&open=ID): expand that video and scroll to it
   useEffect(() => {
-    const id = Number(new URLSearchParams(window.location.search).get('open'))
+    const id = openId || Number(new URLSearchParams(window.location.search).get('open'))
     if (id) setPlaying(id)
-  }, [])
+  }, [openId])
   useEffect(() => {
     if (playing && items) document.getElementById(`ann-${playing}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }, [playing, items])

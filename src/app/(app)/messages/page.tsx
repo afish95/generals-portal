@@ -3,12 +3,13 @@
 import { inHistory, useBackClose, useScreen } from '@/lib/backNav'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { Hash, Megaphone, Plus, Search, Users, X } from 'lucide-react'
+import { Hash, Plus, Search, Users, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { useProfile } from '@/components/shell/AppShell'
 import { PageTitle, inputClass } from '@/components/ui'
 import AnnouncementComposer from '@/components/AnnouncementComposer'
 import AnnouncementsFeed from '@/components/AnnouncementsFeed'
+import NotificationsTab from '@/components/messages/NotificationsTab'
 import ChatThread from '@/components/messages/ChatThread'
 import { timeAgo, type Group } from '@/lib/training'
 
@@ -42,7 +43,7 @@ function useIsDesktop() {
 export default function MessagesPage() {
   const { profile, isCoach, isParent, viewAs } = useProfile()
   const desktop = useIsDesktop()
-  const [tab, setTab] = useScreen<'chats' | 'announcements'>('messages.tab', 'chats')
+  const [tab, setTab] = useScreen<'chats' | 'announcements' | 'notifications'>('messages.tab', 'chats')
   const [convos, setConvos] = useState<Convo[] | null>(null)
   const [people, setPeople] = useState<Person[]>([])
   const [groups, setGroups] = useState<Group[]>([])
@@ -51,15 +52,38 @@ export default function MessagesPage() {
   const [sheet, setSheet] = useState<'dm' | 'channel' | 'members' | null>(null)
   const [filter, setFilter] = useState('')
   const [version, setVersion] = useState(0)
+  const [go, setGo] = useState<string | null>(null)
+  const [ann, setAnn] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [reload, setReload] = useState(0)
   const refresh = useCallback(() => setReload((n) => n + 1), [])
   const coachTools = isCoach && !viewAs.active
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('tab') === 'announcements' && !inHistory('messages.tab')) setTab('announcements', { replace: true })
-    const c = Number(new URLSearchParams(window.location.search).get('c'))
+    const q = new URLSearchParams(window.location.search)
+    const t = q.get('tab')
+    if ((t === 'announcements' || t === 'notifications') && !inHistory('messages.tab')) setTab(t, { replace: true })
+    const c = Number(q.get('c'))
     if (c) setOpenId(c)
+    if (q.get('go')) {
+      setGo(q.get('go'))
+      // done with it: coming back here later shouldn't open it again
+      window.history.replaceState(window.history.state, '', '/messages')
+    }
   }, [])
+  const gone = useCallback(() => setGo(null), [])
+
+  // The red numbers on the tabs
+  const [badge, setBadge] = useState({ chats: 0, needs: 0 })
+  useEffect(() => {
+    let off = false
+    const check = () => createClient().rpc('my_badges', { p_user: profile.id }).then(({ data }) => !off && data && setBadge(data as { chats: number; needs: number }))
+    check()
+    window.addEventListener('generals-unread-refresh', check)
+    return () => {
+      off = true
+      window.removeEventListener('generals-unread-refresh', check)
+    }
+  }, [profile.id, reload])
 
   useEffect(() => {
     const supabase = createClient()
@@ -186,25 +210,25 @@ export default function MessagesPage() {
       <div className="lg:hidden">
         <PageTitle title="Messages" />
       </div>
-      <div className="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-[#1746b8] lg:max-w-sm">
-        {(['chats', 'announcements'] as const).map((t) => (
-          <button key={t} type="button" onClick={() => setTab(t)} className={`py-2.5 rounded-xl text-xs font-extrabold capitalize cursor-pointer ${tab === t ? 'bg-white text-[#1746b8] shadow-sm' : 'text-blue-100'}`}>
-            {t === 'announcements' ? (
-              <span className="inline-flex items-center gap-1.5">
-                <Megaphone className="w-3.5 h-3.5" /> Announcements
-              </span>
-            ) : (
-              'Chats'
-            )}
-          </button>
-        ))}
+      <div role="tablist" className="grid grid-cols-[0.8fr_1.1fr_1.25fr] gap-1 p-1 rounded-2xl bg-[#1746b8] lg:max-w-lg">
+        {(['chats', 'announcements', 'notifications'] as const).map((t) => {
+          const n = t === 'chats' ? badge.chats : t === 'notifications' ? badge.needs : 0
+          return (
+            <button key={t} type="button" role="tab" aria-selected={tab === t} aria-label={n ? `${t}, ${n}` : undefined} onClick={() => (setAnn(null), setTab(t))} className={`min-w-0 min-h-11 rounded-xl text-xs font-extrabold capitalize cursor-pointer flex items-center justify-center gap-1 ${tab === t ? 'bg-white text-[#1746b8] shadow-sm' : 'text-blue-50'}`}>
+              {t}
+              {n > 0 && <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[11px] font-black flex items-center justify-center">{n > 9 ? '9+' : n}</span>}
+            </button>
+          )
+        })}
       </div>
 
       {tab === 'announcements' ? (
         <>
           {isCoach && <AnnouncementComposer onSent={() => setVersion((v) => v + 1)} />}
-          <AnnouncementsFeed limit={30} refreshKey={version} />
+          <AnnouncementsFeed limit={30} refreshKey={version} openId={ann} />
         </>
+      ) : tab === 'notifications' ? (
+        <NotificationsTab key={profile.id} go={go} onGone={gone} onAnnouncement={(id) => (setAnn(id), setTab('announcements'))} />
       ) : (
         <div className="lg:grid lg:grid-cols-[290px_1fr] lg:gap-4 lg:h-[calc(100vh-190px)]">
           <aside className="bg-white rounded-3xl border border-slate-200 p-2 lg:overflow-y-auto">

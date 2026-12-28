@@ -294,19 +294,21 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       const now = Date.now()
       if (!force && now - lastUnreadCheck < 30000) return
       lastUnreadCheck = now
-      if (viewing && viewAsId)
-        createClient()
-          .rpc('conversations_for', { p_user: parentPreview ? PREVIEW_PARENT_ID : viewAsId })
-          .then(({ data }) => {
-            if (!cancelled) setUnread(((data as { unread: number }[]) || []).reduce((n, c) => n + Number(c.unread || 0), 0))
-          })
+      if (viewing && viewAsId) {
+        const who = parentPreview ? PREVIEW_PARENT_ID : viewAsId
+        const sb = createClient()
+        Promise.all([sb.rpc('conversations_for', { p_user: who }), sb.rpc('my_badges', { p_user: who })]).then(([c, b]) => {
+          if (!cancelled) setUnread(((c.data as { unread: number }[]) || []).reduce((n, x) => n + Number(x.unread || 0), 0) + (Number((b.data as { needs?: number } | null)?.needs) || 0))
+        })
+      }
       else
-        // Chats you're part of (a coach's safeguarding view of other people's DMs doesn't count)
+        // Unread chats you're part of, plus Needs You in Notifications (a coach's safeguarding view of other people's DMs doesn't count)
         createClient()
-          .rpc('my_unread_count')
+          .rpc('my_badges')
           .then(({ data, error }) => {
             if (cancelled || error) return
-            const n = Number(data) || 0
+            const b = data as { chats: number; needs: number } | null
+            const n = (b?.chats || 0) + (b?.needs || 0)
             setUnread(n)
             // Number on the home-screen app icon
             const nav = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> }
@@ -484,7 +486,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               )}
             </div>
             <div className="shrink-0 flex items-center justify-end gap-2.5">
-            <Link href="/messages" aria-label={unread ? `Messages, ${unread} unread` : 'Messages'} className={`relative ${iconBtn(messagesActive)}`}>
+            <Link href="/messages" aria-label={unread ? `Messages, ${unread} new` : 'Messages'} className={`relative ${iconBtn(messagesActive)}`}>
               {!messagesActive && <span aria-hidden className="absolute -inset-px rounded-2xl bg-[#1746b8] shadow-lg gen-head-fill" />}
               <MessageCircle className="relative w-5 h-5" />
               {unread > 0 && (

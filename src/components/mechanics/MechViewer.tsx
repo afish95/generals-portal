@@ -4,6 +4,8 @@ import { useBackClose } from '@/lib/backNav'
 import { useEffect, useMemo, useState, useRef } from 'react'
 import { usePageLock } from '@/lib/usePageLock'
 import { createPortal } from 'react-dom'
+import { AssignBox } from '@/components/parts'
+import { useProfile } from '@/components/shell/AppShell'
 import { CloseX } from '@/components/ui'
 import { createClient } from '@/lib/supabase'
 import { MECH_SINCE, unpackClip, type MechResult } from '@/lib/mechanics'
@@ -19,6 +21,8 @@ export default function MechViewer({ athleteId, athleteName, initialId, onClose 
   const [list, setList] = useState<SavedCheck[] | null>(null)
   const [id, setId] = useState<number | null>(initialId ?? null)
   const [replay, setReplay] = useState(false)
+  const { isCoach, profile, viewAs } = useProfile()
+  const head = isCoach && !viewAs.active && profile.coach_access === 'full'
 
   useEffect(() => {
     let off = false
@@ -78,6 +82,7 @@ export default function MechViewer({ athleteId, athleteName, initialId, onClose 
         <div className="m-4 rounded-2xl bg-white p-5 text-sm font-bold text-slate-600">No Mechanics Checks yet.</div>
       ) : (
         <>
+          {head && list[0]?.id === cur.id && <AssignBox athleteId={athleteId} checkId={cur.id} />}
           <MechProgress athleteId={athleteId} />
           <MechReport result={cur} name={athleteName} date={fmtDate(cur.created_at)} onReplay={side ? () => setReplay(true) : undefined} />
         </>

@@ -63,6 +63,7 @@ export default function PlayerRollCall({ e, startOpen = false }: { e: ScheduleEv
       title: `RSVP: ${e.title}`,
       body: `${prettyDate(e.event_date, { weekday: 'short', month: 'short', day: 'numeric' })}${e.start_time ? ` · ${e.start_time}` : ''}. Tap to say if you’re going.`,
       url: '/calendar',
+      rsvpEvent: e.id,
       recipientIds: rc.none.map((p) => p.id),
     })
     setNudged(res.ok ? `Reminded ${rc.none.length}` : 'Couldn’t send')

@@ -95,7 +95,7 @@ export async function POST(req: Request) {
   const coachTitle = `🔥 ${me.full_name} hit a ${days}-day perfect streak`
   const coachBody = `Every daily point for ${days} days in a row. A congrats message was sent to ${first}.`
   if (coachList.length) {
-    await admin.from('notifications').insert(coachList.map((c) => ({ profile_id: c.id, kind: 'streak', title: coachTitle, body: coachBody, url: '/' })))
+    await admin.from('notifications').insert(coachList.map((c) => ({ profile_id: c.id, kind: 'streak', title: coachTitle, body: coachBody, url: '/', who: user.id })))
   }
   const targets = [
     ...coachList.map((c) => ({ id: c.id, title: coachTitle, body: coachBody, url: '/' })),

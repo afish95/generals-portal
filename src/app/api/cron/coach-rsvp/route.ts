@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { SUPABASE_URL } from '@/lib/server-auth'
-import { notifyPeople } from '@/lib/pushServer'
+import { dayEnd, notifyPeople } from '@/lib/pushServer'
 import { coachInvited, isTeamLiftWorkout, type LiftWorkout } from '@/lib/schedule'
 
 // 7 PM (Portland) reminder for staff coaches who haven't marked Present / Absent for tomorrow.
@@ -45,7 +45,7 @@ export async function POST(req: Request) {
     const open = items.filter((i) => coachInvited(i.groups, mine, cat) && !answered.has(`${c.id}:${i.kind}:${i.ref}`))
     if (!open.length) continue
     const list = open.map((i) => `${i.title}${i.time ? ` ${i.time}` : ''}`).join(', ')
-    await notifyPeople(admin, [c.id as string], { title: 'Tomorrow: are you in?', body: `Mark Present or Absent: ${list}`.slice(0, 180), url: '/calendar', tag: `rsvp-${tomorrow}` })
+    await notifyPeople(admin, [c.id as string], { title: 'Tomorrow: are you in?', body: `Mark Present or Absent: ${list}`.slice(0, 180), url: '/messages?tab=notifications', tag: `rsvp-${tomorrow}`, need: 'rsvp', refs: open.map((i) => `${i.kind}:${i.ref}`), due: dayEnd(tomorrow) })
     sent++
   }
   return Response.json({ ok: true, coaches: sent })
