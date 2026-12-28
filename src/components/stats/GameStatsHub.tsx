@@ -52,7 +52,7 @@ export default function GameStatsHub({ myId, isCoach }: { myId: string; isCoach:
   const prev = prevMine.filter((l) => l.season_year === prevYear)
 
   return (
-    <div className="space-y-4">
+    <div className={page === 'records' ? 'space-y-2.5' : 'space-y-4'}>
       <SeasonFilter
         records={{ on: page === 'records', onPick: () => setPage('records') }}
         lines={merged}
