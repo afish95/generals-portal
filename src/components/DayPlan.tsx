@@ -129,7 +129,7 @@ export default function DayPlan({
   // Throwing Board: his drill group, and the step-by-step day that's open
   const [team, setTeam] = useState<{ name: string; why: string | null } | null>(null)
   const [working, setWorking] = useState<number | null>(null)
-  const cor = useCorrectives({ athleteId, day, on: !isCoach && !alumni, interactive, preview, refreshKey: refreshKey + reload })
+  const cor = useCorrectives({ athleteId, day, on: !isCoach, interactive, preview, refreshKey: refreshKey + reload })
 
   useEffect(() => {
     const supabase = createClient()
@@ -587,11 +587,12 @@ export default function DayPlan({
   const lifts = !alumni && (!!teamLift || liftWorkouts.length > 0)
   // (on a throwing day they're inside the throwing program instead)
   const throwsToday = workouts.some(isThrowing)
-  const correctives = !isCoach && !alumni && !restingAll && !throwsToday && (workouts.length > 0 || lifts)
+  // Alumni have no team program, so theirs show every day
+  const correctives = !isCoach && !restingAll && !throwsToday && (alumni || workouts.length > 0 || lifts)
 
   return (
     <>
-    {correctives && <Correctives c={cor} throwing={workouts.length > 0} />}
+    {correctives && <Correctives c={cor} before={workouts.length > 0 ? 'Throw' : lifts ? 'Lift' : null} />}
     <section data-save-pulse className="bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden">
       {showHeader && (
         <div className="px-5 pt-4 pb-3 space-y-2">

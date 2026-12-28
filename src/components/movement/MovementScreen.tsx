@@ -17,6 +17,7 @@ import { HoldTimer, PainCheck, Touches } from './Checks'
 import LegLift from './LegLift'
 import QuickLook from './QuickLook'
 import MovementReport from './MovementReport'
+import { alumniPlan } from './alumniPlan'
 import ScapCheck from './ScapCheck'
 import StabilityReport from './StabilityReport'
 import { How, SetUp, Tabs, Where, btn, useAwake, useBeep } from './Steps'
@@ -67,9 +68,17 @@ export default function MovementScreen({ athleteId, athleteName, onClose, onSave
     async (s: Screen) => {
       if (guest) return setSave('saved')
       setSave('busy')
-      const { data, error } = await createClient().from('movement_screens').insert({ athlete_id: athleteId, throws: s.throws, results: s.results }).select('id').maybeSingle()
+      let plan: Screen['plan'] | null = null
+      try {
+        plan = await alumniPlan(s)
+      } catch (e) {
+        return setSave((e as Error).message || 'No connection')
+      }
+      const own = plan ? { status: 'approved' as const, plan, approved_at: new Date().toISOString() } : {}
+      const { data, error } = await createClient().from('movement_screens').insert({ athlete_id: athleteId, throws: s.throws, results: s.results, ...own }).select('id').maybeSingle()
       if (error) return setSave(error.message || 'No connection')
       setSave('saved')
+      if (plan) setDone({ ...s, ...own } as Screen)
       // let the coaches know if his drills need an OK (never blocks the save)
       if (data) callApi('/api/mech-notify', { body: { screen: (data as { id: number }).id } }).catch(() => {})
       try {

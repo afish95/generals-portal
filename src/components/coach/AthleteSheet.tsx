@@ -8,6 +8,7 @@ import { createClient } from '@/lib/supabase'
 import { inputClass } from '@/components/ui'
 import TeamPrFeed from '@/components/TeamPrFeed'
 import RecentLogs from './RecentLogs'
+import AlumniScreenCard from '@/components/movement/AlumniScreenCard'
 import { PlayerCard } from '@/components/parts'
 import ReadinessRing from '@/components/wellness/ReadinessRing'
 import { WeightSparkline } from '@/components/wellness/BodyWeightCard'
@@ -93,7 +94,7 @@ export default function AthleteSheet({ athlete, onClose, onChanged }: { athlete:
   const counts = Object.fromEntries(ATTENDANCE.map((s) => [s.key, attendance.filter((a) => a.status === s.key).length]))
 
   return (
-    <div className="gen-wipe-up fixed inset-0 lg:left-[var(--side-w,220px)] z-50 bg-[#f3f5f9] overflow-y-auto">
+    <div className="gen-wipe-up fixed inset-0 lg:left-[var(--side-w,220px)] z-[55] bg-[#f3f5f9] overflow-y-auto">
       <div className="bg-gradient-to-b from-[#0E3D72] to-[#1558A2] text-white" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
         <div className="max-w-6xl mx-auto px-4 py-4 flex items-center gap-3">
           <button type="button" onClick={onClose} aria-label="Close" className="w-11 h-11 rounded-2xl bg-white/15 border border-white/20 flex items-center justify-center cursor-pointer">
@@ -116,6 +117,7 @@ export default function AthleteSheet({ athlete, onClose, onChanged }: { athlete:
       </div>
       <div className="max-w-xl mx-auto px-4 pt-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Coach Tools · Private</div>
       <div className="max-w-xl mx-auto px-4 pb-5 pt-2 space-y-4" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 24px)' }}>
+        <AlumniScreenCard athleteId={athlete.id} name={athlete.full_name} />
         <section className={`rounded-3xl border p-5 shadow-xs space-y-3 ${flag ? 'bg-red-50 border-red-200' : 'bg-white border-slate-200/90'}`}>
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Coach Flag · Private</span>
