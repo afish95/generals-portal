@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom'
 import { Minus, Plus } from 'lucide-react'
 import { CloseX } from '@/components/ui'
 import { isGuest } from '@/lib/guest'
+import { callApi } from '@/lib/api'
 import { createClient } from '@/lib/supabase'
 import { usePageLock } from '@/lib/usePageLock'
 import { GOAL, leanHurt, LEANS, pastBall, show, unit, zoneOf, zones, testsFor, type Mode, type Results, type Screen, type Shot, type Side, type Slot, type Test } from '@/lib/movement'
@@ -66,9 +67,11 @@ export default function MovementScreen({ athleteId, athleteName, onClose, onSave
     async (s: Screen) => {
       if (guest) return setSave('saved')
       setSave('busy')
-      const { error } = await createClient().from('movement_screens').insert({ athlete_id: athleteId, throws: s.throws, results: s.results })
+      const { data, error } = await createClient().from('movement_screens').insert({ athlete_id: athleteId, throws: s.throws, results: s.results }).select('id').maybeSingle()
       if (error) return setSave(error.message || 'No connection')
       setSave('saved')
+      // let the coaches know if his drills need an OK (never blocks the save)
+      if (data) callApi('/api/mech-notify', { body: { screen: (data as { id: number }).id } }).catch(() => {})
       try {
         localStorage.removeItem(key)
       } catch {}

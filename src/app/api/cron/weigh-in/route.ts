@@ -34,7 +34,7 @@ export async function POST(req: Request) {
 
   const title = 'Weekly weigh-in'
   const body = 'Log your body weight for this week.'
-  await admin.from('notifications').insert(ids.map((profile_id) => ({ profile_id, kind: 'reminder', title, body, url: '/' })))
+  await admin.from('notifications').insert(ids.map((profile_id) => ({ profile_id, kind: 'reminder', title, body, url: '/', need: 'weigh', refs: [`since:${monday}`], due: new Date(Date.now() + 3 * 86400000).toISOString() })))
   const { data: subs } = await admin.from('push_subscriptions').select('id, endpoint, p256dh, auth').in('profile_id', ids)
   const results = await Promise.allSettled(
     (subs || []).map(async (s) => {

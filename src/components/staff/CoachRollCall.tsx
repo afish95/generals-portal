@@ -62,7 +62,7 @@ export default function CoachRollCall({ e }: { e: ScheduleEvent }) {
   }
   const noReply = rows.filter((r) => !r.status).map((r) => r.coach.id)
   const nudge = async () => {
-    const res = await callApi<{ recipients: number }>('/api/coach-nudge', { body: { coach_ids: noReply, title: e.title, date: prettyDate(e.event_date, { weekday: 'short', month: 'short', day: 'numeric' }) } })
+    const res = await callApi<{ recipients: number }>('/api/coach-nudge', { body: { coach_ids: noReply, kind, ref_id: ref, day: e.event_date, title: e.title, date: prettyDate(e.event_date, { weekday: 'short', month: 'short', day: 'numeric' }) } })
     setNudged(res.ok ? `Reminded ${noReply.length}` : 'Couldn’t send')
   }
   const short = (n: string) => n.replace(/^Coach\s+/i, '')

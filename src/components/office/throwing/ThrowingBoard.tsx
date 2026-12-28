@@ -8,6 +8,7 @@ import { useScreen } from '@/lib/backNav'
 import { MECH_SINCE, type Bucket, type MechResult } from '@/lib/mechanics'
 import { AREA, SCREEN_COLS, draftPlan, isStability, readScreen, topTwo, type Screen } from '@/lib/movement'
 import { INTENT_LABEL, type Intent } from '@/lib/programs'
+import { callApi } from '@/lib/api'
 import { createClient } from '@/lib/supabase'
 import { suggest, type Board, type Placement, type Series, type Suggestion } from '@/lib/throwingBoard'
 import { localDate } from '@/lib/training'
@@ -35,7 +36,16 @@ export type BoardData = {
 export const DOT: Record<string, string> = { CoG: 'bg-violet-600', Block: 'bg-amber-600', Posture: 'bg-[#1746b8]', 'Arm Action': 'bg-emerald-600' }
 export const card = 'bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs'
 
-async function loadBoard(): Promise<BoardData | null> {
+/** Puts him in the group, tells him, and says what went wrong if it didn't save */
+export async function savePlacement(row: Placement): Promise<string | null> {
+  const { data, error } = await createClient().from('throwing_placements').upsert({ ...row, updated_at: new Date().toISOString() }).select('athlete_id')
+  if (error || !data?.length) return error?.message || 'Not saved. Player View is read-only.'
+  callApi('/api/mech-notify', { body: { group: row.athlete_id } }).catch(() => {})
+  window.dispatchEvent(new Event('generals-unread-refresh'))
+  return null
+}
+
+export async function loadBoard(): Promise<BoardData | null> {
   const sb = createClient()
   const { data: b, error } = await sb.from('throwing_boards').select('*').order('id').limit(1).maybeSingle()
   if (error) throw error
@@ -108,10 +118,10 @@ export default function ThrowingBoard() {
     const old = d.placed
     setD({ ...d, placed: new Map(old).set(p.id, row) })
     setMove(null)
-    const { data, error } = await createClient().from('throwing_placements').upsert({ ...row, updated_at: new Date().toISOString() }).select('athlete_id')
-    if (error || !data?.length) {
+    const bad = await savePlacement(row)
+    if (bad) {
       setD((x) => x && { ...x, placed: old })
-      setErr(error?.message || 'Not saved. Player View is read-only.')
+      setErr(bad)
     }
   }
 
@@ -220,7 +230,7 @@ export default function ThrowingBoard() {
 
       {move && <MoveSheet d={d} p={move.p} tip={move.tip} onPick={(s, why) => place(move.p, s, why)} onClose={() => setMove(null)} />}
       {day && <PlayerDay d={d} p={day} onMove={() => (setDay(null), setMove({ p: day, tip: null }))} onMech={d.checks.has(day.id) ? () => setMech(day) : undefined} onScreen={d.screens.has(day.id) ? () => setScreen(day) : undefined} onClose={() => setDay(null)} />}
-      {mech && <MechViewer athleteId={mech.id} athleteName={mech.full_name} onClose={() => setMech(null)} />}
+      {mech && <MechViewer athleteId={mech.id} athleteName={mech.full_name} onClose={() => (setMech(null), reload())} />}
       {screen && <MovementViewer coach athleteId={screen.id} athleteName={screen.full_name} onClose={() => setScreen(null)} onChange={reload} />}
     </div>
   )
