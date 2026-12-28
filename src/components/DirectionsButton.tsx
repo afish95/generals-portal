@@ -1,5 +1,6 @@
 'use client'
 
+import { useBackClose } from '@/lib/backNav'
 import { useState } from 'react'
 import { Navigation, X } from 'lucide-react'
 import { directionsUrl, mapLink } from '@/lib/schedule'
@@ -10,6 +11,7 @@ const KEY = 'generals.mapsApp'
 /** "Directions" for an event with an address: asks Apple Maps or Google Maps (last choice listed first). */
 export default function DirectionsButton({ e, label = 'Directions', className, compact }: { e: Loc; label?: string; className?: string; compact?: boolean }) {
   const [open, setOpen] = useState(false)
+  useBackClose(() => setOpen(false), open)
   if (!mapLink(e)) return null
   let last: string | null = null
   try {

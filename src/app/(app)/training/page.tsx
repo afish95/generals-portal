@@ -1,5 +1,6 @@
 'use client'
 
+import { useScreen } from '@/lib/backNav'
 import { slideTab } from '@/lib/tabSlide'
 import { useCallback, useState } from 'react'
 import { createClient } from '@/lib/supabase'
@@ -38,7 +39,7 @@ type Tab = (typeof TABS)[number]['key']
 export default function TrainingPage() {
   const { profile, isCoach } = useProfile()
   const [date, setDate] = useState(localDate())
-  const [tab, setTab] = useState<Tab>('overview')
+  const [tab, setTab] = useScreen<Tab>('training.tab', 'overview')
   const [refreshKey, setRefreshKey] = useState(0)
   const [running, setRunning] = useState<Running | null>(null)
   const [toast, setToast] = useState<number>(0)

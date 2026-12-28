@@ -1,5 +1,6 @@
 'use client'
 
+import { useBackClose } from '@/lib/backNav'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Minus, Plus } from 'lucide-react'
@@ -47,6 +48,7 @@ export default function MovementScreen({ athleteId, athleteName, onClose, onSave
   const [save, setSave] = useState<'busy' | 'saved' | string>('busy')
   const page = useRef<HTMLDivElement>(null)
   usePageLock(page)
+  useBackClose(onClose)
 
   useEffect(() => {
     if (guest) return

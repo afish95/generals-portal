@@ -1,5 +1,6 @@
 'use client'
 
+import { useScreen } from '@/lib/backNav'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { FileUp, Trash2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
@@ -17,7 +18,7 @@ type Section = 'games' | 'rosters' | 'season'
 
 /** Coach Office → Scouting → Data: pitch-by-pitch games, opponent rosters (B/T) and opponent season stats. */
 export default function ScoutingData() {
-  const [section, setSection] = useState<Section>('games')
+  const [section, setSection] = useScreen<Section>('office.scoutdata', 'games')
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-white border border-slate-200">

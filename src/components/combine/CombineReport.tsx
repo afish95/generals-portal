@@ -1,5 +1,6 @@
 'use client'
 
+import { useBackClose } from '@/lib/backNav'
 import GuestNote from '@/components/GuestNote'
 import { isGuest } from '@/lib/guest'
 import { useState } from 'react'
@@ -35,6 +36,7 @@ export type ReportProps = { athleteId: string; combineId: number; name: string; 
 
 /** The report in a pop-up (coaches) */
 export default function CombineReport({ onClose, ...p }: ReportProps & { onClose: () => void }) {
+  useBackClose(onClose)
   return (
     <div className="gen-dim-in fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label={`${p.name} Combine Report`} className="gen-wipe-up w-full max-w-md max-h-[92dvh] overflow-y-auto bg-slate-50 rounded-t-3xl sm:rounded-3xl p-4 pb-[calc(env(safe-area-inset-bottom)+16px)]" onClick={(e) => e.stopPropagation()}>

@@ -1,5 +1,6 @@
 'use client'
 
+import { useBackClose } from '@/lib/backNav'
 import LoadRetry from '@/components/LoadRetry'
 import { useEffect, useMemo, useState } from 'react'
 import { Layers } from 'lucide-react'
@@ -53,6 +54,7 @@ export default function PercentileRankings({
   // Compare up to 3 of this player's seasons (and All-Time) on the same bars
   const [cmpKeys, setCmpKeys] = useState<string[]>([])
   const [cmpOpen, setCmpOpen] = useState(false)
+  useBackClose(() => setCmpOpen(false), cmpOpen)
   const [basis, setBasis] = useState<'season' | 'history'>('season')
 
   const merged = useMemo(() => (all ? applyEarlyAhead(all, ea) : null), [all, ea])

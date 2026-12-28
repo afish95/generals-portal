@@ -1,5 +1,6 @@
 'use client'
 
+import { useBackClose } from '@/lib/backNav'
 import { useEffect, useRef, useState } from 'react'
 import { usePageLock } from '@/lib/usePageLock'
 import { createPortal } from 'react-dom'
@@ -177,6 +178,8 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     loadPose().catch(() => {})
   }, [key, guest])
   usePageLock(page)
+  useBackClose(requestClose)
+  useBackClose(() => setConfirmX(false), confirmX)
   useEffect(() => {
     try {
       if (!guest) localStorage.setItem(key, JSON.stringify({ ft, inch, throws }))

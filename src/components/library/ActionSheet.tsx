@@ -1,5 +1,6 @@
 'use client'
 
+import { useBackClose } from '@/lib/backNav'
 import { X } from 'lucide-react'
 
 export type Action = { label: string; icon: React.ComponentType<{ className?: string }>; onClick: () => void; danger?: boolean }
@@ -7,6 +8,7 @@ export type Action = { label: string; icon: React.ComponentType<{ className?: st
 /** iOS-style bottom sheet of actions (VeloBeam style): title, grouped rows, destructive rows in their own group. */
 export default function ActionSheet({ title, actions, onClose, children }: { title: string; actions?: Action[]; onClose: () => void; children?: React.ReactNode }) {
   const normal = (actions || []).filter((a) => !a.danger)
+  useBackClose(onClose)
   const danger = (actions || []).filter((a) => a.danger)
   const group = (list: Action[]) => (
     <div className="bg-slate-50 rounded-2xl border border-slate-200 divide-y divide-slate-200 overflow-hidden">

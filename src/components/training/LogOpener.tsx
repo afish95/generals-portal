@@ -1,5 +1,6 @@
 'use client'
 
+import { useBackClose } from '@/lib/backNav'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { CloseX } from '@/components/ui'
@@ -35,6 +36,7 @@ export default function LogOpener({ row, name, onClose }: { row: LogRow; name?: 
 function Sheet({ row, day, name, onClose, children }: { row: LogRow; day: string; name?: string; onClose: () => void; children: ReactNode }) {
   const page = useRef<HTMLDivElement>(null)
   usePageLock(page, { hideApp: false })
+  useBackClose(onClose)
   return (
     <div ref={page} className="gen-page gen-dim-in fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/40" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label={row.title} onClick={(e) => e.stopPropagation()} className="gen-wipe-up w-full max-w-md max-h-[85dvh] overflow-y-auto overscroll-contain bg-white text-slate-900 rounded-t-3xl sm:rounded-3xl p-5 pb-[calc(env(safe-area-inset-bottom)+20px)] space-y-4">

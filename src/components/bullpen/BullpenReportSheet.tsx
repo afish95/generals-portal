@@ -1,5 +1,6 @@
 'use client'
 
+import { useBackClose } from '@/lib/backNav'
 import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
@@ -26,6 +27,7 @@ export async function loadZonePitches(sessionId: number): Promise<ZPitch[]> {
 
 /** Full-screen bullpen report: the same view a player gets from Recent Sessions. */
 export default function BullpenReportSheet({ sessionId, onClose }: { sessionId: number; onClose: () => void }) {
+  useBackClose(onClose)
   const [data, setData] = useState<{ s: Sess; ps: ZPitch[]; taps: TapPitch[]; player: string } | null | 'missing'>(null)
 
   useEffect(() => {

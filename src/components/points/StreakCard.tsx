@@ -1,5 +1,6 @@
 'use client'
 
+import { useBackClose } from '@/lib/backNav'
 import { useAppText } from '@/lib/appText'
 import Txt from '@/components/Txt'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -187,6 +188,7 @@ function GoalBar({ filled, goal, from }: { filled: number; goal: number; from: n
 }
 
 function Celebration({ days, onClose }: { days: number; onClose: () => void }) {
+  useBackClose(onClose)
   const pieces = useMemo(
     () =>
       Array.from({ length: 36 }, (_, i) => ({

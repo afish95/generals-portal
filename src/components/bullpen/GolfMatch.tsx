@@ -1,5 +1,6 @@
 'use client'
 
+import { useBackClose } from '@/lib/backNav'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronLeft, Flag, Play, RotateCcw, Save, Undo2 } from 'lucide-react'
 import { CloseX } from '@/components/ui'
@@ -250,6 +251,9 @@ export default function GolfMatch({ playerId, workoutId, top, onSaved, onDone }:
   const rows = ([0, 1] as const).map((s) => ({ name: teams[s], color: TEAM[s], marks: m.marks[s], won: format === 'match' ? m.marks[s].map((_, i) => m.holes[i]?.won === s) : undefined }))
   const result = m.done ? (m.winner == null ? 'Tie' : `${teams[m.winner]} ${per === 2 ? 'win' : 'wins'} ${m.margin === 'Playoff' ? 'in a playoff' : m.margin.replace('By', 'by')}`) : 'Stopped early'
 
+  const leaveGame = () => (pitches.length && !confirm('Leave this match? It won’t be saved.') ? null : setPhase('setup'))
+  useBackClose(leaveGame, phase === 'live')
+
   // ---------- Report ----------
   if (phase === 'report') {
     const ps = clean(tab)
@@ -360,7 +364,7 @@ export default function GolfMatch({ playerId, workoutId, top, onSaved, onDone }:
   return (
     <div className="gen-play space-y-2">
       <div className="flex items-center gap-2">
-        <button type="button" onClick={() => (pitches.length && !confirm('Leave this match? It won’t be saved.') ? null : setPhase('setup'))} className="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center cursor-pointer" aria-label="Back to setup">
+        <button type="button" onClick={leaveGame} className="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center cursor-pointer" aria-label="Back to setup">
           <ChevronLeft className="w-4 h-4 text-slate-600" />
         </button>
         <div className="flex-1 min-w-0">

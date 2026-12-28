@@ -1,5 +1,6 @@
 'use client'
 
+import { useBackClose } from '@/lib/backNav'
 import { useState, useRef } from 'react'
 import { usePageLock } from '@/lib/usePageLock'
 import { createPortal } from 'react-dom'
@@ -56,6 +57,7 @@ export function WarmupInfo({ test, best, bodyWeight }: { test: TestKey; /** his 
 function WarmupSheet({ test, best, bodyWeight, onClose }: { test: TestKey; best?: number | null; bodyWeight?: number | null; onClose: () => void }) {
   const page = useRef<HTMLDivElement>(null)
   usePageLock(page, { hideApp: false })
+  useBackClose(onClose)
   const chin = test === 'chinups'
   const [est, setEst] = useState(best != null && (best > 0 || chin) ? String(best) : '')
   const [bw, setBw] = useState(bodyWeight ? String(bodyWeight) : '')

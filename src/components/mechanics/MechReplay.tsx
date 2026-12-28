@@ -1,5 +1,6 @@
 'use client'
 
+import { useBackClose } from '@/lib/backNav'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCw } from 'lucide-react'
@@ -59,6 +60,7 @@ export default function MechReplay({
 }) {
   const page = useRef<HTMLDivElement>(null)
   usePageLock(page)
+  useBackClose(onClose)
   const s = sides(throws)
   const PRESETS = presetsFor(throws)
   const F = clip.frames

@@ -1,5 +1,6 @@
 'use client'
 
+import { useBackClose } from '@/lib/backNav'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { MessageSquare, Pencil, Plus, RotateCcw, Search, Send, Trash2, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
@@ -308,6 +309,7 @@ export default function SandboxPanel({ people, groups, members, onChanged }: { p
 }
 
 function BoardEditor({ board, groups, count, onClose, onSaved }: { board: Board | null; groups: Group[]; count: number; onClose: () => void; onSaved: (id: number | null) => void }) {
+  useBackClose(onClose)
   const [name, setName] = useState(board?.name || '')
   const [ids, setIds] = useState<number[]>((board?.group_ids || []).map(Number))
   const [newGroup, setNewGroup] = useState('')

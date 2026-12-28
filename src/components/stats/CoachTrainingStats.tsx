@@ -1,5 +1,6 @@
 'use client'
 
+import { inHistory, useScreen } from '@/lib/backNav'
 import { useEffect, useMemo, useState } from 'react'
 import { Award, ChevronLeft, Crosshair, Dumbbell, Radar, Target, TrendingUp, Trophy } from 'lucide-react'
 import PositionLeaderboard from '@/components/stats/PositionLeaderboard'
@@ -21,33 +22,23 @@ const CoachCombine = part(() => import('@/components/combine/CoachCombine').then
 const CoachMovement = part(() => import('@/components/movement/CoachMovement').then((m) => m.default), { inline: true })
 
 type Tile = 'mech' | 'movement' | 'combine' | 'arsenals' | 'leaders' | 'prs' | 'pct' | 'trends' | 'tools'
-const TILE_KEY = 'generals.trainingTile'
 const TITLES: Record<Tile, string> = { mech: 'Mechanics Check', movement: 'Movement Screen', combine: 'Strength Combine', arsenals: 'Pitching Arsenals', leaders: 'Leaderboards', prs: 'PR Wall', pct: 'Percentile Charts', trends: 'Program Trends', tools: 'Training Tools' }
 
 /** Stats → Training for coaches: a tile home, each tile opening one training view */
 export default function CoachTrainingStats({ myId }: { myId: string }) {
-  const [tile, setTileState] = useState<Tile | null>(null)
+  const [tile, setTileState] = useScreen<Tile | null>('stats.tile', null, { under: null })
   // A Player Card link can open a tile for one player: ?tile=tools|pct&player=ID
   const [linkPlayer, setLinkPlayer] = useState('')
   useEffect(() => {
     const q = new URLSearchParams(window.location.search)
     const qt = q.get('tile') as Tile | null
     if (qt && qt in TITLES) {
-      setTileState(qt)
+      if (!inHistory('stats.tile')) setTileState(qt, { replace: true })
       setLinkPlayer(q.get('player') || '')
-      return
     }
-    try {
-      const t = sessionStorage.getItem(TILE_KEY) as Tile | null
-      if (t && t in TITLES) setTileState(t)
-    } catch {}
-  }, [])
+  }, [setTileState])
   const setTile = (t: Tile | null) => {
     setTileState(t)
-    try {
-      if (t) sessionStorage.setItem(TILE_KEY, t)
-      else sessionStorage.removeItem(TILE_KEY)
-    } catch {}
     window.scrollTo({ top: 0 })
   }
 

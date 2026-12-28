@@ -1,5 +1,6 @@
 'use client'
 
+import { useScreen } from '@/lib/backNav'
 import RecentLogs from '@/components/coach/RecentLogs'
 import { useEffect, useMemo, useState } from 'react'
 import { Check, Plus, Search, Trash2 } from 'lucide-react'
@@ -38,7 +39,7 @@ export default function PlayerDataTab({ players, initialPlayer, initialSub }: { 
   const roster = useMemo(() => players.filter((p) => p.is_active && !p.is_demo).sort((a, b) => a.full_name.localeCompare(b.full_name)), [players])
   const [who, setWho] = useState<string>(initialPlayer || '')
   const [find, setFind] = useState('')
-  const [sub, setSub] = useState<Sub>((['logs', 'readiness', 'weight', 'daily'] as string[]).includes(initialSub || '') ? (initialSub as Sub) : 'logs')
+  const [sub, setSub] = useScreen<Sub>('office.data', (['logs', 'readiness', 'weight', 'daily'] as string[]).includes(initialSub || '') ? (initialSub as Sub) : 'logs')
   const player = roster.find((p) => p.id === who)
   const shown = roster.filter((p) => !find || p.full_name.toLowerCase().includes(find.toLowerCase()))
 

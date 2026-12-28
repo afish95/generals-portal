@@ -1,5 +1,6 @@
 'use client'
 
+import { useBackClose } from '@/lib/backNav'
 import { slideTab } from '@/lib/tabSlide'
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react'
 import { usePageLock } from '@/lib/usePageLock'
@@ -108,6 +109,7 @@ export default function StrengthCombineCard({ athleteId, name, grad, position, d
 function Sheet({ demoBoard, combine, name, tab, setTab, live, today, mine, best, last, athleteId, save, report, onClose }: { demoBoard?: BoardRow[]; combine: Combine; name: string; tab: Tab; setTab: (t: Tab) => void; live: boolean; today: string; mine: Raw[]; best: ReturnType<typeof bestRows>; last: Map<string, number>; athleteId: string; save: (t: TestKey, day: string, v: number | null, form: boolean) => Promise<string | null>; report: React.ReactNode; onClose: () => void }) {
   const page = useRef<HTMLDivElement>(null)
   usePageLock(page)
+  useBackClose(onClose)
   const [day, setDay] = useState(today)
   const [boardDb, setBoard] = useState<BoardRow[] | null>(null)
   const board = demoBoard ?? boardDb

@@ -1,5 +1,6 @@
 'use client'
 
+import { useBackClose } from '@/lib/backNav'
 import { useEffect, useRef, useState } from 'react'
 import { Search, X } from 'lucide-react'
 import { callApi } from '@/lib/api'
@@ -8,6 +9,7 @@ export type Gif = { id: string; title: string; url: string; thumb: string; w: nu
 
 /** GIPHY search sheet (PG-rated). Shows trending until you type. */
 export default function GifPicker({ onPick, onClose }: { onPick: (g: Gif) => void; onClose: () => void }) {
+  useBackClose(onClose)
   const [q, setQ] = useState('')
   const [gifs, setGifs] = useState<Gif[] | null>(null)
   const [error, setError] = useState<string | null>(null)

@@ -1,5 +1,6 @@
 'use client'
 
+import { holdNav } from '@/lib/backNav'
 import { useRouter } from 'next/navigation'
 import { Pencil } from 'lucide-react'
 import { useProfile } from '@/components/shell/AppShell'
@@ -14,6 +15,7 @@ export default function CoachEdit({ href, label = 'Edit', className = '' }: { hr
   const go = (e: React.SyntheticEvent) => {
     e.stopPropagation()
     e.preventDefault()
+    holdNav()
     if (viewAs.active) {
       viewAs.exit()
       setTimeout(() => router.push(href), 0)

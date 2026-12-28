@@ -1,5 +1,6 @@
 'use client'
 
+import { useBackClose } from '@/lib/backNav'
 import { CloseX } from '@/components/ui'
 import { useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, Flag, Play, RotateCcw, Save, Undo2 } from 'lucide-react'
@@ -226,6 +227,9 @@ export default function IntendedZonesBullpen({
     setPhase('report')
   }
 
+  const leaveGame = () => (pitches.length && !confirm('Leave this session? Pitches not saved will be lost.') ? null : setPhase('setup'))
+  useBackClose(leaveGame, phase === 'live')
+
   // ---------- Report ----------
   if (phase === 'report' && report) {
     return (
@@ -360,7 +364,7 @@ export default function IntendedZonesBullpen({
   return (
     <div className="gen-play space-y-2">
       <div className="flex items-center gap-2">
-        <button type="button" onClick={() => (pitches.length && !confirm('Leave this session? Pitches not saved will be lost.') ? null : setPhase('setup'))} className="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center cursor-pointer" aria-label="Back to setup">
+        <button type="button" onClick={leaveGame} className="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center cursor-pointer" aria-label="Back to setup">
           <ChevronLeft className="w-4 h-4 text-slate-600" />
         </button>
         <div className="flex-1 min-w-0">

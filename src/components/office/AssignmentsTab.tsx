@@ -1,5 +1,6 @@
 'use client'
 
+import { useScreen } from '@/lib/backNav'
 import { useEffect, useMemo, useState } from 'react'
 import BaseballIcon from '@/components/BaseballIcon'
 import { CalendarDays, ChevronRight, Layers, Pencil, Plus, Search, Square, Target, Users } from 'lucide-react'
@@ -63,7 +64,7 @@ export default function AssignmentsTab({ exercises, onOpenLibrary }: { exercises
   const [programs, setPrograms] = useState<Item[]>([])
   const [progressions, setProgressions] = useState<Item[]>([])
   const [oneOffs, setOneOffs] = useState<OneOff[]>([])
-  const [view, setView] = useState<'list' | 'players'>('list')
+  const [view, setView] = useScreen<'list' | 'players'>('office.assignview', 'list')
   const [past, setPast] = useState(false)
   const [find, setFind] = useState('')
   const [open, setOpen] = useState<Row | { kind: Kind; id: 0 } | null>(null)

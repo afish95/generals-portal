@@ -1,5 +1,6 @@
 'use client'
 
+import { useBackClose } from '@/lib/backNav'
 import { X } from 'lucide-react'
 import { BullpenScriptRunner } from '@/components/parts'
 
@@ -19,6 +20,7 @@ export default function ToolRunnerSheet({
   onClose: () => void
   onSaved?: (sessionId: number) => void
 }) {
+  useBackClose(onClose)
   return (
     <div className="gen-wipe-up fixed inset-0 z-50 bg-[#f3f5f9] overflow-y-auto">
       <div className="bg-gradient-to-b from-[#1746b8] to-[#1e54d4] text-white sticky top-0 z-10" style={{ paddingTop: 'env(safe-area-inset-top)' }}>

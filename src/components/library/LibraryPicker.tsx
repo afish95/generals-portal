@@ -1,5 +1,6 @@
 'use client'
 
+import { useBackClose } from '@/lib/backNav'
 import { useEffect, useMemo, useState } from 'react'
 import { Check, ChevronRight, Folder as FolderIcon, Layers, PlayCircle, Search, Target } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
@@ -34,6 +35,7 @@ export default function LibraryPicker({
   onDone: (picked: Picked[]) => void
   onClose: () => void
 }) {
+  useBackClose(onClose)
   const [items, setItems] = useState<Item[] | null>(null)
   const [folders, setFolders] = useState<Folder[]>([])
   const [q, setQ] = useState('')
