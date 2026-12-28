@@ -3,6 +3,8 @@
 // Training → Tools → Video Library: every drill with a video, split into Arm Care (the Armored Heat and Arm Care folders) and
 // Training Drills (everything else), filterable by body area and focus. Areas and focuses come from each
 // drill's tags plus keywords in its name and how-to, so new drills sort themselves.
+// Pitch Grips: the folders inside the "Pitch Grips" folder, one per pitch. A grip shows with or without a video; one that
+// isn't in a pitch's folder yet stays hidden from players.
 
 import { useEffect, useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
@@ -10,9 +12,9 @@ import { createClient } from '@/lib/supabase'
 import { DrillReveal } from '@/components/library/VideoEmbed'
 
 type Drill = { id: number; name: string; video_url: string | null; notes: string | null; tags: string[] | null; folder_id: number | null }
-type Folder = { id: number; name: string; parent_id: number | null }
-type Lib = 'arm' | 'train'
-type Item = Drill & { title: string; root: string; areas: string[]; focus: string[]; text: string }
+type Folder = { id: number; name: string; parent_id: number | null; sort_order: number }
+type Lib = 'arm' | 'train' | 'grips'
+type Item = Drill & { title: string; root: string; areas: string[]; focus: string[]; text: string; order: number; cue: string | null }
 
 const has = (re: RegExp, s: string) => re.test(s)
 
@@ -71,8 +73,8 @@ export default function VideoLibrary() {
     let cancelled = false
     const sb = createClient()
     Promise.all([
-      sb.from('library_folders').select('id, name, parent_id').eq('kind', 'drill'),
-      sb.from('exercises').select('id, name, video_url, notes, tags, folder_id').eq('is_active', true).eq('is_demo', false).not('video_url', 'is', null).order('name'),
+      sb.from('library_folders').select('id, name, parent_id, sort_order').eq('kind', 'drill'),
+      sb.from('exercises').select('id, name, video_url, notes, tags, folder_id').eq('is_active', true).eq('is_demo', false).or('video_url.not.is.null,notes.not.is.null').order('name'),
     ]).then(([f, e]) => {
       if (cancelled) return
       const folders = new Map(((f.data as Folder[]) || []).map((x) => [x.id, x]))
@@ -91,14 +93,22 @@ export default function VideoLibrary() {
       const out: Item[] = []
       for (const d of all) {
         if (/player testing/i.test(d.root)) continue
+        if (/^pitch grips$/i.test(d.root)) {
+          const pitch = d.folder_id != null ? folders.get(d.folder_id) : undefined
+          if (!pitch?.parent_id) continue
+          const text = `${d.title} ${pitch.name} ${d.notes || ''}`.toLowerCase()
+          out.push({ ...d, areas: [pitch.name], focus: [], text, root: 'grips', order: pitch.sort_order * 2 + (d.notes ? 0 : 1), cue: d.notes?.match(/^Cue:\s*(.+)$/m)?.[1] ?? null })
+          continue
+        }
+        if (!d.video_url) continue
         const isArm = /^(armored heat|arm care)/i.test(d.root)
         if (/^armored heat$/i.test(d.root) && arm2026.has(d.title.toLowerCase())) continue
         const text = `${d.title} ${(d.tags || []).join(' ')} ${isArm ? d.notes || '' : ''} ${d.folder_id != null ? folders.get(d.folder_id)?.name || '' : ''}`
         const areas = pick(isArm ? ARM_AREAS : TRAIN_AREAS, isArm ? `${d.title} ${(d.tags || []).join(' ')}` : text)
         const focusL = pick(isArm ? ARM_FOCUS : TRAIN_FOCUS, text)
-        out.push({ ...d, areas, focus: focusL, text: text.toLowerCase(), root: isArm ? 'arm' : 'train' })
+        out.push({ ...d, areas, focus: focusL, text: text.toLowerCase(), root: isArm ? 'arm' : 'train', order: 0, cue: null })
       }
-      setItems(out.sort((a, b) => a.title.localeCompare(b.title)))
+      setItems(out.sort((a, b) => a.order - b.order || a.title.localeCompare(b.title)))
     })
     return () => {
       cancelled = true
@@ -106,15 +116,15 @@ export default function VideoLibrary() {
   }, [])
 
   const inLib = useMemo(() => (items || []).filter((i) => i.root === lib), [items, lib])
-  const AREAS = (lib === 'arm' ? ARM_AREAS : TRAIN_AREAS).map(([k]) => k).filter((k) => inLib.some((i) => i.areas.includes(k)))
-  const FOCUS = (lib === 'arm' ? ARM_FOCUS : TRAIN_FOCUS).map(([k]) => k).filter((k) => inLib.some((i) => i.focus.includes(k)))
+  const AREAS = lib === 'grips' ? [...new Set(inLib.map((i) => i.areas[0]))] : (lib === 'arm' ? ARM_AREAS : TRAIN_AREAS).map(([k]) => k).filter((k) => inLib.some((i) => i.areas.includes(k)))
+  const FOCUS = lib === 'grips' ? [] : (lib === 'arm' ? ARM_FOCUS : TRAIN_FOCUS).map(([k]) => k).filter((k) => inLib.some((i) => i.focus.includes(k)))
   const shown = inLib.filter((i) => (!area || i.areas.includes(area)) && (!focus || i.focus.includes(focus)) && (!q.trim() || i.text.includes(q.trim().toLowerCase())))
 
   const switchLib = (l: Lib) => {
     setLib(l)
     setArea(null)
     setFocus(null)
-    setLimit(30)
+    setLimit(l === 'grips' ? 100 : 30)
   }
   const chip = (on: boolean) => `shrink-0 px-3 py-1.5 rounded-full text-xs font-extrabold cursor-pointer border ${on ? 'bg-[#1746b8] border-[#1746b8] text-white' : 'bg-white border-slate-200 text-slate-600'}`
 
@@ -122,27 +132,28 @@ export default function VideoLibrary() {
     <section className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs space-y-3">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="text-base font-black text-slate-900">Video Library</h2>
-        {items && <span className="text-[11px] font-bold text-slate-400">{shown.length} {shown.length === 1 ? 'video' : 'videos'}</span>}
+        {items && <span className="text-[11px] font-bold text-slate-400">{shown.length} {lib === 'grips' ? 'grip' : 'video'}{shown.length === 1 ? '' : 's'}</span>}
       </div>
-      <div className="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-slate-100">
+      <div className="grid grid-cols-3 gap-1 p-1.5 rounded-2xl bg-slate-100">
         {(
           [
             ['arm', 'Arm Care'],
             ['train', 'Training Drills'],
+            ['grips', 'Pitch Grips'],
           ] as const
         ).map(([k, l]) => (
-          <button key={k} type="button" onClick={() => switchLib(k)} className={`py-2 rounded-xl text-xs font-extrabold cursor-pointer ${lib === k ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-500'}`}>
+          <button key={k} type="button" onClick={() => switchLib(k)} className={`min-h-9 px-1 py-1.5 rounded-xl text-xs leading-tight font-extrabold cursor-pointer ${lib === k ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-500'}`}>
             {l}
           </button>
         ))}
       </div>
       <div className="relative">
         <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={lib === 'arm' ? 'Search arm care…' : 'Search drills…'} className="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold outline-none focus:border-[#1746b8]" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={lib === 'arm' ? 'Search arm care…' : lib === 'grips' ? 'Search grips…' : 'Search drills…'} className="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-200 bg-slate-50 text-sm font-semibold outline-none focus:border-[#1746b8]" />
       </div>
       {AREAS.length > 0 && (
         <div>
-          <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">Body Area</div>
+          <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1">{lib === 'grips' ? 'Pitch' : 'Body Area'}</div>
           <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1">
             <button type="button" onClick={() => setArea(null)} className={chip(!area)}>All</button>
             {AREAS.map((a) => (
@@ -165,12 +176,13 @@ export default function VideoLibrary() {
       {!items ? (
         <p className="text-xs font-semibold text-slate-400 py-6 text-center">Loading videos…</p>
       ) : shown.length === 0 ? (
-        <p className="text-xs font-semibold text-slate-400 py-6 text-center">No videos match. Try another filter.</p>
+        <p className="text-xs font-semibold text-slate-400 py-6 text-center">{lib === 'grips' ? 'No grips match. Try another pitch.' : 'No videos match. Try another filter.'}</p>
       ) : (
         <div className="divide-y divide-slate-100">
-          {shown.slice(0, limit).map((i) => (
+          {shown.slice(0, limit).map((i, n, list) => (
             <div key={i.id} className="py-2.5">
-              <DrillReveal name={i.title} videoUrl={i.video_url} notes={i.notes} meta={[...i.areas.slice(0, 2), ...i.focus.slice(0, 1)].join(' · ') || null} />
+              {lib === 'grips' && i.areas[0] !== list[n - 1]?.areas[0] && <h3 className="text-[15px] font-black text-[#1746b8] mb-1.5">{i.areas[0]}</h3>}
+              <DrillReveal name={i.title} videoUrl={i.video_url} notes={i.notes} meta={lib === 'grips' ? i.cue : [...i.areas.slice(0, 2), ...i.focus.slice(0, 1)].join(' · ') || null} />
             </div>
           ))}
         </div>
