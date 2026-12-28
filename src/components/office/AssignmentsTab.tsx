@@ -1,7 +1,7 @@
 'use client'
 
 import { useScreen } from '@/lib/backNav'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import BaseballIcon from '@/components/BaseballIcon'
 import { CalendarDays, ChevronRight, Layers, Pencil, Plus, Search, Square, Target, Users } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
@@ -341,6 +341,7 @@ function ItemEditor({ row, onDone }: { row: Row; onDone: (msg: string | null) =>
   const [folders, setFolders] = useState<Folder[]>([])
   const [progOpts, setProgOpts] = useState<{ id: number; name: string }[]>([])
   const [changed, setChanged] = useState(false)
+  const days = useRef(0)
 
   useEffect(() => {
     const sb = createClient()
@@ -364,14 +365,10 @@ function ItemEditor({ row, onDone }: { row: Row; onDone: (msg: string | null) =>
 
   const close = async () => {
     if (!changed) return onDone(null)
-    // Push the edits onto upcoming days for every active assignment of this item (logged days are kept).
-    const sb = createClient()
-    const today = ymd(new Date())
-    let n = 0
-    if (row.kind === 'progression') {
-      const { data } = await sb.from('progression_assignments').select('id').eq('progression_id', row.itemId).eq('status', 'active').gte('end_date', today)
-      for (const a of (data as { id: number }[]) || []) n += Number((await sb.rpc('refresh_assignment', { p_assignment: a.id })).data || 0)
-    } else {
+    // A progression updates everyone when it saves. A program pushes its edits here (days already used are kept).
+    let n = days.current
+    if (row.kind !== 'progression') {
+      const sb = createClient()
       const { data } = await sb.from('program_assignments').select('id').eq('program_id', row.itemId).eq('status', 'active')
       for (const a of (data as { id: number }[]) || []) n += Number((await sb.rpc('refresh_program_assignment', { p_assignment: a.id })).data || 0)
     }
@@ -380,7 +377,7 @@ function ItemEditor({ row, onDone }: { row: Row; onDone: (msg: string | null) =>
 
   if (row.kind === 'progression') {
     if (!prog) return <div className="fixed inset-0 z-50 bg-[#f3f5f9]" />
-    return <ProgressionSheet progression={prog} drills={drills} folders={folders} onClose={close} onChanged={() => setChanged(true)} />
+    return <ProgressionSheet progression={prog} drills={drills} folders={folders} quiet onClose={close} onChanged={(n) => { days.current = n || 0; setChanged(true) }} />
   }
   if (!program) return <div className="fixed inset-0 z-50 bg-[#f3f5f9]" />
   return <ProgramSheet program={program} progressions={progOpts} onClose={close} onChanged={() => setChanged(true)} />
