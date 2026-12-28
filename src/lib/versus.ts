@@ -6,11 +6,32 @@ import { GAMES, atBats, finishGame, type GPitch, type GameKey, type GameResult, 
 
 export type Side = 0 | 1
 export type VKey = Exclude<SoloKey, 'pressure' | 'golf'>
-export type VPitch = GPitch & { side: Side }
+export type VPitch = GPitch & { side: Side; /** team games: who threw it */ who?: string }
 /** Games that trade turns 1 on 1. Golf has its own match screen; 9-Pocket and HORSE are always 1 on 1 */
 export const VERSUS: VKey[] = ['race2k', 'putaway', 'corners', 'keizer', 'shrink']
 export const isVersus = (k: GameKey | null): k is VKey => !!k && (VERSUS as string[]).includes(k)
 export const hasTwo = (k: GameKey | null) => isVersus(k) || k === 'golf' || k === 'ninepocket' || k === 'horse'
+
+/** Games teams can play. Each hitter, or each pitch, goes to the next guy in the lineup. Keizer is one pitcher's own climb. */
+export const TEAMS: (VKey | 'horse')[] = ['race2k', 'putaway', 'corners', 'shrink', 'horse']
+const byHitter = (key: GameKey) => key === 'race2k' || key === 'putaway'
+/** Whose turn it is in a lineup of `size` */
+export const spotUp = (key: VKey | 'horse', team: GPitch[], o: Opts, size: number) => (byHitter(key) ? faced(key as VKey, team, { ...o, n: 99 }) : team.length) % size
+
+/** One pitcher's saved result from a team match: the team's score on top, his own pitches under it */
+export function teamResult(key: VKey | 'horse', base: GameResult, team: VPitch[], o: Opts, who: string, size: string): GameResult {
+  const his = team.filter((p) => p.who === who)
+  const strikes = Math.round((100 * his.filter((p) => p.is_strike).length) / Math.max(1, his.length))
+  const miss = his.reduce((a, p) => a + p.miss_in, 0) / Math.max(1, his.length)
+  const lines: [string, string][] = [['Pitches', String(his.length)], ['Strikes', `${strikes}%`], ['Average Miss', `${miss.toFixed(1)}″`]]
+  if (byHitter(key)) {
+    const abs = atBats(key, team, { ...o, n: 99 })
+    const card = GAMES[key as VKey].result(team, { ...o, n: 99 }).card ?? []
+    const mine = [...new Set(abs.filter((_, i) => team[i].who === who))].map((ab) => card[(ab ?? 1) - 1]).filter(Boolean)
+    lines.unshift([key === 'putaway' ? 'Strikeouts' : 'Hitters Won', `${mine.filter((c) => c.t === 'good' || c.t === 'gold').length} of ${mine.length}`])
+  }
+  return { key: base.key, big: base.big, label: base.label, won: base.won, value: base.value, goal: size, board: false, vs: true, lines, next: strikes < 55 ? `Get it in the zone first: ${strikes}% strikes today.` : `You missed by ${miss.toFixed(1)}″. Beat it next time.` }
+}
 
 /** How each one is won, and how long it is */
 export const VS: Record<VKey, { rules: string[]; pick?: { label: string; options: number[]; start: number }; score: string }> = {
@@ -42,7 +63,7 @@ export const sideOf = (ps: VPitch[], k: Side): VPitch[] => ps.filter((p) => p.si
 const other = (k: Side): Side => (k === 0 ? 1 : 0)
 const mean = (ps: GPitch[]) => (ps.length ? ps.reduce((a, p) => a + p.miss_in, 0) / ps.length : 99)
 /** Hitters finished */
-const faced = (key: VKey, ps: GPitch[], o: Opts) => (ps.length ? (atBats(key, [...ps, ps[0]], o).pop() ?? 1) - 1 : 0)
+export const faced = (key: VKey, ps: GPitch[], o: Opts) => (ps.length ? (atBats(key, [...ps, ps[0]], o).pop() ?? 1) - 1 : 0)
 
 /** opts: each side's own hand, pitches and seed. type: what the guy who's up is throwing */
 export function versus(key: VKey, ps: VPitch[], opts: [Opts, Opts], names: [string, string], types: [string, string]): VState {

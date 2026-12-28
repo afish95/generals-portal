@@ -8,20 +8,26 @@ import { DOW_SHORT, INTENT_LABEL, INTENT_STYLE, type Intent } from '@/lib/progra
 import { createClient } from '@/lib/supabase'
 import type { SwapDrill } from '@/lib/swaps'
 import { addDays, localDate } from '@/lib/training'
+import OwnDrills from './OwnDrills'
 import { card, type BoardData, type Person } from './ThrowingBoard'
 
+/** Off until the database allows a player's own list (index throwing_series_area) */
+const OWN_READY: boolean = false
 const weekday = (iso: string) => new Date(`${iso}T12:00:00Z`).getUTCDay() || 7
 
 /** What one player sees on each day of the week. Works before the board starts. */
-export default function PlayerDay({ d, p, onMove, onMech, onScreen, onClose }: { d: BoardData; p: Person; onMove: () => void; onMech?: () => void; onScreen?: () => void; onClose: () => void }) {
+export default function PlayerDay({ d, p, onChanged, onMove, onMech, onScreen, onClose }: { d: BoardData; p: Person; onChanged: () => void; onMove: () => void; onMech?: () => void; onScreen?: () => void; onClose: () => void }) {
   const today = localDate()
   const base = d.board.start_date && d.board.start_date > today ? d.board.start_date : today
   const monday = addDays(base, 1 - weekday(base))
   const [n, setN] = useState(() => (d.board.week[weekday(base) - 1] === 'off' ? Math.max(0, d.board.week.findIndex((x) => x !== 'off')) : weekday(base) - 1))
   const kind = d.board.week[n]
+  const [edit, setEdit] = useState(false)
   const [got, setGot] = useState<{ key: string; rows: SwapDrill[] } | null>(null)
   const date = addDays(monday, n)
-  const key = `${kind}${date}`
+  const own = d.own.get(p.id)
+  // a new list is a new day
+  const key = `${kind}${date}${own?.items.map((x) => `${x.exercise_id}.${x.reps}`) ?? ''}`
   useEffect(() => {
     if (kind === 'off') return
     let off = false
@@ -44,7 +50,7 @@ export default function PlayerDay({ d, p, onMove, onMech, onScreen, onClose }: {
     </li>
   )
   return (
-    <SheetFrame title={p.full_name} subtitle={[s && d.progs.get(s.progression_id)?.name, at?.why].filter(Boolean).join(' · ')} onClose={onClose}>
+    <SheetFrame title={p.full_name} subtitle={[s && d.progs.get(s.progression_id)?.name, own && 'His Own Drills', at?.why].filter(Boolean).join(' · ')} onClose={onClose}>
       <div className="grid grid-cols-7 gap-1">
         {d.board.week.map((w, i) => (
           <button key={i} type="button" aria-pressed={i === n} onClick={() => setN(i)} className={`min-h-14 rounded-xl flex flex-col items-center justify-center gap-1 cursor-pointer border-2 bg-white ${i === n ? 'border-[#1746b8]' : 'border-slate-200'}`}>
@@ -69,7 +75,10 @@ export default function PlayerDay({ d, p, onMove, onMech, onScreen, onClose }: {
           </section>
           {sections.map((x) => (
             <section key={x} className={card}>
-              <h2 className="text-base font-black">{x}</h2>
+              <div className="flex items-center gap-2">
+                <h2 className="flex-1 text-base font-black">{x}</h2>
+                {OWN_READY && x === 'Throwing' && <button type="button" onClick={() => setEdit(true)} className="min-h-11 px-4 rounded-xl bg-blue-50 text-[#113694] text-sm font-extrabold cursor-pointer">Change His Drills</button>}
+              </div>
               <ul>{rows.filter((r) => r.section === x).map((r) => line(r.key, r.block || '', r.name, kind === 'low' && x === 'Throwing' && !r.block?.startsWith('A') ? `Optional · ${r.reps ?? ''}` : [r.sets, r.reps].filter(Boolean).join(' × '), r.video_url, r.notes))}</ul>
             </section>
           ))}
@@ -80,6 +89,7 @@ export default function PlayerDay({ d, p, onMove, onMech, onScreen, onClose }: {
         {onMech && <button type="button" onClick={onMech} className="min-h-12 rounded-2xl bg-white border border-slate-300 text-sm font-extrabold cursor-pointer">Mechanics Check</button>}
         {onScreen && <button type="button" onClick={onScreen} className="min-h-12 rounded-2xl bg-white border border-slate-300 text-sm font-extrabold cursor-pointer">Movement Screen</button>}
       </div>
+      {edit && s && <OwnDrills d={d} p={p} s={s} onClose={() => setEdit(false)} onSaved={() => (setEdit(false), onChanged())} />}
     </SheetFrame>
   )
 }

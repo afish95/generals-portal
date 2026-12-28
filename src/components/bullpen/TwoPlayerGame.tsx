@@ -13,11 +13,12 @@ import { isGuest, testFirst } from '@/lib/guest'
 import { clientKey } from '@/lib/offline'
 import { createClient } from '@/lib/supabase'
 import { localDate, prettyDate } from '@/lib/training'
-import { VS, sideOf, versus, versusResult, type Side, type VKey, type VPitch } from '@/lib/versus'
+import { TEAMS, VS, sideOf, spotUp, teamResult, versus, versusResult, type Side, type VKey, type VPitch } from '@/lib/versus'
 import { Pick } from './BullpenGame'
 import BullpenReport from './BullpenReport'
 import GuestNote from '@/components/GuestNote'
 import GameReport from './GameReport'
+import Lineup, { boardNames, type Arm } from './Lineup'
 import { MatchBar, MatchCall } from './MatchParts'
 import PitchLine from './PitchLine'
 import { TEAM } from './ScoreBug'
@@ -26,7 +27,7 @@ import ZoneCanvas from './ZoneCanvas'
 type XY = { x: number; y: number }
 type Mate = { id: string; full_name: string }
 type Pair<T> = [T, T]
-type MPitch = GPitch & { side: Side; call?: HCall }
+type MPitch = GPitch & { side: Side; call?: HCall; who?: string }
 const card = 'bg-white rounded-3xl border border-slate-200/90 shadow-xs p-4'
 const h = 'text-[11px] font-extrabold uppercase tracking-wider text-slate-400'
 const first = (n: string) => n.split(' ')[0]
@@ -39,7 +40,7 @@ const setAt = <T,>(p: Pair<T>, k: Side, v: T): Pair<T> => (k === 0 ? [v, p[1]] :
 const HORSE_RULES = ['Call your pitch and your spot, then hit it.', 'He throws the same pitch to the same spot, or he gets a letter.', 'Miss your own call and he calls the next one.']
 const SELECT = 'w-full h-11 px-3 rounded-xl border border-slate-200 bg-white text-base font-extrabold text-slate-900'
 
-/** Two pitchers taking turns on one phone. Each one gets his own saved report. */
+/** Two pitchers, or two teams of any size, taking turns on one phone. Each pitcher gets his own saved report. */
 export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top, onSaved, onDone }: { game: VKey | 'horse'; scriptId: number; playerId: string; workoutId?: number; /** the 1 or 2 player switch */ top?: ReactNode; onSaved?: (sessionId: number) => void; onDone?: () => void }) {
   const horse = game === 'horse'
   const title = horse ? HORSE.title : GAMES[game].title.split(' (')[0]
@@ -50,6 +51,8 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
   const [me, setMe] = useState('You')
   const [mode, setMode] = useState<'players' | 'teams'>('players')
   const [teams, setTeams] = useState<Pair<string>>(['Team 1', 'Team 2'])
+  /** team games: who throws, in order. Empty on both sides = just two team names, nothing saved */
+  const [lineups, setLineups] = useState<Pair<Arm[]>>(isGuest(playerId) ? [[{ key: 'g0', id: null, name: 'Guest' }], []] : [[], []])
   const [vs, setVs] = useState('guest')
   const [up, setUp] = useState<'me' | 'vs'>('me')
   const [n, setN] = useState(pick?.start ?? 10)
@@ -72,6 +75,8 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
   const [saving, setSaving] = useState(false)
   // report
   const [tab, setTab] = useState<Side>(0)
+  /** team report: whose */
+  const [armKey, setArmKey] = useState('')
   const [note, setNote] = useState<'unsaved' | 'queued' | null>(null)
   const timer = useRef(0)
 
@@ -83,10 +88,15 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
       const all = (data as Mate[]) || []
       setMates(all.filter((m) => m.id !== playerId))
       const mine = all.find((m) => m.id === playerId)
-      if (mine) setMe(mine.full_name)
+      if (mine) {
+        setMe(mine.full_name)
+        setLineups((x) => (x[0].length || x[1].length ? x : [[{ key: mine.id, id: mine.id, name: mine.full_name }], []]))
+      }
     })
     sb.from('mechanics_checks').select('throws').eq('athlete_id', playerId).order('created_at', { ascending: false }).limit(1).maybeSingle().then(({ data }) => {
-      if (!off && (data as { throws: string } | null)?.throws === 'L') setHands((x) => ['L', x[1]])
+      if (off || (data as { throws: string } | null)?.throws !== 'L') return
+      setHands((x) => ['L', x[1]])
+      setLineups((x) => x.map((l) => l.map((a) => (a.id === playerId ? { ...a, hand: 'L' as const } : a))) as Pair<Arm[]>)
     })
     return () => {
       off = true
@@ -95,7 +105,7 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
   }, [playerId])
 
   const them = vs === 'guest' ? 'Guest' : mates.find((m) => m.id === vs)?.full_name || 'Guest'
-  const tm = horse && mode === 'teams'
+  const tm = mode === 'teams' && (TEAMS as string[]).includes(game)
   const meUp = up === 'me'
   /** a guest on either side throws, but nothing saves for him */
   const self = isGuest(playerId) ? null : playerId
@@ -105,11 +115,17 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
   const [na, nb] = tm ? names : shorten(names)
   const foe = vs === 'guest' ? null : vs
   const ids: Pair<string | null> = tm ? [null, null] : meUp ? [self, foe] : [foe, self]
+  // ---------- Team games: who's up on each side ----------
+  const tags = useMemo(() => boardNames([...lineups[0], ...lineups[1]]), [lineups])
+  const armOn = (ps: MPitch[], side: Side): Arm | undefined => (tm && lineups[side].length ? lineups[side][spotUp(game, sideOf(ps as VPitch[], side), { n, hand: 'R', seed }, lineups[side].length)] : undefined)
+  const armsUp: Pair<Arm | undefined> = [armOn(pitches, 0), armOn(pitches, 1)]
+  const [h0, h1] = [armsUp[0]?.hand ?? 'R', armsUp[1]?.hand ?? 'R']
   const opts = useMemo(() => {
+    if (tm) return ([h0, h1] as const).map((hand) => ({ n, hand, seed, types: threes[0] })) as Pair<Opts>
     // the same seed on both sides: the same hitters, the same counts
     const o = (who: Side): Opts => ({ n, hand: hands[who], seed, types: threes[who] })
     return (meUp ? [o(0), o(1)] : [o(1), o(0)]) as Pair<Opts>
-  }, [n, hands, seed, threes, meUp])
+  }, [n, hands, seed, threes, meUp, tm, h0, h1])
 
   // ---------- Where the match stands ----------
   const hs = useMemo(() => (horse ? playHorse(pitches as HPitch[], n, word, [na, nb]) : null), [horse, pitches, n, word, na, nb])
@@ -119,6 +135,8 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
   const k = st.turn
   const done = st.done
   const last = st.last
+  const now = armsUp[k]
+  const upName = now ? tags.get(now.key)! : short[k]
   const type = hs?.match?.type ?? s?.live.type ?? types[k]
   const locked = !!hs?.match || !!s?.live.type
   const theCall = hs?.match?.call ?? call
@@ -167,7 +185,7 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
   const savePitch = () => {
     if (!target || !landed || done) return
     const v = parseFloat(velo)
-    const next: MPitch[] = [...pitches, { ...makePitch(pitches.length + 1, type, target, landed, v > 0 && v < 120 ? Math.round(v * 10) / 10 : null), delivery: from.delivery, hold_s: from.hold, side: k, ...(horse ? { call: theCall } : {}) }]
+    const next: MPitch[] = [...pitches, { ...makePitch(pitches.length + 1, type, target, landed, v > 0 && v < 120 ? Math.round(v * 10) / 10 : null), delivery: from.delivery, hold_s: from.hold, side: k, ...(horse ? { call: theCall } : {}), ...(now ? { who: now.key } : {}) }]
     setPitches(next)
     reset()
     setVelo('')
@@ -178,32 +196,39 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
     clearTimeout(timer.current)
     timer.current = window.setTimeout(() => setFlash(false), 2400)
   }
-  const mine = (side: Side) => sideOf(pitches as VPitch[], side).map((p, i) => ({ ...p, pitch_number: i + 1 })) as MPitch[]
-  const resultFor = (side: Side): GameResult => (horse ? horseResult(pitches as HPitch[], n, word, side, names) : versusResult(game as VKey, pitches as VPitch[], opts, names, types, side))
+  const mine = (side: Side, by?: string) => sideOf(pitches as VPitch[], side).filter((p) => by == null || p.who === by).map((p, i) => ({ ...p, pitch_number: i + 1 })) as MPitch[]
+  const resultFor = (side: Side, by?: string): GameResult => {
+    const team = horse ? horseResult(pitches as HPitch[], n, word, side, names) : versusResult(game as VKey, pitches as VPitch[], opts, names, types, side)
+    return by == null ? team : teamResult(game, team, sideOf(pitches as VPitch[], side), opts[side], by, `${lineups[0].length} on ${lineups[1].length}`)
+  }
+  /** Everybody who threw: one a side, or the whole lineup */
+  const threw = (tm && lineups[0].length ? ([0, 1] as const).flatMap((side) => lineups[side].map((a) => ({ side, id: a.id, by: a.key as string | undefined, name: a.id ? a.name : tags.get(a.key)! }))) : ([0, 1] as const).map((side) => ({ side, id: ids[side], by: undefined as string | undefined, name: names[side] }))).filter((g) => mine(g.side, g.by).length)
 
   const finish = async () => {
     if (!pitches.length) return setPhase('setup')
     setSaving(true)
-    const games = ([0, 1] as const)
-      .filter((side) => ids[side] && mine(side).length)
-      .map((side) => {
-        const ps = mine(side)
+    const games = threw
+      .filter((g) => g.id)
+      .map(({ side, id, by }) => {
+        const ps = mine(side, by)
         const sum = summarize(ps, 'Total')
         const velos = ps.map((p) => p.velocity_mph).filter((v): v is number => v != null)
-        const abs = atBats(game, ps, opts[side])
-        const r = resultFor(side)
+        // which hitter each pitch was to, counted over the whole team
+        const team = sideOf(pitches as VPitch[], side)
+        const abs = atBats(game, team, tm ? { ...opts[side], n: 99 } : opts[side]).filter((_, i) => by == null || team[i].who === by)
+        const r = resultFor(side, by)
         return {
           session: {
-            player_id: ids[side],
-            workout_id: ids[side] === playerId ? (workoutId ?? null) : null,
+            player_id: id,
+            workout_id: id === playerId ? (workoutId ?? null) : null,
             session_date: localDate(),
             total_pitches: ps.length,
             strikes_count: ps.filter((p) => p.is_strike).length,
             intended_hits_count: ps.filter((p) => p.miss_in <= HIT_TARGET_IN).length,
             avg_velo: velos.length ? Math.round((10 * velos.reduce((a, b) => a + b, 0)) / velos.length) / 10 : null,
             max_velo: velos.length ? Math.max(...velos) : null,
-            batters_faced: game === 'race2k' ? (r.card?.length ?? 0) : null,
-            aheads_count: game === 'race2k' ? (r.card?.filter((c) => c.t === 'good').length ?? 0) : null,
+            batters_faced: game === 'race2k' ? (by == null ? (r.card?.length ?? 0) : new Set(abs).size) : null,
+            aheads_count: game === 'race2k' ? (by == null ? (r.card?.filter((c) => c.t === 'good').length ?? 0) : parseInt(r.lines[0][1])) : null,
             mode: 'game',
             pitch_limit: n,
             pitch_types: [...new Set(ps.map((p) => p.pitch_type))],
@@ -211,14 +236,15 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
             bullpen_score: sum.score == null ? null : Math.round(sum.score * 10) / 10,
             game: r,
           },
-          pitches: ps.map(({ side: _s, call: c, ...p }, i) => ({ ...p, prompt_label: c ? hName(c, { x: p.target_x, y: p.target_y }) : title, is_intended_hit: p.miss_in <= HIT_TARGET_IN, at_bat: abs[i] })),
+          pitches: ps.map(({ side: _s, call: c, who: _w, ...p }, i) => ({ ...p, prompt_label: c ? hName(c, { x: p.target_x, y: p.target_y }) : title, is_intended_hit: p.miss_in <= HIT_TARGET_IN, at_bat: abs[i] })),
         }
       })
-    // a team match isn't one pitcher's work, so it doesn't go on anybody's record
+    // guests throw, but nothing saves for them
     const { data, error } = games.length ? await createClient().rpc('save_match', { p_key: clientKey(), p_games: games }) : { data: null, error: null }
     setSaving(false)
     setNote(error ? 'unsaved' : games.length && data == null ? 'queued' : null)
     setTab(tm || meUp ? 0 : 1)
+    setArmKey((threw.find((g) => g.id === playerId) ?? threw[0])?.by ?? '')
     setPhase('report')
     if (!error && data != null) onSaved?.(data as number)
   }
@@ -229,7 +255,7 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
       turn={k}
       done={done}
       score={s?.score}
-      sub={hs ? ([0, 1].map((i) => `${Math.max(0, n - hs.thrown[i])} left`) as Pair<string>) : s!.sub}
+      sub={armsUp[0] && armsUp[1] && !done ? ([0, 1].map((i) => tags.get(armsUp[i]!.key)!) as Pair<string>) : hs ? ([0, 1].map((i) => `${Math.max(0, n - hs.thrown[i])} left`) as Pair<string>) : s!.sub}
       round={hs ? (hs.match ? 'Match It' : 'Call It') : s!.round}
       word={hs ? word : undefined}
       letters={hs?.letters}
@@ -241,21 +267,37 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
 
   // ---------- Report ----------
   if (phase === 'report') {
-    const ps = mine(tab)
+    const him = threw.find((g) => g.by != null && g.by === armKey)
+    const side = him?.side ?? tab
+    const ps = mine(side, him?.by)
     return (
       <div className="space-y-4">
         {note === 'queued' && <div className="rounded-2xl bg-blue-50 border border-blue-100 text-[#1746b8] text-xs font-bold px-3 py-2.5">Saved on this phone. It uploads when you&apos;re back online.</div>}
         {note === 'unsaved' && <div className="rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold px-3 py-2.5">Not saved. Player View is read-only, or the connection dropped.</div>}
         {bar}
-        <div className="grid grid-cols-2 gap-2">
+        {him && (
+          <div className="grid grid-cols-2 gap-2 items-start">
+            {([0, 1] as const).map((i) => (
+              <div key={i} className="space-y-2 min-w-0">
+                <div className="text-sm font-black truncate" style={{ color: TEAM[i] }}>{names[i]}</div>
+                {threw.filter((g) => g.side === i).map((g) => (
+                  <button key={g.by} type="button" aria-pressed={g.by === armKey} onClick={() => setArmKey(g.by!)} className="w-full min-h-11 rounded-2xl text-sm font-extrabold border truncate px-2 cursor-pointer" style={g.by === armKey ? { background: TEAM[i], borderColor: TEAM[i], color: '#fff' } : { background: '#fff', borderColor: '#cbd5e1', color: '#1e293b' }}>
+                    {g.name}
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
+        <div className={him ? 'hidden' : 'grid grid-cols-2 gap-2'}>
           {([0, 1] as const).map((i) => (
             <button key={i} type="button" aria-pressed={tab === i} onClick={() => setTab(i)} className="py-2.5 rounded-2xl text-sm font-extrabold border truncate px-2 cursor-pointer" style={tab === i ? { background: TEAM[i], borderColor: TEAM[i], color: '#fff' } : { background: '#fff', borderColor: '#e2e8f0', color: '#334155' }}>
               {names[i]}
             </button>
           ))}
         </div>
-        {!tm && !ids[tab] && <GuestNote />}
-        {ps.length > 0 && <GameReport r={resultFor(tab)} ps={ps} />}
+        {(him ? !him.id : !tm && !ids[tab]) && <GuestNote />}
+        {ps.length > 0 && <GameReport r={resultFor(side, him?.by)} ps={ps} />}
         {ps.length > 0 && <BullpenReport ps={ps} title={title} date={prettyDate(localDate(), { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })} />}
         <div className="flex gap-2">
           <button type="button" onClick={start} className="flex-1 py-3 rounded-2xl bg-[#1746b8] text-white text-sm font-extrabold cursor-pointer">
@@ -272,15 +314,16 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
 
   // ---------- Setup ----------
   if (phase === 'setup') {
-    const perGuy = game === 'keizer' || game === 'putaway'
+    const perGuy = !tm && (game === 'keizer' || game === 'putaway')
+    const uneven = tm && lineups.some((l) => !l.length)
     return (
       <div className="space-y-4">
         {top}
         <section className="rounded-3xl p-5 text-white bg-gradient-to-br from-[#c81e1e] to-[#0b1c4d]">
           <h2 className="text-2xl font-black leading-tight">{title}</h2>
-          <p className="text-sm font-bold text-red-100 mt-1">{horse ? 'Don’t spell the word.' : '1 on 1. 1 phone.'}</p>
+          <p className="text-sm font-bold text-red-100 mt-1">{tm ? 'Team vs. team. 1 phone.' : horse ? 'Don’t spell the word.' : '1 on 1. 1 phone.'}</p>
           <ol className="mt-3 space-y-1.5">
-            {(horse ? HORSE_RULES : VS[game as VKey].rules).map((r, i) => (
+            {[...(horse ? HORSE_RULES : VS[game as VKey].rules), ...(tm ? [game === 'race2k' || game === 'putaway' ? 'New pitcher every hitter, in lineup order.' : 'New pitcher every pitch, in lineup order.'] : [])].map((r, i) => (
               <li key={r} className="flex gap-2.5 text-[13px] font-semibold">
                 <span className="w-5 h-5 shrink-0 rounded-full bg-white/15 text-[11px] font-black flex items-center justify-center">{i + 1}</span>
                 {r}
@@ -289,16 +332,25 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
           </ol>
         </section>
         <section className={`${card} space-y-3`}>
-          {horse && <Pick label="Who’s Playing" options={[['players', 'Player vs. Player'], ['teams', 'Team vs. Team']]} value={mode} onPick={setMode} />}
+          {(TEAMS as string[]).includes(game) && <Pick label="Who’s Playing" options={[['players', 'Player vs. Player'], ['teams', 'Team vs. Team']]} value={mode} onPick={setMode} />}
           {tm ? (
-            <div>
-              <div className="grid grid-cols-2 gap-2">
+            <>
+              <div className="grid sm:grid-cols-2 gap-3">
                 {([0, 1] as const).map((i) => (
-                  <input key={i} value={teams[i]} maxLength={12} onFocus={(e) => e.target.select()} onChange={(e) => setTeams(setAt(teams, i, e.target.value))} aria-label={`Team ${i + 1} name`} className="h-11 min-w-0 px-3 rounded-xl border border-slate-200 text-base font-extrabold text-slate-900" />
+                  <Lineup
+                    key={i}
+                    side={i}
+                    hands={game === 'putaway'}
+                    name={teams[i]}
+                    onName={(v) => setTeams(setAt(teams, i, v))}
+                    arms={lineups[i]}
+                    onArms={(a) => setLineups(setAt(lineups, i, a))}
+                    free={[...mates, ...(self ? [{ id: self, full_name: me }] : [])].filter((m) => !lineups.some((l) => l.some((a) => a.id === m.id))).sort((a, b) => a.full_name.localeCompare(b.full_name))}
+                  />
                 ))}
               </div>
-              <p className="text-[11px] font-semibold text-slate-500 mt-1.5">Team games don’t save to player reports.</p>
-            </div>
+              {uneven && <p className="text-[13px] font-bold text-amber-800">{lineups.every((l) => !l.length) ? 'No pitchers added, so nothing saves.' : 'Add a pitcher to each team.'}</p>}
+            </>
           ) : (
             <>
               <label className="block">
@@ -317,7 +369,7 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
             </>
           )}
           {horse && <Pick label="Play To" options={WORDS.map((w) => [w, w])} value={word} onPick={setWord} />}
-          {pick && <Pick label={pick.label} options={pick.options.map((x) => [x, String(x)])} value={n} onPick={setN} />}
+          {pick && <Pick label={tm ? pick.label.replace('Each', 'per Team') : pick.label} options={pick.options.map((x) => [x, String(x)])} value={n} onPick={setN} />}
           <Pick label="Throw From" options={[['off', 'Any'], ['Windup', 'Windup'], ['Stretch', 'Stretch'], ['mix', 'Mix It Up']]} value={delivery} onPick={setDelivery} />
           {(delivery === 'Stretch' || delivery === 'mix') && <Pick label="Hold Times" options={[[false, 'Off'], [true, 'Random 1–5 s']]} value={holds} onPick={setHolds} />}
         </section>
@@ -343,7 +395,7 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
               )}
             </section>
           ))}
-        <button type="button" onClick={start} className="w-full py-3.5 rounded-2xl bg-[#1746b8] text-white text-base font-extrabold flex items-center justify-center gap-2 cursor-pointer">
+        <button type="button" onClick={start} disabled={uneven && lineups.some((l) => l.length > 0)} className="w-full py-3.5 rounded-2xl bg-[#1746b8] text-white text-base font-extrabold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40">
           <Play className="w-4 h-4" /> Play
         </button>
       </div>
@@ -360,8 +412,8 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
         </button>
         <div className="flex-1 min-w-0">
           <div className="text-[10px] font-extrabold uppercase tracking-wider text-red-600 truncate">{title.split(' - ').pop()}</div>
-          <div key={k} className="text-base font-black text-slate-900 truncate animate-gen-pop origin-left" style={done ? undefined : { color: TEAM[k] }}>
-            {done ? 'Final' : `${short[k]} is up`}
+          <div key={`${k}${now?.key ?? ''}`} className="text-base font-black text-slate-900 truncate animate-gen-pop origin-left" style={done ? undefined : { color: TEAM[k] }}>
+            {done ? 'Final' : `${upName} is up`}
           </div>
         </div>
         <button
@@ -428,7 +480,7 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
             'Tap to place your target'
           )}
         </div>
-        <ZoneCanvas target={done ? null : target} landed={landed} onTap={tap} history={sideOf(pitches as VPitch[], k)} ring={hs ? (theCall === 'Spot' ? SPOT_IN : 4) : s!.live.ring} spots={done ? undefined : s?.live.spots} areas={done ? undefined : areas} disc={done ? undefined : s?.live.disc} />
+        <ZoneCanvas target={done ? null : target} landed={landed} onTap={tap} history={sideOf(pitches as VPitch[], k).filter((p) => !now || p.who === now.key)} ring={hs ? (theCall === 'Spot' ? SPOT_IN : 4) : s!.live.ring} spots={done ? undefined : s?.live.spots} areas={done ? undefined : areas} disc={done ? undefined : s?.live.disc} />
         <div className="text-center text-[10px] font-bold text-slate-400 mt-0.5">Pitcher&apos;s view</div>
       </section>
 

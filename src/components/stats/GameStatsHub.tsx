@@ -9,6 +9,8 @@ import { ordinal } from '@/lib/rank'
 import ProfileCard from '@/components/profile/ProfileCard'
 import { COLS, LABELS, LOWER_BETTER, applyEarlyAhead, fmt, ipOuts, leaders, linesFor, num, rankIn, type GcLine, type GcType, type SeasonType } from '@/lib/gcStats'
 import { useGcData } from './useGcData'
+import TeamRecords, { type Span } from './TeamRecords'
+import { useScreen } from '@/lib/backNav'
 import SeasonFilter, { type Period } from './SeasonFilter'
 import Trend from '@/components/Trend'
 
@@ -17,6 +19,8 @@ export default function GameStatsHub({ myId, isCoach }: { myId: string; isCoach:
   const { lines: all, ea, error: gcError, retry: gcRetry } = useGcData()
   const [typePick, setType] = useState<SeasonType | null>(null)
   const [period, setPeriod] = useState<Period | null>(null)
+  const [page, setPage] = useScreen<'stats' | 'records'>('stats.game', 'stats')
+  const [span, setSpan] = useState<Span>('season')
 
   const merged = useMemo(() => (all ? applyEarlyAhead(all, ea) : null), [all, ea])
   // Game stats open on the most recent season: the player's newest (Summer after Spring), coaches the newest Spring Varsity
@@ -50,15 +54,18 @@ export default function GameStatsHub({ myId, isCoach }: { myId: string; isCoach:
   return (
     <div className="space-y-4">
       <SeasonFilter
+        records={{ on: page === 'records', onPick: () => setPage('records') }}
         lines={merged}
         type={type}
         period={p}
         onType={(t) => {
           setType(t)
           setPeriod(null)
+          setPage('stats')
         }}
         onPeriod={setPeriod}
       />
+      {page === 'records' ? <TeamRecords key={span} span={span} onSpan={setSpan} lines={merged} myId={isCoach ? undefined : myId} /> : <>
       {p === 'all' && <p className="text-[11px] font-semibold text-slate-500 -mt-2">All-time = career totals across every {type} season in program history. Rates need 50+ PA or 15+ IP.</p>}
       <div className="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-6 lg:items-start">
         {!isCoach && (myName ? <MySeason lines={lines} mine={mine} name={myName} prev={prev} prevYear={prevYear} /> : <NotLinked />)}
@@ -66,6 +73,7 @@ export default function GameStatsHub({ myId, isCoach }: { myId: string; isCoach:
       </div>
       {all && <ProfileCard key={`${type}-${p}`} athleteId={isCoach ? null : myId} coach={isCoach} data={{ lines: all, ea }} period={{ type, year: p }} />}
       <TeamTable lines={lines} myName={myName} career={p === 'all'} />
+      </>}
     </div>
   )
 }

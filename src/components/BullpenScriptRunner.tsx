@@ -11,7 +11,7 @@ import ModeSelect, { ModeSwitch } from '@/components/bullpen/ModeSelect'
 import NinePocket from '@/components/bullpen/NinePocket'
 import TwoPlayerGame from '@/components/bullpen/TwoPlayerGame'
 import { GAMES, type GameKey } from '@/lib/bullpenGames'
-import { isVersus } from '@/lib/versus'
+import { TEAMS, isVersus } from '@/lib/versus'
 import { Target, CheckCircle2, RotateCcw, Save, Play, ChevronRight, Award } from 'lucide-react'
 
 type ScriptStep = {
@@ -140,7 +140,7 @@ function GameOrScript(props: { playerId: string; startScriptId?: number; workout
     const golf = game === 'golf'
     if (!golf && !isVersus(game)) return <BullpenGame game={game} {...shared} />
     if (!players) return <ModeSelect game={game} title={GAMES[game].title.split(' (')[0]} onPick={setPlayers} />
-    const top = <ModeSwitch value={players} more={golf} onPick={setPlayers} />
+    const top = <ModeSwitch value={players} more={golf} teams={(TEAMS as string[]).includes(game)} onPick={setPlayers} />
     if (golf && players === 2) return <GolfMatch top={top} {...shared} />
     return players === 2 && isVersus(game) ? <TwoPlayerGame game={game} top={top} {...shared} /> : <BullpenGame game={game} top={top} {...shared} />
   }
