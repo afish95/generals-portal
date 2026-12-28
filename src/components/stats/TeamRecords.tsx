@@ -43,23 +43,23 @@ export default function TeamRecords({ lines: all, span, onSpan, myId }: { lines:
   const mine = (l: GcLine) => !!myId && l.player_id === myId
   const when = (l: GcLine) => (span === 'season' ? String(l.season_year) : `${num(l.stats.seasons) ?? 1} ${(num(l.stats.seasons) ?? 1) === 1 ? 'season' : 'seasons'}`)
   return (
-    <div className="space-y-4">
-      <h2 className="text-xl font-black text-slate-900">Program Records</h2>
-      <div data-still className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-slate-200/70">
+    <div className="space-y-2.5">
+      <h2 className="sr-only">Program Records</h2>
+      <div data-still className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-slate-200/70">
         {([['season', 'Single Season'], ['career', 'All-Time']] as const).map(([k, l]) => (
-          <button key={k} type="button" aria-pressed={span === k} onClick={() => (onSpan(k), setOpen(null))} className={`min-h-11 rounded-xl text-sm font-extrabold cursor-pointer ${span === k ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-600'}`}>
+          <button key={k} type="button" aria-pressed={span === k} onClick={() => (onSpan(k), setOpen(null))} className={`gen-hit relative min-h-9 rounded-[10px] text-[13px] font-extrabold cursor-pointer ${span === k ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-600'}`}>
             {l}
           </button>
         ))}
       </div>
-      <div className="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-6 lg:items-start">
+      <div className="space-y-2.5 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-6 lg:items-start">
         {BOOK.map((b) => (
-          <section key={b.title} className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs">
+          <section key={b.title} className="bg-white rounded-3xl border border-slate-200/90 px-3.5 pt-2.5 pb-1 shadow-xs">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-lg font-black text-slate-900">{b.title}</h3>
-              <div data-still role="group" aria-label={`${b.title} records`} className="flex p-1 rounded-xl bg-slate-100">
+              <div data-still role="group" aria-label={`${b.title} records`} className="flex p-0.5 rounded-[10px] bg-slate-100">
                 {([false, true] as const).map((x) => (
-                  <button key={String(x)} type="button" aria-pressed={!!adv[b.type] === x} onClick={() => (setAdv({ ...adv, [b.type]: x }), setOpen(null))} className={`min-h-10 px-3 rounded-lg text-[13px] font-extrabold cursor-pointer ${!!adv[b.type] === x ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-600'}`}>
+                  <button key={String(x)} type="button" aria-pressed={!!adv[b.type] === x} onClick={() => (setAdv({ ...adv, [b.type]: x }), setOpen(null))} className={`gen-hit relative min-h-8 px-2.5 rounded-lg text-xs font-extrabold cursor-pointer ${!!adv[b.type] === x ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-600'}`}>
                     {x ? 'Advanced' : 'Standard'}
                   </button>
                 ))}
@@ -71,6 +71,7 @@ export default function TeamRecords({ lines: all, span, onSpan, myId }: { lines:
                 if (!rows.length) return null
                 const id = `${b.type}${k}`
                 const best = rows.filter((r) => r.v === rows[0].v)
+                const who = [...new Set(best.map((r) => r.line.player_name))]
                 const me = rows.findIndex((r) => mine(r.line))
                 const on = open === id
                 const rank = (i: number) => rows.findIndex((r) => r.v === rows[i].v) + 1
@@ -78,24 +79,26 @@ export default function TeamRecords({ lines: all, span, onSpan, myId }: { lines:
                 const top = rows.slice(0, 10)
                 return (
                   <li key={k}>
-                    <button type="button" aria-expanded={on} onClick={() => setOpen(on ? null : id)} className="w-full min-h-16 py-2.5 flex items-center gap-3 text-left cursor-pointer">
-                      <span className="flex-1 min-w-0">
-                        <span className="block text-[13px] font-extrabold text-slate-600">{NAME[k] ?? LABELS[k] ?? k}</span>
-                        <span className="block text-base font-black text-slate-900 leading-tight mt-0.5">{best.length > 2 ? `${best.length} tied` : best.map((r) => r.line.player_name).join(' and ')}</span>
-                        <span className="block text-[13px] font-semibold text-slate-600">
-                          {best.length > 2 ? best.map((r) => r.line.player_name.split(' ').pop()).slice(0, 4).join(', ') : best.map((r) => when(r.line)).join(' and ')}
+                    <button type="button" aria-expanded={on} onClick={() => setOpen(on ? null : id)} className="w-full min-h-11 py-1 flex items-center gap-3 text-left cursor-pointer">
+                      <span className="flex-1 min-w-0 leading-tight">
+                        <span className="block text-xs font-bold text-slate-600">
+                          {NAME[k] ?? LABELS[k] ?? k}
                           {me >= 0 && <span className="font-extrabold text-[#1746b8]"> · {me < best.length ? 'You hold it' : `You ${show(rows[me])}, ${rank(me)} of ${rows.length}`}</span>}
                         </span>
+                        <span className="block text-[15px] font-black text-slate-900">
+                          {best.length > 2 ? `${best.length} tied` : who.length > 1 ? who.map((n) => n.split(' ').slice(1).join(' ') || n).join(' & ') : who[0]}
+                          <span className="text-xs font-semibold text-slate-600"> {best.length > 2 ? best.map((r) => r.line.player_name.split(' ').pop()).slice(0, 4).join(', ') : [...new Set(best.map((r) => when(r.line)))].join(', ')}</span>
+                          {span === 'season' && best.some((r) => r.line.season_year === newest) && <span className="ml-1.5 px-1.5 rounded bg-[#ffd447] text-[#0b1c4d] text-[11px] font-black">New</span>}
+                        </span>
                       </span>
-                      {span === 'season' && best.some((r) => r.line.season_year === newest) && <span className="shrink-0 px-2 py-0.5 rounded-md bg-[#ffd447] text-[#0b1c4d] text-xs font-black">New</span>}
-                      <span className="shrink-0 text-2xl font-black tabular-nums text-[#1746b8]">{show(rows[0])}</span>
+                      <span className="shrink-0 text-lg font-black tabular-nums text-[#1746b8]">{show(rows[0])}</span>
                     </button>
                     {on && (
-                      <ol className="mb-3 rounded-2xl bg-slate-50 px-3 divide-y divide-slate-200/70">
+                      <ol className="mb-2 rounded-xl bg-slate-50 px-3 divide-y divide-slate-200/70">
                         {[...top, ...(me >= 10 ? [rows[me]] : [])].map((r) => {
                           const i = rows.indexOf(r)
                           return (
-                            <li key={r.line.id} className={`flex items-center gap-2 min-h-11 text-sm ${mine(r.line) ? 'text-[#1746b8]' : 'text-slate-900'}`}>
+                            <li key={r.line.id} className={`flex items-center gap-2 min-h-9 text-[13px] ${mine(r.line) ? 'text-[#1746b8]' : 'text-slate-900'}`}>
                               <span className="w-7 font-black tabular-nums">{rank(i)}</span>
                               <span className="flex-1 min-w-0 truncate font-extrabold"><PlayerName id={r.line.player_id} name={r.line.player_name} /></span>
                               <span className="text-[13px] font-semibold text-slate-600">{when(r.line)}</span>
@@ -112,7 +115,7 @@ export default function TeamRecords({ lines: all, span, onSpan, myId }: { lines:
           </section>
         ))}
       </div>
-      <p className="px-1 text-[13px] font-semibold text-slate-600">
+      <p className="px-1 text-xs font-semibold text-slate-600">
         Rate stats need {MIN[span].PA} plate appearances or {MIN[span].IP} innings.
       </p>
     </div>

@@ -31,9 +31,9 @@ export default function StatsPage() {
   )
 
   return (
-    <div className="space-y-4">
+    <div className={mode === 'game' ? 'space-y-2.5' : 'space-y-4'}>
       <div className={deskTabs ? 'lg:hidden' : ''}>
-        <PageTitle title="Stats" subtitle={mode === 'game' ? 'Program game stat history' : mode === 'training' ? 'Arsenals, leaderboards, PRs and trends' : 'How you rank against teammates'} />
+        <PageTitle title="Stats" subtitle={mode === 'game' ? undefined : mode === 'training' ? 'Arsenals, leaderboards, PRs and trends' : 'How you rank against teammates'} />
       </div>
       <div data-still className={`grid ${modes.length === 3 ? 'grid-cols-3' : 'grid-cols-2'} gap-1 p-1 rounded-2xl bg-white border border-slate-200 shadow-xs sticky top-[calc(env(safe-area-inset-top)+3.5rem)] lg:top-2 z-20 gen-tabs ${deskTabs ? 'lg:hidden' : ''}`}>
         {modes.map((m) => (

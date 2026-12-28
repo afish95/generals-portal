@@ -33,13 +33,13 @@ export default function SeasonFilter({
         {types.map((t) => {
           const on = type === t && !records?.on
           return (
-            <button key={t} type="button" aria-pressed={on} onClick={() => onType(t)} className={`${records ? 'flex-auto min-h-10 px-1.5 sm:px-3' : 'px-3 py-1.5'} rounded-lg text-xs font-extrabold cursor-pointer whitespace-nowrap ${on ? 'bg-[#1746b8] text-white' : 'text-slate-600'}`}>
+            <button key={t} type="button" aria-pressed={on} onClick={() => onType(t)} className={`${records ? 'flex-auto min-h-9 px-1.5 sm:px-3' : 'px-3 py-1.5'} rounded-lg text-xs font-extrabold cursor-pointer whitespace-nowrap ${on ? 'bg-[#1746b8] text-white' : 'text-slate-600'}`}>
               {TYPE_LABEL[t]}
             </button>
           )
         })}
         {records && (
-          <button type="button" aria-pressed={records.on} onClick={records.onPick} className={`flex-auto min-h-10 px-1.5 sm:px-3 rounded-lg text-xs font-extrabold cursor-pointer whitespace-nowrap ${records.on ? 'bg-[#1746b8] text-white' : 'text-slate-600'}`}>
+          <button type="button" aria-pressed={records.on} onClick={records.onPick} className={`flex-auto min-h-9 px-1.5 sm:px-3 rounded-lg text-xs font-extrabold cursor-pointer whitespace-nowrap ${records.on ? 'bg-[#1746b8] text-white' : 'text-slate-600'}`}>
             Records
           </button>
         )}
