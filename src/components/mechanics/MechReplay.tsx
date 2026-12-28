@@ -7,7 +7,8 @@ import { ChevronLeft, ChevronRight, Pause, Play, RotateCw } from 'lucide-react'
 import { CloseX } from '@/components/ui'
 import { usePageLock } from '@/lib/usePageLock'
 import { paintMoment } from '@/lib/pose'
-import { BUCKETS, KEY_LEGEND, angle, armSlotAt, bodySizePx, cleanAndFilterClip, comX, elbowHeight, hipMid, kneeAt, ki, merIndex, rubberPoint, shMid, sides, steady, strideAt, torsoLean, type Clip, type Events } from '@/lib/mechanics'
+import { BUCKETS, KEY_LEGEND, angle, armSlotAt, bodySizePx, cleanAndFilterClip, comX, elbowHeight, hipMid, kneeAt, ki, merIndex, rubberPoint, shMid, sides, steady, strideAt, torsoLean, type Clip, type Events, METRICS, fmtElite } from '@/lib/mechanics'
+import { ghostBody, type Body, type GhostKey } from '@/lib/mechGhost'
 import { buildScene, type Scene, type V3 } from '@/lib/mechScene'
 
 const COL = Object.fromEntries(BUCKETS.map((b) => [b.name, b.color])) as Record<string, string>
@@ -92,6 +93,8 @@ export default function MechReplay({
   const srcIdx = !src ? 0 : mode === 'side' ? i : frontAt(i)
   const [view, setView] = useState({ yaw: PRESETS[3].yaw, pitch: PRESETS[3].pitch, key: 'Free' })
   const [playing, setPlaying] = useState(false)
+  /** shadow of the 90 mph average over his body, at the moments it's measured */
+  const [avg, setAvg] = useState(false)
   const cv = useRef<HTMLCanvasElement | null>(null)
   const drag = useRef<{ x: number; y: number; yaw: number; pitch: number } | null>(null)
 
@@ -406,7 +409,8 @@ export default function MechReplay({
       [ev.fp, 'FP', tilts.fp],
       [ev.br, 'BR', tilts.br],
     ]
-    if (card === 'tilt') ghosts.forEach(([k, lab, tv]) => {
+    // one comparison at a time: his other moments step aside for the average
+    if (card === 'tilt' && !avg) ghosts.forEach(([k, lab, tv]) => {
       const w = world[k]
       const h = proj(hip(k))
       const sh = proj({ x: (w[ki(11)].x + w[ki(12)].x) / 2, y: (w[ki(11)].y + w[ki(12)].y) / 2, z: (w[ki(11)].z + w[ki(12)].z) / 2 })
@@ -434,10 +438,63 @@ export default function MechReplay({
     })
     g.stroke()
     const P = W3.map(proj)
+    if (avg) {
+      const size = heightIn * 0.0254
+      let G: Body | null = { P: W3, head: scene.heads[i] }
+      const main: [number[], number[]][] = []
+      const move = (k: GhostKey, v: number | null) => {
+        if (G && v != null && isFinite(v)) G = ghostBody(k, G, s, v, size)
+      }
+      const trunk: [number[], number[]] = [[ki(23), ki(24)], [ki(11), ki(12)]]
+      if (i === ev.fp && card === 'stride') move('stride', val('stride', i))
+      else if (i === ev.fp) {
+        move('shoulder_abd_fp', val('elbow', i))
+        move('torso_tilt_fp', val('tilt', i))
+        main.push(trunk, [[s.arm.sh], [s.arm.el]], [[s.arm.el], [s.arm.wr]])
+      } else if (i === merIdx) {
+        move('torso_tilt_mer', val('tilt', i))
+        main.push(trunk)
+      } else if (i === ev.br) {
+        move('knee_ext', (val('knee', ev.br) ?? NaN) - (val('knee', ev.fp) ?? NaN))
+        main.push([[s.lead.hip], [s.lead.kn]], [[s.lead.kn], [s.lead.an]])
+      } else G = null
+      if (G) {
+        const A = G.P.map(proj)
+        const h = proj(G.head)
+        const path = (list: [number[], number[]][], color: string, lw: number) => {
+          g.strokeStyle = color
+          g.lineWidth = lw
+          g.beginPath()
+          list.forEach(([a, b]) => {
+            const p = midOf(A, a)
+            const q = midOf(A, b)
+            g.moveTo(p.x, p.y)
+            g.lineTo(q.x, q.y)
+          })
+          if (list !== main) {
+            const r = scene.headR * scale * 0.6
+            g.moveTo(h.x + r, h.y)
+            g.arc(h.x, h.y, r, 0, Math.PI * 2)
+          }
+          g.stroke()
+        }
+        g.lineJoin = 'round'
+        path(bodySegs(s, 6).map((q) => [q.a, q.b]), 'rgba(255,255,255,0.2)', 15)
+        path(main, 'rgba(255,255,255,0.6)', 12)
+        const flip = homeLeft ? -1 : 1
+        const nk = midOf(A, [ki(11), ki(12)])
+        const avgOf = (k: GhostKey) => fmtElite(METRICS.find((m) => m.key === k)!)
+        if (i === ev.fp && card !== 'stride') {
+          const e = A[s.arm.el]
+          label(g, e.x - 12 * flip, e.y + 24, `Arm ${avgOf('shoulder_abd_fp')}`, '#fff', '#0b1020', !homeLeft)
+          label(g, nk.x - 14 * flip, nk.y + 46, `Tilt ${avgOf('torso_tilt_fp')}`, '#fff', '#0b1020', !homeLeft)
+        } else if (i === merIdx) label(g, nk.x - 14 * flip, nk.y + 46, `Tilt ${avgOf('torso_tilt_mer')}`, '#fff', '#0b1020', !homeLeft)
+      }
+    }
     drawBody3(g, P, s, 6, proj(scene.heads[i]), scene.headR * scale)
     drawCard(g, (k) => P[k], val(card, i), 1, homeLeft)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [i, view, mode, scene, F, clip.width, clip.height, ev, s, tilts, src, srcIdx, card])
+  }, [i, view, mode, scene, F, clip.width, clip.height, ev, s, tilts, src, srcIdx, card, avg])
 
   const onDown = (e: React.PointerEvent) => {
     if (mode !== '3d') return
@@ -501,6 +558,19 @@ export default function MechReplay({
           </>
         )}
       </div>
+      {mode === '3d' && (
+        <button
+          type="button"
+          aria-pressed={avg}
+          onClick={() => {
+            if (!avg && ![ev.fp, merIdx, ev.br].includes(i)) jump(card === 'knee' ? ev.br : ev.fp)
+            setAvg(!avg)
+          }}
+          className={`mx-3.5 mt-2 min-h-11 rounded-2xl text-[13px] font-black flex items-center justify-center gap-2 cursor-pointer ${avg ? 'bg-white text-[#0b1020]' : 'bg-white/10'}`}
+        >
+          <span className={`w-3 h-1.5 rounded-full ${avg ? 'bg-slate-400' : 'bg-white/60'}`} /> {avg ? 'Hide 90 MPH Avg' : 'Show 90 MPH Avg'}
+        </button>
+      )}
       {!videos?.side && !videos?.front && mode === '3d' && <div className="mx-4 mt-2 text-[11px] font-semibold text-slate-400">Videos stay on the phone that filmed them, so saved reports replay the skeleton and keep one foot plant picture.</div>}
       <div className="mx-3.5 mt-3.5">
         <div className="relative h-9">
