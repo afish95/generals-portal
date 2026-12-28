@@ -9,6 +9,7 @@ import { inputClass, SectionLabel } from '@/components/ui'
 import { SheetFrame } from '@/components/office/roster/shared'
 import { DISCIPLINES, TRACKING, type Discipline, type Tracking } from '@/lib/training'
 import { folderPath, type Drill, type Folder } from '@/lib/library'
+import DrillProgressions from './DrillProgressions'
 import VideoEmbed from './VideoEmbed'
 
 export async function uploadDrillVideo(drillId: number, file: File) {
@@ -25,7 +26,7 @@ export async function uploadDrillVideo(drillId: number, file: File) {
 }
 
 /** One drill: its video plays right here, plus how-to, defaults and editing. */
-export default function DrillSheet({ drill, folders, onClose, onChanged, onSaved, onDuplicated, defaultFolder = null, startEditing = false }: { drill: Drill | null; folders: Folder[]; onClose: () => void; onChanged: () => void; /** opens the new copy (Duplicate) */ onDuplicated?: (d: Drill) => void; /** gets the saved drill (new or edited), e.g. to drop it into a progression */ onSaved?: (d: Drill) => void; defaultFolder?: number | null; startEditing?: boolean }) {
+export default function DrillSheet({ drill, folders, onClose, onChanged, onSaved, onDuplicated, defaultFolder = null, startEditing = false, onOpenProgression, version }: { /** goes up when the library reloads */ version?: number; /** opens a progression this drill is in */ onOpenProgression?: (id: number) => void; drill: Drill | null; folders: Folder[]; onClose: () => void; onChanged: () => void; /** opens the new copy (Duplicate) */ onDuplicated?: (d: Drill) => void; /** gets the saved drill (new or edited), e.g. to drop it into a progression */ onSaved?: (d: Drill) => void; defaultFolder?: number | null; startEditing?: boolean }) {
   const isNew = !drill
   const [f, setF] = useState({
     name: drill?.name || '',
@@ -142,6 +143,8 @@ export default function DrillSheet({ drill, folders, onClose, onChanged, onSaved
           </div>
         </section>
       )}
+
+      {!editing && drill && <DrillProgressions drillId={drill.id} folders={folders} onOpen={onOpenProgression} version={version} />}
 
       {editing && (
         <section className="bg-white rounded-3xl border border-slate-200 p-5 space-y-2">

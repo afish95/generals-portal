@@ -123,7 +123,7 @@ export default function DrillLibrary({ onChanged, initialSub, only, openProgramI
         />
       )}
 
-      {openDrill && <DrillSheet key={openDrill === 'new' ? 'new' : openDrill.id} drill={openDrill === 'new' ? null : openDrill} defaultFolder={newFolderId} startEditing={startEdit} folders={folders} onClose={() => setOpenDrill(null)} onChanged={refresh} onDuplicated={(c) => (setStartEdit(true), setOpenDrill(c))} />}
+      {openDrill && <DrillSheet key={openDrill === 'new' ? 'new' : openDrill.id} drill={openDrill === 'new' ? null : openDrill} defaultFolder={newFolderId} startEditing={startEdit} folders={folders} onClose={() => setOpenDrill(null)} onChanged={refresh} onDuplicated={(c) => (setStartEdit(true), setOpenDrill(c))} version={version} onOpenProgression={(id) => { const p = progs.find((x) => x.id === id); if (p) { setStartEdit(false); setOpenProg(p) } }} />}
       {openProg && <ProgressionSheet key={openProg === 'new' ? 'new' : openProg.id} progression={openProg === 'new' ? null : openProg} defaultFolder={newFolderId} startEditing={startEdit} drills={drills} folders={folders} onClose={() => setOpenProg(null)} onChanged={refresh} onDuplicated={(c) => (setStartEdit(true), setOpenProg(c as typeof progs[number]))} />}
     </div>
   )
