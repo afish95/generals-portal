@@ -1,6 +1,6 @@
 'use client'
 
-// Training → Tools → Video Library: every drill with a video, split into Arm Care (Armored Heat) and
+// Training → Tools → Video Library: every drill with a video, split into Arm Care (the Armored Heat and Arm Care folders) and
 // Training Drills (everything else), filterable by body area and focus. Areas and focuses come from each
 // drill's tags plus keywords in its name and how-to, so new drills sort themselves.
 
@@ -91,8 +91,8 @@ export default function VideoLibrary() {
       const out: Item[] = []
       for (const d of all) {
         if (/player testing/i.test(d.root)) continue
-        const isArm = /^armored heat/i.test(d.root)
-        if (isArm && !/^armored heat 20/i.test(d.root) && arm2026.has(d.title.toLowerCase())) continue
+        const isArm = /^(armored heat|arm care)/i.test(d.root)
+        if (/^armored heat$/i.test(d.root) && arm2026.has(d.title.toLowerCase())) continue
         const text = `${d.title} ${(d.tags || []).join(' ')} ${isArm ? d.notes || '' : ''} ${d.folder_id != null ? folders.get(d.folder_id)?.name || '' : ''}`
         const areas = pick(isArm ? ARM_AREAS : TRAIN_AREAS, isArm ? `${d.title} ${(d.tags || []).join(' ')}` : text)
         const focusL = pick(isArm ? ARM_FOCUS : TRAIN_FOCUS, text)
