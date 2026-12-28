@@ -65,7 +65,7 @@ export default function GameStatsHub({ myId, isCoach }: { myId: string; isCoach:
         }}
         onPeriod={setPeriod}
       />
-      {page === 'records' ? <TeamRecords key={span} span={span} onSpan={setSpan} lines={merged} myId={isCoach ? undefined : myId} /> : <>
+      {page === 'records' ? <TeamRecords span={span} onSpan={setSpan} lines={merged} myId={isCoach ? undefined : myId} /> : <>
       {p === 'all' && <p className="text-[11px] font-semibold text-slate-500 -mt-2">All-time = career totals across every {type} season in program history. Rates need 50+ PA or 15+ IP.</p>}
       <div className="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-6 lg:items-start">
         {!isCoach && (myName ? <MySeason lines={lines} mine={mine} name={myName} prev={prev} prevYear={prevYear} /> : <NotLinked />)}
