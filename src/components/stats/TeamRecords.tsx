@@ -39,10 +39,7 @@ export default function TeamRecords({ lines: all, span, onSpan, myId }: { lines:
   const when = (l: GcLine) => (span === 'season' ? String(l.season_year) : `${num(l.stats.seasons) ?? 1} ${(num(l.stats.seasons) ?? 1) === 1 ? 'season' : 'seasons'}`)
   return (
     <div className="space-y-4">
-      <div>
-        <h2 className="text-xl font-black text-slate-900">Program Records</h2>
-        <p className="text-[13px] font-semibold text-slate-600">Spring Varsity, {years[0]} to {newest}</p>
-      </div>
+      <h2 className="text-xl font-black text-slate-900">Program Records</h2>
       <div data-still className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-slate-200/70">
         {([['season', 'Single Season'], ['career', 'All-Time']] as const).map(([k, l]) => (
           <button key={k} type="button" aria-pressed={span === k} onClick={() => onSpan(k)} className={`min-h-11 rounded-xl text-sm font-extrabold cursor-pointer ${span === k ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-600'}`}>

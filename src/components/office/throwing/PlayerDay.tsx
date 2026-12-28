@@ -11,6 +11,8 @@ import { addDays, localDate } from '@/lib/training'
 import OwnDrills from './OwnDrills'
 import { card, type BoardData, type Person } from './ThrowingBoard'
 
+/** Off until the database allows a player's own list (index throwing_series_area) */
+const OWN_READY: boolean = false
 const weekday = (iso: string) => new Date(`${iso}T12:00:00Z`).getUTCDay() || 7
 
 /** What one player sees on each day of the week. Works before the board starts. */
@@ -75,7 +77,7 @@ export default function PlayerDay({ d, p, onChanged, onMove, onMech, onScreen, o
             <section key={x} className={card}>
               <div className="flex items-center gap-2">
                 <h2 className="flex-1 text-base font-black">{x}</h2>
-                {x === 'Throwing' && <button type="button" onClick={() => setEdit(true)} className="min-h-11 px-4 rounded-xl bg-blue-50 text-[#113694] text-sm font-extrabold cursor-pointer">Change His Drills</button>}
+                {OWN_READY && x === 'Throwing' && <button type="button" onClick={() => setEdit(true)} className="min-h-11 px-4 rounded-xl bg-blue-50 text-[#113694] text-sm font-extrabold cursor-pointer">Change His Drills</button>}
               </div>
               <ul>{rows.filter((r) => r.section === x).map((r) => line(r.key, r.block || '', r.name, kind === 'low' && x === 'Throwing' && !r.block?.startsWith('A') ? `Optional · ${r.reps ?? ''}` : [r.sets, r.reps].filter(Boolean).join(' × '), r.video_url, r.notes))}</ul>
             </section>
