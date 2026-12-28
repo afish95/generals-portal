@@ -48,7 +48,7 @@ async function loadBoard(): Promise<BoardData | null> {
   const [se, pl, pp, pr, mc, ms, td, other] = await Promise.all([
     sb.from('throwing_series').select('*').eq('board_id', board.id).order('sort'),
     sb.from('throwing_placements').select('board_id, athlete_id, series_id, why, check_id').eq('board_id', board.id),
-    sb.from('profiles').select('id, full_name, is_active, is_alumni').in('id', ids).order('full_name'),
+    sb.from('profiles').select('id, full_name, is_active, is_alumni').in('id', ids).eq('role', 'player').order('full_name'),
     sb.from('progressions').select('id, name, is_active, progression_items(position, exercises(name))'),
     sb.from('mechanics_checks').select('id, athlete_id, created_at, metrics, extras').in('athlete_id', ids).gte('created_at', MECH_SINCE).order('created_at', { ascending: false }).limit(500),
     sb.from('movement_screens').select(SCREEN_COLS).in('athlete_id', ids).order('created_at', { ascending: false }).limit(300),
