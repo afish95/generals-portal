@@ -17,7 +17,7 @@ import BullpenReport from './BullpenReport'
 import { loadZonePitches } from './BullpenReportSheet'
 import GuestNote from '@/components/GuestNote'
 import GameReport from './GameReport'
-import Lineup, { type Arm } from './Lineup'
+import Lineup, { boardNames, type Arm } from './Lineup'
 import PitchLine from './PitchLine'
 import PlayFx from './PlayFx'
 import ScoreBug, { TEAM, type Bug } from './ScoreBug'
@@ -33,14 +33,6 @@ const first = (n: string) => n.split(' ')[0]
 const tag = (n: string) => (/^Guest/.test(n) ? n : first(n))
 /** First names, plus a last initial when both share one */
 const shorten = ([a, b]: [string, string]): [string, string] => (first(a) === first(b) ? [a, b].map((n) => `${first(n)} ${n.split(' ')[1]?.[0] ?? ''}`.trim()) as [string, string] : [first(a), first(b)])
-/** First names for the scoreboard. Anybody sharing one gets a last initial, guests get a number */
-const boardNames = (arms: Arm[]): Map<string, string> => {
-  const guests = arms.filter((a) => !a.id)
-  return new Map(arms.map((a) => {
-    const twin = arms.some((b) => b.key !== a.key && b.id && first(b.name) === first(a.name))
-    return [a.key, !a.id ? (guests.length > 1 ? `Guest ${guests.indexOf(a) + 1}` : 'Guest') : twin ? `${first(a.name)} ${a.name.split(' ')[1]?.[0] ?? ''}`.trim() : first(a.name)]
-  }))
-}
 const RULES = ['Call your hit, then throw it.', 'Single: any pocket. Double: a row or column. Homer: one pocket.', 'Miss and it’s an out. 3 outs, switch.', 'Out of pitches and you’re done hitting.']
 
 /** 9-Pocket Baseball: two pitchers, or two teams of any size, trade half-innings on one phone. Everybody gets his own saved report. */

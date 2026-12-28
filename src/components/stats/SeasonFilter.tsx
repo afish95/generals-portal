@@ -13,7 +13,10 @@ export default function SeasonFilter({
   onType,
   onPeriod,
   extra,
+  teamsOnly = false,
 }: {
+  /** every season counts (Team Records), so no season menu */
+  teamsOnly?: boolean
   lines: GcLine[]
   type: SeasonType
   period: Period
@@ -33,7 +36,7 @@ export default function SeasonFilter({
           </button>
         ))}
       </div>
-      <select
+      {!teamsOnly && <select
         value={period === 'all' ? 'all' : String(period)}
         onChange={(e) => onPeriod(e.target.value === 'all' ? 'all' : Number(e.target.value))}
         className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-extrabold text-slate-900"
@@ -43,7 +46,7 @@ export default function SeasonFilter({
         {years.map((y) => (
           <option key={y} value={y}>{y} {type}</option>
         ))}
-      </select>
+      </select>}
       {extra}
     </div>
   )
