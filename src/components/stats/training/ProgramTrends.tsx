@@ -97,7 +97,7 @@ export default function ProgramTrends() {
                 </div>
               )}
             </div>
-            <svg viewBox={`0 0 ${W} ${H}`} className="w-full">
+            <svg viewBox={`0 0 ${W} ${H}`} className="w-full lg:h-[420px]">
               {ticks.map((t) => (
                 <g key={t}>
                   <line x1={L} x2={W - R} y1={Y(t)} y2={Y(t)} stroke="#eef2f7" />

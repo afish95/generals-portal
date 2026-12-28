@@ -50,8 +50,8 @@ export default function RsvpsTab({ groups }: { groups: { id: number; name: strin
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="text-lg font-black text-slate-900">RSVPs</h2>
-        <p className="text-xs font-semibold text-slate-500">Who’s going to every game, practice and program event. Players answer on Home, the Calendar or the Day Plan.</p>
+        <h2 className="text-lg font-black text-slate-900 lg:hidden">RSVPs</h2>
+        <p className="lg:hidden text-xs font-semibold text-slate-500">Who’s going to every game, practice and program event. Players answer on Home, the Calendar or the Day Plan.</p>
       </div>
       <div className="flex flex-wrap gap-2">
         {RANGES.map((r) => (
@@ -69,7 +69,7 @@ export default function RsvpsTab({ groups }: { groups: { id: number; name: strin
       {error && <LoadRetry what="upcoming events" onRetry={() => setTick((n) => n + 1)} />}
       {!events && !error && <div className="py-10 text-center text-sm font-bold text-slate-400">Loading events…</div>}
       {events && !shown.length && <div className="py-10 text-center text-sm font-bold text-slate-400">No upcoming events in this range.</div>}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 [&>*]:min-w-0">
+      <div className="grid grid-cols-1 lg:grid-cols-2 min-[1500px]:grid-cols-3 gap-3 [&>*]:min-w-0">
         {shown.map((e) => {
           const k = KIND_STYLE[kindOf(e.event_type)]
           return (

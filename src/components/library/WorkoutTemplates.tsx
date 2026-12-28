@@ -67,20 +67,23 @@ export default function WorkoutTemplates({ progressions }: { progressions: Opt[]
 
   return (
     <div className="space-y-3">
+      {/* computer: filters and the New button share one row */}
+      <div className="space-y-3 lg:space-y-0 lg:flex lg:flex-row-reverse lg:items-center lg:gap-4">
       <div className="flex items-center gap-2">
-        <h2 className="flex-1 text-[17px] font-bold text-slate-900">Workouts <span className="text-[13px] font-semibold text-slate-400">{shown.length}</span></h2>
+        <h2 className="flex-1 lg:hidden text-[17px] font-bold text-slate-900">Workouts <span className="text-[13px] font-semibold text-slate-400">{shown.length}</span></h2>
         <button type="button" onClick={() => setOpen('new')} className="min-h-11 px-4 rounded-full bg-[#1746b8] text-white text-[15px] font-semibold flex items-center gap-1.5 cursor-pointer">
           <Plus className="w-4 h-4" /> New Workout
         </button>
       </div>
-      <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+      <div className="flex gap-1.5 overflow-x-auto pb-0.5 lg:flex-1">
         {(['all', ...TEMPLATE_KINDS.map((k) => k.key)] as const).map((k) => (
           <button key={k} type="button" onClick={() => setKind(k)} className={`shrink-0 min-h-9 px-3 rounded-full text-xs font-extrabold border cursor-pointer ${kind === k ? 'bg-[#1746b8] border-[#1746b8] text-white' : 'bg-white border-slate-200 text-slate-600'}`}>
             {k === 'all' ? 'All' : TEMPLATE_KINDS.find((x) => x.key === k)!.label}
           </button>
         ))}
       </div>
-      <section className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+      </div>
+      <section className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden gen-cols2">
         {list === null && <div className="h-24 animate-pulse" />}
         {list && shown.length === 0 && <p className="p-5 text-sm text-slate-500">No workouts yet. A workout is a stack of progressions, like Pre-Throw → Throwing → Post-Throw.</p>}
         {shown.map((t) => {

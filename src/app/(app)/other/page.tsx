@@ -46,7 +46,10 @@ export default function OtherPage() {
 
   return (
     <div className="space-y-4">
-      <PageTitle title="Other" />
+      <div className={isCoach && !isStaff ? 'lg:hidden' : ''}>
+        <PageTitle title="Other" />
+      </div>
+      <div className={isCoach && !isStaff ? 'space-y-4 lg:space-y-0 lg:columns-2 lg:gap-5 lg:[&>*]:break-inside-avoid lg:[&>*]:mb-5' : 'space-y-4'}>
       <section className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs">
         <div className="text-sm font-extrabold text-slate-900">{profile.full_name}</div>
         <div className="text-xs font-semibold text-slate-500">
@@ -103,6 +106,7 @@ export default function OtherPage() {
           {toolPlayer && <TrainingTools key={toolPlayer} athleteId={toolPlayer} refreshKey={toolsKey} onStart={(scriptId, title) => setRunning({ scriptId, title: `${title} · ${toolPlayerName}` })} />}
         </section>
       )}
+      {/* two columns on a coach's computer */}
       {running && (
         <ToolRunnerSheet
           playerId={isCoach ? toolPlayer : profile.id}
@@ -131,6 +135,7 @@ export default function OtherPage() {
       </button>
       </>
       )}
+      </div>
     </div>
   )
 }

@@ -203,7 +203,7 @@ export default function LibraryTree({
         {isOpen && (
           <div className="border-l border-slate-100" style={{ marginLeft: 14 + depth * 18 }}>
             {kids(f.id).map((c) => folderRow(c, 0))}
-            {inside.map((it) => itemRow(it, 0))}
+            <div className="gen-cols2">{inside.map((it) => itemRow(it, 0))}</div>
             {kids(f.id).length === 0 && inside.length === 0 && <p className="px-3 py-2 text-xs font-semibold text-slate-400">Empty folder</p>}
           </div>
         )}
@@ -266,7 +266,7 @@ export default function LibraryTree({
 
       {tagCounts.length > 0 && (
         <div className="flex items-start gap-2">
-          <div className={`flex-1 min-w-0 flex gap-1.5 ${allTags ? 'flex-wrap' : 'overflow-x-auto'} pb-0.5`}>
+          <div className={`flex-1 min-w-0 flex gap-1.5 ${allTags ? 'flex-wrap' : 'overflow-x-auto lg:flex-wrap'} pb-0.5`}>
             {kind === 'drill' && (missing > 0 || noVideo) && (
               <button type="button" aria-pressed={noVideo} onClick={() => setNoVideo(!noVideo)} className={`shrink-0 min-h-9 px-3 rounded-full text-xs font-extrabold border flex items-center gap-1.5 cursor-pointer ${noVideo ? 'bg-amber-500 border-amber-500 text-slate-950' : 'bg-amber-50 border-amber-300 text-amber-900'}`}>
                 <VideoOff className="w-3.5 h-3.5" aria-hidden="true" /> No Video <span className="tabular-nums">{missing}</span>
@@ -285,7 +285,7 @@ export default function LibraryTree({
               <button type="button" onClick={() => setAllTags((v) => !v)} className="shrink-0 min-h-9 px-3 rounded-full text-xs font-extrabold text-[#1746b8] cursor-pointer">{allTags ? 'Fewer' : `All ${tagCounts.length} Tags`}</button>
             )}
           </div>
-          <label className="shrink-0 flex flex-col text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+          <label className="shrink-0 flex flex-col lg:flex-row lg:items-center lg:gap-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
             <span className="sr-only sm:not-sr-only">Sort</span>
             <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} className="mt-0.5 min-h-9 px-2 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-700 normal-case tracking-normal">
               <option value="folder">Folder</option>
@@ -310,7 +310,7 @@ export default function LibraryTree({
               <span className="flex-1">{results.length} {noun.toLowerCase()}{results.length === 1 ? '' : 's'}{tagSel.size ? ` · ${[...tagSel].join(' + ')}` : ''}</span>
               <button type="button" onClick={clearFilters} className="text-[#1746b8] cursor-pointer">Clear</button>
             </div>
-            {results.slice(0, 400).map((it) => itemRow(it, 0, true))}
+            <div className="divide-y divide-slate-100 gen-cols2">{results.slice(0, 400).map((it) => itemRow(it, 0, true))}</div>
             {results.length === 0 && (
               <p className="px-4 py-6 text-center text-xs font-semibold text-slate-500">
                 No {noun.toLowerCase()}s match. <button type="button" onClick={clearFilters} className="text-[#1746b8] font-extrabold cursor-pointer">Clear filters</button>
@@ -319,7 +319,7 @@ export default function LibraryTree({
           </>
         ) : archived ? (
           <>
-            {archivedList.map((it) => itemRow(it, 0, true))}
+            <div className="divide-y divide-slate-100 gen-cols2">{archivedList.map((it) => itemRow(it, 0, true))}</div>
             {archivedList.length === 0 && <p className="px-4 py-6 text-center text-xs font-semibold text-slate-500">Nothing hidden.</p>}
           </>
         ) : (
@@ -330,7 +330,7 @@ export default function LibraryTree({
                 <div className="px-3 pt-3 pb-1 flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 bg-slate-50">
                   <Inbox className="w-3.5 h-3.5" /> Unfiled
                 </div>
-                {unfiled.map((it) => itemRow(it, 0))}
+                <div className="gen-cols2">{unfiled.map((it) => itemRow(it, 0))}</div>
               </div>
             )}
             {kids(null).length === 0 && unfiled.length === 0 && <p className="px-4 py-6 text-center text-xs font-semibold text-slate-500">No {noun.toLowerCase()}s yet.</p>}

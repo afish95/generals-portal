@@ -79,7 +79,8 @@ export default function ScheduleTab({ groups, openEventId }: { groups: Group[]; 
 
   return (
     <div className="space-y-3">
-      <div className="flex gap-2">
+      <div className="space-y-3 lg:space-y-0 lg:flex lg:flex-row-reverse lg:items-center lg:gap-4">
+      <div className="flex gap-2 lg:shrink-0">
         <button type="button" onClick={() => setEditing('new')} className="flex-1 lg:flex-none lg:px-8 py-3 rounded-2xl bg-[#1746b8] text-white text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer">
           <CalendarPlus className="w-4 h-4" /> Add Event
         </button>
@@ -87,17 +88,18 @@ export default function ScheduleTab({ groups, openEventId }: { groups: Group[]; 
           Opponents
         </button>
       </div>
-      {showOpps && <OpponentsSheet onClose={() => setShowOpps(false)} />}
-      <div className="flex gap-1.5 overflow-x-auto pb-1">
+      <div className="flex gap-1.5 overflow-x-auto pb-1 lg:pb-0 lg:flex-1 lg:flex-wrap">
         {(['all', ...EVENT_KINDS.map((k) => k.key)] as const).map((k) => (
           <button key={k} type="button" onClick={() => setKind(k)} className={`px-3 py-1.5 rounded-full text-[11px] font-extrabold shrink-0 cursor-pointer ${kind === k ? 'bg-[#1746b8] text-white' : 'bg-white border border-slate-200 text-slate-600'}`}>
             {k === 'all' ? 'All' : k === 'lift' ? 'Training' : EVENT_KINDS.find((x) => x.key === k)!.label + 's'}
           </button>
         ))}
-        <button type="button" onClick={() => setPast((p) => !p)} className={`ml-auto px-3 py-1.5 rounded-full text-[11px] font-extrabold shrink-0 cursor-pointer ${past ? 'bg-slate-700 text-white' : 'bg-white border border-slate-200 text-slate-600'}`}>
+        <button type="button" onClick={() => setPast((p) => !p)} className={`ml-auto lg:ml-3 px-3 py-1.5 rounded-full text-[11px] font-extrabold shrink-0 cursor-pointer ${past ? 'bg-slate-700 text-white' : 'bg-white border border-slate-200 text-slate-600'}`}>
           {past ? 'Past' : 'Upcoming'}
         </button>
       </div>
+      </div>
+      {showOpps && <OpponentsSheet onClose={() => setShowOpps(false)} />}
       {msg && <p className="text-xs font-extrabold text-emerald-700">{msg}</p>}
       {events === null ? (
         <div className="h-40 rounded-3xl bg-white/60 animate-pulse" />

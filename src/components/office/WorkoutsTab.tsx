@@ -112,7 +112,8 @@ export default function WorkoutsTab({ groups, exercises, openWorkoutId, openDate
 
   return (
     <div>
-      <div className="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-slate-100 mb-3">
+      <div className="lg:flex lg:items-center lg:gap-4 lg:mb-3 lg:[&>*]:!mb-0 lg:[&>*:nth-child(2)]:flex-1">
+      <div className="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-slate-100 mb-3 lg:w-72">
         {(['day', 'range'] as const).map((v) => (
           <button
             key={v}
@@ -125,6 +126,7 @@ export default function WorkoutsTab({ groups, exercises, openWorkoutId, openDate
         ))}
       </div>
       <DateStepper value={date} onChange={setDate} />
+      </div>
       {view === 'range' ? (
         <div className="space-y-2 lg:space-y-0 lg:grid lg:grid-cols-2 xl:grid-cols-3 lg:gap-2">
           {Array.from({ length: 22 }, (_, i) => addDays(date, i - 7)).map((d) => {
@@ -160,7 +162,7 @@ export default function WorkoutsTab({ groups, exercises, openWorkoutId, openDate
         </div>
       ) : (
       <>
-      <div className="flex gap-2 overflow-x-auto pb-2 mb-2">
+      <div className="flex gap-2 overflow-x-auto pb-2 mb-2 lg:flex-wrap">
         <Pill active={filter === 'all'} onClick={() => setFilter('all')}>All</Pill>
         <Pill active={filter === 'team'} onClick={() => setFilter('team')}>Whole Team</Pill>
         {groups.map((g) => (
@@ -171,7 +173,7 @@ export default function WorkoutsTab({ groups, exercises, openWorkoutId, openDate
       <button
         type="button"
         onClick={() => setEditing({ workout: null, items: [] })}
-        className="w-full mb-4 py-3 rounded-2xl bg-[#1746b8] text-white text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer"
+        className="w-full lg:w-auto lg:px-8 mb-4 py-3 rounded-2xl bg-[#1746b8] text-white text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer"
       >
         <Plus className="w-4 h-4" /> New Workout
       </button>

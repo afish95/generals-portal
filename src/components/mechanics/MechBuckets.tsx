@@ -43,6 +43,7 @@ export default function MechBuckets({ names, onOpen }: { names: Map<string, stri
         <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Mechanics Buckets</div>
         <div className="text-[11px] font-bold text-slate-500">{latest.length} checked · tap to review the suggested plan</div>
       </div>
+      <div className="space-y-3 lg:space-y-0 lg:grid lg:grid-cols-2 xl:grid-cols-3 lg:gap-3 lg:items-start">
       {[...BUCKETS, { name: 'Elite', velo: 0, ae: 0 }].map((b) => {
         const who = latest.filter((r) => (r.bucket || 'Elite') === b.name).sort((x, y) => Number(y.ceiling_mph ?? 0) - Number(x.ceiling_mph ?? 0))
         if (!who.length) return null
@@ -77,6 +78,7 @@ export default function MechBuckets({ names, onOpen }: { names: Map<string, stri
           </div>
         )
       })}
+      </div>
     </section>
   )
 }

@@ -3,7 +3,7 @@
 import { useScreen } from '@/lib/backNav'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import BaseballIcon from '@/components/BaseballIcon'
-import { CalendarDays, ChevronRight, Layers, Pencil, Plus, Search, Square, Target, Users } from 'lucide-react'
+import { CalendarDays, ChevronRight, Layers, Pencil, Plus, Search, Square, Target, Trash2, Users } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { inputClass, SectionLabel } from '@/components/ui'
 import type { Exercise, Group, Profile, Workout, WorkoutItem } from '@/lib/training'
@@ -37,6 +37,8 @@ type Row = {
   freq: string
 }
 type Item = { id: number; name: string; weeks?: number; kind?: string }
+/** The live Throwing Board: one program for a whole group, run from the Throwing Board tab */
+type LiveBoard = { id: number; name: string; group_id: number; week: string[] }
 type OneOff = { id: number; title: string; workout_date: string; group_id: number | null }
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -55,7 +57,7 @@ const firstNames = (ids: string[], players: Profile[]) =>
   ids.map((id) => players.find((p) => p.id === id)?.full_name.split(' ')[0]).filter(Boolean).slice(0, 4).join(', ') + (ids.length > 4 ? ` +${ids.length - 4}` : '')
 
 /** Coach Office → Training → Assignments: every program and progression in one list. Tap to change who, what days and dates. */
-export default function AssignmentsTab({ exercises, onOpenLibrary }: { exercises: Exercise[]; onOpenLibrary: (sub: 'programs' | 'progressions') => void }) {
+export default function AssignmentsTab({ exercises, onOpenLibrary }: { exercises: Exercise[]; onOpenLibrary: (sub: 'programs' | 'progressions' | 'board') => void }) {
   const today = ymd(new Date())
   const [rows, setRows] = useState<Row[]>([])
   const [groups, setGroups] = useState<Group[]>([])
@@ -64,6 +66,8 @@ export default function AssignmentsTab({ exercises, onOpenLibrary }: { exercises
   const [programs, setPrograms] = useState<Item[]>([])
   const [progressions, setProgressions] = useState<Item[]>([])
   const [oneOffs, setOneOffs] = useState<OneOff[]>([])
+  const [boards, setBoards] = useState<LiveBoard[]>([])
+  const [deleting, setDeleting] = useState(false)
   const [view, setView] = useScreen<'list' | 'players'>('office.assignview', 'list')
   const [past, setPast] = useState(false)
   const [find, setFind] = useState('')
@@ -90,8 +94,10 @@ export default function AssignmentsTab({ exercises, onOpenLibrary }: { exercises
       sb.from('program_days').select('program_id, week, dow'),
       sb.from('team_groups').select('*').order('sort_order').order('name'),
       sb.from('profiles').select('id, username, full_name, role, position_group, grad_year, is_active, is_demo, is_alumni').eq('role', 'player').eq('is_active', true).order('full_name'),
-      sb.from('workouts').select('id, title, workout_date, group_id').is('assignment_id', null).is('program_assignment_id', null).gte('workout_date', today).order('workout_date').limit(60),
-    ]).then(async ([pa, pr, pg, ps, pd, g, p, w]) => {
+      sb.from('workouts').select('id, title, workout_date, group_id').is('assignment_id', null).is('program_assignment_id', null).is('board_id', null).gte('workout_date', today).order('workout_date').limit(60),
+      sb.from('throwing_boards').select('id, name, group_id, week').eq('status', 'live'),
+    ]).then(async ([pa, pr, pg, ps, pd, g, p, w, tb]) => {
+      const live = (tb.data as LiveBoard[]) || []
       const progs = (pg.data as Item[]) || []
       const prls = ((ps.data as (Item & { is_active: boolean })[]) || [])
       const days = (pd.data as { program_id: number; week: number; dow: number }[]) || []
@@ -130,7 +136,7 @@ export default function AssignmentsTab({ exercises, onOpenLibrary }: { exercises
           freq: patternText(a.pattern, a.weekdays || []),
         })),
       ]
-      const gids = [...new Set(list.map((r) => r.groupId).filter((x): x is number => x != null))]
+      const gids = [...new Set([...list.map((r) => r.groupId), ...live.map((b) => b.group_id)].filter((x): x is number => x != null))]
       const gm = gids.length ? await sb.from('group_members').select('group_id, athlete_id').in('group_id', gids) : { data: [] }
       const m: Record<number, string[]> = {}
       for (const r of (gm.data as { group_id: number; athlete_id: string }[]) || []) (m[r.group_id] ||= []).push(r.athlete_id)
@@ -140,6 +146,7 @@ export default function AssignmentsTab({ exercises, onOpenLibrary }: { exercises
       setGroups((g.data as Group[]) || [])
       setPlayers(((p.data as Profile[]) || []).filter((x) => !x.is_demo))
       setMembers(m)
+      setBoards(live)
       setOneOffs((w.data as OneOff[]) || [])
       setLoaded(true)
     })
@@ -179,6 +186,66 @@ export default function AssignmentsTab({ exercises, onOpenLibrary }: { exercises
     return out
   }, [oneOffs])
 
+  const boardReach = (b: LiveBoard) => (members[b.group_id] || []).filter((id) => playerIds.has(id)).length
+  const shownBoards = past ? [] : boards.filter((b) => !q || b.name.toLowerCase().includes(q) || (groupName(b.group_id)?.name || '').toLowerCase().includes(q) || (members[b.group_id] || []).some((id) => players.find((p) => p.id === id)?.full_name.toLowerCase().includes(q)))
+
+  const finish = (error: { message: string } | null, ok: string) => {
+    setDeleting(false)
+    setNote(error ? error.message : ok)
+    setVersion((v) => v + 1)
+  }
+  const removeRow = async (r: Row) => {
+    if (!window.confirm(`Delete "${r.name}" for ${whoText(r)}? All its days come off. Workouts players already logged stay in their history.`)) return
+    setDeleting(true)
+    const { error } = await createClient().rpc(r.kind === 'program' ? 'stop_program_assignment' : 'stop_assignment', { p_assignment: r.id })
+    finish(error, `${r.name} deleted`)
+  }
+  const removeBoard = async (b: LiveBoard) => {
+    const n = boardReach(b)
+    if (!window.confirm(`Stop "${b.name}" for ${n} player${n === 1 ? '' : 's'}? Every coming throwing day comes off their Day Plans. Logged days, groups and drill lists stay.`)) return
+    setDeleting(true)
+    const { error } = await createClient().rpc('stop_throwing_board', { p_board: b.id })
+    finish(error, `${b.name} stopped`)
+  }
+  /** One-off workouts: deletes the days nobody has touched, keeps any day a player already logged */
+  const removeOneOff = async (o: { title: string; dates: { date: string; id: number }[] }) => {
+    if (!window.confirm(`Delete "${o.title}" (${o.dates.length} day${o.dates.length === 1 ? '' : 's'})? This can't be undone. Days players already logged are kept.`)) return
+    setDeleting(true)
+    const sb = createClient()
+    const ids = o.dates.map((d) => d.id)
+    const it = await sb.from('workout_items').select('id, workout_id').in('workout_id', ids)
+    const items = (it.data as { id: number; workout_id: number }[]) || []
+    const itemIds = items.map((x) => x.id)
+    const none = Promise.resolve({ data: [], error: null })
+    const [logs, pens, swaps, days, drills] = await Promise.all([
+      itemIds.length ? sb.from('set_logs').select('workout_item_id').in('workout_item_id', itemIds) : none,
+      sb.from('bullpen_sessions').select('workout_id').in('workout_id', ids),
+      sb.from('workout_swaps').select('workout_id').in('workout_id', ids),
+      sb.from('plan_checks').select('item_id').in('item_type', ['workout', 'rest', 'off_day']).in('item_id', ids),
+      itemIds.length ? sb.from('plan_checks').select('item_id').eq('item_type', 'drill').in('item_id', itemIds) : none,
+    ])
+    // If any check fails, delete nothing: a player's log must never go with it.
+    const bad = [it, logs, pens, swaps, days, drills].find((x) => x.error)
+    if (bad) return finish({ message: 'Could not check for logs, so nothing was deleted. Try again.' }, '')
+    const ofItem = new Map(items.map((x) => [x.id, x.workout_id]))
+    const used = new Set<number | undefined>([
+      ...((logs.data as { workout_item_id: number }[]) || []).map((x) => ofItem.get(x.workout_item_id)),
+      ...((pens.data as { workout_id: number }[]) || []).map((x) => x.workout_id),
+      ...((swaps.data as { workout_id: number }[]) || []).map((x) => x.workout_id),
+      ...((days.data as { item_id: number }[]) || []).map((x) => x.item_id),
+      ...((drills.data as { item_id: number }[]) || []).map((x) => ofItem.get(x.item_id)),
+    ])
+    const free = ids.filter((id) => !used.has(id))
+    const { error } = free.length ? await sb.from('workouts').delete().in('id', free) : { error: null }
+    const kept = ids.length - free.length
+    finish(error, free.length ? `${o.title} deleted${kept ? ` · ${kept} logged day${kept === 1 ? '' : 's'} kept` : ''}` : 'Kept: players already logged it')
+  }
+  const Trash = ({ label, onClick }: { label: string; onClick: () => void }) => (
+    <button type="button" aria-label={label} title={label} disabled={deleting} onClick={onClick} className="w-11 h-11 mr-2 shrink-0 rounded-xl flex items-center justify-center text-red-700 hover:bg-red-50 cursor-pointer disabled:opacity-40">
+      <Trash2 className="w-4 h-4" />
+    </button>
+  )
+
   const Badge = ({ kind }: { kind: Kind }) => (
     <span className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${kind === 'program' ? 'bg-sky-50 text-sky-600' : 'bg-indigo-50 text-indigo-600'}`}>
       {kind === 'program' ? <Target className="w-4 h-4" /> : <Layers className="w-4 h-4" />}
@@ -187,7 +254,8 @@ export default function AssignmentsTab({ exercises, onOpenLibrary }: { exercises
 
   return (
     <div className="space-y-3">
-      <div className="flex gap-2">
+      <div className="space-y-3 lg:space-y-0 lg:flex lg:flex-row-reverse lg:items-center lg:gap-3">
+      <div className="flex gap-2 lg:flex-1">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search programs or players" className={`${inputClass} pl-9`} />
@@ -196,7 +264,7 @@ export default function AssignmentsTab({ exercises, onOpenLibrary }: { exercises
       </div>
 
       <div className="flex items-center gap-2">
-        <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 flex-1">
+        <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 flex-1 lg:w-72">
           {(['list', 'players'] as const).map((v) => (
             <button key={v} type="button" onClick={() => setView(v)} className={`min-h-9 rounded-lg text-xs font-extrabold cursor-pointer ${view === v ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-500'}`}>
               {v === 'list' ? 'By Assignment' : 'By Player'}
@@ -209,16 +277,32 @@ export default function AssignmentsTab({ exercises, onOpenLibrary }: { exercises
           </button>
         )}
       </div>
+      </div>
 
       {note && <p className="text-xs font-extrabold text-emerald-700 px-1">{note}</p>}
       {!loaded ? (
         <div className="h-40 rounded-3xl bg-white/60 animate-pulse" />
       ) : view === 'list' ? (
         <>
-          <section className="bg-white rounded-3xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
-            {shown.length === 0 && <p className="p-5 text-sm text-slate-500">{past ? 'Nothing finished or stopped yet.' : 'Nothing assigned right now. Tap New to assign a program or progression.'}</p>}
+          <section className={`bg-white rounded-3xl border border-slate-200 divide-y divide-slate-100 overflow-hidden ${shown.length + shownBoards.length > 1 ? 'gen-cols2' : ''}`}>
+            {shown.length + shownBoards.length === 0 && <p className="p-5 text-sm text-slate-500">{past ? 'Nothing finished or stopped yet.' : 'Nothing assigned right now. Tap New to assign a program or progression.'}</p>}
+            {shownBoards.map((b) => (
+              <div key={`board${b.id}`} className="flex items-center">
+                <button type="button" onClick={() => onOpenLibrary('board')} className="flex-1 min-w-0 text-left pl-4 pr-1 py-3 flex items-center gap-3 hover:bg-slate-50 cursor-pointer">
+                  <span className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0"><BaseballIcon className="w-4 h-4" /></span>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-extrabold text-slate-900 truncate">{b.name}</div>
+                    <div className="text-[11px] font-semibold text-slate-500 truncate flex items-center gap-1"><Users className="w-3 h-3 shrink-0" />{groupName(b.group_id)?.name || 'Group'} · {boardReach(b)} players</div>
+                    <div className="text-[11px] font-semibold text-slate-400 truncate">Throwing Board · {b.week.filter((d) => d !== 'off').length}x / Week</div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-slate-300 shrink-0" />
+                </button>
+                <Trash label={`Stop ${b.name}`} onClick={() => removeBoard(b)} />
+              </div>
+            ))}
             {shown.map((r) => (
-              <button key={`${r.kind}${r.id}`} type="button" onClick={() => setOpen(r)} className="w-full text-left px-4 py-3 flex items-center gap-3 hover:bg-slate-50 cursor-pointer">
+              <div key={`${r.kind}${r.id}`} className="flex items-center">
+              <button type="button" onClick={() => setOpen(r)} className="flex-1 min-w-0 text-left pl-4 pr-1 py-3 flex items-center gap-3 hover:bg-slate-50 cursor-pointer">
                 <Badge kind={r.kind} />
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-extrabold text-slate-900 truncate">{r.name}</div>
@@ -230,6 +314,8 @@ export default function AssignmentsTab({ exercises, onOpenLibrary }: { exercises
                 </div>
                 <ChevronRight className="w-4 h-4 text-slate-300 shrink-0" />
               </button>
+              {isLive(r) && <Trash label={`Delete ${r.name}`} onClick={() => removeRow(r)} />}
+              </div>
             ))}
           </section>
 
@@ -251,23 +337,27 @@ export default function AssignmentsTab({ exercises, onOpenLibrary }: { exercises
                       {o.dates.length > 8 && <span className="text-[10px] font-bold text-slate-400 self-center">+{o.dates.length - 8}</span>}
                     </div>
                   </div>
+                  <Trash label={`Delete ${o.title}`} onClick={() => removeOneOff(o)} />
                 </div>
               ))}
             </section>
           )}
         </>
       ) : (
-        <section className="bg-white rounded-3xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+        <section className="bg-white rounded-3xl border border-slate-200 divide-y divide-slate-100 overflow-hidden gen-cols3">
           {byPlayer.map(({ p, list }) => (
             <div key={p.id} className="px-4 py-2.5">
               <div className="flex items-center gap-2">
                 <span className="text-sm font-extrabold text-slate-900 flex-1 truncate">{p.full_name}</span>
                 <span className="text-[10px] font-extrabold text-slate-400">{p.position_group || ''}</span>
               </div>
-              {list.length === 0 ? (
+              {list.length === 0 && !boards.some((b) => members[b.group_id]?.includes(p.id)) ? (
                 <p className="text-[11px] text-slate-400">Nothing assigned</p>
               ) : (
                 <div className="flex flex-wrap gap-1 mt-1">
+                  {boards.filter((b) => members[b.group_id]?.includes(p.id)).map((b) => (
+                    <button key={`board${b.id}`} type="button" onClick={() => onOpenLibrary('board')} className="px-2 py-0.5 rounded-md text-[11px] font-extrabold cursor-pointer bg-amber-50 text-amber-800">{b.name}</button>
+                  ))}
                   {list.map((r) => (
                     <button key={`${r.kind}${r.id}`} type="button" onClick={() => setOpen(r)} className={`px-2 py-0.5 rounded-md text-[11px] font-extrabold cursor-pointer ${r.kind === 'program' ? 'bg-sky-50 text-sky-700' : 'bg-indigo-50 text-indigo-700'}`}>
                       {r.name}

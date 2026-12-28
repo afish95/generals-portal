@@ -67,9 +67,9 @@ export default function GameStatsHub({ myId, isCoach }: { myId: string; isCoach:
       />
       {page === 'records' ? <TeamRecords span={span} onSpan={setSpan} lines={merged} myId={isCoach ? undefined : myId} /> : <>
       {p === 'all' && <p className="text-[11px] font-semibold text-slate-500 -mt-2">All-time = career totals across every {type} season in program history. Rates need 50+ PA or 15+ IP.</p>}
-      <div className="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-6 lg:items-start">
+      <div className={isCoach ? 'space-y-4' : 'space-y-4 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-6 lg:items-start'}>
         {!isCoach && (myName ? <MySeason lines={lines} mine={mine} name={myName} prev={prev} prevYear={prevYear} /> : <NotLinked />)}
-        <TeamLeaders lines={lines} />
+        <TeamLeaders lines={lines} wide={isCoach} />
       </div>
       {all && <ProfileCard key={`${type}-${p}`} athleteId={isCoach ? null : myId} coach={isCoach} data={{ lines: all, ea }} period={{ type, year: p }} />}
       <TeamTable lines={lines} myName={myName} career={p === 'all'} />
@@ -177,14 +177,14 @@ const LEADER_STATS: { type: GcType; key: string }[] = [
   { type: 'pitching', key: 'FPS%' },
 ]
 
-function TeamLeaders({ lines }: { lines: GcLine[] }) {
+function TeamLeaders({ lines, wide = false }: { lines: GcLine[]; /** coaches: across the whole page */ wide?: boolean }) {
   return (
     <section className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs space-y-3">
       <div>
         <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Team Leaders</div>
         <p className="text-[11px] font-semibold text-slate-500 mt-0.5">Rate stats need enough playing time to qualify.</p>
       </div>
-      <div className="grid grid-cols-2 gap-2">
+      <div className={`grid grid-cols-2 gap-2 ${wide ? 'min-[700px]:grid-cols-3 xl:grid-cols-5' : ''}`}>
         {LEADER_STATS.map(({ type, key }) => {
           const top = leaders(lines, type, key)
           return (

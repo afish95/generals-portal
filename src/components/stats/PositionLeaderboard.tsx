@@ -97,19 +97,21 @@ export default function PositionLeaderboard({ myId, myPosition, onlyIds }: { myI
 
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-slate-100">
+      <div className="space-y-3 lg:space-y-0 lg:flex lg:gap-3 lg:items-center">
+      <div className="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-slate-100 lg:w-64">
         {(['pitchers', 'hitters'] as const).map((g) => (
           <button key={g} type="button" onClick={() => switchGroup(g)} className={`py-2 rounded-xl text-xs font-extrabold cursor-pointer ${group === g ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-500'}`}>
             {g === 'pitchers' ? 'Pitchers' : 'Hitters'}
           </button>
         ))}
       </div>
-      <div className="grid grid-cols-4 gap-1 p-1 rounded-full bg-slate-100">
+      <div className="grid grid-cols-4 gap-1 p-1 rounded-full bg-slate-100 lg:w-[430px]">
         {PERIODS.map((p) => (
           <button key={p.key} type="button" onClick={() => setPeriod(p.key)} className={`py-1.5 rounded-full text-[11px] font-extrabold cursor-pointer whitespace-nowrap ${period === p.key ? 'bg-[#1746b8] text-white' : 'text-slate-600'}`}>
             {p.label}
           </button>
         ))}
+      </div>
       </div>
 
       {rows === null ? (
@@ -166,6 +168,7 @@ export default function PositionLeaderboard({ myId, myPosition, onlyIds }: { myI
               </button>
             ))}
           </div>
+          <div className={board.length > 3 ? 'space-y-3 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-4 lg:items-start' : 'space-y-3'}>
           {board.length > 0 && (
             <Podium
               key={`${metric.key}|${period}|${group}`}
@@ -175,7 +178,7 @@ export default function PositionLeaderboard({ myId, myPosition, onlyIds }: { myI
               count={board.length}
             />
           )}
-          <section className="rounded-2xl border border-slate-200 overflow-hidden">
+          <section className="rounded-2xl border border-slate-200 overflow-hidden lg:bg-white">
             {board.length === 0 ? (
               <p className="p-4 text-xs font-medium text-slate-500">No one on the board yet. {metric.howTo}</p>
             ) : board.length <= 3 ? null : (
@@ -193,6 +196,7 @@ export default function PositionLeaderboard({ myId, myPosition, onlyIds }: { myI
               </ol>
             )}
           </section>
+          </div>
           <p className="text-[10px] font-semibold text-slate-400 px-1">
             {metric.lowerIsBetter ? 'Lower is better. ' : ''}
             {metric.key === 'strike_pct' && 'Every tracked bullpen pitch plus logged strike sets (10+ pitches to qualify). '}

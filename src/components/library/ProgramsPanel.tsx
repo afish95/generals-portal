@@ -44,25 +44,28 @@ export default function ProgramsPanel({ progressions, onChanged, openProgramId }
 
   return (
     <div className="space-y-3">
+      {/* computer: filters and the New button share one row */}
+      <div className="space-y-3 lg:space-y-0 lg:flex lg:flex-row-reverse lg:items-center lg:gap-4">
       <div className="flex items-center gap-2">
-        <h2 className="flex-1 text-[17px] font-bold text-slate-900">Programs <span className="text-[13px] font-semibold text-slate-400">{programs?.length ?? ''}</span></h2>
+        <h2 className="flex-1 lg:hidden text-[17px] font-bold text-slate-900">Programs <span className="text-[13px] font-semibold text-slate-400">{programs?.length ?? ''}</span></h2>
         <button type="button" onClick={() => setOpen('new')} className="min-h-11 px-4 rounded-full bg-[#1746b8] text-white text-[15px] font-semibold flex items-center gap-1.5 cursor-pointer">
           <Plus className="w-4 h-4" /> New Program
         </button>
       </div>
-      <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+      <div className="flex gap-1.5 overflow-x-auto pb-0.5 lg:flex-1">
         {(['all', ...PROGRAM_KINDS] as const).map((k) => (
           <button key={k} type="button" onClick={() => setKindFilter(k)} className={`shrink-0 min-h-9 px-3 rounded-full text-xs font-extrabold border cursor-pointer ${kindFilter === k ? 'bg-[#1746b8] border-[#1746b8] text-white' : 'bg-white border-slate-200 text-slate-600'}`}>
             {k === 'all' ? 'All' : KIND_INFO[k].label}
           </button>
         ))}
       </div>
+      </div>
       {programs === null ? (
         <div className="h-40 rounded-3xl bg-white/60 animate-pulse" />
       ) : programs.length === 0 ? (
         <p className="text-center text-xs font-semibold text-slate-500 py-6">No programs yet.</p>
       ) : (
-        <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+        <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden gen-cols2">
           {programs.filter((p) => kindFilter === 'all' || (p.kind || 'throwing') === kindFilter).map((p) => {
             const wk = days.filter((d) => d.program_id === p.id)
             return (

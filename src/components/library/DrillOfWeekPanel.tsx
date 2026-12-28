@@ -91,8 +91,9 @@ export default function DrillOfWeekPanel({ drills }: { drills: Opt[] }) {
       <section className="bg-white rounded-3xl border border-slate-200 p-5 space-y-3">
         <SectionLabel>By Training Stat</SectionLabel>
         <p className="text-[11px] font-semibold text-slate-400">Optional. Shows when a player opens that stat on Training → Overview.</p>
+        <div className="space-y-3 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-8 lg:items-start">
         {(['pitchers', 'hitters'] as const).map((g) => (
-          <div key={g} className="space-y-2">
+          <div key={g} className="space-y-2 min-w-0">
             <div className={`text-[10px] font-extrabold uppercase tracking-wider ${g === 'pitchers' ? 'text-sky-700' : 'text-orange-600'}`}>{g === 'pitchers' ? 'Pitching' : 'Hitting'}</div>
             {METRICS[g].map((m) => (
               <div key={m.key} className="grid grid-cols-[7rem_1fr] items-center gap-2">
@@ -102,10 +103,11 @@ export default function DrillOfWeekPanel({ drills }: { drills: Opt[] }) {
             ))}
           </div>
         ))}
+        </div>
       </section>
 
       <SendNotification checked={notify} onChange={setNotify} />
-      <button type="button" onClick={save} disabled={busy} className="w-full py-3 rounded-xl bg-[#1746b8] text-white text-sm font-extrabold disabled:opacity-40 cursor-pointer">
+      <button type="button" onClick={save} disabled={busy} className="w-full lg:w-auto lg:px-10 py-3 rounded-xl bg-[#1746b8] text-white text-sm font-extrabold disabled:opacity-40 cursor-pointer">
         {busy ? 'Saving…' : 'Save Drills of the Week'}
       </button>
       {msg && <p className="text-xs font-extrabold text-emerald-700">{msg}</p>}

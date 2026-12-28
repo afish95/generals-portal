@@ -229,7 +229,7 @@ export default function GameStatsImport({ players }: { players: Profile[] }) {
         </button>
       )}
 
-      <div className="lg:col-span-2">
+      <div className={rows.length ? 'lg:col-span-2' : ''}>
         <EarlyAheadEditor key={message ?? 'ea'} />
       </div>
     </div>

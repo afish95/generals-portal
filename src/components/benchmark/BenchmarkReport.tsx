@@ -133,14 +133,14 @@ export default function BenchmarkReport({ kind, data, mine, vs, print = false }:
   const [open, setOpen] = useState<{ m: BenchMetric; section: string } | null>(null)
   if (!data.loaded) return <div className="h-60 rounded-3xl bg-white/60 animate-pulse" />
   return (
-    <div className={print ? 'space-y-3' : 'space-y-4'}>
+    <div className={print ? 'space-y-3' : 'space-y-4 lg:space-y-0 lg:flex lg:flex-wrap lg:gap-x-8 lg:gap-y-5'}>
       {sections.map((s) => (
         <section key={s.title} className={print ? '' : 'bg-white/60 rounded-3xl'}>
           <div className="flex items-center gap-2 mb-2">
             <span className="w-1.5 h-4 rounded-full bg-[#1746b8]" />
             <h3 className="text-xs font-black uppercase tracking-[0.15em] text-slate-800">{s.title}</h3>
           </div>
-          <div className={`grid gap-2.5 ${print ? 'grid-cols-3' : 'grid-cols-2 lg:grid-cols-3'}`}>
+          <div className={`grid gap-2.5 ${print ? 'grid-cols-3' : 'grid-cols-2 lg:flex lg:flex-wrap lg:[&>*]:w-[215px]'}`}>
             {s.metrics.map((m) => (
               <Tile key={m.key} m={m} value={data.values[m.key] ?? null} mine={mine} vs={vs} print={print} onOpen={print ? undefined : () => setOpen({ m, section: s.title })} />
             ))}

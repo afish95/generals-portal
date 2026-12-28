@@ -45,7 +45,7 @@ export default function TeamRecords({ lines: all, span, onSpan, myId }: { lines:
   return (
     <div className="space-y-2.5">
       <h2 className="sr-only">Program Records</h2>
-      <div data-still className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-slate-200/70">
+      <div data-still className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-slate-200/70 lg:max-w-sm">
         {([['season', 'Single Season'], ['career', 'All-Time']] as const).map(([k, l]) => (
           <button key={k} type="button" aria-pressed={span === k} onClick={() => (onSpan(k), setOpen(null))} className={`gen-hit relative min-h-9 rounded-[10px] text-[13px] font-extrabold cursor-pointer ${span === k ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-600'}`}>
             {l}
