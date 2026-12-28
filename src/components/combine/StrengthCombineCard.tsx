@@ -156,7 +156,7 @@ function Sheet({ demoBoard, combine, name, tab, setTab, live, today, mine, best,
                     const row = mine.find((r) => r.test === t.key && r.tested_on === day)
                     return (
                       <li key={`${t.key}-${day}`}>
-                        <ScoreEntry guide film={t.key === 'vertical' ? () => setFilm(true) : undefined} bodyWeight={best.find((r) => r.test === 'weight')?.value} title={t.name} test={t.key} row={row} best={best.find((r) => r.test === t.key)} last={last.get(t.key)} locked={!!row?.entered_by && row.entered_by !== athleteId} onSave={(v) => save(t.key, day, v, false)} />
+                        <ScoreEntry guide film={t.key === 'vertical' ? () => setFilm(true) : undefined} filmOnly={t.key === 'vertical'} bodyWeight={best.find((r) => r.test === 'weight')?.value} title={t.name} test={t.key} row={row} best={best.find((r) => r.test === t.key)} last={last.get(t.key)} locked={!!row?.entered_by && row.entered_by !== athleteId} onSave={(v) => save(t.key, day, v, false)} />
                         
                       </li>
                     )
