@@ -12,6 +12,7 @@ import { SCORED, TEST, TESTS, CATS, bestRows, buildReport, prettyDay, thirdOf, t
 import { ReportCard, span } from './CombineReport'
 import StrengthBoard, { type BoardRow } from './StrengthBoard'
 import ScoreEntry from './ScoreEntry'
+import { JumpTest } from '@/components/parts'
 import type { Lines } from './useTrendLines'
 import { COMBINE_COLS, applyScore, loadBoard, loadResults, loadScores, useSafeReads, writeScore, type Combine } from './useCombine'
 
@@ -111,6 +112,7 @@ function Sheet({ demoBoard, combine, name, tab, setTab, live, today, mine, best,
   usePageLock(page)
   useBackClose(onClose)
   const [day, setDay] = useState(today)
+  const [film, setFilm] = useState(false)
   const [boardDb, setBoard] = useState<BoardRow[] | null>(null)
   const board = demoBoard ?? boardDb
   useEffect(() => {
@@ -154,7 +156,7 @@ function Sheet({ demoBoard, combine, name, tab, setTab, live, today, mine, best,
                     const row = mine.find((r) => r.test === t.key && r.tested_on === day)
                     return (
                       <li key={`${t.key}-${day}`}>
-                        <ScoreEntry guide bodyWeight={best.find((r) => r.test === 'weight')?.value} title={t.name} test={t.key} row={row} best={best.find((r) => r.test === t.key)} last={last.get(t.key)} locked={!!row?.entered_by && row.entered_by !== athleteId} onSave={(v) => save(t.key, day, v, false)} />
+                        <ScoreEntry guide film={t.key === 'vertical' ? () => setFilm(true) : undefined} bodyWeight={best.find((r) => r.test === 'weight')?.value} title={t.name} test={t.key} row={row} best={best.find((r) => r.test === t.key)} last={last.get(t.key)} locked={!!row?.entered_by && row.entered_by !== athleteId} onSave={(v) => save(t.key, day, v, false)} />
                         
                       </li>
                     )
@@ -165,6 +167,7 @@ function Sheet({ demoBoard, combine, name, tab, setTab, live, today, mine, best,
           </div>
         )}
       </div>
+      {film && <JumpTest athleteId={athleteId} athleteName={name} log={{ name: combine.name, day, current: mine.find((r) => r.test === 'vertical' && r.tested_on === day)?.value ?? null, save: (v) => save('vertical', day, v, false) }} onClose={() => setFilm(false)} />}
     </div>,
     document.body,
   )

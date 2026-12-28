@@ -118,7 +118,7 @@ const diag = (code: Diagnosis['code'], stats?: string): Diagnosis => (code === '
  * Steps through the clip frame by frame (seek → draw → detect). Works on iPhone without playing the video.
  * timeScale turns clip seconds into real seconds (1 for true Slo-Mo files; e.g. 30/240 for a clip already slowed 8×).
  */
-export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number; /** timeScale is a guess, to be settled after reading */ auto?: boolean; /** when each picture shows, from the file */ cuts?: number[] | null; fps: number; world: boolean; throws?: 'R' | 'L'; onProgress?: (p: number) => void }): Promise<Analyzed> {
+export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number; /** timeScale is a guess, to be settled after reading */ auto?: boolean; /** when each picture shows, from the file */ cuts?: number[] | null; fps: number; world: boolean; throws?: 'R' | 'L'; /** something other than a pitch: how many quick looks at a long clip, and which seconds of it to read frame by frame */ find?: { looks: number; window: (look: Frame[]) => [number, number] | null }; /** longest side of the kept pictures, px */ size?: number; onProgress?: (p: number) => void }): Promise<Analyzed> {
   const W = v.videoWidth
   const H = v.videoHeight
   const empty: Clip = { frames: [], width: W, height: H, fps: 0 }
@@ -139,7 +139,7 @@ export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number
   } catch {
     /* fine: seeking still works on most phones */
   }
-  const scale = Math.min(1, 720 / Math.max(W, H))
+  const scale = Math.min(1, (opts.size ?? 720) / Math.max(W, H))
   const cv = document.createElement('canvas')
   cv.width = Math.round(W * scale)
   cv.height = Math.round(H * scale)
@@ -276,14 +276,26 @@ export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number
   let from = 0
   if (D * fileFps > 320) {
     const look: Frame[] = []
-    for (let k = 0; k < 40; k++) {
-      const f = await readAt((D * (k + 0.5)) / 40, D / 40, false)
+    const looks = opts.find?.looks ?? 40
+    for (let k = 0; k < looks; k++) {
+      const f = await readAt((D * (k + 0.5)) / looks, D / looks, false)
       if (f) look.push(f)
-      opts.onProgress?.(0.15 * ((k + 1) / 40))
+      opts.onProgress?.(0.15 * ((k + 1) / looks))
     }
     from = 0.15
     prevHip = null
-    if (look.length >= 20) {
+    /** every frame from a to b, and a light sampling of the rest */
+    const focus = (a: number, b: number) => {
+      const fine = Math.max(1 / fileFps, (b - a) / 280)
+      const rest = Math.max(fine, (D - (b - a)) / 40)
+      for (let t = 0; t < a; t += rest) times.push(t)
+      for (let t = a; t < b; t += fine) times.push(t)
+      for (let t = b; t < D; t += rest) times.push(t)
+    }
+    if (opts.find) {
+      const w = opts.find.window(look)
+      if (w) focus(Math.max(0, w[0]), Math.min(D, w[1]))
+    } else if (look.length >= 20) {
       const e = findEvents({ frames: look, width: OW, height: OH, fps: 0 }, sides(opts.throws || 'R'), 'side')
       const pk = look[e.pkh].ct!
       const br = look[e.br].ct!
@@ -291,13 +303,7 @@ export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number
       // generous on both ends (and enough for a clip that plays only half as slow as answered)
       const a = Math.max(0, pk - 0.5 / s)
       const b = Math.min(D, Math.max(br + 0.25 / s, pk + (opts.auto ? 2 : 1.1) / s))
-      if (br > pk && b - a < D * 0.85) {
-        const fine = Math.max(1 / fileFps, (b - a) / 280)
-        const rest = Math.max(fine, (D - (b - a)) / 40)
-        for (let t = 0; t < a; t += rest) times.push(t)
-        for (let t = a; t < b; t += fine) times.push(t)
-        for (let t = b; t < D; t += rest) times.push(t)
-      }
+      if (br > pk && b - a < D * 0.85) focus(a, b)
     }
     tick(5000)
   }

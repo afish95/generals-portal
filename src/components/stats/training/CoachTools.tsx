@@ -4,9 +4,10 @@ import { useBackClose } from '@/lib/backNav'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { BellRing, CalendarPlus, Check, ChevronDown, ChevronRight, Play, Trash2, Users, X } from 'lucide-react'
-import { BullpenReportSheet, MechanicsCheck, MechViewer, MovementScreen, MovementViewer } from '@/components/parts'
+import { BullpenReportSheet, JumpTest, MechanicsCheck, MechViewer, MovementScreen, MovementViewer } from '@/components/parts'
 import LogOpener from '@/components/training/LogOpener'
 import MechCard from '@/components/training/MechCard'
+import JumpCard from '@/components/jump/JumpCard'
 import MovementCard from '@/components/movement/MovementCard'
 import ToolSections, { ToolArt } from '@/components/training/ToolTile'
 import ToolRunnerSheet from '@/components/training/ToolRunnerSheet'
@@ -35,7 +36,7 @@ const addDays = (d: string, n: number) => {
 }
 
 /** What was tapped, waiting on who it's for */
-type Ask = { do: 'run' | 'schedule' | 'check' | 'reports' | 'screen' | 'screens'; script?: Script }
+type Ask = { do: 'run' | 'schedule' | 'check' | 'reports' | 'screen' | 'screens' | 'jump'; script?: Script }
 
 /** Stats → Training → Training Tools (coaches): every tool first, then who it's for. What's scheduled and the full log sit below. */
 export default function CoachTools({ initialPlayer = '' }: { initialPlayer?: string }) {
@@ -120,6 +121,7 @@ export default function CoachTools({ initialPlayer = '' }: { initialPlayer?: str
         onStart={() => start({ do: 'screen' })}
         onReports={() => start({ do: 'screens' })}
       />
+      <JumpCard onStart={() => start({ do: 'jump' })} />
       {scripts === null ? (
         <div className="h-64 rounded-3xl bg-white/60 animate-pulse" />
       ) : (
@@ -139,17 +141,18 @@ export default function CoachTools({ initialPlayer = '' }: { initialPlayer?: str
       )}
       {ask && (
         <PickPlayer
-          title={ask.script?.title ?? (ask.do === 'screen' || ask.do === 'screens' ? 'Movement Screen' : 'Mechanics Check')}
+          title={ask.script?.title ?? (ask.do === 'jump' ? 'Jump Test' : ask.do === 'screen' || ask.do === 'screens' ? 'Movement Screen' : 'Mechanics Check')}
           players={players}
-          last={(id) => ask.do === 'screen' || ask.do === 'screens' ? screens?.get(id) : (logs || []).find((r) => r.athlete === id && r.tool === (ask.script ? String(ask.script.id) : 'mech'))?.at}
+          last={(id) => ask.do === 'jump' ? undefined : ask.do === 'screen' || ask.do === 'screens' ? screens?.get(id) : (logs || []).find((r) => r.athlete === id && r.tool === (ask.script ? String(ask.script.id) : 'mech'))?.at}
           onlyUsed={ask.do === 'reports' || ask.do === 'screens'}
-          guest={ask.do === 'run' || ask.do === 'check' || ask.do === 'screen'}
+          guest={ask.do === 'run' || ask.do === 'check' || ask.do === 'screen' || ask.do === 'jump'}
           onGroup={ask.do === 'schedule' ? () => (setGo({ ask }), setAsk(null)) : undefined}
           onPick={(player) => (setGo({ ask, player }), setAsk(null))}
           onClose={() => setAsk(null)}
         />
       )}
       {go?.player && go.ask.do === 'check' && <MechanicsCheck athleteId={go.player.id} athleteName={go.player.full_name} onClose={done} onSaved={refresh} />}
+      {go?.player && go.ask.do === 'jump' && <JumpTest athleteId={go.player.id} athleteName={go.player.full_name} onClose={done} />}
       {go?.player && go.ask.do === 'reports' && <MechViewer athleteId={go.player.id} athleteName={go.player.full_name} onClose={done} />}
       {go?.player && go.ask.do === 'screen' && <MovementScreen athleteId={go.player.id} athleteName={go.player.full_name} onClose={done} onSaved={refresh} />}
       {go?.player && go.ask.do === 'screens' && <MovementViewer coach athleteId={go.player.id} athleteName={go.player.full_name} onClose={done} />}

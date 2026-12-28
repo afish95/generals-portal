@@ -1,12 +1,12 @@
 'use client'
 
 import { useState } from 'react'
-import { Check, CloudOff, Lock } from 'lucide-react'
+import { Check, CloudOff, Lock, Video } from 'lucide-react'
 import { TEST, fmtValue, parseEntry, type Best, type Raw, type TestKey } from '@/lib/combine'
 import { GuideBody, TestTitle, WarmupInfo } from './TestGuide'
 
 /** One score box. Saves on leaving the box or tapping return, which jumps to the next one. Used by players (one line per test) and coaches (one line per player). */
-export default function ScoreEntry({ guide, bodyWeight, title, sub, test, row, best, last, locked, confirm, onSave }: { /** the title is the test itself: tap it for the video and cues */ guide?: boolean; /** for the chin-up warm-up */ bodyWeight?: number | null; title: string; sub?: string | null; test: TestKey; /** the score on the chosen day */ row?: Raw; best?: Best; last?: number; /** a coach entered it, so the player can't change it */ locked?: boolean; /** coaches: confirm a score the player typed */ confirm?: () => Promise<string | null>; onSave: (v: number | null) => Promise<string | null> }) {
+export default function ScoreEntry({ guide, bodyWeight, title, sub, test, row, best, last, locked, confirm, film, onSave }: { /** opens the Jump Test for this box */ film?: () => void; /** the title is the test itself: tap it for the video and cues */ guide?: boolean; /** for the chin-up warm-up */ bodyWeight?: number | null; title: string; sub?: string | null; test: TestKey; /** the score on the chosen day */ row?: Raw; best?: Best; last?: number; /** a coach entered it, so the player can't change it */ locked?: boolean; /** coaches: confirm a score the player typed */ confirm?: () => Promise<string | null>; onSave: (v: number | null) => Promise<string | null> }) {
   const t = TEST[test]
   const shown = row?.value == null ? '' : test === 'height' ? `${Math.floor(row.value / 12)}-${+(row.value % 12).toFixed(1)}` : String(row.value)
   const [open, setOpen] = useState(false)
@@ -44,6 +44,9 @@ export default function ScoreEntry({ guide, bodyWeight, title, sub, test, row, b
       {confirm ? (
         <button type="button" disabled={busy} onClick={() => run(confirm())} className="h-10 px-2.5 rounded-xl bg-blue-50 text-[#1746b8] text-[11px] font-extrabold cursor-pointer">Confirm</button>
       ) : null}
+      {film && !locked && (
+        <button type="button" onClick={film} aria-label={`Film a jump test${guide ? '' : ` for ${title}`}`} className="shrink-0 h-10 px-2.5 rounded-xl bg-blue-50 text-[#1746b8] text-[11px] font-extrabold flex items-center gap-1 cursor-pointer"><Video className="w-4 h-4" />{guide && ' Film'}</button>
+      )}
       <div className="relative w-24 shrink-0">
         <input
           data-entry
