@@ -5,7 +5,9 @@ import { EditCard } from './DrillCardEdit'
 import ProofCard from './ProofCard'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronDown, ChevronRight, Info, Play, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, Info, Play, X, Eye } from 'lucide-react'
+import { hasGhost } from '@/lib/mechGhost'
+import AvgShadow from './AvgShadow'
 import { createClient } from '@/lib/supabase'
 import { useDrillCards } from '@/lib/drillCards'
 import { usePageLock } from '@/lib/usePageLock'
@@ -123,6 +125,8 @@ export default function MechReport({
   const [lib, setLib] = useState<Map<DrillKey, Lib>>(new Map())
   const [info, setInfo] = useState<string | null>(null)
   const [open, setOpen] = useState<string | null>(null)
+  /** the number whose picture is open */
+  const [see, setSee] = useState<string | null>(null)
   const [drillsOpen, setDrillsOpen] = useState(false)
   const tog = (k: string) => setOpen(open === k ? null : k)
   const buckets = bucketResults(result.metrics)
@@ -455,8 +459,10 @@ export default function MechReport({
                         {v != null && l != null && (
                           <div className="pl-[34px] pr-1 pb-2.5">
                             <BandBar m={m} v={v} />
+                            {hasGhost(m.key) && result.skeleton?.side && <SeeIt on={see === m.key} onClick={() => setSee(see === m.key ? null : m.key)} />}
                           </div>
                         )}
+                        {see === m.key && hasGhost(m.key) && <div className="pb-3"><AvgShadow k={m.key} result={result} /></div>}
                         {open === k && (
                           <div className="pb-3 pl-[34px]">
                             <Line k="Measuring" v={mi.how} />
@@ -659,6 +665,13 @@ export function Spider({ scores, measured }: { scores: Record<string, number>; m
 }
 
 /** Label + value line inside an opened row */
+function SeeIt({ on, onClick }: { on: boolean; onClick: () => void }) {
+  return (
+    <button type="button" aria-expanded={on} onClick={onClick} className={`mt-1.5 min-h-11 w-full rounded-xl text-[13px] font-extrabold flex items-center justify-center gap-1.5 cursor-pointer ${on ? 'bg-slate-200 text-slate-800' : 'bg-blue-50 text-[#1746b8]'}`}>
+      <Eye className="w-4 h-4" /> {on ? 'Hide Picture' : 'See It vs 90 MPH Avg'}
+    </button>
+  )
+}
 function Line({ k, v }: { k: string; v: React.ReactNode }) {
   return (
     <div className="flex gap-3 py-1">
