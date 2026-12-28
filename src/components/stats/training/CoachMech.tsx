@@ -38,7 +38,7 @@ export default function CoachMech() {
             </option>
           ))}
         </select>
-        <div className="flex gap-2 mt-3">
+        <div className="flex gap-2 mt-3 lg:max-w-md">
           <button type="button" disabled={!pid} onClick={() => setOpen('new')} className="flex-1 h-11 rounded-2xl bg-[#1746b8] text-white text-sm font-black cursor-pointer disabled:opacity-40">
             Start
           </button>

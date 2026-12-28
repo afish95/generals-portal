@@ -91,7 +91,7 @@ export default function NotificationsTab() {
   return (
     <div className="space-y-3">
       {!canEdit && <p className="text-xs font-bold text-amber-700 bg-amber-50 rounded-2xl px-3 py-2">Head coaches change these settings. You can see them here.</p>}
-      <fieldset disabled={!canEdit} className="space-y-3">
+      <fieldset disabled={!canEdit} className="space-y-3 lg:space-y-0 lg:columns-2 lg:gap-3 lg:[&>*]:break-inside-avoid lg:[&>*]:mb-3">
         <section className={card}>
           <div className={h}>Event Reminders</div>
           <Toggle on={s.event.on} set={(v) => set((n) => (n.event.on = v))} label="Remind before events" sub="A push to everyone invited, before the start time" />

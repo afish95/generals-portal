@@ -418,7 +418,7 @@ export default function ReportBuilder({ kind }: { kind: ReportKind }) {
       <div className="space-y-3 min-w-0">
         {/* Filters + actions */}
         <section className="bg-white rounded-3xl border border-slate-200/90 p-3 shadow-xs space-y-2">
-          <div className="grid grid-cols-[1fr_110px] gap-2">
+          <div className="grid grid-cols-[1fr_110px] lg:grid-cols-[1fr_150px] gap-2">
             <select value={f.opp ?? ''} onChange={(e) => setF({ opp: e.target.value ? Number(e.target.value) : null, exclude: [] })} className={inputSm}>
               <option value="">Choose a team…</option>
               <option value={GRANT_TEAM}>Grant (Our Team) ●</option>

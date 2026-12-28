@@ -72,7 +72,7 @@ export default function PracticePlansTab({ openEventId }: { openEventId?: number
   const today = localDate()
 
   return (
-    <div className="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-6 lg:items-start">
+    <div className="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-2 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] lg:gap-5 lg:items-start">
       {message && <p className="lg:col-span-2 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">{message}</p>}
 
       <section className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs space-y-3">
@@ -91,7 +91,7 @@ export default function PracticePlansTab({ openEventId }: { openEventId?: number
         ) : practices.length === 0 ? (
           <p className="text-xs text-slate-500">No practices on the calendar in the next 60 days.</p>
         ) : (
-          <ul className="space-y-2">
+          <ul className="space-y-2 lg:space-y-0 lg:grid lg:grid-cols-1 xl:grid-cols-2 lg:gap-2">
             {practices.map((p) => {
               const plan = normalizePlan(p.plan)
               const has = !!plan && plan.blocks.length > 0

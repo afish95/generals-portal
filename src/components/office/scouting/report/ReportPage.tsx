@@ -125,7 +125,7 @@ export default function ReportPage({
 
   const over = editable && bottomOf(page.widgets) > rows
   return (
-    <div ref={box} data-page-id={page.id} style={{ width: wi * 96 * scale, height: hi * 96 * scale }} className={`relative ${highlight ? 'ring-4 ring-[#1746b8]/60' : ''}`}>
+    <div ref={box} data-page-id={page.id} style={{ width: wi * 96 * scale, height: hi * 96 * scale }} className={`gen-exact relative ${highlight ? 'ring-4 ring-[#1746b8]/60' : ''}`}>
       {over && <div className="absolute left-0 right-0 z-20 text-center text-[11px] font-extrabold text-white bg-red-600/90 py-0.5 pointer-events-none" style={{ top: hi * 96 * scale - 18 }}>Charts run past the page. Shrink or move them.</div>}
       <div
         className="absolute left-0 top-0 bg-white origin-top-left shadow-sm print:shadow-none overflow-hidden"

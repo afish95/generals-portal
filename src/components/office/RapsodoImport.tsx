@@ -86,7 +86,7 @@ export default function RapsodoImport() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 lg:max-w-3xl">
       <section className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs space-y-3">
         <div>
           <h2 className="text-base font-black text-slate-900">Rapsodo Import</h2>

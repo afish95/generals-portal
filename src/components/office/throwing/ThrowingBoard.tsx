@@ -175,7 +175,7 @@ export default function ThrowingBoard() {
 
   return (
     <div className="space-y-3 text-slate-900">
-      <div data-still role="tablist" className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-slate-100">
+      <div data-still role="tablist" className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-slate-100 lg:max-w-md">
         {([['groups', 'Groups'], ['schedule', 'Schedule'], ['lists', 'Drill Lists']] as const).map(([k, l]) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`min-h-11 rounded-xl text-[13px] font-extrabold cursor-pointer ${tab === k ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-600'}`}>
             {l}
@@ -195,7 +195,7 @@ export default function ThrowingBoard() {
           {news.length > 0 && (
             <section className="rounded-3xl bg-[#0b1c4d] text-white p-4 shadow-xs">
               <h2 className="text-sm font-black text-[#ffd447]">New Test Results</h2>
-              <ul className="divide-y divide-white/15">
+              <ul className="divide-y divide-white/15 lg:divide-y-0 lg:grid lg:grid-cols-2 xl:grid-cols-3 lg:gap-3 lg:mt-3 lg:[&>li]:rounded-2xl lg:[&>li]:bg-white/8 lg:[&>li]:px-3.5">
                 {news.map((n) => (
                   <li key={n.p.id + n.title} className="flex items-center gap-3 py-2.5">
                     <button type="button" onClick={n.look} className="flex-1 min-w-0 text-left cursor-pointer">
@@ -209,6 +209,7 @@ export default function ThrowingBoard() {
               </ul>
             </section>
           )}
+          <div className="space-y-3 lg:space-y-0 lg:columns-2 min-[1400px]:columns-3 lg:gap-3 lg:[&>*]:break-inside-avoid lg:[&>*]:mb-3">
           {series.map((s) => {
             const list = inGroup(s)
             const g = progs.get(s.progression_id)
@@ -244,6 +245,7 @@ export default function ThrowingBoard() {
               </section>
             )
           })}
+          </div>
         </>
       )}
       {tab === 'schedule' && <BoardSchedule d={d} onChanged={reload} />}

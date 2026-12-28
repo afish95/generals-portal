@@ -113,6 +113,7 @@ export default function CoachTools({ initialPlayer = '' }: { initialPlayer?: str
           <CloseX onClick={() => setForId('')} label="Show everyone" />
         </div>
       )}
+      <div className="space-y-3 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-3">
       <MechCard line={used('mech')} reports="Reports" onStart={() => start({ do: 'check' })} onReports={() => start({ do: 'reports' })} />
       <MovementCard
         line={him ? (screens?.get(him.id) ? `Last screen ${timeAgo(screens.get(him.id)!)}` : 'Not screened yet') : !screens ? ' ' : screens.size ? `${screens.size} player${screens.size === 1 ? '' : 's'} screened` : 'Not used yet'}
@@ -120,6 +121,7 @@ export default function CoachTools({ initialPlayer = '' }: { initialPlayer?: str
         onStart={() => start({ do: 'screen' })}
         onReports={() => start({ do: 'screens' })}
       />
+      </div>
       {scripts === null ? (
         <div className="h-64 rounded-3xl bg-white/60 animate-pulse" />
       ) : (

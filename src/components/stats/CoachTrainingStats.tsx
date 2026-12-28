@@ -81,7 +81,7 @@ function TileHome({ open }: { open: (t: Tile) => void }) {
   const card = 'text-left rounded-3xl border border-slate-200/90 bg-white p-4 shadow-xs cursor-pointer active:scale-[0.99] transition'
   const sub = 'text-[11px] font-semibold text-slate-500 mt-0.5'
   const Small = ({ t, icon, color, title, line }: { t: Tile; icon: React.ReactNode; color: string; title: string; line: string }) => (
-    <button type="button" onClick={() => open(t)} className={card}>
+    <button type="button" onClick={() => open(t)} className={`${card} lg:col-span-2`}>
       <div className={`w-9 h-9 rounded-2xl flex items-center justify-center ${color}`}>{icon}</div>
       <div className="text-sm font-black text-slate-900 mt-2.5">{title}</div>
       <div className={sub}>{line}</div>
@@ -89,7 +89,7 @@ function TileHome({ open }: { open: (t: Tile) => void }) {
   )
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
         <button type="button" onClick={() => open('mech')} className="col-span-2 text-left rounded-3xl overflow-hidden bg-gradient-to-br from-[#1746b8] to-[#0b1c4d] text-white p-4 shadow-xs cursor-pointer active:scale-[0.99] transition flex items-center gap-3.5">
           <svg width="56" height="56" viewBox="0 0 64 64" aria-hidden="true" className="shrink-0 rounded-2xl bg-white/10">
             <g stroke="#fff" strokeWidth="4" strokeLinecap="round" fill="none">

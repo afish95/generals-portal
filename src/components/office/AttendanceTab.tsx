@@ -115,7 +115,8 @@ export default function AttendanceTab({ players, groups }: { players: Profile[];
 
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-100 lg:max-w-xs">
+      <div className="space-y-3 lg:space-y-0 lg:flex lg:items-center lg:gap-4 lg:[&>*:nth-child(2)]:flex-1 lg:[&>*]:!mb-0">
+      <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-100 lg:w-64">
         {(['class', 'practice'] as const).map((m) => (
           <button key={m} type="button" onClick={() => setMode(m)} className={`py-2 rounded-xl text-xs font-extrabold cursor-pointer ${mode === m ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-500'}`}>
             {m === 'class' ? 'Class' : 'Practice'}
@@ -123,6 +124,7 @@ export default function AttendanceTab({ players, groups }: { players: Profile[];
         ))}
       </div>
       <DateStepper value={date} onChange={setDate} />
+      </div>
       {mode === 'class' && (
         <div className={`rounded-2xl px-4 py-3 flex items-center gap-3 ${offLabel || weekend ? 'bg-slate-100' : 'bg-indigo-50'}`}>
           <span className="flex-1 text-xs font-bold text-slate-700">
@@ -135,13 +137,14 @@ export default function AttendanceTab({ players, groups }: { players: Profile[];
           )}
         </div>
       )}
-      <div className="flex gap-2 overflow-x-auto pb-1">
+      <div className="flex gap-2 overflow-x-auto pb-1 lg:flex-wrap">
         <Pill active={filter === 'all'} onClick={() => setFilter('all')}>Everyone</Pill>
         {groups.map((g) => (
           <Pill key={g.id} active={filter === g.id} onClick={() => setFilter(g.id)}>{g.name}</Pill>
         ))}
       </div>
-      <div className="grid grid-cols-4 gap-1.5 lg:max-w-xl">
+      <div className="space-y-3 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
+      <div className="grid grid-cols-4 gap-1.5 lg:w-[480px]">
         {counts.map((c) => (
           <div key={c.key} className="rounded-2xl bg-white border border-slate-200 py-2 text-center">
             <div className="text-lg font-black text-slate-900">{c.n}</div>
@@ -152,6 +155,7 @@ export default function AttendanceTab({ players, groups }: { players: Profile[];
       <button type="button" onClick={markAllPresent} className="w-full lg:w-auto lg:px-8 py-3 rounded-2xl bg-[#1746b8] text-white text-sm font-extrabold cursor-pointer">
         {mode === 'class' ? 'Mark Everyone Else Present (Class)' : 'Mark Everyone Else Present'}
       </button>
+      </div>
       {error && <p className="text-xs font-bold text-red-600">{error}</p>}
 
       <div className="bg-white rounded-3xl border border-slate-200/90 shadow-xs divide-y divide-slate-100 lg:divide-y-0 lg:grid lg:grid-cols-2 xl:grid-cols-3 lg:gap-px lg:bg-slate-100 lg:overflow-hidden">

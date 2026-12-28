@@ -56,7 +56,7 @@ export default function BoardLists({ d, onChanged }: { d: BoardData; onChanged: 
   }
   const r = d.board.routines
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 lg:space-y-0 lg:columns-2 min-[1400px]:columns-3 lg:gap-3 lg:[&>*]:break-inside-avoid lg:[&>*]:mb-3">
       {err && <p role="alert" className="text-sm font-bold text-red-700">{err}</p>}
       {d.series.map((s) => {
         const v = versions(s)
