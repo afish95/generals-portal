@@ -30,10 +30,14 @@ export async function pickTemplate(kind: string, intent: Intent, currentTemplate
 export const templateName = async (id: number | null) => (id ? (await allTemplates()).find((t) => t.id === id)?.name ?? null : null)
 
 /** Throwing Board day at another effort: his own drill group's version */
-export async function boardDrills(workoutId: number, athleteId: string, intent: Intent): Promise<SwapDrill[]> {
-  const { data } = await createClient().rpc('throwing_swap', { p_workout: workoutId, p_athlete: athleteId, p_intent: intent })
-  return (data as SwapDrill[]) || []
+export async function boardDrills(workoutId: number, athleteId: string, intent: Intent): Promise<SwapDrill[] | null> {
+  const { data, error } = await createClient().rpc('throwing_swap', { p_workout: workoutId, p_athlete: athleteId, p_intent: intent })
+  // a throwing day always has drills, so nothing back means it didn't load
+  return error || !(data as SwapDrill[] | null)?.length ? null : (data as SwapDrill[])
 }
+
+/** Where a switched board day is kept on screen: one spot per workout and effort, so a slow answer can't show the wrong day */
+export const boardKey = (workoutId: number, intent: Intent) => -(workoutId * 10 + ['low', 'med', 'high'].indexOf(intent))
 
 const drillCache = new Map<number, Promise<SwapDrill[]>>()
 /** A workout template's drills in order: each section (Pre-Throw, Throwing, Post-Throw…) and its progression's drills. */

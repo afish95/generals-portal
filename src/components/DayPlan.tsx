@@ -1,7 +1,7 @@
 'use client'
 
 import { useProfile } from '@/components/shell/AppShell'
-import { boardDrills, pickTemplate, templateDrills, templateName, type Intent, type SwapDrill } from '@/lib/swaps'
+import { boardDrills, boardKey, pickTemplate, templateDrills, templateName, type Intent, type SwapDrill } from '@/lib/swaps'
 import EditEventButton, { useScheduleVersion } from '@/components/EditEventButton'
 import RsvpButtons from '@/components/RsvpButtons'
 import PlayerRollCall from '@/components/coach/PlayerRollCall'
@@ -109,7 +109,7 @@ export default function DayPlan({
   const [checks, setChecks] = useState<Set<string>>(new Set())
   // Intensity swaps (did High on a Med day…): workout id → what they did, and that workout's drills
   const [swaps, setSwaps] = useState<Map<number, { intent: Intent; template_id: number | null }>>(new Map())
-  const [swapDrills, setSwapDrills] = useState<Map<number, { name: string | null; drills: SwapDrill[] }>>(new Map())
+  const [swapDrills, setSwapDrills] = useState<Map<number, { name: string | null; drills: SwapDrill[]; failed?: boolean }>>(new Map())
   const [liftStatus, setLiftStatus] = useState<'done' | 'rest' | null>(null)
   const [pts, setPts] = useState<DayPoints | null>(null)
   const [sleepHours, setSleepHours] = useState<number | null>(null)
@@ -282,8 +282,11 @@ export default function DayPlan({
   const loadSwapDrills = (tid: number) =>
     Promise.all([templateDrills(tid), templateName(tid)]).then(([drills, name]) => setSwapDrills((m) => new Map(m).set(tid, { name, drills })))
 
-  /** Throwing Board days: his own drill group at that effort (kept under the workout's own number, negative) */
-  const loadBoardSwap = (id: number, intent: Intent) => boardDrills(id, athleteId, intent).then((drills) => setSwapDrills((m) => new Map(m).set(-id, { name: `your ${INTENT_LABEL[intent]} day`, drills })))
+  /** Throwing Board days: his own drill group at that effort */
+  const loadBoardSwap = (id: number, intent: Intent) => {
+    const put = (drills: SwapDrill[] | null) => setSwapDrills((m) => new Map(m).set(boardKey(id, intent), { name: `your ${INTENT_LABEL[intent]} day`, drills: drills || [], failed: !drills }))
+    return boardDrills(id, athleteId, intent).then(put, () => put(null))
+  }
 
   /** "Today I Did": a different intensity than assigned. Same as assigned = back to the plan. */
   const setSwap = async (w: Workout, intent: Intent) => {
@@ -829,7 +832,8 @@ export default function DayPlan({
           const offDay = checks.has(`off_day:${w.id}`)
           const rested = offDay || checks.has(`rest:${w.id}`)
           const sw = isCoach ? undefined : swaps.get(w.id)
-          const swInfo = sw ? swapDrills.get(w.board_id ? -w.id : sw.template_id ?? 0) : undefined
+          const swInfo = sw ? swapDrills.get(w.board_id ? boardKey(w.id, sw.intent) : sw.template_id ?? 0) : undefined
+          const swWait = sw && w.board_id && (!swInfo || swInfo.failed) ? (swInfo ? 'failed' : 'loading') : null
           const throwing = !isCoach && isThrowing(w)
           const pk = (w as Workout & { program_kind?: string | null }).program_kind
           const intentChoice = !!w.intent && !!pk && pk !== 'lifting'
@@ -922,6 +926,8 @@ export default function DayPlan({
                       athleteId={athleteId}
                       day={day}
                       title={w.title}
+                      wait={swWait}
+                      onRetry={() => sw && loadBoardSwap(w.id, sw.intent)}
                       intent={sw?.intent ?? w.intent ?? 'med'}
                       plan={w.intent ?? 'med'}
                       items={workItems(w, its, labels, sw && swInfo ? swInfo.drills : null, exercises)}
@@ -985,7 +991,13 @@ export default function DayPlan({
                   {!isCoach && dow.team && <DrillOfWeekCard drill={dow.team} />}
                   {!isCoach && <LogStat athleteId={athleteId} date={day} interactive={interactive} />}
                   {throwing && !rested && <CorrectivesInline c={cor} athleteId={athleteId} athleteName={profile.full_name} onSaved={after} />}
-                  {sw && !rested && swInfo ? (
+                  {swWait && !rested ? (
+                    swWait === 'failed' ? (
+                      <button type="button" onClick={() => loadBoardSwap(w.id, sw!.intent)} className="w-full min-h-11 rounded-2xl bg-white border border-slate-200 text-sm font-extrabold text-[#1746b8] cursor-pointer">Drills Didn’t Load. Try Again</button>
+                    ) : (
+                      <div role="status" aria-label="Loading" className="h-24 rounded-2xl bg-slate-100 animate-pulse" />
+                    )
+                  ) : sw && !rested && swInfo ? (
                     <ul className="pl-[3.25rem] space-y-1.5">
                       {swInfo.drills.map((x, n) => (
                         <li key={x.key} className="text-xs font-semibold text-slate-700">
