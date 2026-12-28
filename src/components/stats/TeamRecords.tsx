@@ -5,11 +5,15 @@ import { PlayerName } from '@/components/player/PlayerCardHost'
 import { LABELS, LOWER_BETTER, careerLines, fmt, ipOuts, isCounting, num, type GcLine, type GcType } from '@/lib/gcStats'
 
 /** What goes in the book, best known first */
-const BOOK: { title: string; type: GcType; keys: string[] }[] = [
-  { title: 'Hitting', type: 'batting', keys: ['AVG', 'OBP', 'SLG', 'OPS', 'H', '2B', '3B', 'HR', 'RBI', 'R', 'SB', 'BB', 'QAB%'] },
-  { title: 'Pitching', type: 'pitching', keys: ['ERA', 'WHIP', 'BAA', 'IP', 'W', 'SV', 'SO', 'K/BB', 'FPS%', 'S%'] },
+const BOOK: { title: string; type: GcType; standard: string[]; advanced: string[] }[] = [
+  { title: 'Hitting', type: 'batting', standard: ['AVG', 'OBP', 'SLG', 'OPS', 'H', '2B', '3B', 'HR', 'RBI', 'R', 'SB', 'BB'], advanced: ['QAB%', 'QAB', 'C%', 'BB/K', 'PS/PA', '6+%', 'HHB', 'LD%', 'BA/RISP', '2OUTRBI'] },
+  { title: 'Pitching', type: 'pitching', standard: ['ERA', 'WHIP', 'BAA', 'IP', 'W', 'SV', 'SO'], advanced: ['S%', 'FPS%', 'K/BF', 'K/BB', 'BB/INN', 'P/IP', '123INN', 'SM%', 'WEAK%', 'HHB%', 'FIP'] },
 ]
-const NAME: Record<string, string> = { OBP: 'On-Base %', OPS: 'OPS', 'QAB%': 'Quality At-Bat %', WHIP: 'WHIP', BAA: 'Opponent Average', ERA: 'ERA', 'K/BB': 'Strikeouts per Walk', AVG: 'Batting Average' }
+const NAME: Record<string, string> = {
+  AVG: 'Batting Average', OBP: 'On-Base %', OPS: 'OPS', ERA: 'ERA', WHIP: 'WHIP', BAA: 'Opponent Average', FIP: 'FIP',
+  'QAB%': 'Quality At-Bat %', 'C%': 'Contact %', 'PS/PA': 'Pitches Seen per PA', '6+%': '6+ Pitch At-Bat %', HHB: 'Hard-Hit Balls', 'BA/RISP': 'Average with RISP', '2OUTRBI': '2-Out RBI',
+  '123INN': '1-2-3 Innings', 'SM%': 'Swing & Miss %',
+}
 /** Playing time a rate stat needs before it can be a record: enough that one hot week can't own it */
 const MIN = { season: { PA: 50, IP: 20 }, career: { PA: 100, IP: 40 } }
 export type Span = 'season' | 'career'
@@ -31,6 +35,7 @@ function book(lines: GcLine[], type: GcType, k: string, span: Span): Row[] {
 /** Program Records: Spring Varsity only. Best single season and best career. Everybody who ever played stays in it. */
 export default function TeamRecords({ lines: all, span, onSpan, myId }: { lines: GcLine[]; span: Span; onSpan: (s: Span) => void; myId?: string }) {
   const [open, setOpen] = useState<string | null>(null)
+  const [adv, setAdv] = useState<Record<string, boolean>>({})
   const lines = useMemo(() => all.filter((l) => l.season_type === 'Spring'), [all])
   const pool = useMemo(() => (span === 'career' ? careerLines(lines) : lines), [lines, span])
   const years = [...new Set(lines.map((l) => l.season_year))].sort((a, b) => a - b)
@@ -42,7 +47,7 @@ export default function TeamRecords({ lines: all, span, onSpan, myId }: { lines:
       <h2 className="text-xl font-black text-slate-900">Program Records</h2>
       <div data-still className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-slate-200/70">
         {([['season', 'Single Season'], ['career', 'All-Time']] as const).map(([k, l]) => (
-          <button key={k} type="button" aria-pressed={span === k} onClick={() => onSpan(k)} className={`min-h-11 rounded-xl text-sm font-extrabold cursor-pointer ${span === k ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-600'}`}>
+          <button key={k} type="button" aria-pressed={span === k} onClick={() => (onSpan(k), setOpen(null))} className={`min-h-11 rounded-xl text-sm font-extrabold cursor-pointer ${span === k ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-600'}`}>
             {l}
           </button>
         ))}
@@ -50,9 +55,18 @@ export default function TeamRecords({ lines: all, span, onSpan, myId }: { lines:
       <div className="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-6 lg:items-start">
         {BOOK.map((b) => (
           <section key={b.title} className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs">
-            <h3 className="text-lg font-black text-slate-900">{b.title}</h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-lg font-black text-slate-900">{b.title}</h3>
+              <div data-still role="group" aria-label={`${b.title} records`} className="flex p-1 rounded-xl bg-slate-100">
+                {([false, true] as const).map((x) => (
+                  <button key={String(x)} type="button" aria-pressed={!!adv[b.type] === x} onClick={() => (setAdv({ ...adv, [b.type]: x }), setOpen(null))} className={`min-h-10 px-3 rounded-lg text-[13px] font-extrabold cursor-pointer ${!!adv[b.type] === x ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-600'}`}>
+                    {x ? 'Advanced' : 'Standard'}
+                  </button>
+                ))}
+              </div>
+            </div>
             <ul className="divide-y divide-slate-100">
-              {b.keys.map((k) => {
+              {(adv[b.type] ? b.advanced : b.standard).map((k) => {
                 const rows = book(pool, b.type, k, span)
                 if (!rows.length) return null
                 const id = `${b.type}${k}`
