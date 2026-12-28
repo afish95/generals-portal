@@ -485,10 +485,11 @@ export default function MechReplay({
         const nk = midOf(A, [ki(11), ki(12)])
         const avgOf = (k: GhostKey) => fmtElite(METRICS.find((m) => m.key === k)!)
         if (i === ev.fp && card !== 'stride') {
-          const e = A[s.arm.el]
-          label(g, e.x - 12 * flip, e.y + 24, `Arm ${avgOf('shoulder_abd_fp')}`, '#fff', '#0b1020', !homeLeft)
+          const e = A[s.arm.wr]
+          label(g, e.x - 10 * flip, e.y - 8, `Arm ${avgOf('shoulder_abd_fp')}`, '#fff', '#0b1020', !homeLeft)
           label(g, nk.x - 14 * flip, nk.y + 46, `Tilt ${avgOf('torso_tilt_fp')}`, '#fff', '#0b1020', !homeLeft)
-        } else if (i === merIdx) label(g, nk.x - 14 * flip, nk.y + 46, `Tilt ${avgOf('torso_tilt_mer')}`, '#fff', '#0b1020', !homeLeft)
+        } else if (i === ev.br) label(g, A[s.lead.kn].x + 14 * flip, A[s.lead.kn].y + 4, `Knee +${avgOf('knee_ext')}`, '#fff', '#0b1020', homeLeft)
+        else if (i === merIdx) label(g, nk.x - 14 * flip, nk.y + 46, `Tilt ${avgOf('torso_tilt_mer')}`, '#fff', '#0b1020', !homeLeft)
       }
     }
     drawBody3(g, P, s, 6, proj(scene.heads[i]), scene.headR * scale)
