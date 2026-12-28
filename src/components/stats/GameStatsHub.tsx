@@ -53,33 +53,19 @@ export default function GameStatsHub({ myId, isCoach }: { myId: string; isCoach:
 
   return (
     <div className="space-y-4">
-      <div data-still role="tablist" className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-slate-200/70">
-        {([['stats', 'Stats'], ['records', 'Team Records']] as const).map(([k, l]) => (
-          <button key={k} type="button" role="tab" aria-selected={page === k} onClick={() => setPage(k)} className={`min-h-11 rounded-xl text-sm font-extrabold cursor-pointer ${page === k ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-600'}`}>
-            {l}
-          </button>
-        ))}
-      </div>
       <SeasonFilter
-        teamsOnly={page === 'records'}
-        extra={
-          page === 'records' && (
-            <select value={span} onChange={(e) => setSpan(e.target.value as Span)} aria-label="Season or all-time records" className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-extrabold text-slate-900">
-              <option value="season">Season</option>
-              <option value="career">All-Time</option>
-            </select>
-          )
-        }
+        records={{ on: page === 'records', onPick: () => setPage('records') }}
         lines={merged}
         type={type}
         period={p}
         onType={(t) => {
           setType(t)
           setPeriod(null)
+          setPage('stats')
         }}
         onPeriod={setPeriod}
       />
-      {page === 'records' ? <TeamRecords key={`${type}${span}`} span={span} lines={merged} type={type} myId={isCoach ? undefined : myId} /> : <>
+      {page === 'records' ? <TeamRecords key={span} span={span} onSpan={setSpan} lines={merged} myId={isCoach ? undefined : myId} /> : <>
       {p === 'all' && <p className="text-[11px] font-semibold text-slate-500 -mt-2">All-time = career totals across every {type} season in program history. Rates need 50+ PA or 15+ IP.</p>}
       <div className="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-6 lg:items-start">
         {!isCoach && (myName ? <MySeason lines={lines} mine={mine} name={myName} prev={prev} prevYear={prevYear} /> : <NotLinked />)}

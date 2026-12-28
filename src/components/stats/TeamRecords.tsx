@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { PlayerName } from '@/components/player/PlayerCardHost'
-import { LABELS, LOWER_BETTER, careerLines, fmt, ipOuts, isCounting, num, type GcLine, type GcType, type SeasonType } from '@/lib/gcStats'
+import { LABELS, LOWER_BETTER, careerLines, fmt, ipOuts, isCounting, num, type GcLine, type GcType } from '@/lib/gcStats'
 
 /** What goes in the book, best known first */
 const BOOK: { title: string; type: GcType; keys: string[] }[] = [
@@ -28,23 +28,32 @@ function book(lines: GcLine[], type: GcType, k: string, span: Span): Row[] {
     .sort((a, b) => (lower ? a.v - b.v : b.v - a.v) || a.line.season_year - b.line.season_year)
 }
 
-/** The record book: best season ever and best career for each team. Everybody who ever played stays in it. */
-export default function TeamRecords({ lines, type, span, myId }: { lines: GcLine[]; type: SeasonType; span: Span; myId?: string }) {
+/** Program Records: Spring Varsity only. Best single season and best career. Everybody who ever played stays in it. */
+export default function TeamRecords({ lines: all, span, onSpan, myId }: { lines: GcLine[]; span: Span; onSpan: (s: Span) => void; myId?: string }) {
   const [open, setOpen] = useState<string | null>(null)
-  const pool = useMemo(() => {
-    const same = lines.filter((l) => l.season_type === type)
-    return span === 'career' ? careerLines(same) : same
-  }, [lines, type, span])
-  const years = [...new Set(lines.filter((l) => l.season_type === type).map((l) => l.season_year))].sort((a, b) => a - b)
+  const lines = useMemo(() => all.filter((l) => l.season_type === 'Spring'), [all])
+  const pool = useMemo(() => (span === 'career' ? careerLines(lines) : lines), [lines, span])
+  const years = [...new Set(lines.map((l) => l.season_year))].sort((a, b) => a - b)
   const newest = years[years.length - 1]
   const mine = (l: GcLine) => !!myId && l.player_id === myId
   const when = (l: GcLine) => (span === 'season' ? String(l.season_year) : `${num(l.stats.seasons) ?? 1} ${(num(l.stats.seasons) ?? 1) === 1 ? 'season' : 'seasons'}`)
   return (
     <div className="space-y-4">
+      <div>
+        <h2 className="text-xl font-black text-slate-900">Program Records</h2>
+        <p className="text-[13px] font-semibold text-slate-600">Spring Varsity, {years[0]} to {newest}</p>
+      </div>
+      <div data-still className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-slate-200/70">
+        {([['season', 'Single Season'], ['career', 'All-Time']] as const).map(([k, l]) => (
+          <button key={k} type="button" aria-pressed={span === k} onClick={() => onSpan(k)} className={`min-h-11 rounded-xl text-sm font-extrabold cursor-pointer ${span === k ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-600'}`}>
+            {l}
+          </button>
+        ))}
+      </div>
       <div className="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-6 lg:items-start">
         {BOOK.map((b) => (
           <section key={b.title} className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs">
-            <h2 className="text-lg font-black text-slate-900">{b.title}</h2>
+            <h3 className="text-lg font-black text-slate-900">{b.title}</h3>
             <ul className="divide-y divide-slate-100">
               {b.keys.map((k) => {
                 const rows = book(pool, b.type, k, span)
@@ -93,7 +102,7 @@ export default function TeamRecords({ lines, type, span, myId }: { lines: GcLine
         ))}
       </div>
       <p className="px-1 text-[13px] font-semibold text-slate-600">
-        {years[0]} to {newest}. Rate stats need {MIN[span].PA} plate appearances or {MIN[span].IP} innings.
+        Rate stats need {MIN[span].PA} plate appearances or {MIN[span].IP} innings.
       </p>
     </div>
   )
