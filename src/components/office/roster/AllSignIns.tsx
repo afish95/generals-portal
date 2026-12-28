@@ -43,9 +43,9 @@ export default function AllSignIns({ people }: { people: Profile[] }) {
           </button>
         ))}
       </div>
-      <div className="max-h-[28rem] overflow-y-auto divide-y divide-slate-100">
+      <div className="max-h-[28rem] lg:max-h-[36rem] overflow-y-auto divide-y divide-slate-100 gen-cols2">
         {shown.map((r) => (
-          <div key={r.id} className="flex items-center gap-2 py-1.5">
+          <div key={r.id} className="flex items-center gap-2 py-1.5 lg:px-3">
             <span className={`text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded ${ROLE_STYLE[r.role]}`}>{r.role}</span>
             <span className={`flex-1 min-w-0 truncate text-sm font-semibold ${r.active ? 'text-slate-800' : 'text-slate-400 line-through'}`}>{r.name}</span>
             <span className="text-right min-w-0 max-w-[55%]">

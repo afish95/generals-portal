@@ -54,7 +54,7 @@ export async function planAutoNotify(admin: SupabaseClient, date: string, s: Not
     admin.from('profiles').select('id').eq('role', 'coach').eq('is_active', true).eq('has_login', true),
     admin.from('group_members').select('group_id, athlete_id'),
     admin.from('team_schedule').select('id, title, event_type, start_time, location, group_ids, is_cancelled').eq('event_date', date),
-    admin.from('workouts').select('id, title, workout_date, group_id, program_kind, start_time, location').eq('workout_date', date).not('start_time', 'is', null),
+    admin.from('workouts').select('id, title, workout_date, group_id, program_kind, start_time, location').eq('paused', false).eq('workout_date', date).not('start_time', 'is', null),
     admin.from('daily_checkins').select('athlete_id').eq('check_date', date).not('sleep_quality', 'is', null),
   ])
   const playerIds = new Set((players || []).map((p) => p.id as string))

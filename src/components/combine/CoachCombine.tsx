@@ -130,8 +130,8 @@ function StartCard({ onStart }: { onStart: (name: string, from: string, to: stri
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   return (
-    <section className="rounded-3xl bg-gradient-to-br from-[#1746b8] to-[#0b1c4d] text-white p-4 shadow-xs space-y-3">
-      <div>
+    <section className="rounded-3xl bg-gradient-to-br from-[#1746b8] to-[#0b1c4d] text-white p-4 lg:p-5 shadow-xs space-y-3 xl:space-y-0 xl:grid xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1.4fr)_170px] xl:gap-3 xl:items-end">
+      <div className="xl:col-span-3">
         <div className="text-lg font-black">New Combine</div>
         <p className="text-xs font-semibold text-blue-100 mt-0.5">{TESTS.length - 2} tests over as many days as you need. Players log their own. Best score counts. Starting it opens it to players.</p>
       </div>
@@ -144,7 +144,7 @@ function StartCard({ onStart }: { onStart: (name: string, from: string, to: stri
           </label>
         ))}
       </div>
-      {err && <p className="text-xs font-bold text-amber-200">{err}</p>}
+      {err && <p className="xl:col-span-3 xl:order-last text-xs font-bold text-amber-200">{err}</p>}
       <button
         type="button"
         disabled={busy || !name.trim() || !from || !to || to < from}

@@ -81,14 +81,14 @@ export function SubTabs<T extends string>({ tabs, active, onChange }: { tabs: { 
   }, [active, tabs.length])
   const keys = tabs.map((t) => t.key)
   return (
-    <div ref={bar} data-still className="relative flex gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden border-b border-slate-200 mb-4 -mx-1 px-1">
+    <div ref={bar} data-still className="relative flex gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden border-b border-slate-200 mb-4 lg:mb-3 -mx-1 px-1">
       {tabs.map((t) => (
         <button
           key={t.key}
           data-key={t.key}
           type="button"
           onClick={() => slideTab(keys, active, t.key, onChange)}
-          className={`px-3 py-2.5 text-sm font-extrabold whitespace-nowrap -mb-px cursor-pointer transition-colors ${
+          className={`px-3 py-2.5 lg:py-2 text-sm font-extrabold whitespace-nowrap -mb-px cursor-pointer transition-colors ${
             active === t.key ? 'text-[#1746b8]' : 'text-slate-500 hover:text-slate-800'
           }`}
         >

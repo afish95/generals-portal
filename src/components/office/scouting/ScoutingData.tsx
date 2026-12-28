@@ -21,7 +21,7 @@ export default function ScoutingData() {
   const [section, setSection] = useScreen<Section>('office.scoutdata', 'games')
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-white border border-slate-200">
+      <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-white border border-slate-200 lg:max-w-md">
         {(
           [
             ['games', 'Games'],
@@ -204,9 +204,9 @@ function Games() {
         ) : games.length === 0 ? (
           <p className="text-xs text-slate-500">No games yet. Import the pitch-by-pitch CSVs above.</p>
         ) : (
-          <ul className="divide-y divide-slate-100">
+          <ul className="divide-y divide-slate-100 gen-cols2 lg:border lg:border-slate-200 lg:rounded-2xl lg:overflow-hidden">
             {shown.map((g) => (
-              <li key={g.id} className="py-2 flex items-center gap-2">
+              <li key={g.id} className="py-2 lg:px-3 flex items-center gap-2">
                 <GameTag grant={isGrantGame(g)} />
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-extrabold text-slate-900 truncate">{titleOf(g)}</div>

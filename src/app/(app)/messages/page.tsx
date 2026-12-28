@@ -223,10 +223,10 @@ export default function MessagesPage() {
       </div>
 
       {tab === 'announcements' ? (
-        <>
+        <div className={isCoach ? 'space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-4 lg:items-start' : 'space-y-4'}>
           {isCoach && <AnnouncementComposer onSent={() => setVersion((v) => v + 1)} />}
           <AnnouncementsFeed limit={30} refreshKey={version} openId={ann} />
-        </>
+        </div>
       ) : tab === 'notifications' ? (
         <NotificationsTab key={profile.id} go={go} onGone={gone} onAnnouncement={(id) => (setAnn(id), setTab('announcements'))} />
       ) : (

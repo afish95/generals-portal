@@ -137,7 +137,7 @@ export default function DayPlan({
     const loadSeparately = async () => {
       const [{ data: ev }, { data: w }, { data: gr }, { data: off }] = await Promise.all([
         supabase.from('team_schedule').select('id, title, event_type, start_time, end_time, location, location_url, practice_plan, notes, group_ids, is_cancelled, plan, opponent_id, series_id').eq('event_date', day),
-        supabase.from('workouts').select('*').eq('workout_date', day).order('sort_order'),
+        supabase.from('workouts').select('*').eq('paused', false).eq('workout_date', day).order('sort_order'),
         supabase.from('team_groups').select('id, name'),
         supabase.from('school_days_off').select('label').eq('day', day).maybeSingle(),
       ])
@@ -192,7 +192,8 @@ export default function DayPlan({
       if (bErr || !bundle) d = await loadSeparately()
       else {
         const b = bundle as B
-        let wList = (b.w as Workout[]) || []
+        // paused assignments are off every Day Plan, View as Player included
+        let wList = ((b.w as Workout[]) || []).filter((x) => !x.paused)
         let evList = ((b.ev as Event[]) || []).filter((e) => !e.is_cancelled)
         if (!isCoach) {
           const mine = new Set(((b.gm as { group_id: number }[]) || []).map((g) => g.group_id))

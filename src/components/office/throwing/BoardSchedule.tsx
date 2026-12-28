@@ -59,7 +59,7 @@ export default function BoardSchedule({ d, onChanged }: { d: BoardData; onChange
   const chip = (on: boolean) => `min-h-11 rounded-xl border-2 text-sm font-extrabold cursor-pointer ${on ? 'bg-[#1746b8] border-[#1746b8] text-white' : 'bg-white border-slate-200 text-slate-800'}`
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 lg:space-y-0 lg:columns-2 lg:gap-3 lg:[&>*]:break-inside-avoid lg:[&>*]:mb-3">
       {err && <p role="alert" className="text-sm font-bold text-red-700">{err}</p>}
       {!live && (
         <section className="bg-white rounded-3xl border-2 border-[#1746b8] p-4 shadow-xs space-y-3">

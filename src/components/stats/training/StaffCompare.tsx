@@ -115,8 +115,8 @@ export default function StaffCompare({ who }: { /** Current Roster or All-Time (
       {!pitchers.length ? (
         <p className="text-xs text-slate-500">No pitchers with 15+ Rapsodo pitches in this range.</p>
       ) : (
-        <>
-          <div>
+        <div className="space-y-3 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-5 lg:items-start">
+          <div className="min-w-0">
             <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Shoulder and Ball at Release · Arm Angle</div>
             <svg viewBox={`0 0 ${RW} ${RH}`} className="w-full mt-1 rounded-2xl" style={{ background: '#eef6f8' }}>
               {[1, 2, 3, 4, 5, 6, 7].map((h) => (
@@ -188,7 +188,7 @@ export default function StaffCompare({ who }: { /** Current Roster or All-Time (
             <p className="text-[10px] font-semibold text-slate-400">Pitcher’s view: righties release to the right of center, lefties to the left. Ball = average release point from Rapsodo; shoulder is estimated (about 4.7 ft up, a few inches to the arm side), so arm angles are estimates.</p>
           </div>
 
-          <div>
+          <div className="min-w-0">
             <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Arsenal Map · Avg Movement</div>
             <div className="flex gap-1.5 overflow-x-auto no-scrollbar py-1.5">
               {TYPES.map((t) => (
@@ -242,7 +242,7 @@ export default function StaffCompare({ who }: { /** Current Roster or All-Time (
           </div>
 
           {picked ? (
-            <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3 space-y-2">
+            <div className="lg:col-span-2 rounded-2xl bg-slate-50 border border-slate-200 p-3 space-y-2">
               <div className="flex items-center gap-2">
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-black text-slate-900 truncate">{picked.name}</div>
@@ -278,7 +278,7 @@ export default function StaffCompare({ who }: { /** Current Roster or All-Time (
               ))}
             </div>
           )}
-        </>
+        </div>
       )}
     </section>
   )

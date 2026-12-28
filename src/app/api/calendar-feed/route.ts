@@ -29,7 +29,7 @@ export async function GET(req: Request) {
     admin.from('group_members').select('group_id').eq('athlete_id', me.id),
     admin.from('team_groups').select('id, category'),
     admin.from('team_schedule').select('id, title, event_date, start_time, end_time, location, notes, group_ids, is_cancelled, event_type, arrive_time, uniform').gte('event_date', from).lte('event_date', to),
-    admin.from('workouts').select('id, workout_date, group_id, program_kind, start_time, end_time, location').eq('program_kind', 'lifting').gte('workout_date', from).lte('workout_date', to),
+    admin.from('workouts').select('id, workout_date, group_id, program_kind, start_time, end_time, location').eq('program_kind', 'lifting').eq('paused', false).gte('workout_date', from).lte('workout_date', to),
   ])
   const mine = new Set((gm || []).map((g) => g.group_id as number))
   const cat = new Map((gs || []).map((g) => [g.id as number, g.category as string]))

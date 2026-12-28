@@ -83,6 +83,7 @@ export default function ScheduleCalendarView({
       let wq = supabase
         .from('workouts')
         .select('id, title, workout_date, group_id, sort_order, intent, program_kind, start_time, end_time, location, location_url, notes')
+        .eq('paused', false)
         .gte('workout_date', start)
         .lte('workout_date', end)
         .order('sort_order', { ascending: true })
@@ -283,7 +284,7 @@ export default function ScheduleCalendarView({
   }))
 
   return (
-    <section className="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_400px] lg:gap-6 lg:items-start">
+    <section className="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_350px] lg:gap-5 lg:items-start">
       <div className="@container bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm">
         <div className="flex items-center justify-between gap-1 @[340px]:gap-2 mb-4">
           <div className="flex items-center @[340px]:gap-2 min-w-0">
@@ -399,7 +400,7 @@ export default function ScheduleCalendarView({
                 {/* Wider screens: the day's events and workouts by name */}
                 <div className="hidden sm:block w-full px-0.5 mt-0.5 space-y-px text-left">
                   {labels.slice(0, 2).map((l, i) => (
-                    <div key={i} className={`truncate rounded px-1 text-[9px] leading-[14px] font-bold ${KIND_STYLE[l.k].block} ${KIND_STYLE[l.k].text}`}>{l.t}</div>
+                    <div key={i} className={`gen-exact truncate rounded px-1 text-[9px] lg:text-[11px] leading-[14px] lg:leading-[17px] font-bold ${KIND_STYLE[l.k].block} ${KIND_STYLE[l.k].text}`}>{l.t}</div>
                   ))}
                   {labels.length > 2 && <div className="px-1 text-[9px] font-bold text-slate-400">+{labels.length - 2} more</div>}
                 </div>

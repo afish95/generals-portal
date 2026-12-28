@@ -5,20 +5,19 @@
 import { useBackClose } from '@/lib/backNav'
 import LoadRetry from '@/components/LoadRetry'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, Download, MessageSquare, Share2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Download, Images, MessageSquare, Share2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { callApi } from '@/lib/api'
 import { inputClass } from '@/components/ui'
 import { useProfile } from '@/components/shell/AppShell'
+import GraphicsMaker from './GraphicsMaker'
 import { prettyDate, localDate } from '@/lib/training'
-import { ALL_METRICS, embedImage, fmtVal, metricDef, PERIOD_LABEL, unitOf, useGraphicsData, type GfxData, type Period } from './data'
+import { ALL_METRICS, fmtVal, metricDef, PERIOD_LABEL, unitOf, useGraphicsData, type GfxData, type Period } from './data'
 import {
   ACCENTS,
   board,
   ClassCupArt,
   ClubArt,
-  FinalScoreArt,
-  GameDayArt,
   LeaderboardArt,
   MilestoneArt,
   newPrs,
@@ -39,7 +38,7 @@ type Tpl = {
   blurb: string
   square?: boolean
   defaults: (d: GfxData) => Opts
-  Art: (p: { d: GfxData; o: Opts; extra?: any }) => React.ReactElement
+  Art: (p: { d: GfxData; o: Opts }) => React.ReactElement
   Controls: (p: { d: GfxData; o: Opts; set: (k: string, v: any) => void }) => React.ReactElement
 }
 
@@ -90,7 +89,7 @@ const periodOptions = (): [string, string][] => (['week', '30d', 'all'] as Perio
 
 // ----- templates -----
 const USE_KEY = 'generals.gfx.used'
-const TOP_TEMPLATES = ['leaderboard', 'prs', 'gameday', 'final']
+const TOP_TEMPLATES = ['leaderboard', 'prs', 'leaders', 'milestone']
 const TEMPLATES: Tpl[] = [
   {
     id: 'leaderboard',
@@ -194,50 +193,6 @@ const TEMPLATES: Tpl[] = [
     },
   },
   {
-    id: 'gameday',
-    name: 'Game Day',
-    blurb: 'Matchup poster from the schedule: logos, first pitch, location, arrive time.',
-    defaults: (d) => {
-      const today = localDate()
-      const g = d.games.find((x) => x.event_date >= today) ?? d.games[d.games.length - 1]
-      return { game: g ? String(g.id) : '', accent: 'red', note: 'Pack the stands' }
-    },
-    Art: ({ d, o, extra }) => <GameDayArt d={d} o={o as any} oppLogo={extra?.oppLogo ?? null} />,
-    Controls: ({ d, o, set }) => (
-      <>
-        <Pick label="Game" value={o.game} onChange={(v) => set('game', v)} options={d.games.map((g) => [String(g.id), `${prettyDate(g.event_date, { month: 'short', day: 'numeric' })} · ${g.title}`])} />
-        <Txt label="Bottom Line" value={o.note} onChange={(v) => set('note', v)} placeholder="Pack the stands" />
-        <AccentPick value={o.accent} onChange={(v) => set('accent', v)} />
-      </>
-    ),
-  },
-  {
-    id: 'final',
-    name: 'Final Score',
-    blurb: 'Postgame result with W/L badge and three standouts.',
-    square: true,
-    defaults: (d) => {
-      const today = localDate()
-      const past = d.games.filter((x) => x.event_date <= today)
-      const g = past[past.length - 1]
-      const opp = g?.opponent_id ? d.opponents.get(g.opponent_id)?.name : g?.title.replace(/^.*?(vs\.?|@)\s*/i, '')
-      return { opp: opp || 'Opponent', us: '7', them: '3', date: g ? prettyDate(g.event_date, { weekday: 'short', month: 'short', day: 'numeric' }) : 'Final', lines: 'J. Fisher: 6 IP, 9 K\nC. Broadfoot: 3-for-4, 2B, 3 RBI\nDefense: zero errors', accent: 'green' }
-    },
-    Art: ({ d, o }) => <FinalScoreArt d={d} o={o as any} />,
-    Controls: ({ o, set }) => (
-      <>
-        <Txt label="Opponent" value={o.opp} onChange={(v) => set('opp', v)} />
-        <div className="grid grid-cols-2 gap-2">
-          <Txt label="Generals" value={o.us} onChange={(v) => set('us', v.replace(/\D/g, ''))} />
-          <Txt label="Them" value={o.them} onChange={(v) => set('them', v.replace(/\D/g, ''))} />
-        </div>
-        <Txt label="Date Line" value={o.date} onChange={(v) => set('date', v)} />
-        <Txt label="Standouts (one per line, up to 3)" value={o.lines} onChange={(v) => set('lines', v)} area />
-        <AccentPick value={o.accent} onChange={(v) => set('accent', v)} />
-      </>
-    ),
-  },
-  {
     id: 'cup',
     name: 'Class Cup Standings',
     blurb: 'Which class is winning the daily-points race, week or season.',
@@ -303,8 +258,8 @@ export default function GraphicsTab() {
   const [msg, setMsg] = useState<string | null>(null)
   const [channels, setChannels] = useState<Channel[]>([])
   const [channel, setChannel] = useState('')
-  const [oppLogo, setOppLogo] = useState<string | null>(null)
   const art = useRef<HTMLDivElement>(null)
+  const [maker, setMaker] = useState(false)
 
   useEffect(() => {
     createClient()
@@ -318,15 +273,6 @@ export default function GraphicsTab() {
         if (list[0]) setChannel(String(list[0].id))
       })
   }, [])
-
-  // Game Day: embed the opponent's logo so it survives the PNG export
-  const gameOpp = open?.id === 'gameday' && d ? d.games.find((g) => String(g.id) === o.game) : undefined
-  // Served through our own /api/opponent-logo so the browser may draw it into the PNG
-  const oppUrl = gameOpp?.opponent_id && d?.opponents.get(gameOpp.opponent_id)?.logo_url ? `/api/opponent-logo?id=${gameOpp.opponent_id}` : null
-  useEffect(() => {
-    setOppLogo(null)
-    if (oppUrl) embedImage(oppUrl).then(setOppLogo)
-  }, [oppUrl])
 
   const choose = (t: Tpl) => {
     if (!d) return
@@ -408,12 +354,37 @@ export default function GraphicsTab() {
     return [...TEMPLATES].sort((a, b) => rank(b) - rank(a))
   }, [open])
 
-  if (!d && gfxError) return <LoadRetry what="stats for your graphics" onRetry={gfxRetry} className="my-6" />
+  const makerCard = (
+    <>
+      <button type="button" onClick={() => setMaker(true)} className="w-full text-left rounded-3xl bg-gradient-to-r from-[#1558a2] to-[#1f7fd6] text-white p-5 flex items-center gap-4 cursor-pointer shadow-md">
+        <span className="shrink-0 w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center">
+          <Images className="w-6 h-6" />
+        </span>
+        <span className="flex-1 min-w-0">
+          <span className="block text-lg font-black leading-tight">Graphics Maker</span>
+          <span className="block text-sm font-semibold text-white/85">Game day, scores, players, announcements and team posts, in every size.</span>
+        </span>
+        <ChevronRight className="w-6 h-6 shrink-0" />
+      </button>
+      {maker && profile && <GraphicsMaker me={profile.id} onClose={() => setMaker(false)} />}
+    </>
+  )
+
+  if (!d && gfxError)
+    return (
+      <div className="space-y-4">
+        {makerCard}
+        <LoadRetry what="stats for your graphics" onRetry={gfxRetry} className="my-6" />
+      </div>
+    )
   if (!d)
     return (
+      <div className="space-y-4">
+      {makerCard}
       <div className="py-16 text-center text-sm font-bold text-slate-400">
         <div className="w-8 h-8 mx-auto mb-3 rounded-full border-4 border-slate-200 border-t-[#1746b8] animate-spin" />
         Loading stats for your graphics…
+      </div>
       </div>
     )
 
@@ -425,7 +396,7 @@ export default function GraphicsTab() {
         </button>
         <div className="grid grid-cols-1 gap-5 [&>*]:min-w-0 lg:grid-cols-[minmax(0,1fr)_340px] items-start">
           <div ref={art} className="rounded-3xl overflow-hidden shadow-xl bg-slate-950 max-w-[560px] w-full mx-auto [&_svg]:w-full [&_svg]:h-auto [&_svg]:block">
-            <open.Art d={d} o={o} extra={{ oppLogo }} />
+            <open.Art d={d} o={o} />
           </div>
           <div className="space-y-4">
             <div>
@@ -464,8 +435,9 @@ export default function GraphicsTab() {
 
   return (
     <div className="space-y-4">
+      {makerCard}
       <div>
-        <h2 className="text-lg font-black text-slate-900">Graphics</h2>
+        <h2 className="text-lg font-black text-slate-900">Live Stat Graphics</h2>
         <p className="text-xs font-semibold text-slate-500">Live from your stats. Tap a template, tweak it, then download, share or post it to a chat.</p>
       </div>
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">

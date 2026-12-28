@@ -533,7 +533,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           className={'gen-band ' + (deskCoach ? 'max-w-xl min-[700px]:max-w-3xl mx-auto px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+104px)] lg:max-w-none lg:mx-0 lg:ml-[var(--side-w,220px)] lg:px-0 lg:pt-0 lg:pb-12' : 'max-w-xl min-[700px]:max-w-3xl lg:max-w-4xl mx-auto px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+104px)]')}
         >
           {deskCoach && <DesktopTopBar pathname={pathname} subnav={subnav} />}
-          <div className={deskCoach ? 'lg:px-8 lg:pt-6' : ''}>
+          <div className={deskCoach ? 'lg:px-6 xl:px-8 lg:pt-4 lg:max-w-[1700px]' : ''}>
             <OfflineStatus />
             {children}
           </div>
@@ -596,8 +596,13 @@ function DesktopSidebar({ pathname, unread, name, onViewAs, onSignOut }: { pathn
   }, [])
   useLayoutEffect(() => {
     document.documentElement.style.setProperty('--side-w', mini ? '64px' : '220px')
+    // coach on a computer: bigger type and multi-column lists (globals.css, "Coach desktop")
+    document.documentElement.classList.add('gen-desk')
     // no menu (players, parents, staff, Player View): sheets use the whole screen
-    return () => document.documentElement.style.setProperty('--side-w', '0px')
+    return () => {
+      document.documentElement.style.setProperty('--side-w', '0px')
+      document.documentElement.classList.remove('gen-desk')
+    }
   }, [mini])
   const toggle = () =>
     setMini((v) => {
@@ -656,32 +661,29 @@ function DesktopSidebar({ pathname, unread, name, onViewAs, onSignOut }: { pathn
   )
 }
 
+const PAGE_NAME: Record<string, string> = { '/benchmark': 'Benchmark Report', '/arsenal': 'Pitching Arsenals', '/training': 'Training' }
+
+/** One line: the page's name, its tabs, today's date */
 function DesktopTopBar({ pathname, subnav }: { pathname: string; subnav: Subnav | null }) {
-  const section = DESK_NAV.find((n) => isActive(pathname, n.href))?.label ?? 'Generals'
-  const date = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
+  const section = DESK_NAV.find((n) => isActive(pathname, n.href))?.label ?? PAGE_NAME[pathname] ?? 'Generals'
+  const date = new Date().toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
   return (
     <div data-still className="hidden lg:block sticky top-0 z-30 bg-white border-b border-slate-200">
-      <div className="px-8 pt-4">
-        <div className="flex items-baseline gap-3">
-          <h1 className="text-xl font-extrabold text-slate-900">{section}</h1>
-          <span className="text-xs font-semibold text-slate-500">{date}</span>
+      <div className="px-6 xl:px-8 h-14 flex items-stretch gap-6 xl:gap-8 max-w-[1700px]">
+        <h1 className="self-center text-xl font-extrabold text-slate-900 whitespace-nowrap">{section}</h1>
+        <div className="flex-1 min-w-0 flex gap-5 xl:gap-6 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {subnav?.tabs.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => slideTab(subnav.tabs.map((x) => x.key), subnav.active, t.key, subnav.onChange)}
+              className={`pt-0.5 text-[15px] font-bold whitespace-nowrap border-b-[3px] cursor-pointer ${subnav.active === t.key ? 'border-[#1746b8] text-[#1746b8]' : 'border-transparent text-slate-600 hover:text-slate-900'}`}
+            >
+              {t.label}
+            </button>
+          ))}
         </div>
-        <div className="flex gap-6 mt-2 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {subnav ? (
-            subnav.tabs.map((t) => (
-              <button
-                key={t.key}
-                type="button"
-                onClick={() => slideTab(subnav.tabs.map((x) => x.key), subnav.active, t.key, subnav.onChange)}
-                className={`pb-2.5 text-sm font-bold whitespace-nowrap border-b-2 cursor-pointer ${subnav.active === t.key ? 'border-[#1746b8] text-[#1746b8]' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
-              >
-                {t.label}
-              </button>
-            ))
-          ) : (
-            <span className="pb-2.5 text-sm border-b-2 border-transparent">&nbsp;</span>
-          )}
-        </div>
+        <span className="self-center text-sm font-semibold text-slate-600 whitespace-nowrap">{date}</span>
       </div>
     </div>
   )

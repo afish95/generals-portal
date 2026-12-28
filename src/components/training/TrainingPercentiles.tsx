@@ -78,7 +78,7 @@ export default function TrainingPercentiles({ myId, position, onlyIds }: { myId:
           </div>
         )}
       </div>
-      <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100">
+      <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100 lg:max-w-md">
         {PERIODS.map((p) => (
           <button key={p.key} type="button" onClick={() => setPeriod(p.key)} className={`py-1.5 rounded-lg text-[11px] font-extrabold cursor-pointer ${period === p.key ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-500'}`}>
             {p.label}
@@ -89,8 +89,8 @@ export default function TrainingPercentiles({ myId, position, onlyIds }: { myId:
       {rows === null ? (
         <div className="h-56 rounded-2xl bg-slate-50 animate-pulse" />
       ) : (
-        <>
-          <div className="space-y-2">
+        <div className="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:gap-8 lg:items-start">
+          <div className="space-y-2 lg:min-w-0">
             <div className="grid grid-cols-3 text-[10px] font-extrabold">
               <span className="text-[#325aaf]">▼ POOR</span>
               <span className="text-center text-slate-400">AVERAGE</span>
@@ -99,7 +99,7 @@ export default function TrainingPercentiles({ myId, position, onlyIds }: { myId:
             {metrics.map((m, i) => {
               const v = mine[i]
               return (
-                <div key={m.key} className="grid grid-cols-[88px_minmax(0,1fr)_64px] items-center gap-2">
+                <div key={m.key} className="grid grid-cols-[88px_minmax(0,1fr)_64px] lg:grid-cols-[170px_minmax(0,1fr)_70px] items-center gap-2">
                   <span className="text-[11px] font-bold text-slate-600 text-right truncate">{(m.mid ?? m.label).replace(' (Catchers)', '')}</span>
                   <div className="relative h-5">
                     <div className="absolute inset-y-1.5 inset-x-0 rounded-full bg-slate-100" />
@@ -124,7 +124,7 @@ export default function TrainingPercentiles({ myId, position, onlyIds }: { myId:
             })}
           </div>
 
-          <div className="border-t border-slate-100 pt-3">
+          <div className="border-t border-slate-100 pt-3 lg:border-t-0 lg:pt-0 lg:min-w-0">
             <div className="flex items-center justify-between gap-2 mb-1">
               <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Spider Chart</span>
               <select value={compare} onChange={(e) => setCompare(e.target.value)} className="max-w-[55%] px-2 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-700">
@@ -136,7 +136,7 @@ export default function TrainingPercentiles({ myId, position, onlyIds }: { myId:
             </div>
             <Spider labels={metrics.map((m) => m.short)} values={mine.map((v) => v.pctl)} compare={other?.map((v) => v.pctl)} compareName={teammates.find(([id]) => id === compare)?.[1]} />
           </div>
-        </>
+        </div>
       )}
     </section>
   )
