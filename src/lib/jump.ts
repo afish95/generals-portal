@@ -1,5 +1,5 @@
 /**
- * Jump Test: vertical jump height from one Slo-Mo video, by time in the air (height = g × t² ÷ 8).
+ * Jump Test: vertical jump height from one video, by time in the air (height = g × t² ÷ 8).
  * No tape and no height needed. The tracker finds takeoff and landing; a person confirms both frames.
  */
 import { ki, type Clip, type Frame } from './mechanics'
@@ -8,8 +8,8 @@ const G = 9.81
 const IN = 39.3701
 /** Only used to tell 1x video from 2x, 4x and 8x slow, which are 4 times apart or more. A few inches of real height don't matter. */
 const TYPICAL_M = 1.78
-/** Fewer pictures a second than this and one frame is worth over half an inch */
-export const MIN_FPS = 100
+/** Fewer pictures a second than this and one frame is worth over an inch and a half */
+export const MIN_FPS = 50
 /** Two misses in a row: takeoff and landing each off by one frame is the worst case we call normal */
 export const jumpInches = (air: number) => (G * air * air * IN) / 8
 /** Inches one frame is worth at this time in the air */
@@ -47,7 +47,8 @@ export function jumpWindow(look: Frame[]): [number, number] | null {
   return [s - pad, e + pad]
 }
 
-export type Marks = { up: number; down: number }
+/** fine = the exact seconds his feet left and met the floor, which usually fall between two frames */
+export type Marks = { up: number; down: number; fine?: { up: number; down: number } }
 
 /** Takeoff = first frame with both feet off the ground. Landing = first frame a foot is back down. */
 export function findJump(clip: Clip): Marks | null {
@@ -64,12 +65,14 @@ export function findJump(clip: Clip): Marks | null {
   const floorUp = near(y.slice(Math.max(0, air.a - 14), Math.max(1, air.a - 3)))
   const floorDown = near(y.slice(air.b + 4, air.b + 15))
   /** Follow his feet back to the floor: a blurry foot crosses any fixed height late. pull = gravity in the picture, px per second² ÷ 2 */
+  // few pictures a second: look a little higher so there are enough of them to follow
+  const high = air.b - air.a < 70 ? 0.22 : 0.12
   const meet = (from: number, step: 1 | -1, floor: number, pull: number, zero: number) => {
     const pts: { t: number; h: number }[] = []
-    for (let i = from - step * 3; i >= 0 && i < fs.length && (i - from) * step < reach * 2.5; i += step) {
+    for (let i = from - step * 3; i >= 0 && i < fs.length && (i - from) * step < Math.max(12, reach * 2.5); i += step) {
       const h = floor - y[i]
       // put back what gravity took, so the path is a straight line
-      if (h > size * 0.02 && h < size * 0.12) pts.push({ t: fs[i].t, h: h + pull * (fs[i].t - zero) ** 2 })
+      if (h > size * 0.02 && h < size * high) pts.push({ t: fs[i].t, h: h + pull * (fs[i].t - zero) ** 2 })
     }
     if (pts.length < 3) return fs[from].t
     const mt = pts.reduce((s, p) => s + p.t, 0) / pts.length
@@ -87,7 +90,8 @@ export function findJump(clip: Clip): Marks | null {
   // the first pass finds the flight, the next ones use its own gravity to sharpen both ends
   for (let k = 0; k < 3; k++) {
     const pull = m.down - m.up > 6 ? Math.max(0, arc(fs, m)?.a ?? 0) : 0
-    m = { up: limit(at(meet(air.a, 1, floorUp, pull, fs[m.up].t)), air.a), down: limit(at(meet(air.b, -1, floorDown, pull, fs[m.down].t)), air.b) }
+    const fine = { up: meet(air.a, 1, floorUp, pull, m.fine?.up ?? fs[m.up].t), down: meet(air.b, -1, floorDown, pull, m.fine?.down ?? fs[m.down].t) }
+    m = { up: limit(at(fine.up), air.a), down: limit(at(fine.down), air.b), fine }
   }
   return m.down - m.up >= 4 ? m : null
 }
@@ -136,10 +140,17 @@ export type Jump = { inches: number; air: number; /** what one frame is worth, i
 /** The jump at these two marks. slow = how many times slower than real life the clip plays. */
 export function readJump(clip: Clip, m: Marks, slow: number): Jump {
   const fs = clip.frames
-  const air = (fs[m.down].t - fs[m.up].t) / slow
-  // the gap that matters is the one right at each mark, in case frames were skipped there
-  const before = (k: number) => (k > 0 ? fs[k].t - fs[k - 1].t : Infinity)
-  const gap = Math.max(before(m.up), before(m.down)) / slow
+  // Between two frames when the tracker's own times fit the marks. A mark moved by hand: halfway back to the frame before.
+  const when = (k: 'up' | 'down') => {
+    const [a, b] = [fs[m[k] - 1]?.t ?? fs[m[k]].t, fs[m[k]].t]
+    const f = m.fine?.[k]
+    return f != null && f >= a - 1e-6 && f <= b + 1e-6 ? f : (a + b) / 2
+  }
+  const air = (when('down') - when('up')) / slow
+  // The usual gap between pictures around the marks. One skipped picture is fine (the timing follows several), a hole isn't.
+  const gapAt = (k: number) => (k > 0 && k < fs.length ? (fs[k].t - fs[k - 1].t) / slow : Infinity)
+  const gap = Math.max(...[m.up, m.down].map((k) => pct([-3, -2, -1, 0, 1, 2, 3].map((d) => gapAt(k + d)), 0.5)))
+  const hole = Math.max(gapAt(m.up), gapAt(m.down)) > 2.3 / MIN_FPS
   const size = tall(fs)
   // Legs bent on landing keep him in the air longer without jumping higher
   const leg = (k: number) => {
@@ -149,7 +160,7 @@ export function readJump(clip: Clip, m: Marks, slow: number): Jump {
   const extra = Math.max(0, ((leg(m.up) - leg(m.down)) / size) * TYPICAL_M * IN) / 2
   const c = arc(fs, m)
   const flags: Flag[] = []
-  if (!(gap <= 1.15 / MIN_FPS)) flags.push('coarse')
+  if (hole || !(gap <= 1.15 / MIN_FPS)) flags.push('coarse')
   if (extra > 2) flags.push('bent')
   // Real flight is even: as long going up as coming down. A clip that changes speed partway isn't.
   if (!c || Math.abs(c.off) / slow > air * 0.1) flags.push('speed')

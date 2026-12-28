@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, ChevronLeft, ChevronRight, Lock, Upload, X } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Lock, Video, X } from 'lucide-react'
 import { CloseX } from '@/components/ui'
 import GuestNote from '@/components/GuestNote'
+import JumpCamera from './JumpCamera'
 import { Foot, Group, Row } from '@/components/mechanics/SetupGuides'
 import { usePicView } from '@/components/mechanics/usePicView'
 import ZoomNote from '@/components/mechanics/ZoomNote'
@@ -27,7 +28,7 @@ type Reading = { video: HTMLVideoElement; /** as filmed, for the picture */ clip
 type Done = Jump & { id: number }
 
 const WHY: Record<Flag, string> = {
-  coarse: 'Not enough frames. Film in Slo-Mo at 240 fps.',
+  coarse: 'Not enough frames a second to time it. Film in brighter light.',
   speed: 'Time up and time down don’t match. Check both marks, or make the whole jump slow in Photos.',
   bent: 'Landed with bent legs, which adds height. Land tall, then bend.',
 }
@@ -38,7 +39,7 @@ export default function JumpTest({ athleteId, athleteName, log, onClose }: { ath
   const guest = isGuest(athleteId)
   const page = useRef<HTMLDivElement>(null)
   usePageLock(page)
-  const [step, setStep] = useState<'home' | 'reading' | 'mark'>('home')
+  const [step, setStep] = useState<'home' | 'camera' | 'reading' | 'mark'>('home')
   const [progress, setProgress] = useState(0)
   const [read, setRead] = useState<Reading | null>(null)
   const [jumps, setJumps] = useState<Done[]>([])
@@ -47,6 +48,8 @@ export default function JumpTest({ athleteId, athleteName, log, onClose }: { ath
   const [leaving, setLeaving] = useState(false)
   const [savedAt, setSavedAt] = useState<number | null>(null)
   const queue = useRef<File[]>([])
+  /** filmed in the app: plays at real speed */
+  const live = useRef(false)
   const nextId = useRef(1)
   const gone = useRef(false)
   const video = useRef<HTMLVideoElement | null>(null)
@@ -96,8 +99,8 @@ export default function JumpTest({ athleteId, athleteName, log, onClose }: { ath
   const good = jumps.filter((j) => !j.flags.length)
   const best = good.length ? Math.max(...good.map((j) => j.inches)) : null
   const inBox = Math.max(goes?.current ?? 0, savedAt ?? 0)
-  const unsaved = step !== 'home' || (!!jumps.length && !(best != null && goes && inBox >= best))
-  const close = () => (unsaved ? setLeaving(true) : onClose())
+  const unsaved = (step !== 'home' && step !== 'camera') || (!!jumps.length && !(best != null && goes && inBox >= best))
+  const close = () => (step === 'camera' ? setStep('home') : unsaved ? setLeaving(true) : onClose())
   useBackClose(close)
   useBackClose(() => setLeaving(false), leaving)
 
@@ -112,10 +115,11 @@ export default function JumpTest({ athleteId, athleteName, log, onClose }: { ath
       const v = await videoFromFile(file)
       if (gone.current) return void (v.remove(), URL.revokeObjectURL(v.src))
       video.current = v
+      if (!(await settleLength(v))) throw new Stop('This phone couldn’t read the video. Try again.')
       const cuts = await frameTimes(file)
       const fps = cuts ? fpsOf(cuts) : await probeFps(v)
       // a Slo-Mo clip can come in already slowed down. This guess only sets how long a clip may be: gravity settles the real speed.
-      const guess = fps < 90 && v.duration > 5 ? 0.25 : 1
+      const guess = !live.current && fps < 90 && v.duration > 5 ? 0.25 : 1
       const looks = Math.max(50, Math.min(150, Math.ceil((v.duration * guess) / 0.08)))
       const { clip: raw, diag } = await analyzeClip(v, { timeScale: guess, cuts, fps, world: false, find: { looks, window: jumpWindow }, size: 1280, onProgress: (p) => !gone.current && setProgress(p) })
       if (gone.current) return
@@ -129,8 +133,9 @@ export default function JumpTest({ athleteId, athleteName, log, onClose }: { ath
       const still = stillClip(clip, 0)
       const marks = findJump(still)
       if (!marks) throw new Stop('Couldn’t find a full jump. Show his feet on the ground before and after, all the way through.')
-      if (foot(clip.frames[marks.up]) > clip.height || foot(clip.frames[marks.down]) > clip.height) throw new Stop('His feet leave the bottom of the video. Leave floor showing under them.')
+      if ([marks.up, marks.down].some((k) => foot(clip.frames[k]) > clip.height * 0.98)) throw new Stop('His feet leave the bottom of the video. Leave floor showing under them.')
       const slow = slowBy(still, marks)
+      if (live.current && slow !== 1) throw new Stop('Couldn’t follow him through the jump. Keep the phone still and his whole body in view.')
       if (!slow) throw new Stop('Couldn’t work out the video’s speed. Film one jump with the phone still, and make the whole clip slow in Photos.')
       setRead({ video: v, clip, still, marks, slow })
       setStep('mark')
@@ -144,7 +149,8 @@ export default function JumpTest({ athleteId, athleteName, log, onClose }: { ath
       setStep('home')
     }
   }
-  const pick = (files: File[]) => {
+  const pick = (files: File[], inApp = false) => {
+    live.current = inApp
     queue.current = files.slice(0, 3)
     next()
   }
@@ -171,6 +177,7 @@ export default function JumpTest({ athleteId, athleteName, log, onClose }: { ath
         </div>
       </div>
     )
+  else if (step === 'camera') body = <JumpCamera title={`Jump ${jumps.length + 1}`} onVideo={(f) => pick([f], true)} onClose={close} />
   else if (step === 'mark' && read) body = <MarkJump read={read} top={<Top title={`Jump ${jumps.length + 1}`} dark onClose={close} />} onDone={finish} />
   else
     body = (
@@ -183,21 +190,24 @@ export default function JumpTest({ athleteId, athleteName, log, onClose }: { ath
           ) : (
             <>
               <Group label="Film It">
-                <Row n={1} title="Slo-Mo, 240 fps" sub="Settings › Camera › Record Slo-mo" />
+                <Row n={1} title="Bright light" sub="Dark gyms blur his feet" />
                 <Row n={2} title="Phone upright, knee high, 10 ft in front" sub="Lean it on something so it stays still" />
                 <Row n={3} title="Head to feet in view" sub="Floor under his feet, room above his hands" />
               </Group>
               <Group label="Jump">
                 <Row title="Stand still, dip, jump" sub="Both feet, arm swing, no step" />
                 <Row title="Land tall" sub="Legs straight at touchdown, then bend. Tucking adds fake height" />
-                <Row title="3 jumps, one video each" sub="Best one counts" />
+                <Row title="3 jumps, one at a time" sub="Best one counts" />
               </Group>
               <Foot>Height comes from time in the air, so it can differ from a jump-and-touch test. Use one way for the whole team.</Foot>
             </>
           )}
           <div className="sticky bottom-0 z-20 bg-[#f2f2f7] mt-auto px-4 pt-3 space-y-2" style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}>
-            <label className={`w-full h-[50px] rounded-[14px] text-[17px] font-semibold flex items-center justify-center gap-2 cursor-pointer focus-within:ring-4 ring-blue-300 ${jumps.length >= 3 ? 'bg-white text-[#1746b8]' : 'bg-[#1746b8] text-white'}`}>
-              <Upload className="w-5 h-5" /> {jumps.length ? 'Add Another Jump' : 'Choose Videos'}
+            <button type="button" onClick={() => (setErr(null), setStep('camera'))} className={`w-full h-[50px] rounded-[14px] text-[17px] font-semibold flex items-center justify-center gap-2 cursor-pointer ${jumps.length >= 3 ? 'bg-white text-[#1746b8]' : 'bg-[#1746b8] text-white'}`}>
+              <Video className="w-5 h-5" /> {jumps.length ? 'Film Another Jump' : 'Film a Jump'}
+            </button>
+            <label className="w-full h-11 rounded-[14px] text-[15px] font-semibold text-[#1746b8] flex items-center justify-center cursor-pointer focus-within:ring-4 ring-blue-300">
+              Use a Slo-Mo Video Instead
               <input
                 type="file"
                 accept="video/*"
@@ -211,7 +221,7 @@ export default function JumpTest({ athleteId, athleteName, log, onClose }: { ath
               />
             </label>
             <div className="flex items-center justify-center gap-1.5 text-[13px] text-[#6e6e73]">
-              <Lock className="w-3.5 h-3.5" /> Videos stay on your phone
+              <Lock className="w-3.5 h-3.5" /> Filmed here, videos are never saved
             </div>
           </div>
         </div>
@@ -271,7 +281,7 @@ function Results({ jumps, best, goes, guest, inBox, onRemove, onSaved }: { jumps
           <li key={j.id} className="py-3 flex items-center gap-3">
             <div className="flex-1 min-w-0">
               <div className="text-sm font-extrabold">Jump {k + 1}</div>
-              <div className={`text-[12px] font-semibold ${j.flags.length ? 'text-red-700' : 'text-slate-600'}`}>{j.flags.length ? `Doesn’t count. ${WHY[j.flags[0]]}` : `${j.air.toFixed(3)} s in the air · 1 frame = ${j.per.toFixed(1)} in`}</div>
+              <div className={`text-[12px] font-semibold ${j.flags.length ? 'text-red-700' : 'text-slate-600'}`}>{j.flags.length ? `Doesn’t count. ${WHY[j.flags[0]]}` : `${j.air.toFixed(2)} s in the air · ${j.fps} fps`}</div>
             </div>
             <span className={`text-xl font-black tabular-nums whitespace-nowrap ${j.flags.length ? 'text-slate-400 line-through' : ''}`}>{j.inches} in</span>
             <button type="button" aria-label={`Remove jump ${k + 1}`} onClick={() => onRemove(j.id)} className="gen-hit w-8 h-8 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center cursor-pointer">
@@ -309,6 +319,19 @@ function Results({ jumps, best, goes, guest, inBox, onRemove, onSaved }: { jumps
       {bad && <p role="alert" className="px-1 text-sm font-bold text-red-700">Not saved. Check your signal and try again.</p>}
     </div>
   )
+}
+
+/** A video filmed in the app can open without knowing its own length until it's jumped to the end */
+async function settleLength(v: HTMLVideoElement) {
+  if (isFinite(v.duration)) return true
+  await new Promise<void>((done) => {
+    const ok = () => isFinite(v.duration) && done()
+    v.addEventListener('durationchange', ok)
+    setTimeout(done, 4000)
+    v.currentTime = 1e7
+  })
+  v.currentTime = 0
+  return isFinite(v.duration)
 }
 
 /** Two frames to confirm: feet leave the ground, feet touch down */

@@ -8,7 +8,7 @@ export default function JumpCard({ onStart }: { onStart: () => void }) {
       </svg>
       <div className="flex-1 min-w-0">
         <div className="text-lg font-black">Jump Test</div>
-        <div className="text-[11px] font-extrabold text-slate-500 mt-0.5">Vertical jump · 1 phone in Slo-Mo</div>
+        <div className="text-[11px] font-extrabold text-slate-500 mt-0.5">Vertical jump · Film it here</div>
       </div>
       <button type="button" onClick={onStart} className="h-11 px-5 rounded-2xl bg-[#1746b8] text-white text-sm font-black cursor-pointer">
         Start
