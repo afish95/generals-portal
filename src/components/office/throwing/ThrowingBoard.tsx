@@ -10,7 +10,7 @@ import { AREA, SCREEN_COLS, draftPlan, isStability, readScreen, topTwo, type Scr
 import { INTENT_LABEL, type Intent } from '@/lib/programs'
 import { callApi } from '@/lib/api'
 import { createClient } from '@/lib/supabase'
-import { suggest, type Board, type Placement, type Series, type Suggestion } from '@/lib/throwingBoard'
+import { suggest, type Board, type OwnDrill, type Placement, type Series, type Suggestion } from '@/lib/throwingBoard'
 import { localDate } from '@/lib/training'
 import BoardLists from './BoardLists'
 import BoardSchedule from './BoardSchedule'
@@ -18,7 +18,7 @@ import MoveSheet from './MoveSheet'
 import PlayerDay from './PlayerDay'
 
 export type Person = { id: string; full_name: string }
-export type ProgLite = { id: number; name: string; drills: string[] }
+export type ProgLite = { id: number; name: string; drills: string[]; items: OwnDrill[] }
 type Check = { id: number; athlete_id: string; created_at: string; metrics: MechResult['metrics']; extras: MechResult['extras'] }
 export type BoardData = {
   board: Board
@@ -26,6 +26,8 @@ export type BoardData = {
   placed: Map<string, Placement>
   people: Person[]
   progs: Map<number, ProgLite>
+  /** players with their own drill list: his copy of the group's series. Everywhere else his placement reads as the group itself. */
+  own: Map<string, { series: number; items: OwnDrill[] }>
   checks: Map<string, Check>
   screens: Map<string, Screen>
   /** today's switches: player → effort */
@@ -36,9 +38,10 @@ export type BoardData = {
 export const DOT: Record<string, string> = { CoG: 'bg-violet-600', Block: 'bg-amber-600', Posture: 'bg-[#1746b8]', 'Arm Action': 'bg-emerald-600' }
 export const card = 'bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs'
 
-/** Puts him in the group, tells him, and says what went wrong if it didn't save */
-export async function savePlacement(row: Placement): Promise<string | null> {
-  const { data, error } = await createClient().from('throwing_placements').upsert({ ...row, updated_at: new Date().toISOString() }).select('athlete_id')
+/** Puts him in the group, tells him, and says what went wrong if it didn't save. Staying in the same group keeps his own drills. */
+export async function savePlacement(row: Placement, d: BoardData): Promise<string | null> {
+  const mine = d.placed.get(row.athlete_id)?.series_id === row.series_id ? d.own.get(row.athlete_id)?.series : undefined
+  const { data, error } = await createClient().from('throwing_placements').upsert({ ...row, series_id: mine ?? row.series_id, updated_at: new Date().toISOString() }).select('athlete_id')
   if (error || !data?.length) return error?.message || 'Not saved. Player View is read-only.'
   callApi('/api/mech-notify', { body: { group: row.athlete_id } }).catch(() => {})
   window.dispatchEvent(new Event('generals-unread-refresh'))
@@ -59,7 +62,7 @@ export async function loadBoard(): Promise<BoardData | null> {
     sb.from('throwing_series').select('*').eq('board_id', board.id).order('sort'),
     sb.from('throwing_placements').select('board_id, athlete_id, series_id, why, check_id').eq('board_id', board.id),
     sb.from('profiles').select('id, full_name, is_active, is_alumni').in('id', ids).eq('role', 'player').order('full_name'),
-    sb.from('progressions').select('id, name, is_active, progression_items(position, exercises(name))'),
+    sb.from('progressions').select('id, name, is_active, progression_items(position, block, reps, exercise_id, exercises(name))'),
     sb.from('mechanics_checks').select('id, athlete_id, created_at, metrics, extras').in('athlete_id', ids).gte('created_at', MECH_SINCE).order('created_at', { ascending: false }).limit(500),
     sb.from('movement_screens').select(SCREEN_COLS).in('athlete_id', ids).order('created_at', { ascending: false }).limit(300),
     sb.from('workouts').select('id, intent, workout_swaps(athlete_id, intent)').eq('board_id', board.id).eq('workout_date', today),
@@ -72,13 +75,28 @@ export async function loadBoard(): Promise<BoardData | null> {
     rows.forEach((r) => !m.has(r.athlete_id) && m.set(r.athlete_id, r))
     return m
   }
-  type P = { id: number; name: string; is_active: boolean; progression_items: { position: number; exercises: { name: string } | null }[] }
+  type P = { id: number; name: string; is_active: boolean; progression_items: { position: number; block: string | null; reps: string | null; exercise_id: number | null; exercises: { name: string } | null }[] }
+  const lite = (p: P): ProgLite => {
+    const items = [...p.progression_items].sort((x, y) => x.position - y.position).flatMap((i) => (i.exercises && i.exercise_id ? [{ exercise_id: i.exercise_id, name: i.exercises.name, block: i.block, reps: i.reps }] : []))
+    return { id: p.id, name: p.name, items, drills: items.map((i) => i.name) }
+  }
+  const all = (pr.data as unknown as P[]) || []
+  const series = (se.data as Series[]) || []
+  const copies = new Map(series.filter((s) => s.parent_id).map((s) => [s.id, s]))
+  const spots = (pl.data as Placement[]) || []
+  const own: BoardData['own'] = new Map()
+  for (const x of spots) {
+    const c = copies.get(x.series_id)
+    const p = c && all.find((y) => y.id === c.progression_id)
+    if (c && p) own.set(x.athlete_id, { series: c.id, items: lite(p).items })
+  }
   return {
     board,
-    series: (se.data as Series[]) || [],
-    placed: new Map(((pl.data as Placement[]) || []).map((p) => [p.athlete_id, p])),
+    series: series.filter((s) => !s.parent_id),
+    own,
+    placed: new Map(spots.map((p) => [p.athlete_id, { ...p, series_id: copies.get(p.series_id)?.parent_id ?? p.series_id }])),
     people: ((pp.data as (Person & { is_active: boolean; is_alumni: boolean | null })[]) || []).filter((p) => p.is_active && !p.is_alumni),
-    progs: new Map(((pr.data as unknown as P[]) || []).filter((p) => p.is_active).map((p) => [p.id, { id: p.id, name: p.name, drills: [...p.progression_items].sort((x, y) => x.position - y.position).map((i) => i.exercises?.name).filter((n): n is string => !!n) }])),
+    progs: new Map(all.filter((p) => p.is_active).map((p) => [p.id, lite(p)])),
     checks: latest((mc.data as unknown as Check[]) || []),
     screens: latest(((ms.data as unknown as Screen[]) || []).filter((s) => !isStability(s))),
     went: new Map(((td.data as unknown as { workout_swaps: { athlete_id: string; intent: Intent }[] }[]) || []).flatMap((w) => w.workout_swaps.map((s) => [s.athlete_id, s.intent] as const))),
@@ -115,12 +133,14 @@ export default function ThrowingBoard() {
     if (!d) return
     setErr('')
     const row = { board_id: d.board.id, athlete_id: p.id, series_id: s.id, why, check_id: d.checks.get(p.id)?.id ?? null }
-    const old = d.placed
-    setD({ ...d, placed: new Map(old).set(p.id, row) })
+    const { placed: old, own: had } = d
+    const own = new Map(had)
+    if (old.get(p.id)?.series_id !== s.id) own.delete(p.id)
+    setD({ ...d, own, placed: new Map(old).set(p.id, row) })
     setMove(null)
-    const bad = await savePlacement(row)
+    const bad = await savePlacement(row, d)
     if (bad) {
-      setD((x) => x && { ...x, placed: old })
+      setD((x) => x && { ...x, placed: old, own: had })
       setErr(bad)
     }
   }
@@ -210,6 +230,7 @@ export default function ThrowingBoard() {
                           <button type="button" onClick={() => setDay(p)} className="flex-1 min-w-0 min-h-14 py-2 text-left cursor-pointer">
                             <span className="flex flex-wrap items-baseline gap-x-2">
                               <span className="text-base font-extrabold leading-tight">{p.full_name}</span>
+                              {d.own.has(p.id) && <span className="text-xs font-extrabold text-[#1746b8]">His Own Drills</span>}
                               {went && <span className="text-xs font-extrabold text-amber-800">Went {INTENT_LABEL[went]} Today</span>}
                             </span>
                             <span className="block text-[13px] font-semibold text-slate-600 leading-snug mt-0.5">{at?.why || (at ? 'Your pick' : d.checks.has(p.id) ? 'Not placed yet' : 'No Mechanics Check yet')}</span>
@@ -229,7 +250,7 @@ export default function ThrowingBoard() {
       {tab === 'lists' && <BoardLists d={d} onChanged={reload} />}
 
       {move && <MoveSheet d={d} p={move.p} tip={move.tip} onPick={(s, why) => place(move.p, s, why)} onClose={() => setMove(null)} />}
-      {day && <PlayerDay d={d} p={day} onMove={() => (setDay(null), setMove({ p: day, tip: null }))} onMech={d.checks.has(day.id) ? () => setMech(day) : undefined} onScreen={d.screens.has(day.id) ? () => setScreen(day) : undefined} onClose={() => setDay(null)} />}
+      {day && <PlayerDay d={d} p={day} onChanged={reload} onMove={() => (setDay(null), setMove({ p: day, tip: null }))} onMech={d.checks.has(day.id) ? () => setMech(day) : undefined} onScreen={d.screens.has(day.id) ? () => setScreen(day) : undefined} onClose={() => setDay(null)} />}
       {mech && <MechViewer athleteId={mech.id} athleteName={mech.full_name} onClose={() => (setMech(null), reload())} />}
       {screen && <MovementViewer coach athleteId={screen.id} athleteName={screen.full_name} onClose={() => setScreen(null)} onChange={reload} />}
     </div>

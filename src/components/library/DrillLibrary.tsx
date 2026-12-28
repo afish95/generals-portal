@@ -37,7 +37,8 @@ export default function DrillLibrary({ onChanged, initialSub, only, openProgramI
     Promise.all([
       sb.from('library_folders').select('*').order('sort_order'),
       sb.from('exercises').select('*').order('name'),
-      sb.from('progressions').select('*, progression_items(count)').order('name'),
+      // one player's own throwing list lives on the Throwing Board, not here
+      sb.from('progressions').select('*, progression_items(count)').or('source.is.null,source.neq.throwing_own').order('name'),
     ]).then(([f, d, p]) => {
       if (cancelled) return
       setFolders((f.data as Folder[]) || [])

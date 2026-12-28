@@ -35,7 +35,7 @@ export default function AssignBox({ athleteId, checkId }: { athleteId: string; c
     setBusy(true)
     setErr('')
     const row = { board_id: d.board.id, athlete_id: p.id, series_id: s.id, why, check_id: checkId }
-    const bad = await savePlacement(row)
+    const bad = await savePlacement(row, d)
     setBusy(false)
     if (bad) return setErr(bad)
     setD({ ...d, placed: new Map(d.placed).set(p.id, row) })

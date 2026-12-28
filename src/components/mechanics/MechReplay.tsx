@@ -267,6 +267,8 @@ export default function MechReplay({
   // Play at quarter speed. With a real video showing, wait for each frame to be painted
   // before moving on, so the skeleton never runs ahead of the picture.
   const painted = useRef(-1)
+  const shadow = useRef(avg)
+  shadow.current = avg
   useEffect(() => {
     if (!playing) return
     let alive = true
@@ -274,11 +276,27 @@ export default function MechReplay({
     if (!src) {
       let last = performance.now()
       let t = F[i].t
+      // with the shadow on, hold at every moment it shows, long enough to compare
+      const stops = [...new Set([ev.fp, merIdx, ev.br])].filter((k) => k > i).sort((a, b) => a - b)
+      let hold = 0
       const step = (now: number) => {
+        if (now < hold) {
+          last = now
+          raf = requestAnimationFrame(step)
+          return
+        }
         t += ((now - last) / 1000) * 0.25
         last = now
         let j = i
         while (j < F.length - 1 && F[j + 1].t <= t) j++
+        if (stops.length && j >= stops[0]) {
+          const at = stops.shift()!
+          if (shadow.current) {
+            j = at
+            t = F[at].t
+            hold = now + 2500
+          }
+        }
         if (j >= F.length - 1) {
           setI(F.length - 1)
           setPlaying(false)
@@ -543,7 +561,7 @@ export default function MechReplay({
         {src && <canvas ref={vcv} className="absolute inset-0 w-full h-full object-contain" aria-hidden="true" />}
         {src && <div className="absolute right-3 top-3 px-2.5 py-1 rounded-full bg-black/60 text-[11px] font-extrabold">{mode === 'side' ? 'Phone Location #1 · Chest Side' : 'Phone Location #2 · Behind'}</div>}
         <canvas ref={cv} className="absolute inset-0 w-full h-full touch-none" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={() => (drag.current = null)} onPointerCancel={() => (drag.current = null)} />
-        <div className="absolute left-3 top-3 px-2.5 py-1 rounded-full bg-black/60 text-xs font-black">{i === ev.pkh ? 'PKH' : i === ev.fp ? 'FP' : i === ev.br ? 'BR' : `${(F[i].t - F[0].t).toFixed(2)} s`}</div>
+        <div className="absolute left-3 top-3 px-2.5 py-1 rounded-full bg-black/60 text-xs font-black">{avg && mode === '3d' && [ev.fp, merIdx, ev.br].includes(i) ? (i === ev.fp ? 'Foot Plant' : i === ev.br ? 'Release' : 'Layback') : i === ev.pkh ? 'PKH' : i === ev.fp ? 'FP' : i === ev.br ? 'BR' : `${(F[i].t - F[0].t).toFixed(2)} s`}</div>
         {mode === '3d' && (
           <>
             <div className="absolute right-3 top-3 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/60 text-[11px] font-extrabold text-slate-300">

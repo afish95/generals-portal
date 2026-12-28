@@ -6,8 +6,11 @@ import { addDays } from '@/lib/training'
 export type DayKind = 'off' | 'low' | 'med' | 'high'
 export type Board = { id: number; name: string; group_id: number; status: 'draft' | 'live'; start_date: string | null; block_weeks: number; week: DayKind[]; routines: Routines; reminders: boolean }
 export type Routines = { warm?: number; daily?: number } & Partial<Record<'pre' | 'low' | 'med' | 'high', { A?: number; B?: number }>>
-export type Series = { id: number; board_id: number; area: Bucket | null; progression_id: number; next_progression_id: number | null; next_from: string | null; sort: number }
+export type Series = { id: number; board_id: number; area: Bucket | null; progression_id: number; next_progression_id: number | null; next_from: string | null; sort: number; /** one player's own copy of this group */ parent_id?: number | null; athlete_id?: string | null }
 export type Placement = { board_id: number; athlete_id: string; series_id: number; why: string | null; check_id: number | null }
+
+/** A drill on one player's own list */
+export type OwnDrill = { exercise_id: number; name: string; block: string | null; reps: string | null }
 
 /** What he needs, in a few words. The first word of each list is the report's own fix. */
 export const NEEDS: Record<Bucket, string[]> = {
