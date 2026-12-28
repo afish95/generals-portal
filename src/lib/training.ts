@@ -80,6 +80,8 @@ export type Workout = {
   intent?: 'low' | 'med' | 'high' | null
   focus_block?: boolean
   program_assignment_id?: number | null
+  /** a day built by the Throwing Board */
+  board_id?: number | null
 }
 
 export type WorkoutItem = {
@@ -93,6 +95,8 @@ export type WorkoutItem = {
   load: string | null
   rest_seconds: number | null
   notes: string | null
+  /** Throwing Board: only for players in this drill group (empty = everyone) */
+  series_id?: number | null
 }
 
 export type SetLog = {

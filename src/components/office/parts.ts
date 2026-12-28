@@ -5,6 +5,7 @@ import { part } from '@/lib/part'
  * after sign-in (AppShell), so the Office still opens at a field with no signal. Players never download them.
  */
 const inline = { inline: true }
+export const ThrowingBoard = part(() => import('./throwing/ThrowingBoard').then((m) => m.default), inline)
 export const AssignmentsTab = part(() => import('./AssignmentsTab').then((m) => m.default), inline)
 export const ScheduleTab = part(() => import('./ScheduleTab').then((m) => m.default), inline)
 export const PracticePlansTab = part(() => import('./PracticePlansTab').then((m) => m.default), inline)

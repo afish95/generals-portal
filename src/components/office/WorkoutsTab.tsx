@@ -185,6 +185,8 @@ export default function WorkoutsTab({ groups, exercises, openWorkoutId, openDate
           {shown.map((w) => {
             const its = items
               .filter((i) => i.workout_id === w.id)
+              // each drill group's own drills show on the Throwing Board
+              .filter((i) => !i.series_id)
               .sort((a, b) => a.block_index - b.block_index || a.item_index - b.item_index)
             const counts = new Map<number, number>()
             its.forEach((i) => counts.set(i.block_index, (counts.get(i.block_index) || 0) + 1))
@@ -198,11 +200,15 @@ export default function WorkoutsTab({ groups, exercises, openWorkoutId, openDate
                       {groupName(w.group_id)} · {phaseLabel(w.phase)} · {loggedCounts[w.id] || 0} logged
                     </div>
                   </div>
+                  {w.board_id ? (
+                    <a href="/office?tab=board" className="shrink-0 text-xs font-extrabold text-[#1746b8] py-2">Throwing Board</a>
+                  ) : (
                   <div className="flex gap-1">
                     <SmallBtn label="Edit" onClick={() => setEditing({ workout: w, items: its })}><Pencil className="w-4 h-4" /></SmallBtn>
                     <SmallBtn label="Schedule on More Days" onClick={() => setBulk({ workout: w, items: its })}><CalendarRange className="w-4 h-4" /></SmallBtn>
                     <SmallBtn label="Delete" onClick={() => remove(w)}><Trash2 className="w-4 h-4" /></SmallBtn>
                   </div>
+                  )}
                 </div>
                 <ul className="mt-3 space-y-1.5">
                   {its.map((i) => (
