@@ -6,6 +6,9 @@
 export async function frameTimes(file: Blob): Promise<number[] | null> {
   try {
     let at = 0
+    /** a video recorded inside the app keeps its times in pieces after the index */
+    let track: Track | null = null
+    const pieces: number[] = []
     while (at + 8 <= file.size) {
       const h = new DataView(await file.slice(at, at + 16).arrayBuffer())
       let size = h.getUint32(0)
@@ -13,9 +16,17 @@ export async function frameTimes(file: Blob): Promise<number[] | null> {
       if (size === 1 && h.byteLength >= 16) size = h.getUint32(8) * 2 ** 32 + h.getUint32(12)
       else if (size === 0) size = file.size - at
       if (size < 8) return null
-      if (name === 'moov') return size > 50e6 ? null : fromMoov(new DataView(await file.slice(at, at + size).arrayBuffer()))
+      if (name === 'moov') {
+        if (size > 50e6) return null
+        const moov = new DataView(await file.slice(at, at + size).arrayBuffer())
+        const whole = fromMoov(moov)
+        if (whole) return whole
+        track = videoTrack(moov)
+        if (!track) return null
+      } else if (name === 'moof' && track && size < 5e6) addPiece(new DataView(await file.slice(at, at + size).arrayBuffer()), track, pieces)
       at += size
     }
+    if (pieces.length >= 10) return pieces.sort((a, b) => a - b)
   } catch {
     /* not a file we can read: the app times the frames by playing it instead */
   }
@@ -93,6 +104,45 @@ function fromMoov(v: DataView): number[] | null {
     return out.length >= 10 ? out : null
   }
   return null
+}
+type Track = { id: number; scale: number; gap: number }
+/** The video track of a file stored in pieces, and its usual time between pictures */
+function videoTrack(v: DataView): Track | null {
+  const all = { at: 8, end: v.byteLength }
+  for (const trak of inside(v, all, 'trak')) {
+    const hdlr = find(v, trak, 'mdia', 'hdlr')
+    const mdhd = find(v, trak, 'mdia', 'mdhd')
+    const tkhd = find(v, trak, 'tkhd')
+    if (!hdlr || !mdhd || !tkhd || tag(v, hdlr.at + 8) !== 'vide') continue
+    const id = v.getUint32(tkhd.at + (v.getUint8(tkhd.at) === 1 ? 20 : 12))
+    const scale = v.getUint32(mdhd.at + (v.getUint8(mdhd.at) === 1 ? 20 : 12))
+    const mvex = find(v, all, 'mvex')
+    const trex = mvex && inside(v, mvex, 'trex').find((b) => v.getUint32(b.at + 4) === id)
+    return scale ? { id, scale, gap: trex ? v.getUint32(trex.at + 12) : 0 } : null
+  }
+  return null
+}
+/** Add the times of the pictures in one piece */
+function addPiece(v: DataView, track: Track, out: number[]) {
+  for (const traf of inside(v, { at: 8, end: v.byteLength }, 'traf')) {
+    const tfhd = find(v, traf, 'tfhd')
+    if (!tfhd || v.getUint32(tfhd.at + 4) !== track.id) continue
+    const f = v.getUint32(tfhd.at) & 0xffffff
+    const usual = f & 8 ? v.getUint32(tfhd.at + 8 + (f & 1 ? 8 : 0) + (f & 2 ? 4 : 0)) : track.gap
+    const tfdt = find(v, traf, 'tfdt')
+    let now = !tfdt ? 0 : v.getUint8(tfdt.at) === 1 ? v.getUint32(tfdt.at + 4) * 2 ** 32 + v.getUint32(tfdt.at + 8) : v.getUint32(tfdt.at + 4)
+    for (const trun of inside(v, traf, 'trun')) {
+      const g = v.getUint32(trun.at) & 0xffffff
+      let p = trun.at + 8 + (g & 1 ? 4 : 0) + (g & 4 ? 4 : 0)
+      for (let k = 0, n = v.getUint32(trun.at + 4); k < n; k++) {
+        const gap = g & 0x100 ? v.getUint32(p) : usual
+        p += (g & 0x100 ? 4 : 0) + (g & 0x200 ? 4 : 0) + (g & 0x400 ? 4 : 0)
+        out.push((now + (g & 0x800 ? v.getInt32(p) : 0)) / track.scale)
+        p += g & 0x800 ? 4 : 0
+        now += gap
+      }
+    }
+  }
 }
 /** Typical pictures per second */
 export const fpsOf = (t: number[]) => Math.round((t.length - 1) / (t[t.length - 1] - t[0]))

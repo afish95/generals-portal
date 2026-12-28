@@ -12,6 +12,7 @@ import { useCohorts, type CPlayer } from '@/components/stats/training/useCohorts
 import StrengthBoard, { type BoardRow } from './StrengthBoard'
 import CombineReport, { span } from './CombineReport'
 import ScoreEntry from './ScoreEntry'
+import { JumpTest } from '@/components/parts'
 import { GuideBody, TestTitle, WarmupInfo } from './TestGuide'
 import { COMBINE_COLS, applyScore, keyOf, loadResults, loadScores, useSafeReads, writeScore, type Combine } from './useCombine'
 import { CATS, SCORED, TEST, TESTS, bestRows, buildReport, fmtValue, thirdOf, type Best, type Raw, type Score, type TestKey } from '@/lib/combine'
@@ -280,7 +281,7 @@ function Session({ combine, older, players: roster, all: saved, setAll, track, r
       {tab === 'player' ? (
         <PlayerView combine={combine} older={older} players={players} all={all} setAll={setAll} scores={scores} />
       ) : tab === 'enter' ? (
-        <Station key={day} test={test} setTest={(t) => { setTest(t); reload() }} players={shown} byKey={byKey} onDay={onDay} last={last} save={save} />
+        <Station key={day} name={combine.name} day={day} test={test} setTest={(t) => { setTest(t); reload() }} players={shown} byKey={byKey} onDay={onDay} last={last} save={save} />
       ) : (
         <>
           <Results year={year} players={shown.filter((p) => !practice.has(p.id) || rows.some((r) => r.athlete_id === p.id))} bestOf={bestOf} scoresOf={scoresOf} onOpen={setPick} />
@@ -348,9 +349,10 @@ function PlayerView({ combine, older, players, all, setAll, scores }: { combine:
   )
 }
 
-function Station({ test, setTest, players, byKey, onDay, last, save }: { test: TestKey; setTest: (t: TestKey) => void; players: CPlayer[]; byKey: Map<string, Best>; onDay: Map<string, Raw>; last: Map<string, number>; save: (a: string, t: TestKey, v: number | null, form: boolean) => Promise<string | null> }) {
+function Station({ name, day, test, setTest, players, byKey, onDay, last, save }: { name: string; day: string; test: TestKey; setTest: (t: TestKey) => void; players: CPlayer[]; byKey: Map<string, Best>; onDay: Map<string, Raw>; last: Map<string, number>; save: (a: string, t: TestKey, v: number | null, form: boolean) => Promise<string | null> }) {
   const t = TEST[test]
   const [guide, setGuide] = useState<TestKey | null>(null)
+  const [film, setFilm] = useState<CPlayer | null>(null)
   const team = players.filter((p) => !isGuest(p.id))
   const done = (k: TestKey) => team.filter((p) => byKey.has(keyOf(p.id, k))).length
   const groups = [{ key: 'body', name: 'Size' }, ...CATS]
@@ -388,12 +390,13 @@ function Station({ test, setTest, players, byKey, onDay, last, save }: { test: T
             const row = onDay.get(k)
             return (
               <li key={k}>
-                <ScoreEntry title={p.full_name} sub={isGuest(p.id) ? 'Not saved' : isTest(p) ? 'Only you see it' : p.grad_year ? String(p.grad_year) : null} test={test} row={row} best={byKey.get(k)} last={last.get(k)} confirm={row && row.entered_by === p.id ? () => save(p.id, test, row.value, false) : undefined} onSave={(v) => save(p.id, test, v, false)} />
+                <ScoreEntry film={test === 'vertical' ? () => setFilm(p) : undefined} title={p.full_name} sub={isGuest(p.id) ? 'Not saved' : isTest(p) ? 'Only you see it' : p.grad_year ? String(p.grad_year) : null} test={test} row={row} best={byKey.get(k)} last={last.get(k)} confirm={row && row.entered_by === p.id ? () => save(p.id, test, row.value, false) : undefined} onSave={(v) => save(p.id, test, v, false)} />
               </li>
             )
           })}
         </ul>
       </section>
+      {film && <JumpTest athleteId={film.id} athleteName={film.full_name} log={{ name, day, current: onDay.get(keyOf(film.id, 'vertical'))?.value ?? null, save: (v) => save(film.id, 'vertical', v, false) }} onClose={() => setFilm(null)} />}
     </>
   )
 }
