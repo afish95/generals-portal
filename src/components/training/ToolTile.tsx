@@ -26,10 +26,14 @@ const ART: Record<Art, { bg: string; art: ReactNode }> = {
     bg: 'linear-gradient(135deg,#2f6bea,#0f2f8a)',
     art: (
       <>
-        <rect x="31" y="12" width="38" height="54" rx="2" fill="#fff" fillOpacity=".12" />
-        <rect x="56.4" y="48" width="12.6" height="18" fill={Y} />
-        <path d="M31 12h38v54H31zM43.7 12v54M56.4 12v54M31 30h38M31 48h38" {...line} strokeWidth="2.4" />
-        <Ball x={62.7} y={57} r={7.5} />
+        <rect x="32" y="8" width="42" height="60" rx="2" fill="#fff" fillOpacity=".12" />
+        <path d="M32 8h42v60H32zM46 8v60M60 8v60M32 28h42M32 48h42" {...line} strokeWidth="2.2" />
+        {/* the glove he aimed at, then the line to where the ball went */}
+        <image href="/icons/catcher-mitt.png" x="22" y="45.4" width="30" height="25.2" />
+        <path d="M37 58 66 20" {...line} stroke="#0b1c4d" strokeWidth="4" strokeDasharray="3.4 5" />
+        <path d="M37 58 66 20" {...line} stroke={Y} strokeWidth="2.2" strokeDasharray="3.4 5" />
+        <circle cx="37" cy="58" r="3.4" fill="#4ade80" stroke="#0b1c4d" strokeWidth="1.2" />
+        <Ball x={66} y={20} r={8.5} />
       </>
     ),
   },
