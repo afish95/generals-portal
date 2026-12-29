@@ -1,6 +1,6 @@
 // On-device pose detection for Mechanics Check (Google MediaPipe Pose, loaded from a CDN; free, runs on the phone).
 import { steadycam } from '@/lib/steadycam'
-import { KEEP, findEvents, sides, type Clip, type Frame } from '@/lib/mechanics'
+import { KEEP, findEvents, lookAt, sides, type Clip, type Frame } from '@/lib/mechanics'
 
 const VER = '0.10.14'
 const BUNDLE = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}/vision_bundle.mjs`
@@ -100,10 +100,10 @@ export async function probeFps(v: VideoWithVFC): Promise<number> {
   return Math.round(1 / d[Math.floor(d.length * 0.25)])
 }
 
-export type Diagnosis = { ok: boolean; code: 'ok' | 'tracker' | 'decode' | 'short' | 'long' | 'nobody' | 'small' | 'cutoff'; title: string; fix: string; stats?: string }
+export type Diagnosis = { ok: boolean; code: 'ok' | 'tracker' | 'decode' | 'short' | 'long' | 'nobody' | 'small' | 'cutoff' | 'angle' | 'hand'; title: string; fix: string; stats?: string; /** which kept picture shows the problem */ at?: number }
 export type Analyzed = { clip: Clip; diag: Diagnosis }
 
-const DIAG: Record<Exclude<Diagnosis['code'], 'ok'>, { title: string; fix: string }> = {
+const DIAG: Record<Exclude<Diagnosis['code'], 'ok' | 'angle' | 'hand'>, { title: string; fix: string }> = {
   tracker: { title: 'The pose tracker didn’t download', fix: 'Check your signal or Wi-Fi, then tap Try Again. It only downloads once.' },
   decode: { title: 'This phone couldn’t read the video’s frames', fix: 'Re-film with the Camera app, or turn on Settings › Camera › Formats › Most Compatible and film again.' },
   short: { title: 'The clip is too short', fix: 'Start filming before the first move and stop after the follow-through.' },
@@ -112,7 +112,7 @@ const DIAG: Record<Exclude<Diagnosis['code'], 'ok'>, { title: string; fix: strin
   small: { title: 'The pitcher is too small on screen', fix: 'Move closer or zoom in so he fills about half the screen height.' },
   cutoff: { title: 'Part of his body leaves the frame', fix: 'Back up, or switch to 0.5×, so head, feet and hands stay in frame through the whole delivery.' },
 }
-const diag = (code: Diagnosis['code'], stats?: string): Diagnosis => (code === 'ok' ? { ok: true, code, title: 'Looks good', fix: '', stats } : { ok: false, code, ...DIAG[code], stats })
+const diag = (code: Exclude<Diagnosis['code'], 'angle' | 'hand'>, stats?: string): Diagnosis => (code === 'ok' ? { ok: true, code, title: 'Looks good', fix: '', stats } : { ok: false, code, ...DIAG[code], stats })
 
 /**
  * Steps through the clip frame by frame (seek → draw → detect). Works on iPhone without playing the video.
@@ -296,7 +296,9 @@ export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number
       const w = opts.find.window(look)
       if (w) focus(Math.max(0, w[0]), Math.min(D, w[1]))
     } else if (look.length >= 20) {
-      const e = findEvents({ frames: look, width: OW, height: OH, fps: 0 }, sides(opts.throws || 'R'), 'side')
+      const quick: Clip = { frames: look, width: OW, height: OH, fps: 0 }
+      // the hand he really throws with, so a wrong Throws setting can't point this at the wrong part of the clip
+      const e = findEvents(quick, sides(lookAt(quick).hand || opts.throws || 'R'), 'side')
       const pk = look[e.pkh].ct!
       const br = look[e.br].ct!
       const s = opts.timeScale
@@ -340,8 +342,20 @@ export async function analyzeClip(v: HTMLVideoElement, opts: { timeScale: number
   // a little past the edge is fine (a hand or elbow at the side of the shot)
   const mx = OW * 0.04
   const my = OH * 0.04
-  const off = frames.filter((f) => f.p.some((p) => p.x < -mx || p.x > OW + mx || p.y < -my || p.y > OH + my)).length / frames.length
-  if (off > 0.4) return { clip, diag: diag('cutoff', `out of frame in ${Math.round(off * 100)}% of frames`) }
+  const outAt = (f: Frame) => ({ top: f.p.some((p) => p.y < -my), feet: f.p.some((p) => p.y > OH + my), side: f.p.some((p) => p.x < -mx || p.x > OW + mx) })
+  const outs = frames.map(outAt)
+  const off = outs.filter((o) => o.top || o.feet || o.side).length / frames.length
+  if (off > 0.4) {
+    const n = (k: 'top' | 'feet' | 'side') => outs.filter((o) => o[k]).length
+    const worst = (['feet', 'top', 'side'] as const).reduce((q, k) => (n(k) > n(q) ? k : q))
+    const say = {
+      feet: ['His feet are cut off', 'Tilt the phone down or back up, so there’s ground under his feet the whole pitch.'],
+      top: ['The top of him is cut off', 'Tilt the phone up or back up, so there’s space over his head and hand the whole pitch.'],
+      side: ['He goes off the side of the picture', 'Back up, or switch to 0.5×, so he stays in the picture from start to finish.'],
+    }[worst]
+    const hits = outs.map((o, i) => (o[worst] ? i : -1)).filter((i) => i >= 0)
+    return { clip, diag: { ...diag('cutoff', `${Math.round(off * 100)}% of frames`), title: say[0], fix: say[1], at: hits[hits.length >> 1] } }
+  }
   return { clip, diag: diag('ok', `${frames.length} frames read`) }
 }
 

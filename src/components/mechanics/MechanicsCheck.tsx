@@ -4,11 +4,11 @@ import { useBackClose } from '@/lib/backNav'
 import { useEffect, useRef, useState } from 'react'
 import { usePageLock } from '@/lib/usePageLock'
 import { createPortal } from 'react-dom'
-import { ChevronLeft, ChevronRight, Lock, Undo2, Upload } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Lock, Undo2, Upload, X } from 'lucide-react'
 import { CloseX } from '@/components/ui'
 import { createClient } from '@/lib/supabase'
 import GuestNote from '@/components/GuestNote'
-import { isGuest } from '@/lib/guest'
+import { isGuest, isTest } from '@/lib/guest'
 import { notifySaved } from '@/lib/feedback'
 import { fitRubber } from '@/lib/rubber'
 import LaybackStep, { type LaybackMark } from './LaybackStep'
@@ -31,6 +31,7 @@ import {
   footAndNose,
   laybackAt,
   stillClip,
+  lookAt,
   mixUp,
   frontMetrics,
   offFrame,
@@ -53,6 +54,7 @@ import MechReport, { libraryFor } from './MechReport'
 import { DRILL_CARDS, buildPlan, focusOf, planDrills, planWhy } from '@/lib/mechPlan'
 import MechReplay from './MechReplay'
 import AngleCheck from './AngleCheck'
+import FixVideo, { type FixCard } from './FixVideo'
 import { picSize } from './usePicView'
 import { callApi } from '@/lib/api'
 import { BehindPhoto, ChestSidePhoto, Foot, Group, MoundMap, Row } from './SetupGuides'
@@ -76,6 +78,7 @@ const ok = (v: number | undefined, lo: number, hi: number) => (v != null && isFi
 /** Training Tools → Mechanics Check: two Slo-Mo uploads → auto dots → Driveline-graded report card. */
 export default function MechanicsCheck({ athleteId, athleteName, onClose, onSaved }: { athleteId: string; athleteName: string; onClose: () => void; onSaved?: () => void }) {
   const guest = isGuest(athleteId)
+  const practice = guest || isTest({ full_name: athleteName })
   const [step, setStep] = useState<Step>('setup')
   // every step opens at the top, not wherever the last one was scrolled to
   const page = useRef<HTMLDivElement | null>(null)
@@ -90,8 +93,15 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
   const [ask, setAsk] = useState<{ view: 'side' | 'front'; l: Loaded } | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [opening, setOpening] = useState(false)
+  const [reads, setReads] = useState<{ side?: Clip; front?: Clip }>({})
   const [diags, setDiags] = useState<{ side?: Diagnosis; front?: Diagnosis }>({})
   const done = useRef(new Map<string, Analyzed>())
+  /** What the app put right by itself, shown on the next screen. back = the Throws setting to go back to */
+  const [note, setNote] = useState<{ text: string; back?: 'R' | 'L' } | null>(null)
+  /** The person said to use it as it is: stop checking that for these videos */
+  const okd = useRef({ hand: false, angle: false })
+  /** The hand on his last check or Movement Screen */
+  const [known, setKnown] = useState<'R' | 'L' | null>(null)
   const frontTouched = useRef(false)
   /** seconds from Phone #1's clock to Phone #2's */
   const offset = useRef(0)
@@ -124,6 +134,24 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
       .gte('created_at', MECH_SINCE)
       .then(({ count }) => setTodayN(count || 0))
   }, [athleteId, saved])
+  useEffect(() => {
+    // the practice player and guests can be anybody
+    if (practice) return
+    let off = false
+    const last = (t: 'mechanics_checks' | 'movement_screens') => createClient().from(t).select('throws').eq('athlete_id', athleteId).order('created_at', { ascending: false }).limit(1)
+    Promise.all([last('mechanics_checks'), last('movement_screens')])
+      .then((rs) => {
+        const hand = rs.map((r) => r.data?.[0]?.throws).find((t) => t === 'R' || t === 'L') as 'R' | 'L' | undefined
+        if (off || !hand) return
+        setKnown(hand)
+        // a phone that has never checked him before starts on the right hand
+        if (!localStorage.getItem(`generals.mech.${athleteId}.hand`)) setThrows(hand)
+      })
+      .catch(() => {})
+    return () => {
+      off = true
+    }
+  }, [athleteId, practice])
   /** Let go of a video right away: iPhones run out of video players if old ones pile up */
   const drop = (l: Loaded | null) => {
     if (!l) return
@@ -148,6 +176,8 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     setVelo('')
     setPitch('FB')
     setErr(null)
+    setNote(null)
+    okd.current = { hand: false, angle: false }
     setStep('front')
   }
   /** X asks first, unless the report is already saved */
@@ -164,6 +194,11 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
   }
   const key = `generals.mech.${athleteId}`
   const heightIn = ft * 12 + inch
+  const rememberHand = () => {
+    try {
+      if (!guest) localStorage.setItem(`${key}.hand`, '1')
+    } catch {}
+  }
 
   useEffect(() => {
     try {
@@ -239,7 +274,9 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
   /** One video for one spot (re-upload from Fix a Video) */
   async function pick(view: 'side' | 'front', file: File) {
     hold.current = false
+    okd.current = { ...okd.current, angle: false }
     setErr(null)
+    setNote(null)
     setOpening(true)
     try {
       const l = await open(file)
@@ -255,11 +292,22 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
   /** Both videos at once from the library: sideways clip = Phone Location #1, upright clip = #2 (else pick order) */
   async function pickMany(files: File[]) {
     hold.current = true
+    okd.current = { hand: false, angle: false }
     setErr(null)
+    setNote(null)
     setOpening(true)
     try {
       const ls: Loaded[] = []
-      for (const f of files.slice(0, 2)) ls.push(await open(f))
+      let bad = ''
+      const twice = files.length > 1 && files[0].size === files[1].size && files[0].lastModified === files[1].lastModified
+      for (const f of files.slice(0, twice ? 1 : 2)) {
+        try {
+          ls.push(await open(f))
+        } catch (e) {
+          bad = e instanceof Error ? e.message : 'This video could not be opened.'
+        }
+      }
+      if (!ls.length) throw new Error(bad)
       let s: Loaded | undefined
       let f: Loaded | undefined
       if (ls.length === 2) {
@@ -279,6 +327,10 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
       if (s) place('side', s)
       if (f) place('front', f)
       const { side: cs, front: cf } = cur.current
+      const need = !cs ? 'Phone Location #1 (Chest Side)' : !cf ? 'Phone Location #2 (Behind)' : null
+      if (bad) setErr(`${need ?? 'One'} video didn’t open. ${bad.replace('This video could not be opened. ', '')}`)
+      else if (twice) setErr(`That’s the same video twice.${need ? ` Add the ${need} video.` : ''}`)
+      else if (files.length > 2) setErr(`You picked ${files.length} videos. Only the first two are here.`)
       if (cs && cf) next()
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'This video could not be opened.')
@@ -287,7 +339,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     }
   }
   function swap() {
-    done.current.clear()
+    okd.current = { ...okd.current, angle: false }
     const { side: s, front: f } = cur.current
     cur.current = { side: f, front: s }
     setSide(f)
@@ -310,31 +362,64 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     if (queue.current.length || (s && f)) next()
   }
 
-  async function runAnalysis(s: Loaded | null, f: Loaded | null) {
+  /** T = his throwing hand: passed in right after it changes, before the page has caught up */
+  async function runAnalysis(s: Loaded | null, f: Loaded | null, T: 'R' | 'L' = throws) {
     if (!s || !f) return
     setStep('analyzing')
     setErr(null)
     setProgress({ label: 'Loading pose tracker', p: 0 })
-    const read = async (l: Loaded, world: boolean, label: string, base: number) => {
+    const read = async (l: Loaded, label: string, base: number) => {
       const hit = done.current.get(l.url)
       if (hit) return hit
-      const r = await analyzeClip(l.video, { timeScale: l.timeScale, auto: l.auto, cuts: l.cuts, fps: l.fps, world, throws, onProgress: (p) => setProgress({ label, p: base + p / 2 }) })
+      // both read in full, so swapping the angles never means reading them again
+      const r = await analyzeClip(l.video, { timeScale: l.timeScale, auto: l.auto, cuts: l.cuts, fps: l.fps, world: true, throws: T, onProgress: (p) => setProgress({ label, p: base + p / 2 }) })
       if (r.diag.ok) done.current.set(l.url, r)
       return r
     }
-    const sa = await read(s, true, 'Reading side video', 0)
-    const fa = sa.diag.code === 'tracker' ? sa : await read(f, false, 'Reading back video', 0.5)
+    const sa = await read(s, 'Reading side video', 0)
+    const fa = sa.diag.code === 'tracker' ? sa : await read(f, 'Reading back video', 0.5)
+    setReads({ side: sa.clip, front: fa.clip })
     setDiags({ side: sa.diag, front: fa.diag })
     if (!sa.diag.ok || !fa.diag.ok) {
       setStep('fix')
       return
     }
     // Settle the clock, clean the tracks, find the moments and line up the two phones
-    const r = prepareClips({ side: sa.clip, front: fa.clip }, sides(throws), { side: s.timeScale, front: f.timeScale }, { side: !!s.auto, front: !!f.auto })
-    const mix = mixUp({ side: r.clips.side, front: r.clips.front }, sides(throws))
+    const r = prepareClips({ side: sa.clip, front: fa.clip }, sides(T), { side: s.timeScale, front: f.timeScale }, { side: !!s.auto, front: !!f.auto })
+    // Wrong angle, wrong hand or wrong video: fix what the videos make clear, ask only about the rest
+    const seen = { side: lookAt(r.clips.side), front: lookAt(r.clips.front) }
+    let mix = mixUp(seen.side, seen.front, T)
+    if (mix && (mix === 'hand' ? okd.current.hand : okd.current.angle)) mix = null
+    const base = T === 'R' ? '3B' : '1B'
+    if (mix === 'swapped') {
+      cur.current = { side: f, front: s }
+      setSide(f)
+      setFront(s)
+      setNote({ text: 'The two videos were switched. The app switched them back.' })
+      return runAnalysis(f, s, T)
+    }
+    if (mix === 'hand') {
+      const hand = seen.side.hand!
+      const word = hand === 'R' ? 'righty' : 'lefty'
+      if (known === hand || !known) {
+        setThrows(hand)
+        setNote({ text: `He’s a ${word} in this video, so Throws is now ${hand === 'R' ? 'Right' : 'Left'}.`, back: T })
+        return runAnalysis(s, f, hand)
+      }
+      setDiags({ side: { ok: false, code: 'hand', title: `He’s a ${word} in this video`, fix: `${athleteName} was a ${known === 'R' ? 'righty' : 'lefty'} last time. This may be another pitcher, or a mirrored selfie video.`, at: seen.side.at }, front: fa.diag })
+      setStep('fix')
+      return
+    }
     if (mix) {
-      setErr(mix === 'swapped' ? 'These videos look swapped. Swap the angles below, then read them again.' : `He looks like a ${throws === 'R' ? 'lefty' : 'righty'} in this video. Go back and check Throws, or check you picked the right pitcher.`)
-      setStep('front')
+      const wrong = (title: string, fix: string, at: number): Diagnosis => ({ ok: false, code: 'angle', title, fix, at })
+      setDiags(
+        mix === 'both-side'
+          ? { side: sa.diag, front: wrong('This one is from the side too', 'Upload the video filmed from behind the rubber.', seen.front.at) }
+          : mix === 'both-behind'
+            ? { side: wrong('This isn’t the side view', `Upload the video filmed from the ${base} side. It has to run from leg lift through his follow-through.`, seen.side.at), front: fa.diag }
+            : { side: wrong('His back is to the phone', `Film from the ${base} side, so his chest faces the phone at set.`, seen.side.at), front: fa.diag },
+      )
+      setStep('fix')
       return
     }
     if (!r.sure) {
@@ -592,7 +677,7 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
             <span className="flex-1 text-base">Throws</span>
             <div className="flex w-[150px] p-0.5 rounded-[9px] bg-[#e3e3e8]">
               {(['R', 'L'] as const).map((t) => (
-                <button key={t} type="button" onClick={() => setThrows(t)} className={`flex-1 py-1.5 rounded-[7px] text-[13px] font-semibold cursor-pointer ${throws === t ? 'bg-white shadow-sm' : ''}`}>
+                <button key={t} type="button" onClick={() => (setThrows(t), rememberHand())} className={`flex-1 py-1.5 rounded-[7px] text-[13px] font-semibold cursor-pointer ${throws === t ? 'bg-white shadow-sm' : ''}`}>
                   {t === 'R' ? 'Right' : 'Left'}
                 </button>
               ))}
@@ -755,44 +840,26 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
     body = (
       <div className="min-h-full flex flex-col bg-slate-100 text-slate-900">
         {header('MECHANICS CHECK', 'Fix a Video')}
-        <div className="px-3.5 space-y-2.5">
-          {(['side', 'front'] as const).map((k) => {
-            const d = diags[k]
-            if (!d) return null
-            return (
-              <div key={k} className={`rounded-2xl bg-white p-3.5 border-2 ${d.ok ? 'border-emerald-200' : 'border-red-300'}`}>
-                <div className="flex items-center gap-2">
-                  <span className={`w-7 h-7 rounded-full flex items-center justify-center text-sm font-black text-white ${d.ok ? 'bg-emerald-500' : 'bg-red-500'}`}>{d.ok ? '✓' : '!'}</span>
-                  <span className="flex-1 text-[15px] font-black">{k === 'side' ? 'Phone Location #1 · Chest Side' : 'Phone Location #2 · Behind'}</span>
-                  {d.stats && <span className="text-[11px] font-bold text-slate-500">{d.stats}</span>}
-                </div>
-                <div className={`mt-2 text-sm font-extrabold ${d.ok ? 'text-emerald-800' : 'text-red-800'}`}>{d.title}</div>
-                {!d.ok && <div className="mt-1 text-sm font-semibold text-slate-700">{d.fix}</div>}
-                {!d.ok && d.code !== 'tracker' && (
-                  <label className={`mt-3 w-full h-11 rounded-xl text-white text-sm font-extrabold flex items-center justify-center ${opening ? 'bg-slate-400' : 'bg-[#1746b8] cursor-pointer'}`}>
-                    {opening ? 'Opening Video…' : `Re-Upload Phone Location #${k === 'side' ? 1 : 2} Video`}
-                    <input
-                      type="file"
-                      accept="video/*"
-                      disabled={opening}
-                      className="sr-only"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0]
-                        e.target.value = ''
-                        if (f) pick(k, f)
-                      }}
-                    />
-                  </label>
-                )}
-              </div>
-            )
+        <FixVideo
+          cards={(['side', 'front'] as const).flatMap((view): FixCard[] => {
+            const d = diags[view]
+            return d ? [{ view, d, clip: reads[view], video: (view === 'side' ? side : front)?.video }] : []
           })}
-          {(diags.side?.code === 'tracker' || diags.front?.code === 'tracker') && (
-            <button type="button" onClick={() => runAnalysis(side, front)} className="w-full h-12 rounded-2xl bg-[#1746b8] text-white text-[15px] font-extrabold cursor-pointer">
-              Try Again
-            </button>
-          )}
-        </div>
+          throws={throws}
+          opening={opening}
+          err={err}
+          onFile={pick}
+          onRetry={() => runAnalysis(side, front)}
+          onHand={(t) => {
+            okd.current.hand = true
+            setThrows(t)
+            runAnalysis(side, front, t)
+          }}
+          onUse={() => {
+            okd.current.angle = true
+            runAnalysis(side, front)
+          }}
+        />
       </div>
     )
   else if (step === 'mark' && clips && ev && side && front)
@@ -804,7 +871,34 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
         loaded={{ side, front }}
         throws={throws}
         heightIn={heightIn}
-        header={header('', 'Mark Video', true)}
+        header={
+          <>
+            {header('', 'Mark Video', true)}
+            {note && (
+              <div role="status" className="mx-3.5 mb-2.5 rounded-xl bg-white/10 pl-3 pr-1 py-1 flex items-center gap-2 text-[13px] font-bold leading-snug">
+                <span className="flex-1 py-1">{note.text}</span>
+                {note.back && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const t = note.back!
+                      okd.current.hand = true
+                      setNote(null)
+                      setThrows(t)
+                      runAnalysis(side, front, t)
+                    }}
+                    className="h-9 px-3 rounded-full bg-white text-[#0b1020] text-xs font-black shrink-0 cursor-pointer"
+                  >
+                    Keep {note.back === 'R' ? 'Right' : 'Left'}
+                  </button>
+                )}
+                <button type="button" aria-label="Hide note" onClick={() => setNote(null)} className="w-9 h-9 shrink-0 flex items-center justify-center rounded-full cursor-pointer">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+          </>
+        }
         rubber={rubber}
         onRubber={setRubber}
         lay={lay}

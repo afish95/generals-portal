@@ -812,23 +812,45 @@ export function kneeAt(F: Frame[], s: Side, i: number, when: 'fp' | 'br'): numbe
   return pctl(v, 0.5)
 }
 
+/** What a video shows: how far he travels across it, and from the side, which hand he throws with and which way he faces */
+export type Look = { /** sideways travel, in body heights: from the side he crosses the picture, from behind he mostly shrinks */ travel: number; hand: 'R' | 'L' | null; /** his back is to the phone */ away: boolean; /** his widest stride, the picture that shows it best */ at: number }
+/**
+ * Read without knowing his throwing hand. The side of his body nearer home while he strides is his glove side:
+ * shoulders, hips, knees and ankles each vote. (The old check compared how high each knee lifted. From the side one leg
+ * hides the other, so the tracker can trade them, and it called righties lefties.)
+ */
+export function lookAt(c: Clip): Look {
+  const F = c.frames
+  if (F.length < 5) return { travel: 0, hand: null, away: false, at: 0 }
+  const H = clipHeightPx(c)
+  const x = F.map((f) => hipMid(f).x / H)
+  const travel = pctl(x, 0.95) - pctl(x, 0.05)
+  const wide = F.map((f) => Math.abs(f.p[ki(27)].x - f.p[ki(28)].x) / H)
+  const at = wide.indexOf(Math.max(...wide))
+  // back to where this stride began, so walking to the rubber or off the mound doesn't count
+  let a = at
+  while (a > 0 && Math.abs(x[at] - x[a]) < 0.12) a--
+  const dir = Math.sign(x[at] - x[a])
+  if (travel < 0.45 || wide[at] < 0.45 || Math.abs(x[at] - x[a]) < 0.12) return { travel, hand: null, away: false, at }
+  const mid = F.slice(a, at + 1)
+  /** left minus right, toward home, in body heights */
+  const lead = (l: number, r: number) => pctl(mid.map((f) => ((f.p[ki(l)].x - f.p[ki(r)].x) * dir) / H), 0.5)
+  const sh = lead(11, 12)
+  const votes = [sh, lead(23, 24), lead(25, 26), lead(27, 28)]
+  const agree = votes.filter((v) => Math.sign(v) === Math.sign(sh)).length
+  // unclear = no answer: never argue with the coach on a guess
+  const hand = Math.abs(sh) < 0.06 || agree < 3 ? null : sh > 0 ? 'R' : 'L'
+  return { travel, hand, away: hand != null && sh * dir < 0, at }
+}
+
+export type MixUp = 'swapped' | 'both-side' | 'both-behind' | 'away' | 'hand'
 /** Upload mix-ups the videos themselves give away, before anything is measured. null = looks right */
-export function mixUp(c: { side: Clip; front: Clip }, s: Side): 'swapped' | 'hand' | null {
-  const spread = (k: Clip) => {
-    const x = k.frames.map((f) => hipMid(f).x)
-    return (pctl(x, 0.95) - pctl(x, 0.05)) / clipHeightPx(k)
-  }
-  // from the side he crosses the picture; from behind he mostly shrinks
-  const [a, b] = [spread(c.side), spread(c.front)]
-  if (a < 0.45 && b > a * 1.4) return 'swapped'
-  // the leg that lifts first is the front leg (after release the back leg comes up too)
-  const F = c.side.frames
-  const H = clipHeightPx(c.side)
-  const x0 = pctl(F.slice(0, Math.max(3, Math.floor(F.length * 0.1))).map((f) => hipMid(f).x), 0.5)
-  const go = F.findIndex((f) => Math.abs(hipMid(f).x - x0) > 0.25 * H)
-  const pre = F.slice(0, go > 5 ? go : Math.floor(F.length * 0.6))
-  const top = (k: number) => pctl(pre.map((f) => (hipMid(f).y - f.p[k].y) / H), 0.95)
-  return top(s.back.kn) > top(s.lead.kn) + 0.12 ? 'hand' : null
+export function mixUp(side: Look, front: Look, throws: 'R' | 'L'): MixUp | null {
+  const across = (k: Look) => k.travel >= 0.45
+  if (!across(side)) return across(front) && front.travel > side.travel * 1.4 ? 'swapped' : side.travel < 0.38 && front.travel < 0.38 ? 'both-behind' : null
+  if (across(front) && front.hand) return 'both-side'
+  if (side.hand && side.hand !== throws) return 'hand'
+  return side.away ? 'away' : null
 }
 
 export type SideOut = { hand_above?: boolean; shoulder_abd_fp?: number;  torso_tilt_mer?: number; cog_pkh?: number; stride?: number; knee_ext?: number; torso_tilt_fp?: number; cog_velo?: number; hand_speed?: number; tilt_pkh?: number; tilt_br?: number; knee_fp?: number; pkh_br?: number; pkh_fp?: number; fp_br?: number; hip_drift?: number; hip_drop?: number; dirX: 1 | -1 }
