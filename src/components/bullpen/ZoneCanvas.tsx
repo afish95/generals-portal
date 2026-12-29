@@ -1,6 +1,8 @@
 'use client'
 
 import { useLayoutEffect, useRef, useState } from 'react'
+import type { TBoard } from '@/lib/ticTacToe'
+import { Marks } from './XO'
 import { BALL_R, ZONE_HALF_H, ZONE_HALF_W, pitchColor, seenX, type ZPitch } from '@/lib/bullpen'
 
 type Pt = { x: number; y: number }
@@ -10,6 +12,8 @@ const REACH = 25
 const MAX_X = ZONE_HALF_W + REACH // 33.5
 const MAX_Y = ZONE_HALF_H + REACH // 37
 const GROUND = -(ZONE_HALF_H + 18) // front of the plate, about knee height below the zone
+/** Tic-Tac-Toe: how much of the picture shows while he calls a square */
+const NEAR = 0.42
 const VB = { x: -MAX_X - 0.5, y: -MAX_Y - 0.5, w: 2 * MAX_X + 1, h: 2 * MAX_Y + 1 }
 
 /** Catcher's mitt (Coach's artwork), 10" across, centered on the target. */
@@ -102,6 +106,7 @@ export default function ZoneCanvas({
   areas: savedAreas,
   disc,
   green = false,
+  xo,
 }: {
   target: Pt | null
   landed: Pt | null
@@ -122,6 +127,8 @@ export default function ZoneCanvas({
   disc?: number
   /** Bullpen Golf: the target is a pin on a green */
   green?: boolean
+  /** Tic-Tac-Toe: the board on the zone */
+  xo?: TBoard
 }) {
   const ref = useRef<SVGSVGElement>(null)
   const fit = useFit(ref, !small)
@@ -139,11 +146,13 @@ export default function ZoneCanvas({
     const p = pt.matrixTransform(ctm.inverse())
     return { x: seenX(Math.max(-MAX_X, Math.min(MAX_X, p.x))), y: Math.max(-MAX_Y, Math.min(MAX_Y, -p.y)) }
   }
+  // calling a square: the board fills the screen, so every square is an easy tap
+  const near = !!xo && !target
   const third = { w: (2 * ZONE_HALF_W) / 3, h: (2 * ZONE_HALF_H) / 3 }
   return (
     <svg
       ref={ref}
-      viewBox={`${VB.x} ${VB.y} ${VB.w} ${VB.h}`}
+      viewBox={near ? `${VB.x * NEAR} ${VB.y * NEAR} ${VB.w * NEAR} ${VB.h * NEAR}` : `${VB.x} ${VB.y} ${VB.w} ${VB.h}`}
       style={small ? { maxHeight: 260 } : { width: `min(100%, ${Math.round((fit * VB.w) / VB.h)}px)`, aspectRatio: `${VB.w} / ${VB.h}` }}
       className={`${small ? 'w-full max-w-[240px]' : ''} mx-auto block select-none touch-manipulation ${onTap ? 'cursor-crosshair' : ''}`}
       role="img"
@@ -173,16 +182,17 @@ export default function ZoneCanvas({
       {/* zone */}
       <rect x={-ZONE_HALF_W} y={-ZONE_HALF_H} width={2 * ZONE_HALF_W} height={2 * ZONE_HALF_H} fill="#1e293b" stroke="#e2e8f0" strokeWidth="0.45" />
       {[1, 2].map((i) => (
-        <g key={i} stroke="#475569" strokeWidth="0.15">
+        <g key={i} stroke={xo ? '#e2e8f0' : '#475569'} strokeWidth={xo ? 0.45 : 0.15}>
           <line x1={-ZONE_HALF_W + i * third.w} x2={-ZONE_HALF_W + i * third.w} y1={-ZONE_HALF_H} y2={ZONE_HALF_H} />
           <line y1={-ZONE_HALF_H + i * third.h} y2={-ZONE_HALF_H + i * third.h} x1={-ZONE_HALF_W} x2={ZONE_HALF_W} />
         </g>
       ))}
-      {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((z) => (
+      {!xo && [1, 2, 3, 4, 5, 6, 7, 8, 9].map((z) => (
         <text key={z} x={-ZONE_HALF_W + ((z - 1) % 3 + 0.5) * third.w} y={-ZONE_HALF_H + (Math.floor((z - 1) / 3) + 0.5) * third.h + 1} textAnchor="middle" fontSize="2.6" fontWeight="800" fill="#334155" pointerEvents="none">
           {z}
         </text>
       ))}
+      {xo && <Marks {...xo} />}
       {areas?.map(([l, r, b, t]) => (
         <rect key={`${l},${b}`} x={l} y={-t} width={r - l} height={t - b} rx="0.6" fill="#ffd447" fillOpacity="0.2" stroke="#ffd447" strokeWidth="0.6" pointerEvents="none" />
       ))}

@@ -4,6 +4,7 @@ import { holeAt, nine, type Mark } from '@/lib/golf'
 import { Scorecard } from './GolfParts'
 import GolfScene from './GolfScene'
 import KeizerScene from './KeizerScene'
+import { XOBoard } from './XO'
 
 const card = 'bg-white rounded-3xl border border-slate-200/90 shadow-xs p-4 print-avoid'
 const h = 'text-[11px] font-extrabold uppercase tracking-wider text-slate-400'
@@ -31,6 +32,7 @@ export default function GameReport({ r, ps, best }: { r: GameResult; ps: GPitch[
             <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#123895] to-transparent" />
           </div>
         )}
+        {r.grid && <XOBoard marks={r.grid} row={r.row} className="h-44 sm:h-56 mx-auto mb-3" />}
         {best && <div className="inline-block mb-2 px-3 py-1 rounded-full bg-[#ffd447] text-[#1a1a1a] text-xs font-black">New Personal Best</div>}
         <div className={`${r.big.length > 6 ? 'text-5xl' : 'text-6xl'} font-black tracking-tight tabular-nums`}>{r.big}</div>
         <div className="text-sm font-extrabold mt-1">

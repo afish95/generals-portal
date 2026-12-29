@@ -1,9 +1,10 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { TEAM } from './ScoreBug'
 import KeizerScene from './KeizerScene'
+import { XOBadge } from './XO'
 
 type Pair = [string, string]
 
@@ -24,7 +25,7 @@ function Letters({ word, n, big = false, fresh = false }: { word: string; n: num
 }
 
 /** Both guys, the score, and who's up */
-export function MatchBar({ names, turn, done, score, sub, round, word, letters }: { names: Pair; turn: 0 | 1; done: boolean; score?: Pair; sub: Pair; round: string; word?: string; letters?: [number, number] }) {
+export function MatchBar({ names, turn, done, score, sub, round, word, letters, xo }: { names: Pair; turn: 0 | 1; done: boolean; score?: Pair; sub: Pair; round: string; word?: string; letters?: [number, number]; /** Tic-Tac-Toe: X or O by each name */ xo?: boolean }) {
   return (
     <div className="flex items-stretch overflow-hidden rounded-xl bg-[#0a1230] text-white" role="img" aria-label={names.map((n, i) => `${n} ${word ? word.slice(0, letters![i]) || 'no letters' : score![i]}`).join(', ')}>
       <div className="flex-1 min-w-0">
@@ -33,6 +34,7 @@ export function MatchBar({ names, turn, done, score, sub, round, word, letters }
           return (
             <div key={i} className={`flex items-center h-7 transition-opacity ${up || done ? '' : 'opacity-60'}`} style={{ background: `linear-gradient(90deg, ${TEAM[i]}, ${TEAM[i]}99)` }}>
               <span className={`w-1.5 self-stretch ${up ? 'bg-[#ffd447]' : ''}`} />
+              {xo && <XOBadge side={i} />}
               <span className="flex-1 min-w-0 truncate uppercase italic pl-2 text-[14px] font-black">{names[i]}</span>
               <span className="text-[10px] font-bold text-white/85 tabular-nums px-2 whitespace-nowrap">{sub[i]}</span>
               {word ? (
@@ -54,7 +56,7 @@ export function MatchBar({ names, turn, done, score, sub, round, word, letters }
 const CONFETTI = Array.from({ length: 40 }, (_, i) => ({ left: `${(i * 37) % 100}%`, delay: `${((i * 13) % 20) / 10}s`, time: `${2.4 + ((i * 7) % 16) / 10}s`, color: ['#ffd447', '#ffffff', '#5b8cff', '#ff7b6b'][i % 4] }))
 
 /** Full screen: a letter handed out, or the match is over. Tap to go on. */
-export function MatchCall({ kick, big, sub, side, word, letters, win, keizer, onClose }: { kick: string; big: string; sub?: string; side: 0 | 1; word?: string; letters?: number; win?: boolean; keizer?: boolean; onClose: () => void }) {
+export function MatchCall({ kick, big, sub, side, word, letters, win, keizer, art, onClose }: { kick: string; big: string; sub?: string; side: 0 | 1; word?: string; letters?: number; win?: boolean; keizer?: boolean; /** a picture under the name */ art?: ReactNode; onClose: () => void }) {
   const close = useRef(onClose)
   useEffect(() => {
     close.current = onClose
@@ -76,6 +78,7 @@ export function MatchCall({ kick, big, sub, side, word, letters, win, keizer, on
             {big}
           </span>
         </span>
+        {art}
         {word && <Letters word={word} n={letters ?? 0} big fresh={!win} />}
         {sub && <span className={`${keizer && win ? 'gen-crown' : ''} block rounded-2xl bg-white text-[#0b1c4d] px-6 py-3 text-xl font-black tabular-nums`}>{sub}</span>}
       </span>

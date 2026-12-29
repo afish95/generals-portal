@@ -22,6 +22,9 @@ import { ClimbBar, ClimbCall } from './KeizerClimb'
 import KeizerScene from './KeizerScene'
 import PitchLine from './PitchLine'
 import ZoneCanvas from './ZoneCanvas'
+import { MatchCall } from './MatchParts'
+import { XOBoard } from './XO'
+import { callSquare, squareArea, squareName } from '@/lib/ticTacToe'
 
 type Past = { id: number; session_date: string; total_pitches: number; avg_miss: number | null; game: GameResult }
 type Board = { athlete_id: string; full_name: string; value: number }
@@ -123,6 +126,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, top, 
     setVelo('')
     setFlash(false)
     setTask(null)
+    setCall(false)
     setType(types[0])
     setPhase('live')
   }
@@ -137,7 +141,8 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, top, 
       const s = open.reduce((a, b) => (Math.hypot(a.x - p.x, a.y - p.y) <= Math.hypot(b.x - p.x, b.y - p.y) ? a : b))
       return setPicked({ x: s.x, y: s.y })
     }
-    setPicked(p)
+    // a square somebody owns can't be called
+    setPicked(live.ttt ? callSquare(live.ttt.marks, p) : p)
   }
   const reset = () => {
     setPicked(null)
@@ -158,6 +163,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, top, 
       setFull(big ? 'shot' : 'card')
     }
     if (now.climb && live.climb) setCall(now.done || next.length % 5 === 0 || now.climb.rank !== live.climb.rank)
+    if (now.ttt?.winner != null) setCall(true)
     const ev = now.event
     if (ev) {
       setFlash(true)
@@ -182,6 +188,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, top, 
     const s = summarize(pitches, 'Total')
     const velos = pitches.map((p) => p.velocity_mph).filter((v): v is number => v != null)
     const abs = atBats(game, pitches, o)
+    const label = (p: GPitch) => (game === 'tictactoe' ? squareName({ x: p.target_x, y: p.target_y }) : g.title)
     const { data: sid, error } = await createClient().rpc('save_bullpen', {
       p_key: clientKey(),
       p_session: {
@@ -204,7 +211,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, top, 
         bullpen_score: s.score == null ? null : Math.round(s.score * 10) / 10,
         game: r,
       },
-      p_pitches: pitches.map((p, i) => ({ ...p, prompt_label: g.title, is_intended_hit: p.miss_in <= HIT_TARGET_IN, at_bat: abs[i] })),
+      p_pitches: pitches.map((p, i) => ({ ...p, prompt_label: label(p), is_intended_hit: p.miss_in <= HIT_TARGET_IN, at_bat: abs[i] })),
     })
     setSaving(false)
     setReport({ ps: pitches, r, date: prettyDate(localDate(), { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }), best: r.board && best != null && better(r.value, best), id: (sid as number) ?? undefined, note: isGuest(playerId) ? 'guest' : error ? 'unsaved' : sid == null ? 'queued' : undefined })
@@ -217,6 +224,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, top, 
   }
 
   const golf = live.golf
+  const say = live.ttt && target ? squareName(target) : live.call
   const lastOne = pitches[pitches.length - 1]
   const ball = golf && lastOne ? { ...shotOf(lastOne), miss: lastOne.miss_in, color: '#ffd447' } : null
 
@@ -265,7 +273,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, top, 
             {g.rules.map((r, i) => (
               <li key={r} className="flex gap-2.5 text-[13px] font-semibold">
                 <span className="w-5 h-5 shrink-0 rounded-full bg-white/15 text-[11px] font-black flex items-center justify-center">{i + 1}</span>
-                {r}
+                {r.replace('{n}', String(n))}
               </li>
             ))}
           </ol>
@@ -394,7 +402,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, top, 
       </div>}
 
       {live.type || types.length === 1 ? (
-        <PitchLine type={type} text={live.done ? 'Game Over' : live.type ? live.call.replace(/^[^·]+· /, '') : live.call} event={flash ? ev : null} from={live.done ? null : from} velo={velo} onVelo={setVelo} />
+        <PitchLine type={type} text={live.done ? 'Game Over' : live.type ? live.call.replace(/^[^·]+· /, '') : say} event={flash ? ev : null} from={live.done ? null : from} velo={velo} onVelo={setVelo} />
       ) : (
         <>
           <div className="flex items-center gap-2">
@@ -414,7 +422,7 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, top, 
               <span className="flex-1 text-center truncate">{ev.text}</span>
             ) : (
               <>
-                <span className="flex-1 min-w-0 truncate">{live.done ? 'Game Over' : live.call}</span>
+                <span className="flex-1 min-w-0 truncate">{live.done ? 'Game Over' : say}</span>
                 {!live.done && from.delivery && (
                   <span className="shrink-0 px-2 py-0.5 rounded-lg bg-[#ffd447] text-[#1a1a1a] text-xs">
                     {from.delivery}
@@ -440,10 +448,10 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, top, 
           ) : live.spots ? (
             game === 'keizer' ? 'Pick a side' : 'Tap a corner'
           ) : (
-            golf ? 'Tap to place your pin' : 'Tap to place your target'
+            live.ttt ? 'Tap an open square' : golf ? 'Tap to place your pin' : 'Tap to place your target'
           )}
         </div>
-        <ZoneCanvas target={live.done ? null : target} landed={landed} onTap={tap} history={pitches} ring={live.ring} green={!!golf} spots={live.spots} areas={live.areas} disc={live.disc} />
+        <ZoneCanvas target={live.done ? null : target} landed={landed} onTap={tap} history={pitches} showHistory={!live.ttt} xo={live.ttt} ring={live.ring} green={!!golf} spots={live.spots} areas={live.ttt && target ? [squareArea(target)] : live.areas} disc={live.disc} />
         <div className="text-center text-[10px] font-bold text-slate-400 mt-0.5">Pitcher&apos;s view</div>
       </section>
 
@@ -482,6 +490,9 @@ export default function BullpenGame({ game, scriptId, playerId, workoutId, top, 
         />
       )}
       {call && golf && full === 'card' && <CardCall key={`c${pitches.length}`} pitches={pitches} n={n} onClose={() => (setFlash(false), setCall(false))} />}
+      {call && live.ttt?.winner != null && (
+        <MatchCall win={live.ttt.winner === 0} side={live.ttt.winner} kick={live.ttt.row ? '3 in a Row' : 'Most Squares'} big={live.ttt.winner === 0 ? 'You Win' : 'Hitter Wins'} sub={`${pitches.length} pitches`} art={<XOBoard marks={live.ttt.marks} row={live.ttt.row} className="h-[34dvh] max-w-[80vw]" />} onClose={() => setCall(false)} />
+      )}
       {call && live.climb && <ClimbCall key={pitches.length} c={live.climb} onClose={() => setCall(false)} />}
       {task && (
         <div role="dialog" aria-modal="true" aria-label={task} className="gen-dim-in fixed inset-0 z-[70] bg-red-600 text-white flex flex-col items-center justify-center p-8 text-center">

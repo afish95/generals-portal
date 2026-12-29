@@ -5,12 +5,12 @@
 import { GAMES, atBats, finishGame, type GPitch, type GameKey, type GameResult, type Live, type Opts, type SoloKey, type Tone } from './bullpenGames'
 
 export type Side = 0 | 1
-export type VKey = Exclude<SoloKey, 'pressure' | 'golf'>
+export type VKey = Exclude<SoloKey, 'pressure' | 'golf' | 'tictactoe'>
 export type VPitch = GPitch & { side: Side; /** team games: who threw it */ who?: string }
 /** Games that trade turns 1 on 1. Golf has its own match screen; 9-Pocket and HORSE are always 1 on 1 */
 export const VERSUS: VKey[] = ['race2k', 'putaway', 'corners', 'keizer', 'shrink']
 export const isVersus = (k: GameKey | null): k is VKey => !!k && (VERSUS as string[]).includes(k)
-export const hasTwo = (k: GameKey | null) => isVersus(k) || k === 'golf' || k === 'ninepocket' || k === 'horse'
+export const hasTwo = (k: GameKey | null) => isVersus(k) || k === 'golf' || k === 'ninepocket' || k === 'horse' || k === 'tictactoe'
 
 /** Games teams can play. Each hitter, or each pitch, goes to the next guy in the lineup. Keizer is one pitcher's own climb. */
 export const TEAMS: (VKey | 'horse')[] = ['race2k', 'putaway', 'corners', 'shrink', 'horse']

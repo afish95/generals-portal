@@ -136,6 +136,22 @@ const ART: Record<Art, { bg: string; art: ReactNode }> = {
       </>
     ),
   },
+  tictactoe: {
+    bg: 'linear-gradient(135deg,#7a35d8,#25106b)',
+    art: (
+      <>
+        <path d="M39.500 7v66M60.500 7v66M18 29h64M18 51h64" {...line} strokeWidth="4.500" strokeLinecap="round" />
+        <g fill="none" stroke={Y} strokeWidth="5" strokeLinecap="round">
+          <path d="m23 12 11 11M34 12 23 23M66 57l11 11M77 57 66 68" />
+        </g>
+        <g fill="none" stroke="#ff8a78" strokeWidth="5">
+          <circle cx="71.500" cy="17.500" r="6" />
+          <circle cx="28.500" cy="62.500" r="6" />
+        </g>
+        <Ball x={50} y={40} r={8.5} />
+      </>
+    ),
+  },
   ninepocket: {
     bg: 'linear-gradient(160deg,#58b7f3 0 34%,#3aa648 34%,#1f7a34)',
     art: (
@@ -171,7 +187,7 @@ const GOALS = [
 ] as const
 type Goal = (typeof GOALS)[number]['key']
 /** A new game goes here too; until then it sits under Command */
-const GOAL_OF: Partial<Record<Art, Goal>> = { race2k: 'count', putaway: 'count', pressure: 'compete', ninepocket: 'compete', horse: 'compete' }
+const GOAL_OF: Partial<Record<Art, Goal>> = { race2k: 'count', putaway: 'count', pressure: 'compete', ninepocket: 'compete', horse: 'compete', tictactoe: 'compete' }
 const goalOf = (g: GameKey | null): Goal => GOAL_OF[g ?? 'zones'] ?? 'command'
 
 /** Crosshair = command, K = win the count, crossed swords = compete */
