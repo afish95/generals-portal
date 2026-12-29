@@ -118,14 +118,17 @@ export default function CoachTools({ initialPlayer = '' }: { initialPlayer?: str
       )}
       <div className="space-y-3 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-3">
       <MechCard line={used('mech')} reports="Reports" onStart={() => start({ do: 'check' })} onReports={() => start({ do: 'reports' })} />
+      <div className="grid grid-cols-2 gap-3">
       <MovementCard
+        tile
         line={him ? (screens?.get(him.id) ? `Last screen ${timeAgo(screens.get(him.id)!)}` : 'Not screened yet') : !screens ? ' ' : screened ? `${screened} player${screened === 1 ? '' : 's'} screened` : 'Not used yet'}
         reports="Reports"
         onStart={() => start({ do: 'screen' })}
         onReports={() => start({ do: 'screens' })}
       />
-      </div>
       <JumpCard onStart={() => start({ do: 'jump' })} />
+      </div>
+      </div>
       {scripts === null ? (
         <div className="h-64 rounded-3xl bg-white/60 animate-pulse" />
       ) : (

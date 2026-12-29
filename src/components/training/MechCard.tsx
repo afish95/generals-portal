@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 /** The blue Mechanics Check card at the top of Training Tools, for players and coaches */
 export default function MechCard({ line, reports, onStart, onReports }: { line: ReactNode; reports: string; onStart: () => void; onReports?: () => void }) {
   return (
-    <div className="rounded-3xl overflow-hidden bg-gradient-to-br from-[#1746b8] to-[#0b1c4d] text-white">
+    <div className="flex flex-col justify-between rounded-3xl overflow-hidden bg-gradient-to-br from-[#1746b8] to-[#0b1c4d] text-white">
       <div className="flex items-center gap-3.5 p-4">
         <svg width="56" height="56" viewBox="0 0 64 64" aria-hidden="true" className="shrink-0 rounded-2xl bg-white/12">
           <g stroke="#fff" strokeWidth="4" strokeLinecap="round" fill="none">
