@@ -138,11 +138,12 @@ function GameOrScript(props: { playerId: string; startScriptId?: number; workout
     if (game === 'ninepocket') return <NinePocket {...shared} />
     if (game === 'horse') return <TwoPlayerGame game="horse" {...shared} />
     const golf = game === 'golf'
-    if (!golf && !isVersus(game)) return <BullpenGame game={game} {...shared} />
+    const ttt = game === 'tictactoe'
+    if (!golf && !ttt && !isVersus(game)) return <BullpenGame game={game} {...shared} />
     if (!players) return <ModeSelect game={game} title={GAMES[game].title.split(' (')[0]} onPick={setPlayers} />
     const top = <ModeSwitch value={players} more={golf} teams={(TEAMS as string[]).includes(game)} onPick={setPlayers} />
     if (golf && players === 2) return <GolfMatch top={top} {...shared} />
-    return players === 2 && isVersus(game) ? <TwoPlayerGame game={game} top={top} {...shared} /> : <BullpenGame game={game} top={top} {...shared} />
+    return players === 2 && (ttt || isVersus(game)) ? <TwoPlayerGame game={game} top={top} {...shared} /> : <BullpenGame game={game} top={top} {...shared} />
   }
   return <ScriptRunner {...props} />
 }

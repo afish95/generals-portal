@@ -6,9 +6,10 @@ import { ChevronLeft, Flag, Play, RotateCcw, Save, Undo2 } from 'lucide-react'
 import { CloseX } from '@/components/ui'
 import { buzz } from '@/components/points/PointBurst'
 import { HIT_TARGET_IN, PITCH_TYPES, fmt1, makePitch, missDir, summarize } from '@/lib/bullpen'
-import { GAMES, atBats, deliveryFor, type DeliveryMode, type GPitch, type GameResult, type Opts } from '@/lib/bullpenGames'
+import { GAMES, atBats, deliveryFor, workOn, type DeliveryMode, type GPitch, type GameResult, type Opts } from '@/lib/bullpenGames'
 import { HCALLS, HORSE, SPOT_IN, WORDS, hArea, hMitt, hName, horseResult, playHorse, type HCall, type HPitch } from '@/lib/horse'
 import { choices } from '@/lib/ninePocket'
+import { TTT_PICK, TTT_RULES, callSquare, playTtt, squareArea, squareName, tttResult, type TPitch } from '@/lib/ticTacToe'
 import { isGuest, testFirst } from '@/lib/guest'
 import { clientKey } from '@/lib/offline'
 import { createClient } from '@/lib/supabase'
@@ -23,6 +24,7 @@ import { MatchBar, MatchCall } from './MatchParts'
 import PitchLine from './PitchLine'
 import { TEAM } from './ScoreBug'
 import ZoneCanvas from './ZoneCanvas'
+import { XOBoard } from './XO'
 
 type XY = { x: number; y: number }
 type Mate = { id: string; full_name: string }
@@ -41,10 +43,11 @@ const HORSE_RULES = ['Call your pitch and your spot, then hit it.', 'He throws t
 const SELECT = 'w-full h-11 px-3 rounded-xl border border-slate-200 bg-white text-base font-extrabold text-slate-900'
 
 /** Two pitchers, or two teams of any size, taking turns on one phone. Each pitcher gets his own saved report. */
-export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top, onSaved, onDone }: { game: VKey | 'horse'; scriptId: number; playerId: string; workoutId?: number; /** the 1 or 2 player switch */ top?: ReactNode; onSaved?: (sessionId: number) => void; onDone?: () => void }) {
+export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top, onSaved, onDone }: { game: VKey | 'horse' | 'tictactoe'; scriptId: number; playerId: string; workoutId?: number; /** the 1 or 2 player switch */ top?: ReactNode; onSaved?: (sessionId: number) => void; onDone?: () => void }) {
   const horse = game === 'horse'
+  const ttt = game === 'tictactoe'
   const title = horse ? HORSE.title : GAMES[game].title.split(' (')[0]
-  const pick = horse ? HORSE.pick : VS[game].pick
+  const pick = horse ? HORSE.pick : ttt ? TTT_PICK : VS[game].pick
   const [phase, setPhase] = useState<'setup' | 'live' | 'report'>('setup')
   // setup
   const [mates, setMates] = useState<Mate[]>([])
@@ -117,7 +120,7 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
   const ids: Pair<string | null> = tm ? [null, null] : meUp ? [self, foe] : [foe, self]
   // ---------- Team games: who's up on each side ----------
   const tags = useMemo(() => boardNames([...lineups[0], ...lineups[1]]), [lineups])
-  const armOn = (ps: MPitch[], side: Side): Arm | undefined => (tm && lineups[side].length ? lineups[side][spotUp(game, sideOf(ps as VPitch[], side), { n, hand: 'R', seed }, lineups[side].length)] : undefined)
+  const armOn = (ps: MPitch[], side: Side): Arm | undefined => (tm && lineups[side].length ? lineups[side][spotUp(game as VKey, sideOf(ps as VPitch[], side), { n, hand: 'R', seed }, lineups[side].length)] : undefined)
   const armsUp: Pair<Arm | undefined> = [armOn(pitches, 0), armOn(pitches, 1)]
   const [h0, h1] = [armsUp[0]?.hand ?? 'R', armsUp[1]?.hand ?? 'R']
   const opts = useMemo(() => {
@@ -129,9 +132,10 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
 
   // ---------- Where the match stands ----------
   const hs = useMemo(() => (horse ? playHorse(pitches as HPitch[], n, word, [na, nb]) : null), [horse, pitches, n, word, na, nb])
-  const s = useMemo(() => (horse ? null : versus(game as VKey, pitches as VPitch[], opts, [na, nb], types)), [horse, game, pitches, opts, na, nb, types])
+  const s = useMemo(() => (horse || ttt ? null : versus(game as VKey, pitches as VPitch[], opts, [na, nb], types)), [horse, ttt, game, pitches, opts, na, nb, types])
+  const tt = useMemo(() => (ttt ? playTtt(pitches as TPitch[], n, [na, nb]) : null), [ttt, pitches, n, na, nb])
   const short: Pair<string> = [na, nb]
-  const st = (hs ?? s)!
+  const st = (hs ?? tt ?? s)!
   const k = st.turn
   const done = st.done
   const last = st.last
@@ -140,10 +144,10 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
   const type = hs?.match?.type ?? s?.live.type ?? types[k]
   const locked = !!hs?.match || !!s?.live.type
   const theCall = hs?.match?.call ?? call
-  const target: XY | null = hs ? (hs.match ? hs.match.target : picked && hMitt(call, picked)) : (s!.live.target ?? picked)
+  const target: XY | null = hs ? (hs.match ? hs.match.target : picked && hMitt(call, picked)) : tt ? picked : (s!.live.target ?? picked)
   const from = deliveryFor(delivery, holds, seed + k * 500, sideOf(pitches as VPitch[], k).length)
   const area = hs && target ? hArea(theCall, target) : null
-  const areas = hs ? (target ? (area ? [area] : undefined) : call === 'Spot' ? undefined : choices(call === 'Zone' ? '1B' : call).map((c) => hArea(call, c)!)) : s!.live.areas
+  const areas = hs ? (target ? (area ? [area] : undefined) : call === 'Spot' ? undefined : choices(call === 'Zone' ? '1B' : call).map((c) => hArea(call, c)!)) : tt ? (target ? [squareArea(target)] : undefined) : s!.live.areas
   const line = done
     ? st.winner == null
       ? 'Tie match'
@@ -154,7 +158,7 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
         : target
           ? hName(call, target)
           : call === 'Zone' ? 'Tap your target' : call === 'Row' ? 'Tap a row' : call === 'Col' ? 'Tap a column' : 'Put the mitt anywhere'
-      : s!.live.type ? s!.live.call.replace(/^[^·]+· /, '') : s!.live.call
+      : tt ? (target ? squareName(target) : 'Call an open square') : s!.live.type ? s!.live.call.replace(/^[^·]+· /, '') : s!.live.call
 
   const reset = () => {
     setPicked(null)
@@ -180,7 +184,8 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
       const q = open.reduce((a, b) => (Math.hypot(a.x - p.x, a.y - p.y) <= Math.hypot(b.x - p.x, b.y - p.y) ? a : b))
       return setPicked({ x: q.x, y: q.y })
     }
-    setPicked(p)
+    // a square somebody owns can't be called
+    setPicked(tt ? callSquare(tt.board.marks, p) : p)
   }
   const savePitch = () => {
     if (!target || !landed || done) return
@@ -189,7 +194,7 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
     setPitches(next)
     reset()
     setVelo('')
-    const after = horse ? playHorse(next as HPitch[], n, word, short) : versus(game as VKey, next as VPitch[], opts, short, types)
+    const after = horse ? playHorse(next as HPitch[], n, word, short) : ttt ? playTtt(next as TPitch[], n, short) : versus(game as VKey, next as VPitch[], opts, short, types)
     if (after.last && (after.last.tone === 'gold' || after.last.tone === 'good')) buzz()
     setShow(after.done ? 'win' : after.last && 'letter' in after.last && after.last.letter != null ? 'letter' : null)
     setFlash(true)
@@ -198,8 +203,8 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
   }
   const mine = (side: Side, by?: string) => sideOf(pitches as VPitch[], side).filter((p) => by == null || p.who === by).map((p, i) => ({ ...p, pitch_number: i + 1 })) as MPitch[]
   const resultFor = (side: Side, by?: string): GameResult => {
-    const team = horse ? horseResult(pitches as HPitch[], n, word, side, names) : versusResult(game as VKey, pitches as VPitch[], opts, names, types, side)
-    return by == null ? team : teamResult(game, team, sideOf(pitches as VPitch[], side), opts[side], by, `${lineups[0].length} on ${lineups[1].length}`)
+    const team = horse ? horseResult(pitches as HPitch[], n, word, side, names) : ttt ? tttResult(pitches as TPitch[], n, side, names, workOn(GAMES.tictactoe, mine(side), opts[side])) : versusResult(game as VKey, pitches as VPitch[], opts, names, types, side)
+    return by == null ? team : teamResult(game as VKey, team, sideOf(pitches as VPitch[], side), opts[side], by, `${lineups[0].length} on ${lineups[1].length}`)
   }
   /** Everybody who threw: one a side, or the whole lineup */
   const threw = (tm && lineups[0].length ? ([0, 1] as const).flatMap((side) => lineups[side].map((a) => ({ side, id: a.id, by: a.key as string | undefined, name: a.id ? a.name : tags.get(a.key)! }))) : ([0, 1] as const).map((side) => ({ side, id: ids[side], by: undefined as string | undefined, name: names[side] }))).filter((g) => mine(g.side, g.by).length)
@@ -236,7 +241,7 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
             bullpen_score: sum.score == null ? null : Math.round(sum.score * 10) / 10,
             game: r,
           },
-          pitches: ps.map(({ side: _s, call: c, who: _w, ...p }, i) => ({ ...p, prompt_label: c ? hName(c, { x: p.target_x, y: p.target_y }) : title, is_intended_hit: p.miss_in <= HIT_TARGET_IN, at_bat: abs[i] })),
+          pitches: ps.map(({ side: _s, call: c, who: _w, ...p }, i) => ({ ...p, prompt_label: c ? hName(c, { x: p.target_x, y: p.target_y }) : ttt ? squareName({ x: p.target_x, y: p.target_y }) : title, is_intended_hit: p.miss_in <= HIT_TARGET_IN, at_bat: abs[i] })),
         }
       })
     // guests throw, but nothing saves for them
@@ -254,9 +259,10 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
       names={short}
       turn={k}
       done={done}
-      score={s?.score}
-      sub={armsUp[0] && armsUp[1] && !done ? ([0, 1].map((i) => tags.get(armsUp[i]!.key)!) as Pair<string>) : hs ? ([0, 1].map((i) => `${Math.max(0, n - hs.thrown[i])} left`) as Pair<string>) : s!.sub}
-      round={hs ? (hs.match ? 'Match It' : 'Call It') : s!.round}
+      score={tt?.score ?? s?.score}
+      xo={ttt}
+      sub={armsUp[0] && armsUp[1] && !done ? ([0, 1].map((i) => tags.get(armsUp[i]!.key)!) as Pair<string>) : hs ? ([0, 1].map((i) => `${Math.max(0, n - hs.thrown[i])} left`) as Pair<string>) : tt ? ([0, 1].map((i) => `${n - tt.thrown[i]} left`) as Pair<string>) : s!.sub}
+      round={hs ? (hs.match ? 'Match It' : 'Call It') : tt ? 'Call It' : s!.round}
       word={hs ? word : undefined}
       letters={hs?.letters}
     />
@@ -321,9 +327,9 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
         {top}
         <section className="rounded-3xl p-5 text-white bg-gradient-to-br from-[#c81e1e] to-[#0b1c4d]">
           <h2 className="text-2xl font-black leading-tight">{title}</h2>
-          <p className="text-sm font-bold text-red-100 mt-1">{tm ? 'Team vs. team. 1 phone.' : horse ? 'Don’t spell the word.' : '1 on 1. 1 phone.'}</p>
+          <p className="text-sm font-bold text-red-100 mt-1">{tm ? 'Team vs. team. 1 phone.' : horse ? 'Don’t spell the word.' : ttt ? '3 in a row wins.' : '1 on 1. 1 phone.'}</p>
           <ol className="mt-3 space-y-1.5">
-            {[...(horse ? HORSE_RULES : VS[game as VKey].rules), ...(tm ? [game === 'race2k' || game === 'putaway' ? 'New pitcher every hitter, in lineup order.' : 'New pitcher every pitch, in lineup order.'] : [])].map((r, i) => (
+            {[...(horse ? HORSE_RULES : ttt ? TTT_RULES : VS[game as VKey].rules), ...(tm ? [game === 'race2k' || game === 'putaway' ? 'New pitcher every hitter, in lineup order.' : 'New pitcher every pitch, in lineup order.'] : [])].map((r, i) => (
               <li key={r} className="flex gap-2.5 text-[13px] font-semibold">
                 <span className="w-5 h-5 shrink-0 rounded-full bg-white/15 text-[11px] font-black flex items-center justify-center">{i + 1}</span>
                 {r}
@@ -476,11 +482,13 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
             'Tap where the pitch landed'
           ) : s?.live.spots ? (
             game === 'keizer' ? 'Pick a side' : 'Tap a corner'
+          ) : tt ? (
+            'Tap an open square'
           ) : (
             'Tap to place your target'
           )}
         </div>
-        <ZoneCanvas target={done ? null : target} landed={landed} onTap={tap} history={sideOf(pitches as VPitch[], k).filter((p) => !now || p.who === now.key)} ring={hs ? (theCall === 'Spot' ? SPOT_IN : 4) : s!.live.ring} spots={done ? undefined : s?.live.spots} areas={done ? undefined : areas} disc={done ? undefined : s?.live.disc} />
+        <ZoneCanvas target={done ? null : target} landed={landed} onTap={tap} history={sideOf(pitches as VPitch[], k).filter((p) => !now || p.who === now.key)} showHistory={!tt} xo={tt?.board} ring={hs ? (theCall === 'Spot' ? SPOT_IN : 4) : (s?.live.ring ?? 4)} spots={done ? undefined : s?.live.spots} areas={done ? undefined : areas} disc={done ? undefined : s?.live.disc} />
         <div className="text-center text-[10px] font-bold text-slate-400 mt-0.5">Pitcher&apos;s view</div>
       </section>
 
@@ -510,7 +518,8 @@ export default function TwoPlayerGame({ game, scriptId, playerId, workoutId, top
           keizer={game === 'keizer' && st.winner != null && s!.score[st.winner] === '✓'}
           kick={st.winner == null ? 'All even' : game === 'keizer' && s!.score[st.winner] === '✓' ? 'State Champ' : 'Winner'}
           big={st.winner == null ? 'Tie' : short[st.winner]}
-          sub={hs ? (st.winner == null ? undefined : hs.letters[st.winner === 0 ? 1 : 0] >= word.length ? `${short[st.winner === 0 ? 1 : 0]} is a ${word}` : 'Fewer letters') : game === 'keizer' ? `${st.winner == null ? '' : `Beat ${short[st.winner === 0 ? 1 : 0]} in ${mine(st.winner).length} pitches`}` || undefined : `${s!.score[0]} – ${s!.score[1]}`}
+          sub={hs ? (st.winner == null ? undefined : hs.letters[st.winner === 0 ? 1 : 0] >= word.length ? `${short[st.winner === 0 ? 1 : 0]} is a ${word}` : 'Fewer letters') : game === 'keizer' ? `${st.winner == null ? '' : `Beat ${short[st.winner === 0 ? 1 : 0]} in ${mine(st.winner).length} pitches`}` || undefined : tt?.board.row ? '3 in a row' : tt ? `Squares: ${tt.score[0]} – ${tt.score[1]}` : `${s!.score[0]} – ${s!.score[1]}`}
+          art={tt ? <XOBoard marks={tt.board.marks} row={tt.board.row} className="h-[34dvh] max-w-[80vw]" /> : undefined}
           word={hs && st.winner != null ? word : undefined}
           letters={hs && st.winner != null ? hs.letters[st.winner === 0 ? 1 : 0] : undefined}
           onClose={() => setShow(null)}

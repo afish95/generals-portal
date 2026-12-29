@@ -3,10 +3,11 @@
  * out again from the list of pitches each time, so Undo always works and nothing can drift.
  */
 import { NINE } from './ninePocket'
+import { playSolo, soloResult, tttNext, type Mark, type TBoard } from './ticTacToe'
 import { golfLive, golfNext, golfResult, holeAt, parText, shotText, streak, type GolfLive } from './golf'
 import { BALL_R, ZONE_HALF_H, ZONE_HALF_W, byType, fmt1, missDir, pitchCode, pitchName, summarize, type ZPitch } from './bullpen'
 
-export type SoloKey = 'shrink' | 'corners' | 'race2k' | 'putaway' | 'golf' | 'pressure' | 'keizer'
+export type SoloKey = 'shrink' | 'corners' | 'race2k' | 'putaway' | 'golf' | 'pressure' | 'keizer' | 'tictactoe'
 export type GameKey = SoloKey | 'ninepocket' | 'horse'
 export type GPitch = ZPitch & { at_bat?: number | null; delivery?: 'Windup' | 'Stretch' | null; hold_s?: number | null }
 export type Opts = { n: number; hand: 'R' | 'L'; seed: number; /** Race to 2K: what a lost batter costs */ penalty?: string | null; /** Keizer Pen: fastball, 2nd pitch, 3rd pitch */ types?: string[]; /** Bullpen Golf: he calls his own spot, not the course's pins */ own?: boolean }
@@ -37,12 +38,14 @@ export type Live = {
   climb?: Climb
   /** Bullpen Golf: the hole and the card */
   golf?: GolfLive
+  /** Tic-Tac-Toe: who owns what. He has to call an open square */
+  ttt?: TBoard & { winner: 0 | 1 | null }
   done: boolean
 }
 /** rank: the best finish still open to him (or the one he got), an index into KEIZER_ENDS. left: pitches before he drops a place */
 export type Climb = { level: number; cleared: number; hits: number; need: number; used: number; rank: number; left: number; done: boolean; champ: boolean }
 /** Saved with the session (bullpen_sessions.game), so a report never has to replay old rules */
-export type GameResult = { key: GameKey; big: string; label: string; value: number; won: boolean | null; goal: string; board: boolean; lines: [string, string][]; next: string; card?: { l: string; v: string; t: Tone; /** golf: par for the hole */ p?: number }[]; tasks?: number; /** played against somebody */ vs?: boolean }
+export type GameResult = { key: GameKey; big: string; label: string; value: number; won: boolean | null; goal: string; board: boolean; lines: [string, string][]; next: string; card?: { l: string; v: string; t: Tone; /** golf: par for the hole */ p?: number }[]; tasks?: number; /** played against somebody */ vs?: boolean; /** Tic-Tac-Toe: the final board */ grid?: Mark[]; row?: number[] | null }
 
 export type Game = {
   key: SoloKey
@@ -453,6 +456,22 @@ export const GAMES: Record<SoloKey, Game> = {
       const k = (a: GPitch[]) => pct(a.filter((p) => p.is_strike).length, a.length)
       return after.length >= 4 && k(after) + 15 <= k(rest) ? 'The first pitch after jumps got away. Take one breath before you start.' : null
     },
+  },
+  tictactoe: {
+    key: 'tictactoe',
+    title: 'Tic-Tac-Toe',
+    goal: 'Get 3 in a row before the hitter does.',
+    rules: ['Call an open square, then hit it.', 'Hit: it’s yours. Every {n} misses, he gets one.', '3 in a row wins. Full board? Most squares.'],
+    pick: { label: 'Misses Before He Gets a Square', options: [4, 3, 2], start: 3 },
+    better: 'low',
+    show: (v) => `${v} pitches`,
+    live: (ps, o) => {
+      const s = playSolo(ps, o)
+      const hits = ps.length - s.misses
+      return { tiles: [['Pitches', String(ps.length)], ['You', String(s.count[0])], ['Hitter', String(s.count[1])], ['Misses', `${s.done ? 0 : s.misses % o.n}/${o.n}`]], big: ['Hit %', ps.length ? `${pct(hits, ps.length)}%` : '–'], call: 'Call an open square', ring: 4, event: s.ev, done: s.done, ttt: { ...s.board, winner: s.winner } }
+    },
+    result: soloResult,
+    next: tttNext,
   },
 }
 

@@ -71,7 +71,7 @@ export default function TrainingTools({ athleteId, refreshKey = 0, onStart }: { 
   const tile = (t: Script) => {
     const mine = sessions.filter((s) => s.script_id === t.id && (!t.game || s.game))
     if (!mine.length) return 'Not tried yet'
-    if (t.game === 'horse') {
+    if (t.game === 'horse' || t.game === 'tictactoe') {
       const w = mine.filter((s) => s.game!.won === true).length
       const l = mine.filter((s) => s.game!.won === false).length
       return `Record: ${w}–${l}`
