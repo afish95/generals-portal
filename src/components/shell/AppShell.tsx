@@ -509,9 +509,16 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                     aria-label="Switch Player"
                     className="mt-0.5 max-w-full bg-transparent text-sm font-extrabold truncate cursor-pointer outline-none"
                   >
-                    {players.map((p) => (
+                    {players.filter((p) => !p.is_alumni).map((p) => (
                       <option key={p.id} value={p.id}>{p.full_name}</option>
                     ))}
+                    {players.some((p) => p.is_alumni) && (
+                      <optgroup label="Alumni">
+                        {players.filter((p) => p.is_alumni).map((p) => (
+                          <option key={p.id} value={p.id}>{p.full_name}</option>
+                        ))}
+                      </optgroup>
+                    )}
                   </select>
                 </div>
                 <button type="button" onClick={exitViewAs} className="shrink-0 px-3 py-1.5 rounded-xl bg-amber-950 text-amber-50 text-xs font-extrabold flex items-center gap-1 cursor-pointer">
