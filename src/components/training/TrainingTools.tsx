@@ -98,8 +98,10 @@ export default function TrainingTools({ athleteId, refreshKey = 0, onStart }: { 
         onStart={() => setMech('new')}
         onReports={lastMech ? () => setMech('view') : undefined}
       />
-      <MovementCard line={movement.line} reports="Last Report" onStart={() => setMove('new')} onReports={movement.any ? () => setMove('view') : undefined} />
+      <div className="grid grid-cols-2 gap-3">
+      <MovementCard tile line={movement.line} reports="Report" onStart={() => setMove('new')} onReports={movement.any ? () => setMove('view') : undefined} />
       <JumpCard onStart={() => setJump(true)} />
+      </div>
       <ToolSections tools={scripts} line={tile} onOpen={(t) => onStart(t.id, t.title)} />
       {sessions.length > 0 && (
         <section className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs">

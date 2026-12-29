@@ -1,7 +1,15 @@
 import type { ReactNode } from 'react'
 
 /** The Movement Screen card under Mechanics Check in Training Tools, for players and coaches */
-export default function MovementCard({ line, reports, onStart, onReports }: { line: ReactNode; reports: string; onStart: () => void; onReports?: () => void }) {
+export default function MovementCard({ line, reports, tile = false, onStart, onReports }: { line: ReactNode; reports: string; /** Half width, next to the Jump Test */ tile?: boolean; onStart: () => void; onReports?: () => void }) {
+  if (tile)
+    return (
+      <HalfTile icon={<MovementIcon className="w-12 h-12" />} title="Movement Screen" line={line} onStart={onStart}>
+        <button type="button" disabled={!onReports} onClick={onReports} aria-label={`Movement Screen ${reports}`} className="h-11 px-2.5 rounded-2xl border-[1.5px] border-slate-300 text-slate-700 text-[12px] font-extrabold whitespace-nowrap cursor-pointer disabled:opacity-40">
+          {reports}
+        </button>
+      </HalfTile>
+    )
   return (
     <div className="rounded-3xl bg-white border-2 border-[#1746b8] text-slate-900 shadow-xs">
       <div className="flex items-center gap-3.5 p-4">
@@ -22,6 +30,24 @@ export default function MovementCard({ line, reports, onStart, onReports }: { li
     </div>
   )
 }
+
+/** Movement Screen and Jump Test share a line, so they share a shape */
+export function HalfTile({ icon, title, line, onStart, children }: { icon: ReactNode; title: string; line: ReactNode; onStart: () => void; children?: ReactNode }) {
+  return (
+    <div className="min-w-0 h-full flex flex-col rounded-3xl bg-white border-2 border-[#1746b8] text-slate-900 shadow-xs p-3 sm:p-4">
+      <div className="flex items-center justify-between gap-2">
+        {icon}
+        {children}
+      </div>
+      <div className="text-[15px] sm:text-lg font-black leading-tight mt-2.5">{title}</div>
+      <div className="text-[11px] font-extrabold text-slate-500 mt-0.5 mb-3">{line}</div>
+      <button type="button" onClick={onStart} aria-label={`Start ${title}`} className="mt-auto w-full h-11 rounded-2xl bg-[#1746b8] text-white text-sm font-black cursor-pointer">
+        Start
+      </button>
+    </div>
+  )
+}
+
 /** A seated trunk turn from above */
 export function MovementIcon({ className = '' }: { className?: string }) {
   return (
