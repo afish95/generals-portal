@@ -8,7 +8,7 @@ import { CalendarPlus, ChevronRight, Trash2, Users } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { inputClass, SectionLabel } from '@/components/ui'
 import { SheetFrame } from '@/components/office/roster/shared'
-import { addDays, localDate, prettyDate, type Group } from '@/lib/training'
+import { isAlumGroup, addDays, localDate, prettyDate, type Group } from '@/lib/training'
 import { notifyPlayers } from '@/lib/notify'
 import SendNotification from '@/components/SendNotification'
 import OpponentBadge from '@/components/OpponentBadge'
@@ -231,7 +231,7 @@ export function EventSheet({ row, groups, onClose, onSaved, initialDate }: { row
     await notifyPlayers({ title: `${updated ? 'Updated: ' : ''}${f.title}`.slice(0, 120), body, url: '/calendar', recipientIds, everyone: !f.group_ids, kind: 'workout' })
   }
 
-  const pickable = groups.filter((g) => !g.name.startsWith('Demo') && !(g.category === 'Workout' && g.name.includes(' · ')))
+  const pickable = groups.filter((g) => !isAlumGroup(g) && !g.name.startsWith('Demo') && !(g.category === 'Workout' && g.name.includes(' · ')))
   const dates = useMemo(() => {
     if (row && !changeRepeat) return []
     if (repeat === 'none') return [start]

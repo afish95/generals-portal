@@ -13,7 +13,7 @@ type Prog = { id: number; name: string; phase: string | null; weekly_goals: stri
 const RANK: Record<Intent, number> = { low: 1, med: 2, high: 3 }
 
 /** Sun–Sat strip of training days colored by intent, plus the program's phase and weekly goals. */
-export default function WeekAtAGlance({ athleteId, date, onPick, refreshKey = 0, position }: { athleteId: string; date: string; onPick: (d: string) => void; refreshKey?: number; position?: string | null }) {
+export default function WeekAtAGlance({ athleteId, date, onPick, refreshKey = 0, position, alumni = false }: { athleteId: string; date: string; onPick: (d: string) => void; refreshKey?: number; position?: string | null; /** only his own work, nothing team-wide */ alumni?: boolean }) {
   const start = sundayOf(date)
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i))
   const today = localDate()
@@ -35,7 +35,7 @@ export default function WeekAtAGlance({ athleteId, date, onPick, refreshKey = 0,
       ])
       const mine = new Set(((gm as { group_id: number }[]) || []).map((g) => g.group_id))
       // Throwing Week is about throwing: hitting and catching program days don't color it
-      const visible = ((w as W[]) || []).filter((x) => x.group_id == null || mine.has(x.group_id))
+      const visible = ((w as W[]) || []).filter((x) => (x.group_id == null ? !alumni : mine.has(x.group_id)))
       // Lifting-program days are lifts (dumbbell row), not training days
       const liftProgramDays = new Set(visible.filter((x) => x.program_kind === 'lifting').map((x) => x.workout_date))
       const list = visible
@@ -57,14 +57,14 @@ export default function WeekAtAGlance({ athleteId, date, onPick, refreshKey = 0,
         .filter((x) => x.program_kind === 'lifting' && ((x as W & { start_time?: string | null; location?: string | null }).start_time || (x as W & { location?: string | null }).location))
         .forEach((x) => liftMap.set(x.workout_date, `Team Lift ${(x as W & { start_time?: string | null }).start_time || ''}`.trim()))
       ;((ev as { event_date: string; start_time: string | null; group_ids: number[] | null; is_cancelled: boolean | null }[]) || [])
-        .filter((e) => !e.is_cancelled && (!e.group_ids?.length || e.group_ids.some((g) => mine.has(g))))
+        .filter((e) => !alumni && !e.is_cancelled && (!e.group_ids?.length || e.group_ids.some((g) => mine.has(g))))
         .forEach((e) => liftMap.set(e.event_date, `Team Lift ${e.start_time || ''}`.trim()))
       setLifts(liftMap)
     })()
     return () => {
       cancelled = true
     }
-  }, [athleteId, start, refreshKey])
+  }, [athleteId, start, refreshKey, alumni])
 
   const byDay = (d: string) => (workouts || []).filter((w) => w.workout_date === d)
   const topIntent = (d: string): Intent | null =>

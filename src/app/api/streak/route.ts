@@ -37,8 +37,8 @@ export async function POST(req: Request) {
   if (!user) return Response.json({ error: 'Not signed in' }, { status: 401 })
 
   const admin = createClient(SUPABASE_URL, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
-  const { data: me } = await admin.from('profiles').select('full_name, role, is_active').eq('id', user.id).single()
-  if (!me || me.role !== 'player' || !me.is_active) return Response.json({ ok: true, awarded: false })
+  const { data: me } = await admin.from('profiles').select('full_name, role, is_active, is_alumni').eq('id', user.id).single()
+  if (!me || me.role !== 'player' || !me.is_active || me.is_alumni) return Response.json({ ok: true, awarded: false })
 
   // Points are computed by the database exactly as the app shows them
   // Just this player (was every player's points for 120 days: the heaviest query in the app)

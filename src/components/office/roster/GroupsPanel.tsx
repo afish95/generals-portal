@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { ChevronDown, MessageSquare, Plus, Search, Trash2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { inputClass } from '@/components/ui'
-import { GROUP_CATEGORIES, type Group, type GroupCategory, type Profile } from '@/lib/training'
+import { GROUP_CATEGORIES, isAlumGroup, type Group, type GroupCategory, type Profile } from '@/lib/training'
 import { Avatar, CAT_STYLE, catOf, type Member } from './shared'
 
 export default function GroupsPanel({ people, groups, members, onChanged }: { people: Profile[]; groups: Group[]; members: Member[]; onChanged: () => void }) {
@@ -91,7 +91,7 @@ export default function GroupsPanel({ people, groups, members, onChanged }: { pe
               {list.map((g) => {
                 const ids = new Set(local.filter((m) => m.group_id === g.id).map((m) => m.athlete_id))
                 const isOpen = open === g.id
-                const shown = roster.filter((p) => !query || p.full_name.toLowerCase().includes(query.toLowerCase()))
+                const shown = roster.filter((p) => !p.is_alumni || isAlumGroup(g)).filter((p) => !query || p.full_name.toLowerCase().includes(query.toLowerCase()))
                 return (
                   <section key={g.id} className={`bg-white rounded-3xl border border-slate-200 overflow-hidden ${isOpen ? 'lg:col-span-2 xl:col-span-3' : ''}`}>
                     <button type="button" onClick={() => setOpen(isOpen ? null : g.id)} className="w-full flex items-center gap-3 p-4 cursor-pointer">

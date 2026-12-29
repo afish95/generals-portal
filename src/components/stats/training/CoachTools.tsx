@@ -61,9 +61,9 @@ export default function CoachTools({ initialPlayer = '' }: { initialPlayer?: str
     let off = false
     Promise.all([
       sb.from('bullpen_scripts').select('id, title, category, pitch_count, description, game').eq('is_active', true).order('sort_order'),
-      sb.from('team_groups').select('id, name, category, sort_order').in('category', GROUP_CATS).order('sort_order'),
+      sb.from('team_groups').select('id, name, category, sort_order').in('category', GROUP_CATS).not('name', 'ilike', 'alumni').order('sort_order'),
       sb.from('group_members').select('group_id, athlete_id'),
-      sb.from('profiles').select('id, full_name, is_active, role'),
+      sb.from('profiles').select('id, full_name, is_active, role').eq('is_alumni', false),
     ]).then(([sc, g, m, p]) => {
       if (off) return
       const all = (p.data as { id: string; full_name: string; is_active: boolean; role: string }[]) || []

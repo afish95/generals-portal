@@ -8,7 +8,7 @@ import { callApi } from '@/lib/api'
 import { inputClass, SectionLabel } from '@/components/ui'
 import { AthleteSheet } from '@/components/parts'
 import PlayerPhoto from '@/components/PlayerPhoto'
-import { GROUP_CATEGORIES, type Group, type Profile } from '@/lib/training'
+import { GROUP_CATEGORIES, isAlumGroup, type Group, type Profile } from '@/lib/training'
 import ParentsPanel from './ParentsPanel'
 import { NoLoginBadge, SheetFrame, TagChip, catOf, type Member } from './shared'
 
@@ -206,7 +206,7 @@ export default function PersonSheet({
         <SectionLabel>Tags & Groups</SectionLabel>
         <p className="text-[11px] font-semibold text-slate-500 -mt-1">Tap to add or remove. Groups with a chat bubble are message channels, so this also changes which chats they’re in.</p>
         {GROUP_CATEGORIES.map((c) => {
-          const list = usable.filter((g) => catOf(g) === c.key)
+          const list = usable.filter((g) => catOf(g) === c.key && (!person.is_alumni || isAlumGroup(g)))
           if (!list.length) return null
           return (
             <div key={c.key}>

@@ -8,8 +8,10 @@ import { useProfile } from './AppShell'
 export default function ViewAsPicker() {
   const { viewAs } = useProfile()
   const [mode, setMode] = useState<'coach' | 'player' | 'parent'>('coach')
-  const pitchers = viewAs.players.filter((p) => p.position_group === 'pitcher')
-  const others = viewAs.players.filter((p) => p.position_group !== 'pitcher')
+  const team = viewAs.players.filter((p) => !p.is_alumni)
+  const alumni = viewAs.players.filter((p) => p.is_alumni)
+  const pitchers = team.filter((p) => p.position_group === 'pitcher')
+  const others = team.filter((p) => p.position_group !== 'pitcher')
 
   return (
     <section className="bg-white rounded-3xl border border-slate-200/90 p-2 shadow-xs space-y-2">
@@ -46,6 +48,13 @@ export default function ViewAsPicker() {
               {others.length > 0 && (
                 <optgroup label="Position Players">
                   {others.map((p) => (
+                    <option key={p.id} value={p.id}>{p.full_name}{p.grad_year ? ` · ${p.grad_year}` : ''}</option>
+                  ))}
+                </optgroup>
+              )}
+              {alumni.length > 0 && (
+                <optgroup label="Alumni">
+                  {alumni.map((p) => (
                     <option key={p.id} value={p.id}>{p.full_name}{p.grad_year ? ` · ${p.grad_year}` : ''}</option>
                   ))}
                 </optgroup>

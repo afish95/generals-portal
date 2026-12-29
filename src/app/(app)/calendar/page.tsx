@@ -58,6 +58,7 @@ function FullCalendar() {
       today={localDate()}
       initialEvents={[]}
       athleteId={isCoach ? undefined : profile.id}
+      alumni={!isCoach && !!profile.is_alumni}
       refreshKey={calKey}
       renderDay={(date) => (
         <>
@@ -81,9 +82,11 @@ function FullCalendar() {
         </>
       )}
     />
-    <div className="mt-4">
-      <UpcomingEvents athleteId={isCoach ? undefined : profile.id} refreshKey={calKey} />
-    </div>
+    {(isCoach || !profile.is_alumni) && (
+      <div className="mt-4">
+        <UpcomingEvents athleteId={isCoach ? undefined : profile.id} refreshKey={calKey} />
+      </div>
+    )}
     {adding && (
       <EventSheet
         row={null}

@@ -77,7 +77,7 @@ export async function POST(req: Request) {
     const since = new Date(Date.now() - 200 * 86400000).toISOString()
     const [{ data: rows }, { data: ppl }] = await Promise.all([
       admin.from('mechanics_checks').select(STATUS_COLS).gte('created_at', since).gte('created_at', MECH_SINCE).limit(5000),
-      admin.from('profiles').select('id, full_name, is_active, visible_only_to').eq('role', 'player'),
+      admin.from('profiles').select('id, full_name, is_active, visible_only_to').eq('role', 'player').eq('is_alumni', false),
     ])
     const people = new Map(((ppl || []) as { id: string; full_name: string; is_active: boolean; visible_only_to: string | null }[]).map((p) => [p.id, p]))
     const st = teamStatus((rows || []) as MRow[], now.date).filter((x) => people.get(x.athleteId)?.is_active)

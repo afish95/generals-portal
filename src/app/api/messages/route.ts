@@ -90,10 +90,10 @@ export async function POST(req: Request) {
       recipientIds = (data || []).map((r) => r.id as string)
     } else if (convo?.kind === 'group') {
       const [{ data: members }, { data: coaches }] = await Promise.all([
-        admin.from('group_members').select('athlete_id').eq('group_id', convo.group_id),
+        admin.rpc('group_people', { p_groups: [convo.group_id] }),
         admin.from('profiles').select('id').eq('role', 'coach').eq('is_active', true),
       ])
-      recipientIds = [...(members || []).map((m) => m.athlete_id as string), ...(coaches || []).map((c) => c.id as string)]
+      recipientIds = [...((members as { athlete_id: string }[] | null) || []).map((m) => m.athlete_id), ...(coaches || []).map((c) => c.id as string)]
     }
     recipientIds = [...new Set(recipientIds)].filter((id) => id !== user.id)
 

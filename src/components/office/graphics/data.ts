@@ -81,7 +81,7 @@ export function useGraphicsData() {
         if (data.length < 1000) break
       }
       const [players, all, d30, week, ea, games, opps, cw, cs, logo] = await Promise.all([
-        sb.from('profiles').select('id, full_name, grad_year, position_group').eq('role', 'player').eq('is_active', true).order('full_name'),
+        sb.from('profiles').select('id, full_name, grad_year, position_group').eq('role', 'player').eq('is_active', true).eq('is_alumni', false).order('full_name'),
         sb.rpc('position_leaderboard', { p_since: '2000-01-01' }),
         sb.rpc('position_leaderboard', { p_since: addDays(today, -29) }),
         sb.rpc('position_leaderboard', { p_since: wk }),

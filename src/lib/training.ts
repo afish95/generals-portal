@@ -23,6 +23,9 @@ export type Profile = {
   roster_note?: string | null
 }
 
+/** The Alumni group itself. An alum never counts in any other team group (database: counts_in_group) */
+export const isAlumGroup = (g: { name: string }) => ['alumni', 'alum', 'graduates'].includes(g.name.trim().toLowerCase())
+
 export const PROFILE_FIELDS = 'id, username, full_name, role, position_group, grad_year, is_active, is_demo, has_login, contact_email, top_size, bottom_size, roster_note, coach_access, password_changed_at, is_alumni'
 
 export type Tracking = 'velocity' | 'distance' | 'accuracy' | 'reps' | 'time' | 'weight_reps'

@@ -109,11 +109,12 @@ export default function GolfMatch({ playerId, workoutId, top, onSaved, onDone }:
 
   useEffect(() => {
     let off = false
-    createClient().from('profiles').select('id, full_name').eq('role', 'player').eq('is_active', true).order('full_name').then(({ data }) => {
+    createClient().from('profiles').select('id, full_name, is_alumni').eq('role', 'player').eq('is_active', true).order('full_name').then(({ data }) => {
       if (off) return
-      const all = (data as Mate[]) || []
-      setMates(all.filter((m) => m.id !== playerId))
+      const all = (data as (Mate & { is_alumni?: boolean })[]) || []
       const mine = all.find((m) => m.id === playerId)
+      // alumni and the team don't share games. An alum plays a guest
+      setMates(mine?.is_alumni ? [] : all.filter((m) => m.id !== playerId && !m.is_alumni))
       if (mine) setMe(mine.full_name)
     })
     return () => {

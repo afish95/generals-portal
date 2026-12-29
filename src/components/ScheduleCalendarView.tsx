@@ -35,7 +35,10 @@ export default function ScheduleCalendarView({
   athleteId,
   eventsOnly = false,
   refreshKey = 0,
+  alumni = false,
 }: {
+  /** Only his own workouts: no team events or team-wide days */
+  alumni?: boolean
   /** Bump to reload events (e.g. after a coach adds one) */
   refreshKey?: number
   /** Parents: team events only (no workouts or training logs) */
@@ -100,7 +103,7 @@ export default function ScheduleCalendarView({
       if (athleteId) {
         mine = new Set((((gmRes as { data: { group_id: number }[] | null }).data) || []).map((g) => g.group_id))
         const mm = mine
-        wList = wList.filter((w) => w.group_id == null || mm.has(w.group_id))
+        wList = wList.filter((w) => (w.group_id == null ? !alumni : mm.has(w.group_id)))
       }
       const gName = new Map(((groupRows as { id: number; name: string }[]) || []).map((g) => [g.id, g.name]))
       setMyGroups(mine)
@@ -111,7 +114,7 @@ export default function ScheduleCalendarView({
         titles[`w${w.id}`] = w.group_id ? `${w.title} · ${gName.get(w.group_id) ?? 'Group'}` : w.title
       })
       setWorkoutTitles(titles)
-      setEvents(mergeTeamLifts(((eventRows as CalendarEvent[]) || []).filter((e) => !e.is_cancelled), wList as unknown as LiftWorkout[]) as CalendarEvent[])
+      setEvents(mergeTeamLifts((alumni ? [] : (eventRows as CalendarEvent[]) || []).filter((e) => !e.is_cancelled), wList as unknown as LiftWorkout[]) as CalendarEvent[])
       setLoadState('ok')
 
       // The built-in day list needs each workout's drills; the Day Plan (renderDay) loads its own.
@@ -153,7 +156,7 @@ export default function ScheduleCalendarView({
       setLoadState('error')
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentMonth, supabase, athleteId, eventsOnly, refreshKey, scheduleV])
+  }, [currentMonth, supabase, athleteId, eventsOnly, alumni, refreshKey, scheduleV])
 
   useEffect(() => {
     loadRangeData()
@@ -320,6 +323,7 @@ export default function ScheduleCalendarView({
         </div>
 
         {/* Legend doubles as the filter: tap a category to hide or show it */}
+        {!alumni && (
         <div className={`grid ${eventsOnly ? 'grid-cols-4' : 'grid-cols-5'} gap-1 mb-1`}>
           {(eventsOnly ? (['game', 'practice', 'lift', 'program'] as const) : (['game', 'practice', 'lift', 'program', 'training'] as const)).map((k) => {
             const off = hiddenKinds.has(k)
@@ -337,6 +341,7 @@ export default function ScheduleCalendarView({
             )
           })}
         </div>
+        )}
         <div className="h-5 mb-1.5 flex justify-center">
           {hiddenKinds.size > 0 && (
             <button type="button" onClick={() => setHiddenKinds(new Set())} className="px-2 text-[10px] font-extrabold text-[#1746b8] cursor-pointer">Show All</button>

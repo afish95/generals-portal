@@ -16,13 +16,13 @@ import ProfileCard from '@/components/profile/ProfileCard'
 import { suggestWithProfile } from '@/lib/profile'
 import { notifyPlayers } from '@/lib/notify'
 
-type Status = 'all' | 'none' | 'draft' | 'live'
+type Status = 'all' | 'none' | 'draft' | 'live' | 'alumni'
 const POS: Record<string, string> = { pitcher: 'PO', two_way: '2-Way', hitter: 'Hitter', catcher: 'Catcher', infield: 'Infield', outfield: 'Outfield' }
 
 /** Coach Office → Player plans: every player's focus areas, with suggestions to approve and publish. */
 export default function PlayerPlansTab({ initialPlayer = null }: { initialPlayer?: string | null }) {
   const { lines, ea, training, drills, ready, error: loadError, retry } = useFocusData()
-  const [players, setPlayers] = useState<Profile[]>([])
+  const [all, setAll] = useState<Profile[]>([])
   const [focus, setFocus] = useState<PlayerFocus[]>([])
   const [teams, setTeams] = useState<Group[]>([])
   const [members, setMembers] = useState<{ group_id: number; athlete_id: string }[]>([])
@@ -44,7 +44,7 @@ export default function PlayerPlansTab({ initialPlayer = null }: { initialPlayer
       supabase.from('group_members').select('group_id, athlete_id'),
     ]).then(([p, f, g, m]) => {
       if (cancelled) return
-      setPlayers((p.data as Profile[]) || [])
+      setAll((p.data as Profile[]) || [])
       setFocus((f.data as PlayerFocus[]) || [])
       setTeams((g.data as Group[]) || [])
       setMembers(m.data || [])
@@ -54,21 +54,25 @@ export default function PlayerPlansTab({ initialPlayer = null }: { initialPlayer
     }
   }, [version])
 
+  // the team. Alumni are a separate list behind their own button
+  const players = useMemo(() => all.filter((p) => !p.is_alumni), [all])
+  const alumni = useMemo(() => all.filter((p) => p.is_alumni), [all])
+
   const byPlayer = useMemo(() => {
     const m = new Map<string, PlayerFocus[]>()
     focus.forEach((f) => m.set(f.athlete_id, [...(m.get(f.athlete_id) || []), f]))
     return m
   }, [focus])
   const teamOf = (id: string) => teams.filter((t) => members.some((m) => m.group_id === t.id && m.athlete_id === id))
-  const stateOf = (id: string): Exclude<Status, 'all'> => {
+  const stateOf = (id: string): Exclude<Status, 'all' | 'alumni'> => {
     const list = byPlayer.get(id) || []
     if (!list.length) return 'none'
     return list.some((f) => f.status === 'draft') ? 'draft' : 'live'
   }
 
-  const list = players.filter((p) => {
+  const list = (status === 'alumni' ? alumni : players).filter((p) => {
     if (team && !members.some((m) => m.group_id === team && m.athlete_id === p.id)) return false
-    if (status !== 'all' && stateOf(p.id) !== status) return false
+    if (status !== 'all' && status !== 'alumni' && stateOf(p.id) !== status) return false
     return !query || p.full_name.toLowerCase().includes(query.toLowerCase())
   })
   const noPlan = list.filter((p) => stateOf(p.id) === 'none')
@@ -115,7 +119,7 @@ export default function PlayerPlansTab({ initialPlayer = null }: { initialPlayer
     setVersion((v) => v + 1)
   }
 
-  const open = players.find((p) => p.id === openId)
+  const open = all.find((p) => p.id === openId)
   const counts = { none: players.filter((p) => stateOf(p.id) === 'none').length, draft: players.filter((p) => stateOf(p.id) === 'draft').length, live: players.filter((p) => stateOf(p.id) === 'live').length }
 
   return (
@@ -152,6 +156,7 @@ export default function PlayerPlansTab({ initialPlayer = null }: { initialPlayer
             ['none', `No plan ${counts.none}`],
             ['draft', `Drafts ${counts.draft}`],
             ['live', `Live ${counts.live}`],
+            ...(alumni.length ? [['alumni', `Alumni ${alumni.length}`]] : []),
           ] as [Status, string][]
         ).map(([k, l]) => (
           <button key={k} type="button" onClick={() => setStatus(k)} className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold cursor-pointer ${status === k ? 'bg-slate-800 text-white' : 'bg-white border border-slate-200 text-slate-600'}`}>

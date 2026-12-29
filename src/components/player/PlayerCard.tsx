@@ -228,13 +228,13 @@ export default function PlayerCard({ id, coach }: { id: string; coach: boolean }
             </div>
           </Link>
         )}
-        <Link href={L.daily} className="rounded-xl bg-white border-2 px-3 py-2" style={{ borderColor: NAVY }}>
+        {!prof.is_alumni && <Link href={L.daily} className="rounded-xl bg-white border-2 px-3 py-2" style={{ borderColor: NAVY }}>
           <div className="text-[10px] font-bold tracking-wider text-[#55585C]">TODAY · STREAK</div>
           <div className={`${TYPE} text-2xl font-bold`} style={{ color: NAVY }}>
             {st.todayEarned}/{st.todayAvailable || '–'} · {st.streak}d
           </div>
           <div className="text-[10px] font-semibold text-[#55585C] truncate">{weekChecks} of 7 check-ins this week</div>
-        </Link>
+        </Link>}
         {!coach && (
           <Link href={L.arsenal} className="rounded-xl bg-white border-2 px-3 py-2" style={{ borderColor: NAVY }}>
             <div className="text-[10px] font-bold tracking-wider text-[#55585C]">STUFF+</div>
@@ -411,7 +411,7 @@ export default function PlayerCard({ id, coach }: { id: string; coach: boolean }
             </Section>
           )}
 
-          <Section title="Last 14 Days" href={L.daily} link={coach ? 'Daily Checklist' : 'Home'} meta="Perfect Days">
+          {!prof.is_alumni && <Section title="Last 14 Days" href={L.daily} link={coach ? 'Daily Checklist' : 'Home'} meta="Perfect Days">
             <div className="flex justify-between gap-1">
               {last14.map(({ day, s, perfect }) => (
                 <div
@@ -431,7 +431,7 @@ export default function PlayerCard({ id, coach }: { id: string; coach: boolean }
                 return r7 ? ` · 🌙 ${r7} rest day${r7 === 1 ? '' : 's'} this week` : ''
               })()}
             </div>
-          </Section>
+          </Section>}
 
           {coach && (
             <Link href={L.note} className="block rounded-lg px-3.5 py-2.5 text-white" style={{ background: NAVY }}>
