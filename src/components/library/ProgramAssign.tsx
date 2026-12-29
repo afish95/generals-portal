@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { CalendarCheck, RefreshCw, Search, Square, Users } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { inputClass, SectionLabel } from '@/components/ui'
-import type { Group, Profile } from '@/lib/training'
+import { isAlumGroup, type Group, type Profile } from '@/lib/training'
 import { catOf, TagChip } from '@/components/office/roster/shared'
 import { notifyPlayers } from '@/lib/notify'
 import SendNotification from '@/components/SendNotification'
@@ -24,7 +24,7 @@ const endOf = (start: string, weeks: number) => {
 export default function ProgramAssign({ programId, programName, programWeeks }: { programId: number; programName: string; programWeeks: number }) {
   const nextMon = new Date()
   nextMon.setDate(nextMon.getDate() + ((8 - nextMon.getDay()) % 7 || 7))
-  const [mode, setMode] = useState<'groups' | 'players'>('groups')
+  const [mode, setMode] = useState<'groups' | 'players' | 'alumni'>('groups')
   const [groups, setGroups] = useState<Group[]>([])
   const [players, setPlayers] = useState<Profile[]>([])
   const [groupIds, setGroupIds] = useState<Set<number>>(new Set())
@@ -43,10 +43,10 @@ export default function ProgramAssign({ programId, programName, programWeeks }: 
     const sb = createClient()
     Promise.all([
       sb.from('team_groups').select('*').order('sort_order'),
-      sb.from('profiles').select('id, username, full_name, role, position_group, grad_year, is_active, is_demo').eq('role', 'player').eq('is_active', true).order('full_name'),
+      sb.from('profiles').select('id, username, full_name, role, position_group, grad_year, is_active, is_demo, is_alumni').eq('role', 'player').eq('is_active', true).order('full_name'),
       sb.from('program_assignments').select('*').eq('program_id', programId).order('created_at', { ascending: false }),
     ]).then(([g, p, a]) => {
-      setGroups(((g.data as Group[]) || []).filter((x) => !x.name.startsWith('Demo') && !(catOf(x) === 'Workout' && x.name.includes(' · '))))
+      setGroups(((g.data as Group[]) || []).filter((x) => !x.name.startsWith('Demo') && !isAlumGroup(x) && !(catOf(x) === 'Workout' && x.name.includes(' · '))))
       setPlayers(((p.data as Profile[]) || []).filter((x) => !x.is_demo))
       setList((a.data as ProgramAssignment[]) || [])
     })
@@ -114,17 +114,18 @@ export default function ProgramAssign({ programId, programName, programWeeks }: 
     else n.add(v)
     return n
   }
-  const shown = players.filter((p) => !find || p.full_name.toLowerCase().includes(find.toLowerCase()))
+  // alumni are on their own list, never mixed in with the team
+  const shown = players.filter((p) => !!p.is_alumni === (mode === 'alumni')).filter((p) => !find || p.full_name.toLowerCase().includes(find.toLowerCase()))
   const today = ymd(new Date())
 
   return (
     <div className="space-y-4">
       <section className="bg-white rounded-3xl border border-slate-200 p-5 space-y-4">
         <SectionLabel>Assign</SectionLabel>
-        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100">
-          {(['groups', 'players'] as const).map((m) => (
-            <button key={m} type="button" onClick={() => setMode(m)} className={`py-2 rounded-lg text-xs font-extrabold cursor-pointer ${mode === m ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-500'}`}>
-              {m === 'groups' ? 'Groups' : 'Pick Players'}
+        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-100">
+          {(['groups', 'players', 'alumni'] as const).map((m) => (
+            <button key={m} type="button" onClick={() => (setMode(m), m !== mode && setPicked(new Set()))} className={`py-2 rounded-lg text-xs font-extrabold cursor-pointer ${mode === m ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-500'}`}>
+              {m === 'groups' ? 'Groups' : m === 'players' ? 'Pick Players' : 'Alumni'}
             </button>
           ))}
         </div>

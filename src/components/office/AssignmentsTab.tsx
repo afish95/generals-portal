@@ -6,7 +6,7 @@ import BaseballIcon from '@/components/BaseballIcon'
 import { CalendarDays, ChevronRight, Layers, Pause, Pencil, Play, Plus, Search, Square, Target, Trash2, Users } from 'lucide-react'
 import { createClient } from '@/lib/supabase'
 import { inputClass, SectionLabel } from '@/components/ui'
-import type { Exercise, Group, Profile, Workout, WorkoutItem } from '@/lib/training'
+import { isAlumGroup, type Exercise, type Group, type Profile, type Workout, type WorkoutItem } from '@/lib/training'
 import type { Drill, Folder, Progression } from '@/lib/library'
 import { KIND_INFO, type Program, type ProgramKind } from '@/lib/programs'
 import WorkoutEditor from '@/components/office/WorkoutEditor'
@@ -177,6 +177,9 @@ export default function AssignmentsTab({ exercises, onOpenLibrary }: { exercises
     return players
       .filter((p) => !q || p.full_name.toLowerCase().includes(q))
       .map((p) => ({ p, list: live.filter((r) => (r.groupId == null ? !p.is_alumni : (members[r.groupId] || []).includes(p.id))) }))
+      // alumni: after the team, and only one you sent something to
+      .filter((x) => !x.p.is_alumni || x.list.length)
+      .sort((x, y) => Number(!!x.p.is_alumni) - Number(!!y.p.is_alumni))
   }, [rows, players, members, q, today])
 
   const oneOffByTitle = useMemo(() => {
@@ -528,13 +531,13 @@ function AssignmentSheet({
 }) {
   const nextMon = new Date()
   nextMon.setDate(nextMon.getDate() + ((8 - nextMon.getDay()) % 7 || 7))
-  const pickable = groups.filter((g) => !g.name.startsWith('Demo') && !isAdhoc(g))
+  const pickable = groups.filter((g) => !g.name.startsWith('Demo') && !isAdhoc(g) && !isAlumGroup(g))
   const curGroup = groups.find((g) => g.id === row?.groupId)
   const startPlayers = row?.groupId != null && isAdhoc(curGroup) && !row.sources?.length ? members[row.groupId] || [] : []
   const startGroups = row ? (row.sources?.length ? row.sources : !isAdhoc(curGroup) && row.groupId != null ? [row.groupId] : []) : []
 
   const [itemId, setItemId] = useState<number>(row?.itemId || 0)
-  const [mode, setMode] = useState<'group' | 'players'>(startPlayers.length ? 'players' : 'group')
+  const [mode, setMode] = useState<'group' | 'players' | 'alumni'>(!startPlayers.length ? 'group' : startPlayers.every((id) => players.find((p) => p.id === id)?.is_alumni) ? 'alumni' : 'players')
   const [groupIds, setGroupIds] = useState<Set<number>>(new Set(startGroups))
   const [picked, setPicked] = useState<Set<string>>(new Set(startPlayers))
   const [findP, setFindP] = useState('')
@@ -560,9 +563,9 @@ function AssignmentSheet({
     setBusy(true)
     setError(null)
     const sb = createClient()
-    const keep = !!(mode === 'players' && row && samePlayers)
+    const keep = !!(mode !== 'group' && row && samePlayers)
     const pGroups = mode === 'group' ? [...groupIds] : []
-    const pAthletes = mode === 'players' && !keep ? [...picked] : []
+    const pAthletes = mode !== 'group' && !keep ? [...picked] : []
     const pLabel = keep ? row!.label : label
     let res
     if (kind === 'program') {
@@ -609,7 +612,8 @@ function AssignmentSheet({
     onClose(true)
   }
 
-  const shownPlayers = players.filter((p) => !findP || p.full_name.toLowerCase().includes(findP.toLowerCase()))
+  // alumni are on their own list, never mixed in with the team
+  const shownPlayers = players.filter((p) => !!p.is_alumni === (mode === 'alumni')).filter((p) => !findP || p.full_name.toLowerCase().includes(findP.toLowerCase()))
 
   return (
     <SheetFrame title={row ? row.name : kind === 'program' ? 'Assign a Program' : 'Assign a Progression'} subtitle={row ? row.paused ? 'Paused · players can’t see it' : 'Changes apply from today · logged days are kept' : undefined} onClose={() => onClose(false)}>
@@ -635,10 +639,10 @@ function AssignmentSheet({
 
       <section className="bg-white rounded-3xl border border-slate-200 p-5 space-y-3">
         <SectionLabel>Who</SectionLabel>
-        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100">
-          {(['group', 'players'] as const).map((m) => (
-            <button key={m} type="button" onClick={() => setMode(m)} className={`py-2 rounded-lg text-xs font-extrabold cursor-pointer ${mode === m ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-500'}`}>
-              {m === 'group' ? 'Groups' : 'Pick Players'}
+        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-slate-100">
+          {(['group', 'players', 'alumni'] as const).map((m) => (
+            <button key={m} type="button" onClick={() => (setMode(m), m !== mode && setPicked(new Set()))} className={`py-2 rounded-lg text-xs font-extrabold cursor-pointer ${mode === m ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-500'}`}>
+              {m === 'group' ? 'Groups' : m === 'players' ? 'Pick Players' : 'Alumni'}
             </button>
           ))}
         </div>

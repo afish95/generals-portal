@@ -73,7 +73,9 @@ export default function AnnouncementsFeed({ limit = 5, refreshKey = 0, topSlot, 
     const supabase = createClient()
     let cancelled = false
     let q = supabase.from('announcements').select('id, title, body, link_url, video_url, is_pinned, created_at, kind')
-    if (!asCoach) q = q.in('audience', profile.role === 'parent' ? ['everyone', 'parents'] : ['everyone', 'players']).or(`recipient_ids.is.null,recipient_ids.cs.{${profile.id}}`)
+    // alumni: only what was sent to him by name
+    if (!asCoach && profile.is_alumni) q = q.contains('recipient_ids', [profile.id])
+    else if (!asCoach) q = q.in('audience', profile.role === 'parent' ? ['everyone', 'parents'] : ['everyone', 'players']).or(`recipient_ids.is.null,recipient_ids.cs.{${profile.id}}`)
     else if (dismissible) q = q.is('recipient_ids', null)
     q.order('is_pinned', { ascending: false })
       .order('created_at', { ascending: false })
@@ -84,7 +86,7 @@ export default function AnnouncementsFeed({ limit = 5, refreshKey = 0, topSlot, 
     return () => {
       cancelled = true
     }
-  }, [limit, refreshKey, asCoach, profile.id, profile.role, dismissible])
+  }, [limit, refreshKey, asCoach, profile.id, profile.role, profile.is_alumni, dismissible])
 
   if (items === null || (dismissible && dismissed === null)) return null
   const shown = dismissible ? items.filter((a) => !dismissed!.has(a.id)).slice(0, limit) : items

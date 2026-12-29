@@ -56,8 +56,8 @@ export async function POST(req: Request) {
   let targeted: string[] | null = null
   if (Array.isArray(input.recipient_ids)) targeted = input.recipient_ids.filter((x): x is string => typeof x === 'string').slice(0, 500)
   if (input.group_id != null && Number.isInteger(Number(input.group_id))) {
-    const { data: gm } = await admin.from('group_members').select('athlete_id').eq('group_id', Number(input.group_id))
-    targeted = [...new Set([...(targeted || []), ...(gm || []).map((r) => r.athlete_id as string)])]
+    const { data: gm } = await admin.rpc('group_people', { p_groups: [Number(input.group_id)] })
+    targeted = [...new Set([...(targeted || []), ...((gm as { athlete_id: string }[] | null) || []).map((r) => r.athlete_id)])]
   }
   if (targeted) {
     const { data: ok } = targeted.length ? await admin.from('profiles').select('id').in('id', targeted).eq('role', 'player').eq('is_active', true) : { data: [] }

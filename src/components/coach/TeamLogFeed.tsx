@@ -22,7 +22,7 @@ export default function TeamLogFeed() {
   useEffect(() => {
     let cancelled = false
     const since = new Date(Date.now() - 21 * 864e5).toISOString()
-    Promise.all([loadLogs({ since }), createClient().from('profiles').select('id, full_name, grad_year').eq('role', 'player')]).then(([r, p]) => {
+    Promise.all([loadLogs({ since }), createClient().from('profiles').select('id, full_name, grad_year').eq('role', 'player').eq('is_alumni', false)]).then(([r, p]) => {
       if (cancelled) return
       setPeople(new Map(((p.data as { id: string; full_name: string; grad_year: number | null }[]) || []).map((x) => [x.id, { name: x.full_name, grad: x.grad_year }])))
       setRows(r)

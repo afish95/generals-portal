@@ -426,7 +426,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <PrCelebrationHost />
         <PlayerCardHost />
         {/* New Thought of the Week: full-screen once per person (not while previewing Player/Parent View) */}
-        {!viewing && <ThoughtPopup userId={profile.id} />}
+        {!viewing && !profile.is_alumni && <ThoughtPopup userId={profile.id} />}
         {!viewing && <NotificationPrompt role={realIsParent ? 'parent' : realIsCoach ? 'coach' : 'player'} />}
         <PullToRefresh />
         <AppUpdate hold={viewing} />

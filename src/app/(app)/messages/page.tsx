@@ -11,7 +11,7 @@ import AnnouncementComposer from '@/components/AnnouncementComposer'
 import AnnouncementsFeed from '@/components/AnnouncementsFeed'
 import NotificationsTab from '@/components/messages/NotificationsTab'
 import ChatThread from '@/components/messages/ChatThread'
-import { timeAgo, type Group } from '@/lib/training'
+import { isAlumGroup, timeAgo, type Group } from '@/lib/training'
 
 type Convo = {
   id: number
@@ -25,7 +25,7 @@ type Convo = {
   last_sender: string | null
   unread: number
 }
-type Person = { id: string; full_name: string; role: string; is_active: boolean; has_login?: boolean; grad_year?: number | null }
+type Person = { id: string; full_name: string; role: string; is_active: boolean; has_login?: boolean; grad_year?: number | null; is_alumni?: boolean }
 type Member = { group_id: number; athlete_id: string }
 
 function useIsDesktop() {
@@ -90,7 +90,7 @@ export default function MessagesPage() {
     let cancelled = false
     Promise.all([
       viewAs.active ? supabase.rpc('conversations_for', { p_user: profile.id }) : supabase.rpc('my_conversations'),
-      supabase.from('profiles').select('id, full_name, role, is_active, has_login, grad_year'),
+      supabase.from('profiles').select('id, full_name, role, is_active, has_login, grad_year, is_alumni'),
       supabase.from('team_groups').select('*').order('sort_order'),
       coachTools ? supabase.from('group_members').select('group_id, athlete_id') : Promise.resolve({ data: [] }),
     ]).then(([c, p, g, m]) => {
@@ -314,8 +314,8 @@ export default function MessagesPage() {
       )}
       {sheet === 'channel' && (
         <ChannelSheet
-          people={people.filter((p) => p.is_active)}
-          groups={groups}
+          people={people.filter((p) => p.is_active && !p.is_alumni)}
+          groups={groups.filter((g) => !isAlumGroup(g))}
           members={members}
           onClose={() => setSheet(null)}
           onCreated={async (gid) => {
@@ -329,7 +329,7 @@ export default function MessagesPage() {
       {sheet === 'members' && open?.kind === 'group' && open.group_id && (
         <ChannelSheet
           group={groupById.get(open.group_id)}
-          people={people.filter((p) => p.is_active)}
+          people={people.filter((p) => p.is_active && (!p.is_alumni || isAlumGroup(groupById.get(open.group_id!)!)))}
           groups={groups}
           members={members}
           onClose={() => {
@@ -365,14 +365,14 @@ function Overlay({ title, onClose, children }: { title: string; onClose: () => v
 
 function PeoplePicker({ title, people, onClose, onPick, error }: { title: string; people: Person[]; onClose: () => void; onPick: (id: string) => void; error: string | null }) {
   const [q, setQ] = useState('')
-  const list = people.filter((p) => !q || p.full_name.toLowerCase().includes(q.toLowerCase())).sort((a, b) => (a.role === b.role ? a.full_name.localeCompare(b.full_name) : a.role === 'coach' ? -1 : 1))
+  const list = people.filter((p) => !q || p.full_name.toLowerCase().includes(q.toLowerCase())).sort((a, b) => (!!a.is_alumni !== !!b.is_alumni ? (a.is_alumni ? 1 : -1) : a.role === b.role ? a.full_name.localeCompare(b.full_name) : a.role === 'coach' ? -1 : 1))
   return (
     <Overlay title={title} onClose={onClose}>
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" className={inputClass} />
       <div className="overflow-y-auto divide-y divide-slate-100 rounded-2xl border border-slate-200 min-h-0">
         {list.map((p) => (
           <button key={p.id} type="button" onClick={() => onPick(p.id)} className="w-full text-left px-3 py-2.5 text-sm font-bold text-slate-800 cursor-pointer hover:bg-slate-50">
-            {p.full_name} <span className="text-[10px] font-bold text-slate-400 uppercase ml-1">{p.role}</span>
+            {p.full_name} <span className="text-[10px] font-bold text-slate-400 uppercase ml-1">{p.is_alumni ? 'Alumni' : p.role}</span>
           </button>
         ))}
         {list.length === 0 && <p className="px-3 py-2.5 text-xs text-slate-500">No one with a login yet.</p>}

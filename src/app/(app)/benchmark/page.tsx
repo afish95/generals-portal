@@ -29,12 +29,12 @@ export default function BenchmarkPage() {
     if (!coachPicking) return
     createClient()
       .from('profiles')
-      .select('id, username, full_name, role, position_group, grad_year, is_active, is_demo')
+      .select('id, username, full_name, role, position_group, grad_year, is_active, is_demo, is_alumni')
       .eq('role', 'player')
       .eq('is_active', true)
       .order('full_name')
       .then(({ data }) => {
-        const list = ((data as Profile[]) || []).filter((p) => !p.is_demo)
+        const list = ((data as Profile[]) || []).filter((p) => !p.is_demo).sort((a, b) => Number(!!a.is_alumni) - Number(!!b.is_alumni))
         setPlayers(list)
         const want = q.get('player')
         setPickedId((cur) => cur || (want && list.some((p) => p.id === want) ? want : list[0]?.id) || null)
@@ -82,6 +82,7 @@ export default function BenchmarkPage() {
           {rest.map((p) => (
             <option key={p.id} value={p.id}>
               {p.full_name}
+              {p.is_alumni ? ' · Alumni' : ''}
               {p.grad_year ? ` ’${String(p.grad_year).slice(2)}` : ''}
             </option>
           ))}

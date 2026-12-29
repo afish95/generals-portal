@@ -25,13 +25,13 @@ export default function OtherPage() {
   const [running, setRunning] = useState<{ scriptId: number; title: string } | null>(null)
   const [toolsKey, setToolsKey] = useState(0)
   // Coaches run a pen for a player; everything saves to that player's profile
-  const [players, setPlayers] = useState<{ id: string; full_name: string }[]>([])
+  const [players, setPlayers] = useState<{ id: string; full_name: string; is_alumni?: boolean }[]>([])
   const [toolPlayer, setToolPlayer] = useState('')
   useEffect(() => {
     if (!isCoach) return
     createClient()
       .from('profiles')
-      .select('id, full_name')
+      .select('id, full_name, is_alumni')
       .eq('role', 'player')
       .eq('is_active', true)
       .order('full_name')
@@ -63,7 +63,7 @@ export default function OtherPage() {
       </section>
       {!isCoach && !isParent && !viewAs.active && <InviteParentCard />}
       {isStaff && <MyTeams />}
-      {!isParent && !viewAs.active && <CalendarSync />}
+      {!isParent && !viewAs.active && !profile.is_alumni && <CalendarSync />}
       {!isParent && !isStaff && (
       <section className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs space-y-3">
         <div className="flex items-center gap-3">
@@ -95,11 +95,20 @@ export default function OtherPage() {
               <option value="">Choose a player…</option>
               <option value={GUEST_ID}>Guest (not saved)</option>
               {test && <option value={test.id}>Test Player (only you see it)</option>}
-              {rest.map((p) => (
+              {rest.filter((p) => !p.is_alumni).map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.full_name}
                 </option>
               ))}
+              {rest.some((p) => p.is_alumni) && (
+                <optgroup label="Alumni">
+                  {rest.filter((p) => p.is_alumni).map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.full_name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
             {!toolPlayer && <p className="text-xs text-slate-500 mt-1.5">Pick who is throwing. The session saves to their profile.</p>}
           </div>
@@ -116,7 +125,7 @@ export default function OtherPage() {
           onSaved={() => setToolsKey((k) => k + 1)}
         />
       )}
-      <ThoughtOfWeek />
+      {!profile.is_alumni && <ThoughtOfWeek />}
       <SocialLinks />
       {viewAs.active ? (
         <button type="button" onClick={viewAs.exit} className="w-full py-3 rounded-2xl bg-amber-400 text-amber-950 text-sm font-extrabold cursor-pointer">

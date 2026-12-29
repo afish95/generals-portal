@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { lastUser } from '@/lib/offline'
 import { DateStepper, Pill } from '@/components/ui'
-import { localDate, type Group, type Profile } from '@/lib/training'
+import { isAlumGroup, localDate, type Group, type Profile } from '@/lib/training'
 import { ATTENDANCE, type AttendanceStatus } from '@/lib/wellness'
 
 type Mark = { athlete_id: string; status: AttendanceStatus; note: string | null }
@@ -139,7 +139,7 @@ export default function AttendanceTab({ players, groups }: { players: Profile[];
       )}
       <div className="flex gap-2 overflow-x-auto pb-1 lg:flex-wrap">
         <Pill active={filter === 'all'} onClick={() => setFilter('all')}>Everyone</Pill>
-        {groups.map((g) => (
+        {groups.filter((g) => !isAlumGroup(g)).map((g) => (
           <Pill key={g.id} active={filter === g.id} onClick={() => setFilter(g.id)}>{g.name}</Pill>
         ))}
       </div>

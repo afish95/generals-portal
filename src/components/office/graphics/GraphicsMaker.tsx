@@ -113,7 +113,7 @@ async function facts() {
   const today = localDate()
   const [opps, players, games, chats] = await Promise.all([
     sb.from('opponents').select('id, name, logo_url').order('name'),
-    sb.from('profiles').select('full_name').eq('role', 'player').eq('is_active', true).order('full_name'),
+    sb.from('profiles').select('full_name').eq('role', 'player').eq('is_active', true).eq('is_alumni', false).order('full_name'),
     sb.from('team_schedule').select('id, title, event_date, start_time, location, event_type, opponent_id, is_cancelled').gte('event_date', addDays(today, -21)).order('event_date').limit(300),
     sb.from('conversations').select('id, kind, title').in('kind', ['team', 'group']),
   ])
