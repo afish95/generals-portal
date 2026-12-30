@@ -3,22 +3,30 @@
 import LoadRetry from '@/components/LoadRetry'
 import { PlayerName } from '@/components/player/PlayerCardHost'
 import PlayerPhoto from '@/components/PlayerPhoto'
-import { useMemo, useState } from 'react'
-import { ArrowDown, ArrowUp } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { ArrowDown, ArrowUp, Settings } from 'lucide-react'
+import Segmented from './Segmented'
 import { ordinal } from '@/lib/rank'
 import ProfileCard from '@/components/profile/ProfileCard'
 import { COLS, LABELS, LOWER_BETTER, applyEarlyAhead, fmt, ipOuts, leaders, linesFor, num, rankIn, type GcLine, type GcType, type SeasonType } from '@/lib/gcStats'
 import { useGcData } from './useGcData'
 import TeamRecords, { type Span } from './TeamRecords'
 import { useScreen } from '@/lib/backNav'
-import SeasonFilter, { type Period } from './SeasonFilter'
+import SeasonFilter, { getStatsContext, saveStatsContext, type Period } from './SeasonFilter'
 import Trend from '@/components/Trend'
+import { createClient } from '@/lib/supabase'
 
 /** Game stats from GameChanger: my season (players), team leaders, and the full team table. */
 export default function GameStatsHub({ myId, isCoach }: { myId: string; isCoach: boolean }) {
   const { lines: all, ea, error: gcError, retry: gcRetry } = useGcData()
-  const [typePick, setType] = useState<SeasonType | null>(null)
-  const [period, setPeriod] = useState<Period | null>(null)
+  const [typePick, setTypePick] = useState<SeasonType | null>(getStatsContext().type)
+  const [period, setPeriodPick] = useState<Period | null>(getStatsContext().period)
+  const [side, setSidePick] = useState<LeaderSide>(getStatsContext().side)
+  const [level, setLevelPick] = useState<LeaderLevel>(getStatsContext().level)
+  const setType = (t: SeasonType | null) => { setTypePick(t); saveStatsContext({ type: t }) }
+  const setPeriod = (p: Period | null) => { setPeriodPick(p); saveStatsContext({ period: p }) }
+  const setSide = (v: LeaderSide) => { setSidePick(v); saveStatsContext({ side: v }) }
+  const setLevel = (v: LeaderLevel) => { setLevelPick(v); saveStatsContext({ level: v }) }
   const [page, setPage] = useScreen<'stats' | 'records'>('stats.game', 'stats')
   const [span, setSpan] = useState<Span>('season')
 
@@ -33,7 +41,7 @@ export default function GameStatsHub({ myId, isCoach }: { myId: string; isCoach:
   }, [merged, isCoach, myId])
   const type: SeasonType = typePick ?? recent?.type ?? 'Spring'
   const latest = useMemo(() => (merged ? Math.max(0, ...merged.filter((l) => l.season_type === type).map((l) => l.season_year)) : 0), [merged, type])
-  const p: Period = period ?? (!typePick && recent ? recent.year : latest || 'all')
+  const p: Period = period ?? (!typePick && recent ? recent.year : latest)
   const lines = useMemo(() => (merged ? linesFor(merged, type, p) : null), [merged, type, p])
 
   if (gcError) return <LoadRetry what="game stats" onRetry={gcRetry} />
@@ -63,16 +71,16 @@ export default function GameStatsHub({ myId, isCoach }: { myId: string; isCoach:
           setPeriod(null)
           setPage('stats')
         }}
-        onPeriod={setPeriod}
+        onPeriod={(v) => { setPeriod(v); setPage('stats') }}
       />
       {page === 'records' ? <TeamRecords span={span} onSpan={setSpan} lines={merged} myId={isCoach ? undefined : myId} /> : <>
-      {p === 'all' && <p className="text-[11px] font-semibold text-slate-500 -mt-2">All-time = career totals across every {type} season in program history. Rates need 50+ PA or 15+ IP.</p>}
+      {Array.isArray(p) && <p className="text-[11px] font-semibold text-slate-500 -mt-2">Combined {Math.min(...p)}–{Math.max(...p)} totals. Rates need 50+ PA or 15+ IP combined.</p>}
       <div className={isCoach ? 'space-y-4' : 'space-y-4 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-6 lg:items-start'}>
-        {!isCoach && (myName ? <MySeason lines={lines} mine={mine} name={myName} prev={prev} prevYear={prevYear} /> : <NotLinked />)}
-        <TeamLeaders lines={lines} wide={isCoach} />
+        {!isCoach && (myName ? <MySeason lines={lines} mine={mine} name={myName} prev={prev} prevYear={prevYear} side={side} setSide={setSide} level={level} setLevel={setLevel} /> : <NotLinked />)}
+        <TeamLeaders lines={lines} wide={isCoach} isCoach={isCoach} />
       </div>
-      {all && <ProfileCard key={`${type}-${p}`} athleteId={isCoach ? null : myId} coach={isCoach} data={{ lines: all, ea }} period={{ type, year: p }} />}
-      <TeamTable lines={lines} myName={myName} career={p === 'all'} />
+      {all && <ProfileCard key={`${type}-${Array.isArray(p) ? p.join('-') : p}`} athleteId={isCoach ? null : myId} coach={isCoach} data={{ lines: all, ea }} period={{ type, year: Array.isArray(p) ? 'all' : p }} />}
+      <TeamTable lines={lines} myName={myName} career={Array.isArray(p)} side={side} setSide={setSide} level={level} setLevel={setLevel} />
       </>}
     </div>
   )
@@ -106,7 +114,7 @@ function Tile({ k, v, type, lines, name, big = false, pv }: { k: string; v: numb
   )
 }
 
-function MySeason({ lines, mine, name, prev = [], prevYear }: { lines: GcLine[]; mine: GcLine[]; name: string; prev?: GcLine[]; prevYear?: number }) {
+function MySeason({ lines, mine, name, prev = [], prevYear, side, setSide, level, setLevel }: { lines: GcLine[]; mine: GcLine[]; name: string; prev?: GcLine[]; prevYear?: number; side: LeaderSide; setSide: (v: LeaderSide) => void; level: LeaderLevel; setLevel: (v: LeaderLevel) => void }) {
   const pBat = prev.find((l) => l.stat_type === 'batting')?.stats
   const pPit = prev.find((l) => l.stat_type === 'pitching')?.stats
   const pFld = prev.find((l) => l.stat_type === 'fielding')?.stats
@@ -116,37 +124,43 @@ function MySeason({ lines, mine, name, prev = [], prevYear }: { lines: GcLine[];
   const positions = fld ? (['P', 'C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF'] as const).map((p) => ({ p, inn: num(fld[p]) ?? 0 })).filter((x) => x.inn > 0).sort((a, b) => b.inn - a.inn) : []
   return (
     <section className="@container bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs space-y-4">
-      <div className="flex items-center gap-3">
+      <div className="flex items-start gap-3">
         <PlayerPhoto id={mine[0]?.player_id} name={name} size={48} />
         <div>
           <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">My Season</div>
           <p className="text-[11px] font-semibold text-slate-500 mt-0.5">Badges show your team percentile. {prevYear ? `▲▼ compare to ${prevYear}.` : ''}</p>
         </div>
+        <div className="ml-auto flex flex-col items-end gap-1.5">
+          <Segmented label="My Season side" options={[{ v: 'batting' as const, label: 'Hitting' }, { v: 'pitching' as const, label: 'Pitching' }]} value={side} onPick={setSide} />
+          <Segmented label="My Season level" options={[{ v: 'standard' as const, label: 'Standard' }, { v: 'advanced' as const, label: 'Advanced' }]} value={level} onPick={setLevel} />
+        </div>
       </div>
-      {bat && (
+      {bat && side === 'batting' && (
         <div className="space-y-2">
           <div className="text-xs font-extrabold text-slate-900">Hitting</div>
           <div className="grid grid-cols-2 @md:grid-cols-4 gap-2">
             {['AVG', 'OBP', 'SLG', 'OPS'].map((k) => <Tile key={k} k={k} v={bat[k]} type="batting" lines={lines} name={name} pv={pBat?.[k]} big />)}
           </div>
+          {level === 'standard' ? (
           <div className="grid grid-cols-3 @lg:grid-cols-6 gap-2">
             {['H', '2B', 'HR', 'RBI', 'R', 'SB'].map((k) => <Tile key={k} k={k} v={bat[k]} type="batting" lines={lines} name={name} pv={pBat?.[k]} />)}
-          </div>
+          </div>) : (<>
           <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 pt-1">Approach</div>
           <div className="grid grid-cols-3 gap-2">
             {['QAB%', 'C%', 'BB/K', 'PS/PA', 'HHB', 'BA/RISP'].map((k) => <Tile key={k} k={k} v={bat[k]} type="batting" lines={lines} name={name} pv={pBat?.[k]} />)}
-          </div>
+          </div></>)}
         </div>
       )}
-      {pit && (
+      {pit && side === 'pitching' && (
         <div className="space-y-2">
           <div className="text-xs font-extrabold text-slate-900">Pitching</div>
           <div className="grid grid-cols-2 @md:grid-cols-4 gap-2">
             {['ERA', 'WHIP', 'IP', 'SO'].map((k) => <Tile key={k} k={k} v={pit[k]} type="pitching" lines={lines} name={name} pv={pPit?.[k]} big />)}
           </div>
+          {level === 'advanced' && (
           <div className="grid grid-cols-3 gap-2">
             {['S%', 'FPS%', 'K/BB', 'BAA', 'BB/INN', 'FIP'].map((k) => <Tile key={k} k={k} v={pit[k]} type="pitching" lines={lines} name={name} pv={pPit?.[k]} />)}
-          </div>
+          </div>)}
         </div>
       )}
       {fld && (
@@ -164,57 +178,173 @@ function MySeason({ lines, mine, name, prev = [], prevYear }: { lines: GcLine[];
   )
 }
 
-const LEADER_STATS: { type: GcType; key: string }[] = [
-  { type: 'batting', key: 'AVG' },
-  { type: 'batting', key: 'OBP' },
-  { type: 'batting', key: 'OPS' },
-  { type: 'batting', key: 'QAB%' },
-  { type: 'batting', key: 'RBI' },
-  { type: 'batting', key: 'SB' },
-  { type: 'pitching', key: 'ERA' },
-  { type: 'pitching', key: 'WHIP' },
-  { type: 'pitching', key: 'SO' },
-  { type: 'pitching', key: 'FPS%' },
-]
+type LeaderSide = 'batting' | 'pitching'
+type LeaderLevel = 'standard' | 'advanced'
+type LeaderPicks = Record<LeaderSide, Record<LeaderLevel, string[]>>
 
-function TeamLeaders({ lines, wide = false }: { lines: GcLine[]; /** coaches: across the whole page */ wide?: boolean }) {
-  return (
-    <section className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs space-y-3">
-      <div>
-        <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Team Leaders</div>
-        <p className="text-[11px] font-semibold text-slate-500 mt-0.5">Rate stats need enough playing time to qualify.</p>
-      </div>
-      <div className={`grid grid-cols-2 gap-2 ${wide ? 'min-[700px]:grid-cols-3 xl:grid-cols-5' : ''}`}>
-        {LEADER_STATS.map(({ type, key }) => {
-          const top = leaders(lines, type, key)
-          return (
-            <div key={`${type}-${key}`} className="rounded-2xl border border-slate-200 p-3" title={LABELS[key]}>
-              <div className="text-[11px] font-extrabold text-[#1746b8]">{key} <span className="font-semibold text-slate-400">· {type === 'batting' ? 'Hitting' : 'Pitching'}</span></div>
-              <ol className="mt-1 space-y-0.5">
-                {top.map((l, i) => (
-                  <li key={l.id} className="flex justify-between gap-2 text-xs">
-                    <span className={`truncate ${i === 0 ? 'font-extrabold text-slate-900' : 'font-semibold text-slate-600'}`}>{i + 1}. {l.player_name}</span>
-                    <span className="font-bold text-slate-900">{fmt(key, l.stats[key])}</span>
-                  </li>
-                ))}
-              </ol>
+const LEADER_DEFAULTS: LeaderPicks = {
+  batting: {
+    standard: ['AVG', 'OBP', 'OPS', 'RBI', 'SB', 'HR'],
+    advanced: ['QAB%', 'C%', 'BB/K', 'PS/PA', 'HHB', 'BA/RISP'],
+  },
+  pitching: {
+    standard: ['ERA', 'WHIP', 'SO', 'IP', 'W', 'SV'],
+    advanced: ['FPS%', 'S%', 'K/BB', 'FIP', 'BAA', 'BB/INN'],
+  },
+}
+const LEADERS_KEY = 'stats.teamLeaders' // app_text: coach picks, everyone sees them
+let leadersCache: LeaderPicks | null = null
+
+function leaderPool(side: LeaderSide): string[] {
+  return [...COLS[side].standard, ...COLS[side].advanced]
+}
+function cleanPicks(raw: unknown): LeaderPicks {
+  const out = JSON.parse(JSON.stringify(LEADER_DEFAULTS)) as LeaderPicks
+  if (!raw || typeof raw !== 'object') return out
+  for (const side of ['batting', 'pitching'] as const) {
+    const pool = new Set(leaderPool(side))
+    for (const level of ['standard', 'advanced'] as const) {
+      const v = (raw as Record<string, Record<string, unknown>>)[side]?.[level]
+      if (Array.isArray(v)) {
+        const clean = [...new Set(v.filter((k): k is string => typeof k === 'string' && pool.has(k)))].slice(0, 6)
+        if (clean.length) out[side][level] = clean
+      }
+    }
+  }
+  return out
+}
+
+function TeamLeaders({ lines, wide = false, isCoach = false }: { lines: GcLine[]; wide?: boolean; isCoach?: boolean }) {
+  const [picks, setPicks] = useState<LeaderPicks>(leadersCache || LEADER_DEFAULTS)
+  // Independent Standard/Advanced per section: Hitting and Pitching both shown.
+  const [levels, setLevels] = useState<Record<LeaderSide, LeaderLevel>>({ batting: 'standard', pitching: 'standard' })
+  const [editing, setEditing] = useState<{ side: LeaderSide; level: LeaderLevel } | null>(null)
+  const [draft, setDraft] = useState<string[]>([])
+  const [err, setErr] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    if (leadersCache) return
+    createClient()
+      .from('app_text')
+      .select('value')
+      .eq('key', LEADERS_KEY)
+      .maybeSingle()
+      .then(({ data: r }) => {
+        try {
+          leadersCache = cleanPicks(JSON.parse((r as { value: string } | null)?.value || 'null'))
+        } catch {
+          leadersCache = LEADER_DEFAULTS
+        }
+        setPicks(leadersCache)
+      })
+  }, [])
+
+  const openEdit = (side: LeaderSide) => {
+    const level = levels[side]
+    if (editing?.side === side && editing.level === level) return setEditing(null)
+    setDraft([...picks[side][level]]); setErr(null); setEditing({ side, level })
+  }
+  const toggleDraft = (k: string) =>
+    setDraft((d) => (d.includes(k) ? d.filter((x) => x !== k) : d.length >= 6 ? d : [...d, k]))
+  const save = async () => {
+    if (!editing) return
+    if (!draft.length) return setErr('Pick at least one stat.')
+    const { side, level } = editing
+    const next: LeaderPicks = { ...picks, [side]: { ...picks[side], [level]: draft } }
+    setSaving(true)
+    const { error } = await createClient().from('app_text').upsert({ key: LEADERS_KEY, value: JSON.stringify(next), updated_at: new Date().toISOString() })
+    setSaving(false)
+    if (error) return setErr(error.message)
+    leadersCache = next
+    setPicks(next)
+    setEditing(null)
+  }
+
+  const section = (side: LeaderSide, title: string) => {
+    const level = levels[side]
+    const shown = picks[side][level]
+    const isEditing = editing?.side === side && editing.level === level
+    return (
+      <div key={side} className="space-y-2">
+        <div className="flex flex-nowrap items-center gap-1.5">
+          <div className="mr-auto min-w-0 truncate text-[11px] font-extrabold uppercase tracking-wider text-slate-500">{title}</div>
+          <Segmented compact label={`${title} level`} options={[{ v: 'standard' as const, label: 'Standard' }, { v: 'advanced' as const, label: 'Advanced' }]} value={level} onPick={(v) => { setLevels((l) => ({ ...l, [side]: v })); setEditing(null) }} />
+          {isCoach && (
+            <button type="button" aria-label={`Customize ${title} stats`} aria-pressed={isEditing} title="Customize stats" onClick={() => openEdit(side)} className={`shrink-0 p-1.5 rounded-full border cursor-pointer ${isEditing ? 'bg-[#1746b8] border-[#1746b8] text-white' : 'border-slate-200 text-[#1746b8]'}`}>
+              <Settings className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+        {isCoach && isEditing && (
+          <div className="rounded-2xl bg-slate-50 p-3 space-y-2">
+            <p className="text-[11px] font-semibold text-slate-500">
+              Choose up to 6 stats for {title} · {level === 'standard' ? 'Standard' : 'Advanced'}. Order is tap order. Everyone sees these picks. ({draft.length}/6)
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {leaderPool(side).map((k) => {
+                const i = draft.indexOf(k)
+                return (
+                  <button key={k} type="button" title={LABELS[k]} onClick={() => toggleDraft(k)} className={`px-2.5 py-1.5 rounded-full text-xs font-extrabold cursor-pointer ${i >= 0 ? 'bg-[#1746b8] text-white' : 'bg-white border border-slate-200 text-slate-600'}`}>
+                    {i >= 0 ? `${i + 1}. ` : ''}{k}
+                  </button>
+                )
+              })}
             </div>
-          )
-        })}
+            {err && <p className="text-xs font-bold text-red-600">{err}</p>}
+            <div className="flex gap-2">
+              <button type="button" disabled={saving} onClick={save} className="px-3 py-2 rounded-xl bg-[#1746b8] text-white text-xs font-extrabold cursor-pointer disabled:opacity-50">{saving ? 'Saving…' : 'Save picks'}</button>
+              <button type="button" onClick={() => setDraft([...LEADER_DEFAULTS[side][level]])} className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-extrabold text-slate-600 cursor-pointer">Reset this view</button>
+            </div>
+          </div>
+        )}
+        <div className={`grid grid-cols-2 gap-2 ${wide ? 'min-[700px]:grid-cols-3' : ''}`}>
+          {shown.map((key) => {
+            const top = leaders(lines, side, key)
+            return (
+              <div key={`${side}-${key}`} className="rounded-2xl border border-slate-200 p-3" title={LABELS[key]}>
+                <div className="text-[11px] font-extrabold text-[#1746b8]">{key} <span className="font-semibold text-slate-400">· {LABELS[key] ?? key}</span></div>
+                <ol className="mt-1 space-y-0.5">
+                  {top.map((l, i) => (
+                    <li key={l.id} className="flex justify-between gap-2 text-xs">
+                      <span className={`truncate ${i === 0 ? 'font-extrabold text-slate-900' : 'font-semibold text-slate-600'}`}>{i + 1}. {l.player_name}</span>
+                      <span className="font-bold text-slate-900">{fmt(key, l.stats[key])}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )
+          })}
+        </div>
       </div>
+    )
+  }
+
+  return (
+    <section className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs space-y-4">
+      <div className="flex flex-nowrap items-start gap-2">
+        <div className="min-w-0">
+          <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Team Leaders</div>
+          <p className="text-[11px] font-semibold text-slate-500 mt-0.5">Rate stats need enough playing time to qualify.</p>
+        </div>
+      </div>
+      {section('batting', 'Hitting Leaders')}
+      {section('pitching', 'Pitching Leaders')}
     </section>
   )
 }
 
-function TeamTable({ lines, myName, career = false }: { lines: GcLine[]; myName?: string; career?: boolean }) {
-  const [type, setType] = useState<GcType>('batting')
-  const [view, setView] = useState<'standard' | 'advanced'>('standard')
+function TeamTable({ lines, myName, career = false, side, setSide, level, setLevel }: { lines: GcLine[]; myName?: string; career?: boolean; side: LeaderSide; setSide: (v: LeaderSide) => void; level: LeaderLevel; setLevel: (v: LeaderLevel) => void }) {
+  const [fielding, setFielding] = useState(false)
+  const type: GcType = fielding ? 'fielding' : side
+  const view = level
+  const setView = setLevel
   const [sort, setSort] = useState<{ key: string; desc: boolean }>({ key: 'PA', desc: true })
   const cols = COLS[type][view] as readonly string[]
 
   const pick = (t: GcType) => {
-    setType(t)
-    setView('standard')
+    if (t === 'fielding') setFielding(true)
+    else { setFielding(false); setSide(t) }
     setSort({ key: t === 'batting' ? 'PA' : t === 'pitching' ? 'IP' : 'Total', desc: true })
   }
   const rows = useMemo(() => {
@@ -238,19 +368,9 @@ function TeamTable({ lines, myName, career = false }: { lines: GcLine[]; myName?
     <section className="bg-white rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden">
       <div className="p-4 flex flex-wrap items-center gap-2 border-b border-slate-100">
         <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mr-auto">{career ? 'Program History' : 'Team Stats'}</div>
-        <div className="flex p-1 rounded-xl bg-slate-100">
-          {(['batting', 'pitching', 'fielding'] as const).map((t) => (
-            <button key={t} type="button" onClick={() => pick(t)} className={`px-3 py-1.5 rounded-lg text-xs font-extrabold capitalize cursor-pointer ${type === t ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-500'}`}>
-              {t === 'batting' ? 'Hitting' : t}
-            </button>
-          ))}
-        </div>
-        <div className="flex p-1 rounded-xl bg-slate-100">
-          {(['standard', 'advanced'] as const).map((v) => (
-            <button key={v} type="button" onClick={() => setView(v)} className={`px-3 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer ${view === v ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-500'}`}>
-              {type === 'fielding' ? (v === 'standard' ? 'Fielding' : 'Innings by position') : v === 'standard' ? 'Standard' : 'Advanced'}
-            </button>
-          ))}
+        <div className="flex flex-col items-end gap-1.5">
+          <Segmented label="Team Stats side" options={[{ v: 'batting' as const, label: 'Hitting' }, { v: 'pitching' as const, label: 'Pitching' }, { v: 'fielding' as const, label: 'Fielding' }]} value={type} onPick={pick} />
+          <Segmented label="Team Stats level" options={[{ v: 'standard' as const, label: type === 'fielding' ? 'Fielding' : 'Standard' }, { v: 'advanced' as const, label: type === 'fielding' ? 'Innings by position' : 'Advanced' }]} value={view} onPick={setView} />
         </div>
       </div>
       <div className="overflow-x-auto">

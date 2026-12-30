@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import Segmented from './Segmented'
 import { PlayerName } from '@/components/player/PlayerCardHost'
 import { LABELS, LOWER_BETTER, careerLines, fmt, ipOuts, isCounting, num, type GcLine, type GcType } from '@/lib/gcStats'
 
@@ -35,7 +36,7 @@ function book(lines: GcLine[], type: GcType, k: string, span: Span): Row[] {
 /** Program Records: Spring Varsity only. Best single season and best career. Everybody who ever played stays in it. */
 export default function TeamRecords({ lines: all, span, onSpan, myId }: { lines: GcLine[]; span: Span; onSpan: (s: Span) => void; myId?: string }) {
   const [open, setOpen] = useState<string | null>(null)
-  const [adv, setAdv] = useState<Record<string, boolean>>({})
+  const [level, setLevel] = useState<'standard' | 'advanced'>('standard')
   const lines = useMemo(() => all.filter((l) => l.season_type === 'Spring'), [all])
   const pool = useMemo(() => (span === 'career' ? careerLines(lines) : lines), [lines, span])
   const years = [...new Set(lines.map((l) => l.season_year))].sort((a, b) => a - b)
@@ -45,28 +46,19 @@ export default function TeamRecords({ lines: all, span, onSpan, myId }: { lines:
   return (
     <div className="space-y-2.5">
       <h2 className="sr-only">Program Records</h2>
-      <div data-still className="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-slate-200/70 lg:max-w-sm">
-        {([['season', 'Single Season'], ['career', 'All-Time']] as const).map(([k, l]) => (
-          <button key={k} type="button" aria-pressed={span === k} onClick={() => (onSpan(k), setOpen(null))} className={`gen-hit relative min-h-9 rounded-[10px] text-[13px] font-extrabold cursor-pointer ${span === k ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-600'}`}>
-            {l}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center gap-2">
+        <Segmented label="Records span" options={[{ v: 'season' as const, label: 'Single Season' }, { v: 'career' as const, label: 'Career' }]} value={span} onPick={(k) => { onSpan(k); setOpen(null) }} />
+        <Segmented label="Records level" options={[{ v: 'standard' as const, label: 'Standard' }, { v: 'advanced' as const, label: 'Advanced' }]} value={level} onPick={(v) => { setLevel(v); setOpen(null) }} />
       </div>
       <div className="space-y-2.5 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-6 lg:items-start">
         {BOOK.map((b) => (
           <section key={b.title} className="bg-white rounded-3xl border border-slate-200/90 px-3.5 pt-2.5 pb-1 shadow-xs">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-lg font-black text-slate-900">{b.title}</h3>
-              <div data-still role="group" aria-label={`${b.title} records`} className="flex p-0.5 rounded-[10px] bg-slate-100">
-                {([false, true] as const).map((x) => (
-                  <button key={String(x)} type="button" aria-pressed={!!adv[b.type] === x} onClick={() => (setAdv({ ...adv, [b.type]: x }), setOpen(null))} className={`gen-hit relative min-h-8 px-2.5 rounded-lg text-xs font-extrabold cursor-pointer ${!!adv[b.type] === x ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-600'}`}>
-                    {x ? 'Advanced' : 'Standard'}
-                  </button>
-                ))}
-              </div>
+
             </div>
             <ul className="divide-y divide-slate-100">
-              {(adv[b.type] ? b.advanced : b.standard).map((k) => {
+              {(level === 'advanced' ? b.advanced : b.standard).map((k) => {
                 const rows = book(pool, b.type, k, span)
                 if (!rows.length) return null
                 const id = `${b.type}${k}`

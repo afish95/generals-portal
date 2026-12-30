@@ -7,7 +7,8 @@ import { Layers } from 'lucide-react'
 import { CloseX } from '@/components/ui'
 import { useGcData } from './useGcData'
 import PlayerPhoto from '@/components/PlayerPhoto'
-import SeasonFilter, { type Period } from './SeasonFilter'
+import SeasonFilter, { getStatsContext, saveStatsContext, type Period } from './SeasonFilter'
+import Segmented from './Segmented'
 import { TYPE_LABEL, TYPE_ORDER } from './useGcData'
 import {
   HITTER_METRICS,
@@ -46,8 +47,10 @@ export default function PercentileRankings({
 }) {
   const { lines: all, ea, error: gcError, retry: gcRetry } = useGcData(false, forPlayer)
   const locked = !!forPlayer
-  const [typePick, setSeasonType] = useState<SeasonType | null>(null)
-  const [period, setPeriod] = useState<Period | null>(null)
+  const [typePick, setTypePick] = useState<SeasonType | null>(getStatsContext().type)
+  const [period, setPeriodPick] = useState<Period | null>(getStatsContext().period)
+  const setSeasonType = (t: SeasonType | null) => { setTypePick(t); saveStatsContext({ type: t }) }
+  const setPeriod = (v: Period | null) => { setPeriodPick(v); saveStatsContext({ period: v }) }
   const [kindPick, setKind] = useState<Kind | null>(null)
   const [who, setWho] = useState<string | null>(null)
   const [compare, setCompare] = useState<string | null>(null)
@@ -68,7 +71,7 @@ export default function PercentileRankings({
   }, [merged, isCoach, myId])
   const seasonType: SeasonType = season?.type ?? typePick ?? recent?.type ?? 'Spring'
   const latest = useMemo(() => (merged ? Math.max(0, ...merged.filter((l) => l.season_type === seasonType).map((l) => l.season_year)) : 0), [merged, seasonType])
-  const p: Period = season?.period ?? period ?? (!typePick && recent ? recent.year : latest || 'all')
+  const p: Period = season?.period ?? period ?? (!typePick && recent ? recent.year : latest)
   const scoped = useMemo(() => (merged ? linesFor(merged, seasonType, p) : null), [merged, seasonType, p])
   const lines = scoped
   // Players open on their own pitching card if they only pitch
@@ -138,7 +141,7 @@ export default function PercentileRankings({
       type="button"
       onClick={() => {
         // start with the season on screen so the picker isn't empty
-        if (!cmpKeys.length) setCmpKeys([`${seasonType}|${p === 'all' ? 'all' : p}`])
+        if (!cmpKeys.length && !Array.isArray(p)) setCmpKeys([`${seasonType}|${p}`])
         setCmpOpen(true)
       }}
       className={`px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 cursor-pointer ${comparing ? 'bg-[#1746b8] border-[#1746b8] text-white' : 'bg-white border-slate-200 text-[#1746b8]'}`}
@@ -169,13 +172,7 @@ export default function PercentileRankings({
         extra={compareButton}
       />}
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex p-1 rounded-xl bg-white border border-slate-200">
-          {(['hitter', 'pitcher'] as const).map((x) => (
-            <button key={x} type="button" onClick={() => setKind(x)} className={`px-4 py-1.5 rounded-lg text-xs font-extrabold capitalize cursor-pointer ${kind === x ? 'bg-[#1746b8] text-white' : 'text-slate-500'}`}>
-              {x}s
-            </button>
-          ))}
-        </div>
+        <Segmented label="Percentiles side" options={[{ v: 'hitter' as const, label: 'Hitting' }, { v: 'pitcher' as const, label: 'Pitching' }]} value={kind} onPick={setKind} />
         {!locked && <select value={player?.player_name ?? ''} onChange={(e) => setWho(e.target.value)} className="flex-1 min-w-[160px] px-3 py-2 rounded-xl border border-slate-200 bg-white text-sm font-extrabold text-slate-900">
           {[...pool].sort((x, y) => x.player_name.localeCompare(y.player_name)).map((l) => (
             <option key={l.id} value={l.player_name}>{l.player_name}{l.player_id === myId ? ' (you)' : ''}</option>
@@ -259,7 +256,7 @@ export default function PercentileRankings({
               ) : <div className="text-[10px] font-bold text-slate-400 text-right">
                 {kind === 'hitter' ? `${player.stats.PA ?? 0} PA` : `${player.stats.IP ?? 0} IP · ${player.stats.BF ?? 0} BF`}
                 <br />
-                {p === 'all' ? `All-time · ${String(player.stats.seasons)} seasons` : `${p} ${seasonType}`}
+                {Array.isArray(p) ? `${Math.min(...p)}–${Math.max(...p)} · ${String(player.stats.seasons)} seasons` : `${p} ${seasonType}`}
               </div>}
             </div>
             {comparing && (
@@ -300,7 +297,7 @@ export default function PercentileRankings({
                 ? basis === 'season'
                   ? 'Each season ranked against teammates that season (20+ PA or 5+ IP); All-Time against career totals. ▲▼ = change from the first season to the last.'
                   : 'Each season ranked against every season on that team in program history; All-Time against career totals. ▲▼ = change from the first season to the last.'
-                : p === 'all' ? 'Ranked against every player in program history (career totals, 50+ PA or 15+ IP).' : 'Ranked against teammates that season (20+ PA or 5+ IP).'}{' '}
+                : Array.isArray(p) ? 'Ranked on combined totals for the selected seasons (50+ PA or 15+ IP combined).' : 'Ranked against teammates that season (20+ PA or 5+ IP).'}{' '}
               50 is the middle; 99 is the best.
             </p>
           </section>
