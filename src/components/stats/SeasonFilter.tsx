@@ -40,10 +40,10 @@ export default function SeasonFilter({ lines, type, period, onType, onPeriod, ex
   const since2018 = years.filter((y) => y >= 2018)
   const customYears = Array.isArray(period) ? period : [period]
   const isCustom = customOpen || (Array.isArray(period) && !sameYears(period, last3) && !sameYears(period, since2018))
-  const chip = (on: boolean) => `snap-start shrink-0 px-3 py-2 rounded-xl border text-xs font-extrabold cursor-pointer whitespace-nowrap ${on ? 'bg-[#1746b8] border-[#1746b8] text-white' : 'bg-white border-slate-200 text-slate-600'}`
+  const chip = (on: boolean) => `shrink-0 select-none px-3 py-2 rounded-xl border text-xs font-extrabold cursor-pointer whitespace-nowrap ${on ? 'bg-[#1746b8] border-[#1746b8] text-white' : 'bg-white border-slate-200 text-slate-600'}`
   return (
     <div>
-      <div className="flex items-center gap-2 overflow-x-auto overflow-y-hidden pb-1 -mx-1 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [overscroll-behavior-x:contain] [overscroll-behavior-y:none] [touch-action:pan-x] [-webkit-overflow-scrolling:touch] snap-x snap-proximity">
+      <div className="flex items-center gap-2 overflow-x-auto overflow-y-hidden pb-1 -mx-1 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [overscroll-behavior:contain] [touch-action:pan-x_pan-y] [-webkit-overflow-scrolling:touch]">
         {types.map((t) => {
           const on = type === t && !records?.on && period === yearsOf(t)[0]
           return (
