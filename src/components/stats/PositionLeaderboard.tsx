@@ -9,6 +9,7 @@ import Trend from '@/components/Trend'
 import PlayerPhoto from '@/components/PlayerPhoto'
 import { Trophy } from 'lucide-react'
 import { useStatTrends } from '@/components/training/useStatTrends'
+import Segmented from './Segmented'
 
 type Group = 'pitchers' | 'hitters'
 type Metric = { key: string; label: string; short: string; /** Medium name where there's room */ mid?: string; unit: string; lowerIsBetter?: boolean; howTo: string; catchersOnly?: boolean }
@@ -37,7 +38,7 @@ const PERIODS = [
   { key: '30d', label: '30 Days', days: 30 },
   { key: '90d', label: '90 Days', days: 90 },
   { key: '12m', label: '12 Months', days: 365 },
-  { key: 'all', label: 'All Time', days: 0 },
+  { key: 'all', label: 'All-Time', days: 0 },
 ] as const
 type Period = (typeof PERIODS)[number]['key']
 
@@ -98,20 +99,8 @@ export default function PositionLeaderboard({ myId, myPosition, onlyIds }: { myI
   return (
     <div className="space-y-3">
       <div className="space-y-3 lg:space-y-0 lg:flex lg:gap-3 lg:items-center">
-      <div className="grid grid-cols-2 gap-1.5 p-1.5 rounded-2xl bg-slate-100 lg:w-64">
-        {(['pitchers', 'hitters'] as const).map((g) => (
-          <button key={g} type="button" onClick={() => switchGroup(g)} className={`py-2 rounded-xl text-xs font-extrabold cursor-pointer ${group === g ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-500'}`}>
-            {g === 'pitchers' ? 'Pitchers' : 'Hitters'}
-          </button>
-        ))}
-      </div>
-      <div className="grid grid-cols-4 gap-1 p-1 rounded-full bg-slate-100 lg:w-[430px]">
-        {PERIODS.map((p) => (
-          <button key={p.key} type="button" onClick={() => setPeriod(p.key)} className={`py-1.5 rounded-full text-[11px] font-extrabold cursor-pointer whitespace-nowrap ${period === p.key ? 'bg-[#1746b8] text-white' : 'text-slate-600'}`}>
-            {p.label}
-          </button>
-        ))}
-      </div>
+      <Segmented label="Leaderboards side" options={[{ v: 'hitters' as const, label: 'Hitting' }, { v: 'pitchers' as const, label: 'Pitching' }]} value={group} onPick={switchGroup} />
+      <Segmented label="Leaderboards period" options={PERIODS.map((p) => ({ v: p.key, label: p.label }))} value={period} onPick={setPeriod} />
       </div>
 
       {rows === null ? (
@@ -162,7 +151,7 @@ export default function PositionLeaderboard({ myId, myPosition, onlyIds }: { myI
                 key={m.key}
                 type="button"
                 onClick={() => setMetricKey(m.key)}
-                className={`px-3 py-1.5 rounded-full text-xs font-extrabold whitespace-nowrap cursor-pointer ${metric.key === m.key ? 'bg-amber-500 text-white' : 'bg-white border border-slate-200 text-slate-600'}`}
+                className={`px-3 py-1.5 rounded-full text-xs font-extrabold whitespace-nowrap cursor-pointer ${metric.key === m.key ? 'bg-[#1746b8] text-white' : 'bg-white border border-slate-200 text-slate-600'}`}
               >
                 {m.label}
               </button>

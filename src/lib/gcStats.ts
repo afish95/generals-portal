@@ -327,9 +327,11 @@ export function careerLines(lines: GcLine[]): GcLine[] {
 }
 
 /** The lines for a filter: one season, or all-time career lines for that season type. */
-export function linesFor(all: GcLine[], type: SeasonType, period: 'all' | number) {
+/** One season, or several seasons combined from raw totals (careerLines recomputes rates). */
+export function linesFor(all: GcLine[], type: SeasonType, period: number | number[]) {
   const same = all.filter((l) => l.season_type === type)
-  return period === 'all' ? careerLines(same) : same.filter((l) => l.season_year === period)
+  if (Array.isArray(period)) return period.length === 1 ? same.filter((l) => l.season_year === period[0]) : careerLines(same.filter((l) => period.includes(l.season_year)))
+  return same.filter((l) => l.season_year === period)
 }
 
 /** Put coach-entered Early/Ahead counts into the pitching lines (they override the file's numbers). */
