@@ -8,8 +8,9 @@ import { ArrowDown, ArrowUp, Settings } from 'lucide-react'
 import Segmented from './Segmented'
 import { ordinal } from '@/lib/rank'
 import ProfileCard from '@/components/profile/ProfileCard'
-import { COLS, LABELS, LOWER_BETTER, applyEarlyAhead, fmt, ipOuts, leaders, linesFor, num, rankIn, type GcLine, type GcType, type SeasonType } from '@/lib/gcStats'
+import { COLS, LABELS, LOWER_BETTER, applyEarlyAhead, fmt, ipOuts, leaders, linesFor, num, withDerived, rankIn, type GcLine, type GcType, type SeasonType } from '@/lib/gcStats'
 import { useGcData } from './useGcData'
+import { useGrantPbpHitting } from '@/lib/scoutStats'
 import TeamRecords, { type Span } from './TeamRecords'
 import { useScreen } from '@/lib/backNav'
 import SeasonFilter, { getStatsContext, saveStatsContext, type Period } from './SeasonFilter'
@@ -30,7 +31,7 @@ export default function GameStatsHub({ myId, isCoach }: { myId: string; isCoach:
   const [page, setPage] = useScreen<'stats' | 'records'>('stats.game', 'stats')
   const [span, setSpan] = useState<Span>('season')
 
-  const merged = useMemo(() => (all ? applyEarlyAhead(all, ea) : null), [all, ea])
+  const merged = useMemo(() => (all ? withDerived(applyEarlyAhead(all, ea)) : null), [all, ea])
   // Game stats open on the most recent season: the player's newest (Summer after Spring), coaches the newest Spring Varsity
   const recent = useMemo(() => {
     if (!merged) return null
@@ -42,7 +43,8 @@ export default function GameStatsHub({ myId, isCoach }: { myId: string; isCoach:
   const type: SeasonType = typePick ?? recent?.type ?? 'Spring'
   const latest = useMemo(() => (merged ? Math.max(0, ...merged.filter((l) => l.season_type === type).map((l) => l.season_year)) : 0), [merged, type])
   const p: Period = period ?? (!typePick && recent ? recent.year : latest)
-  const lines = useMemo(() => (merged ? linesFor(merged, type, p) : null), [merged, type, p])
+  const baseLines = useMemo(() => (merged ? linesFor(merged, type, p) : null), [merged, type, p])
+  const lines = useGrantPbpHitting(baseLines, type, p)
 
   if (gcError) return <LoadRetry what="game stats" onRetry={gcRetry} />
   if (!merged || !lines) return <div className="h-40 rounded-3xl bg-white/60 animate-pulse" />
@@ -147,7 +149,7 @@ function MySeason({ lines, mine, name, prev = [], prevYear, side, setSide, level
           </div>) : (<>
           <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 pt-1">Approach</div>
           <div className="grid grid-cols-3 gap-2">
-            {['QAB%', 'C%', 'BB/K', 'PS/PA', 'HHB', 'BA/RISP'].map((k) => <Tile key={k} k={k} v={bat[k]} type="batting" lines={lines} name={name} pv={pBat?.[k]} />)}
+            {['wRC+', 'Contact%', 'BB-K%', 'HH%', 'ISO', 'BA/RISP'].map((k) => <Tile key={k} k={k} v={bat[k]} type="batting" lines={lines} name={name} pv={pBat?.[k]} />)}
           </div></>)}
         </div>
       )}
@@ -185,7 +187,7 @@ type LeaderPicks = Record<LeaderSide, Record<LeaderLevel, string[]>>
 const LEADER_DEFAULTS: LeaderPicks = {
   batting: {
     standard: ['AVG', 'OBP', 'OPS', 'RBI', 'SB', 'HR'],
-    advanced: ['QAB%', 'C%', 'BB/K', 'PS/PA', 'HHB', 'BA/RISP'],
+    advanced: ['wRC+', 'wOBA', 'ISO', 'Contact%', 'HH%', 'BB-K%'],
   },
   pitching: {
     standard: ['ERA', 'WHIP', 'SO', 'IP', 'W', 'SV'],
@@ -206,7 +208,7 @@ function cleanPicks(raw: unknown): LeaderPicks {
     for (const level of ['standard', 'advanced'] as const) {
       const v = (raw as Record<string, Record<string, unknown>>)[side]?.[level]
       if (Array.isArray(v)) {
-        const clean = [...new Set(v.filter((k): k is string => typeof k === 'string' && pool.has(k)))].slice(0, 6)
+        const clean = [...new Set(v.map((k) => (k === 'C%' ? 'Contact%' : k)).filter((k): k is string => typeof k === 'string' && pool.has(k)))].slice(0, 6)
         if (clean.length) out[side][level] = clean
       }
     }

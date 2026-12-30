@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
+import type { GcLine, SeasonType } from '@/lib/gcStats'
 
 export type SGame = { id: string; game_date: string; opponent_id: number | null; home_away: string | null; our_runs: number | null; opp_runs: number | null; grant_game?: boolean | null; our_side_team?: string | null }
 /** Which games feed a report: all, only games vs Grant, or only the opponent's other games. */
@@ -557,4 +558,60 @@ export function pocketText(s: PocketSpot) {
   if (s.r) parts.push(`${s.r > 0 ? '→' : '←'}${Math.abs(s.r)}`)
   if (s.d) parts.push(`${s.d > 0 ? '+' : '−'}${Math.abs(s.d)}`)
   return parts.join(' ') || '0'
+}
+
+
+/**
+ * Merge pitch-by-pitch approach stats into Grant batting lines (Stats pages).
+ * Coverage is Grant Varsity games with scraped PBP only (~last season): lines outside
+ * that context, or under 50 PBP pitches, keep Swing%/Whiff%/Contact% unset (shown as –).
+ * Contact% = contact (Foul + In Play) / swings. HH% overridden with exact hard / BBE
+ * (BBE = trajectory PAs except sac bunts; uncaught fouls never reach a PA result).
+ */
+export function useGrantPbpHitting(lines: GcLine[] | null, type: SeasonType, period: number | number[]) {
+  const years = Array.isArray(period) ? period : [period]
+  const enabled = type === 'Spring' && years.length > 0
+  const { data } = useScoutData(enabled ? GRANT_TEAM : null, 'all')
+  const [out, setOut] = useState<GcLine[] | null>(null)
+  const yearsKey = years.join('-')
+  useEffect(() => {
+    if (!lines) return setOut(null)
+    if (!enabled || !data) return setOut(lines)
+    const yrs = new Set(yearsKey.split('-').map(Number))
+    const gameYear = new Map(data.games.filter((g) => yrs.has(Number(g.game_date.slice(0, 4)))).map((g) => [g.id, Number(g.game_date.slice(0, 4))]))
+    type Agg = { pitches: number; swings: number; whiffs: number; contacts: number; bbe: number; hard: number }
+    const byName = new Map<string, Agg>()
+    const agg = (name: string) => byName.get(name.toLowerCase()) || byName.set(name.toLowerCase(), { pitches: 0, swings: 0, whiffs: 0, contacts: 0, bbe: 0, hard: 0 }).get(name.toLowerCase())!
+    for (const pa of data.pas) {
+      // useScoutData(GRANT_TEAM) flips we_batting: Grant hitters are !we_batting
+      if (pa.we_batting || !pa.batter || !gameYear.has(pa.game_id) || !isPa(pa)) continue
+      const a = agg(pa.batter)
+      for (const q of data.pitches.get(`${pa.game_id}:${pa.pa_number}`) || []) {
+        a.pitches++
+        if (SWING.has(q.result || '')) a.swings++
+        if (q.result === 'Swinging Strike') a.whiffs++
+        if (q.result === 'Foul' || q.result === 'In Play') a.contacts++
+      }
+      if (pa.trajectory && pa.pa_result !== 'Sacrifice Bunt') {
+        a.bbe++
+        if (pa.hard) a.hard++
+      }
+    }
+    const pct = (a: number, b: number) => (b > 0 ? Math.round((1000 * a) / b) / 10 : null)
+    setOut(lines.map((l) => {
+      if (l.stat_type !== 'batting') return l
+      const a = byName.get(l.player_name.toLowerCase())
+      if (!a) return l
+      const stats = { ...l.stats, _pbpPitches: a.pitches }
+      if (a.pitches >= 50) {
+        stats['Swing%'] = pct(a.swings, a.pitches)
+        stats['Whiff%'] = pct(a.whiffs, a.swings)
+        stats['Contact%'] = pct(a.contacts, a.swings)
+        if (a.bbe >= 20) stats['HH%'] = pct(a.hard, a.bbe)
+      }
+      return { ...l, stats }
+    }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lines, data, enabled, yearsKey])
+  return out
 }

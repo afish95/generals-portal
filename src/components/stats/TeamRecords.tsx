@@ -3,16 +3,16 @@
 import { useMemo, useState } from 'react'
 import Segmented from './Segmented'
 import { PlayerName } from '@/components/player/PlayerCardHost'
-import { LABELS, LOWER_BETTER, careerLines, fmt, ipOuts, isCounting, num, type GcLine, type GcType } from '@/lib/gcStats'
+import { LABELS, LOWER_BETTER, careerLines, fmt, ipOuts, isCounting, num, withDerived, type GcLine, type GcType } from '@/lib/gcStats'
 
 /** What goes in the book, best known first */
 const BOOK: { title: string; type: GcType; standard: string[]; advanced: string[] }[] = [
-  { title: 'Hitting', type: 'batting', standard: ['AVG', 'OBP', 'SLG', 'OPS', 'H', '2B', '3B', 'HR', 'RBI', 'R', 'SB', 'BB'], advanced: ['QAB%', 'QAB', 'C%', 'BB/K', 'PS/PA', '6+%', 'HHB', 'LD%', 'BA/RISP', '2OUTRBI'] },
+  { title: 'Hitting', type: 'batting', standard: ['AVG', 'OBP', 'SLG', 'OPS', 'H', 'TB', '2B', '3B', 'HR', 'RBI', 'R', 'SB', 'BB'], advanced: ['wRC+', 'wOBA', 'wRAA', 'ISO', 'BB%', 'K%', 'BB-K%', 'HH%', 'QAB%', 'LD%', 'GB%', 'FB%', 'BA/RISP'] },
   { title: 'Pitching', type: 'pitching', standard: ['ERA', 'WHIP', 'BAA', 'IP', 'W', 'SV', 'SO'], advanced: ['S%', 'FPS%', 'K/BF', 'K/BB', 'BB/INN', 'P/IP', '123INN', 'SM%', 'WEAK%', 'HHB%', 'FIP'] },
 ]
 const NAME: Record<string, string> = {
   AVG: 'Batting Average', OBP: 'On-Base %', OPS: 'OPS', ERA: 'ERA', WHIP: 'WHIP', BAA: 'Opponent Average', FIP: 'FIP',
-  'QAB%': 'Quality At-Bat %', 'C%': 'Contact %', 'PS/PA': 'Pitches Seen per PA', '6+%': '6+ Pitch At-Bat %', HHB: 'Hard-Hit Balls', 'BA/RISP': 'Average with RISP', '2OUTRBI': '2-Out RBI',
+  'QAB%': 'Quality At-Bat %', 'PS/PA': 'Pitches Seen per PA', '6+%': '6+ Pitch At-Bat %', HHB: 'Hard-Hit Balls', 'BA/RISP': 'Average with RISP', '2OUTRBI': '2-Out RBI',
   '123INN': '1-2-3 Innings', 'SM%': 'Swing & Miss %',
 }
 /** Playing time a rate stat needs before it can be a record: enough that one hot week can't own it */
@@ -38,7 +38,7 @@ export default function TeamRecords({ lines: all, span, onSpan, myId }: { lines:
   const [open, setOpen] = useState<string | null>(null)
   const [level, setLevel] = useState<'standard' | 'advanced'>('standard')
   const lines = useMemo(() => all.filter((l) => l.season_type === 'Spring'), [all])
-  const pool = useMemo(() => (span === 'career' ? careerLines(lines) : lines), [lines, span])
+  const pool = useMemo(() => (span === 'career' ? careerLines(lines) : withDerived(lines)), [lines, span])
   const years = [...new Set(lines.map((l) => l.season_year))].sort((a, b) => a - b)
   const newest = years[years.length - 1]
   const mine = (l: GcLine) => !!myId && l.player_id === myId
