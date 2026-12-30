@@ -13,7 +13,7 @@ import { useDrillCards } from '@/lib/drillCards'
 import { usePageLock } from '@/lib/usePageLock'
 import VideoEmbed, { VideoThumb } from '@/components/library/VideoEmbed'
 import { BUCKET_INFO, BUCKETS, CHECK_INFO, CHECKS, FLAG_INFO, METRIC_INFO, KEY_LEGEND, METRICS, bandsFor, flagsOn, fmt, fmtElite, flagImpact, mph1, mphAdded, mphLost, mphLoss, mphRange, mphShort, slotName, bucketResults, isFastball, type Importance, type MechResult, type MetricDef } from '@/lib/mechanics'
-import { DRILL_CARDS, buildPlan, focusOf, needsRefilm, rankFixes, watchList, type DrillCard, type DrillKey, type Fix } from '@/lib/mechPlan'
+import { MOVE_FIXES, MOVE_TIPS, DRILL_CARDS, buildPlan, focusOf, needsRefilm, rankFixes, watchList, type DrillCard, type DrillKey, type Fix } from '@/lib/mechPlan'
 
 const IMP: Record<Importance, string> = { High: 'bg-red-100 text-red-700', Med: 'bg-amber-100 text-amber-700', Low: 'bg-slate-200 text-slate-600' }
 /** Small line icon for each measurement, like the original report card */
@@ -423,6 +423,7 @@ export default function MechReport({
                       <span className="font-black text-slate-900">How much for velo. </span>
                       {BUCKET_INFO[b.name].weight}
                     </p>
+                    {b.name === 'CoG' && <MoveTips />}
                   </div>
                 )}
                 {flags.some((f) => f.bucket === b.name) && (
@@ -672,6 +673,31 @@ function SeeIt({ on, onClick }: { on: boolean; onClick: () => void }) {
     </button>
   )
 }
+/** Do and don't for the move down the mound */
+function MoveTips() {
+  const list = (title: string, items: string[], good: boolean) => (
+    <div className="min-w-0">
+      <div className={`text-[13px] font-black ${good ? 'text-emerald-800' : 'text-red-800'}`}>{title}</div>
+      <ul className="mt-1 space-y-1">
+        {items.map((t) => (
+          <li key={t} className="flex gap-1.5 text-[13px] font-semibold leading-snug text-slate-800">
+            <span aria-hidden="true" className={`font-black ${good ? 'text-emerald-600' : 'text-red-600'}`}>{good ? '✓' : '✕'}</span>
+            <span className="min-w-0">{t}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+  return (
+    <div>
+      <div className="text-sm font-bold text-slate-900 mb-1.5">Moving Down the Mound</div>
+      <div className="grid grid-cols-2 gap-3">
+        {list('Do', MOVE_TIPS.do, true)}
+        {list('Don’t', MOVE_TIPS.dont, false)}
+      </div>
+    </div>
+  )
+}
 function Line({ k, v }: { k: string; v: React.ReactNode }) {
   return (
     <div className="flex gap-3 py-1">
@@ -742,6 +768,11 @@ function DrillPlan({ fixes, lib, onClose }: { fixes: Fix[]; lib: Map<DrillKey, L
             <p className="text-[15px] text-slate-600 leading-relaxed mt-2">{f.why}</p>
             {f.note && <p className="text-sm font-semibold text-amber-900 bg-amber-50 rounded-xl px-3 py-2 mt-3">{f.note}</p>}
           </section>
+          {MOVE_FIXES.includes(f.id) && (
+            <section className="bg-white rounded-2xl p-4">
+              <MoveTips />
+            </section>
+          )}
           {f.causes && (
             <section className="bg-white rounded-2xl p-4">
               <div className="text-sm font-bold text-slate-900">Find the Cause, in This Order</div>
