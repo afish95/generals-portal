@@ -303,7 +303,7 @@ function TeamLeaders({ lines, wide = false, isCoach = false }: { lines: GcLine[]
             const top = leaders(lines, side, key)
             return (
               <div key={`${side}-${key}`} className="rounded-2xl border border-slate-200 p-3" title={LABELS[key]}>
-                <div className="text-[11px] font-extrabold text-[#1746b8]">{key} <span className="font-semibold text-slate-400">· {side === 'batting' ? 'Hitting' : 'Pitching'}</span></div>
+                <div className="text-[11px] font-extrabold text-[#1746b8]">{key} <span className="font-semibold text-slate-400">· {LABELS[key] ?? key}</span></div>
                 <ol className="mt-1 space-y-0.5">
                   {top.map((l, i) => (
                     <li key={l.id} className="flex justify-between gap-2 text-xs">
