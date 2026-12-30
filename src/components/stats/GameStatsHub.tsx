@@ -3,7 +3,7 @@
 import LoadRetry from '@/components/LoadRetry'
 import { PlayerName } from '@/components/player/PlayerCardHost'
 import PlayerPhoto from '@/components/PlayerPhoto'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { ordinal } from '@/lib/rank'
 import ProfileCard from '@/components/profile/ProfileCard'
@@ -13,6 +13,7 @@ import TeamRecords, { type Span } from './TeamRecords'
 import { useScreen } from '@/lib/backNav'
 import SeasonFilter, { type Period } from './SeasonFilter'
 import Trend from '@/components/Trend'
+import { createClient } from '@/lib/supabase'
 
 /** Game stats from GameChanger: my season (players), team leaders, and the full team table. */
 export default function GameStatsHub({ myId, isCoach }: { myId: string; isCoach: boolean }) {
@@ -69,7 +70,7 @@ export default function GameStatsHub({ myId, isCoach }: { myId: string; isCoach:
       {p === 'all' && <p className="text-[11px] font-semibold text-slate-500 -mt-2">All-time = career totals across every {type} season in program history. Rates need 50+ PA or 15+ IP.</p>}
       <div className={isCoach ? 'space-y-4' : 'space-y-4 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-6 lg:items-start'}>
         {!isCoach && (myName ? <MySeason lines={lines} mine={mine} name={myName} prev={prev} prevYear={prevYear} /> : <NotLinked />)}
-        <TeamLeaders lines={lines} wide={isCoach} />
+        <TeamLeaders lines={lines} wide={isCoach} isCoach={isCoach} />
       </div>
       {all && <ProfileCard key={`${type}-${p}`} athleteId={isCoach ? null : myId} coach={isCoach} data={{ lines: all, ea }} period={{ type, year: p }} />}
       <TeamTable lines={lines} myName={myName} career={p === 'all'} />
@@ -164,32 +165,137 @@ function MySeason({ lines, mine, name, prev = [], prevYear }: { lines: GcLine[];
   )
 }
 
-const LEADER_STATS: { type: GcType; key: string }[] = [
-  { type: 'batting', key: 'AVG' },
-  { type: 'batting', key: 'OBP' },
-  { type: 'batting', key: 'OPS' },
-  { type: 'batting', key: 'QAB%' },
-  { type: 'batting', key: 'RBI' },
-  { type: 'batting', key: 'SB' },
-  { type: 'pitching', key: 'ERA' },
-  { type: 'pitching', key: 'WHIP' },
-  { type: 'pitching', key: 'SO' },
-  { type: 'pitching', key: 'FPS%' },
-]
+type LeaderSide = 'batting' | 'pitching'
+type LeaderLevel = 'standard' | 'advanced'
+type LeaderPicks = Record<LeaderSide, Record<LeaderLevel, string[]>>
 
-function TeamLeaders({ lines, wide = false }: { lines: GcLine[]; /** coaches: across the whole page */ wide?: boolean }) {
+const LEADER_DEFAULTS: LeaderPicks = {
+  batting: {
+    standard: ['AVG', 'OBP', 'OPS', 'RBI', 'SB', 'HR'],
+    advanced: ['QAB%', 'C%', 'BB/K', 'PS/PA', 'HHB', 'BA/RISP'],
+  },
+  pitching: {
+    standard: ['ERA', 'WHIP', 'SO', 'IP', 'W', 'SV'],
+    advanced: ['FPS%', 'S%', 'K/BB', 'FIP', 'BAA', 'BB/INN'],
+  },
+}
+const LEADERS_KEY = 'stats.teamLeaders' // app_text: coach picks, everyone sees them
+let leadersCache: LeaderPicks | null = null
+
+function leaderPool(side: LeaderSide): string[] {
+  return [...COLS[side].standard, ...COLS[side].advanced]
+}
+function cleanPicks(raw: unknown): LeaderPicks {
+  const out = JSON.parse(JSON.stringify(LEADER_DEFAULTS)) as LeaderPicks
+  if (!raw || typeof raw !== 'object') return out
+  for (const side of ['batting', 'pitching'] as const) {
+    const pool = new Set(leaderPool(side))
+    for (const level of ['standard', 'advanced'] as const) {
+      const v = (raw as Record<string, Record<string, unknown>>)[side]?.[level]
+      if (Array.isArray(v)) {
+        const clean = [...new Set(v.filter((k): k is string => typeof k === 'string' && pool.has(k)))].slice(0, 6)
+        if (clean.length) out[side][level] = clean
+      }
+    }
+  }
+  return out
+}
+
+function TeamLeaders({ lines, wide = false, isCoach = false }: { lines: GcLine[]; /** coaches: across the whole page */ wide?: boolean; isCoach?: boolean }) {
+  const [side, setSide] = useState<LeaderSide>('batting')
+  const [level, setLevel] = useState<LeaderLevel>('standard')
+  const [picks, setPicks] = useState<LeaderPicks>(leadersCache || LEADER_DEFAULTS)
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState<string[]>([])
+  const [err, setErr] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    if (leadersCache) return
+    createClient()
+      .from('app_text')
+      .select('value')
+      .eq('key', LEADERS_KEY)
+      .maybeSingle()
+      .then(({ data: r }) => {
+        try {
+          leadersCache = cleanPicks(JSON.parse((r as { value: string } | null)?.value || 'null'))
+        } catch {
+          leadersCache = LEADER_DEFAULTS
+        }
+        setPicks(leadersCache)
+      })
+  }, [])
+
+  const shown = picks[side][level]
+  const openEdit = () => { setDraft([...shown]); setErr(null); setEditing(true) }
+  const toggleDraft = (k: string) =>
+    setDraft((d) => (d.includes(k) ? d.filter((x) => x !== k) : d.length >= 6 ? d : [...d, k]))
+  const save = async () => {
+    if (!draft.length) return setErr('Pick at least one stat.')
+    const next: LeaderPicks = { ...picks, [side]: { ...picks[side], [level]: draft } }
+    setSaving(true)
+    const { error } = await createClient().from('app_text').upsert({ key: LEADERS_KEY, value: JSON.stringify(next), updated_at: new Date().toISOString() })
+    setSaving(false)
+    if (error) return setErr(error.message)
+    leadersCache = next
+    setPicks(next)
+    setEditing(false)
+  }
+
+  const seg = <T extends string>(options: { v: T; label: string }[], value: T, onPick: (v: T) => void) => (
+    <div className="flex p-1 rounded-xl bg-slate-100">
+      {options.map((o) => (
+        <button key={o.v} type="button" onClick={() => onPick(o.v)} className={`px-3 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer ${value === o.v ? 'bg-white text-[#1746b8] shadow-sm' : 'text-slate-500'}`}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+
   return (
     <section className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs space-y-3">
-      <div>
-        <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Team Leaders</div>
-        <p className="text-[11px] font-semibold text-slate-500 mt-0.5">Rate stats need enough playing time to qualify.</p>
+      <div className="flex flex-wrap items-start gap-2">
+        <div className="mr-auto">
+          <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Team Leaders</div>
+          <p className="text-[11px] font-semibold text-slate-500 mt-0.5">Rate stats need enough playing time to qualify.</p>
+        </div>
+        {seg([{ v: 'batting' as const, label: 'Hitting' }, { v: 'pitching' as const, label: 'Pitching' }], side, (v) => { setSide(v); setEditing(false) })}
+        {seg([{ v: 'standard' as const, label: 'Standard' }, { v: 'advanced' as const, label: 'Advanced' }], level, (v) => { setLevel(v); setEditing(false) })}
+        {isCoach && (
+          <button type="button" onClick={() => (editing ? setEditing(false) : openEdit())} className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-extrabold text-[#1746b8] cursor-pointer">
+            {editing ? 'Close' : 'Customize'}
+          </button>
+        )}
       </div>
-      <div className={`grid grid-cols-2 gap-2 ${wide ? 'min-[700px]:grid-cols-3 xl:grid-cols-5' : ''}`}>
-        {LEADER_STATS.map(({ type, key }) => {
-          const top = leaders(lines, type, key)
+      {isCoach && editing && (
+        <div className="rounded-2xl bg-slate-50 p-3 space-y-2">
+          <p className="text-[11px] font-semibold text-slate-500">
+            Choose up to 6 stats for {side === 'batting' ? 'Hitting' : 'Pitching'} · {level === 'standard' ? 'Standard' : 'Advanced'}. Order is tap order. Everyone sees these picks. ({draft.length}/6)
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {leaderPool(side).map((k) => {
+              const i = draft.indexOf(k)
+              return (
+                <button key={k} type="button" title={LABELS[k]} onClick={() => toggleDraft(k)} className={`px-2.5 py-1.5 rounded-full text-xs font-extrabold cursor-pointer ${i >= 0 ? 'bg-[#1746b8] text-white' : 'bg-white border border-slate-200 text-slate-600'}`}>
+                  {i >= 0 ? `${i + 1}. ` : ''}{k}
+                </button>
+              )
+            })}
+          </div>
+          {err && <p className="text-xs font-bold text-red-600">{err}</p>}
+          <div className="flex gap-2">
+            <button type="button" disabled={saving} onClick={save} className="px-3 py-2 rounded-xl bg-[#1746b8] text-white text-xs font-extrabold cursor-pointer disabled:opacity-50">{saving ? 'Saving…' : 'Save picks'}</button>
+            <button type="button" onClick={() => setDraft([...LEADER_DEFAULTS[side][level]])} className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-extrabold text-slate-600 cursor-pointer">Reset this view</button>
+          </div>
+        </div>
+      )}
+      <div className={`grid grid-cols-2 gap-2 ${wide ? 'min-[700px]:grid-cols-3' : ''}`}>
+        {shown.map((key) => {
+          const top = leaders(lines, side, key)
           return (
-            <div key={`${type}-${key}`} className="rounded-2xl border border-slate-200 p-3" title={LABELS[key]}>
-              <div className="text-[11px] font-extrabold text-[#1746b8]">{key} <span className="font-semibold text-slate-400">· {type === 'batting' ? 'Hitting' : 'Pitching'}</span></div>
+            <div key={`${side}-${key}`} className="rounded-2xl border border-slate-200 p-3" title={LABELS[key]}>
+              <div className="text-[11px] font-extrabold text-[#1746b8]">{key} <span className="font-semibold text-slate-400">· {side === 'batting' ? 'Hitting' : 'Pitching'}</span></div>
               <ol className="mt-1 space-y-0.5">
                 {top.map((l, i) => (
                   <li key={l.id} className="flex justify-between gap-2 text-xs">
