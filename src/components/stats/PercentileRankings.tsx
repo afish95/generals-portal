@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Layers } from 'lucide-react'
 import { CloseX } from '@/components/ui'
 import { useGcData } from './useGcData'
+import { useGrantPbpHitting } from '@/lib/scoutStats'
 import PlayerPhoto from '@/components/PlayerPhoto'
 import SeasonFilter, { getStatsContext, saveStatsContext, type Period } from './SeasonFilter'
 import Segmented from './Segmented'
@@ -16,6 +17,7 @@ import {
   careerLines,
   qualifies,
   linesFor,
+  withDerived,
   pitcherCalc,
   type SeasonType,
   PITCHER_METRICS,
@@ -60,7 +62,7 @@ export default function PercentileRankings({
   useBackClose(() => setCmpOpen(false), cmpOpen)
   const [basis, setBasis] = useState<'season' | 'history'>('season')
 
-  const merged = useMemo(() => (all ? applyEarlyAhead(all, ea) : null), [all, ea])
+  const merged = useMemo(() => (all ? withDerived(applyEarlyAhead(all, ea)) : null), [all, ea])
   // Open on the player's most recent season (newest year; Summer comes after Spring); coaches on the newest Spring Varsity season
   const recent = useMemo(() => {
     if (!merged) return null
@@ -73,7 +75,7 @@ export default function PercentileRankings({
   const latest = useMemo(() => (merged ? Math.max(0, ...merged.filter((l) => l.season_type === seasonType).map((l) => l.season_year)) : 0), [merged, seasonType])
   const p: Period = season?.period ?? period ?? (!typePick && recent ? recent.year : latest)
   const scoped = useMemo(() => (merged ? linesFor(merged, seasonType, p) : null), [merged, seasonType, p])
-  const lines = scoped
+  const lines = useGrantPbpHitting(scoped, seasonType, p)
   // Players open on their own pitching card if they only pitch
   const mineAll = merged?.filter((l) => l.player_id === myId) ?? []
   const defaultKind: Kind = !isCoach && mineAll.some((l) => l.stat_type === 'pitching') && !mineAll.some((l) => l.stat_type === 'batting') ? 'pitcher' : 'hitter'

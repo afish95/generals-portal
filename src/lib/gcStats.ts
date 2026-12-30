@@ -7,8 +7,8 @@ export type GcLine = { id: number; player_id: string | null; player_name: string
 
 export const COLS = {
   batting: {
-    standard: ['GP', 'PA', 'AB', 'AVG', 'OBP', 'SLG', 'OPS', 'H', '2B', '3B', 'HR', 'RBI', 'R', 'BB', 'SO', 'SB'],
-    advanced: ['QAB', 'QAB%', 'C%', 'BB/K', 'PS/PA', '2S+3%', '6+%', 'HHB', 'LD%', 'GB%', 'FB%', 'BABIP', 'BA/RISP', '2OUTRBI'],
+    standard: ['GP', 'PA', 'AB', 'AVG', 'OBP', 'SLG', 'OPS', 'H', 'TB', '2B', '3B', 'HR', 'RBI', 'R', 'BB', 'SO', 'SB'],
+    advanced: ['wOBA', 'wRAA', 'wRC+', 'ISO', 'BB%', 'K%', 'BB-K%', 'Swing%', 'Whiff%', 'Contact%', 'HH%', 'GB%', 'LD%', 'FB%', 'BA/RISP', 'QAB', 'QAB%', 'BB/K', 'PS/PA', '2S+3%', '6+%', 'HHB', 'BABIP', '2OUTRBI'],
   },
   pitching: {
     standard: ['GP', 'GS', 'IP', 'W', 'L', 'SV', 'ERA', 'WHIP', 'H', 'R', 'ER', 'BB', 'SO', 'BAA'],
@@ -24,7 +24,7 @@ export const COLS = {
 export const LABELS: Record<string, string> = {
   GP: 'Games', PA: 'Plate Appearances', AB: 'At-bats', AVG: 'Batting Average', OBP: 'On-base %', SLG: 'Slugging', OPS: 'On-base + slugging',
   H: 'Hits', '2B': 'Doubles', '3B': 'Triples', HR: 'Home Runs', RBI: 'Runs Batted In', R: 'Runs', BB: 'Walks', SO: 'Strikeouts', SB: 'Stolen Bases',
-  QAB: 'Quality At-Bats', 'QAB%': 'Quality At-Bat %', 'C%': 'Contact Rate', 'BB/K': 'Walks per Strikeout', 'PS/PA': 'Pitches Seen per PA',
+  QAB: 'Quality At-Bats', 'QAB%': 'Quality At-Bat %', 'Contact%': 'Contact % (contact / swings, pitch-by-pitch)', 'Swing%': 'Swing % (swings / pitches seen, pitch-by-pitch)', 'Whiff%': 'Whiff % (whiffs / swings, pitch-by-pitch)', TB: 'Total Bases', 'BB%': 'Walk %', 'K%': 'Strikeout %', 'BB-K%': 'Walk % minus Strikeout %', ISO: 'Isolated Power (SLG − AVG)', wOBA: 'Weighted On-Base Average', wRAA: 'Weighted Runs Above Average (vs team avg)', 'wRC+': 'Weighted Runs Created+ (100 = team avg that season)', 'HH%': 'Hard Hit Rate (hard hits / batted ball events)', 'BB/K': 'Walks per Strikeout', 'PS/PA': 'Pitches Seen per PA',
   '2S+3%': '3+ pitches after 2 strikes', '6+%': '6+ pitch at-bats', HHB: 'Hard-hit balls', 'LD%': 'Line Drive %', 'GB%': 'Ground Ball %', 'FB%': 'Fly Ball %',
   BABIP: 'Avg on Balls in Play', 'BA/RISP': 'Avg with runners in scoring position', '2OUTRBI': '2-out RBI',
   GS: 'Starts', IP: 'Innings Pitched', W: 'Wins', L: 'Losses', SV: 'Saves', ERA: 'Earned Run Average', WHIP: 'Walks + Hits per Inning', ER: 'Earned Runs',
@@ -37,11 +37,11 @@ export const LABELS: Record<string, string> = {
   LF: 'Inn. at LF', CF: 'Inn. at CF', RF: 'Inn. at RF', Total: 'Total Innings',
 }
 
-const THREE = new Set(['AVG', 'OBP', 'SLG', 'OPS', 'BABIP', 'BA/RISP', 'BAA', 'FPCT', 'K/BF'])
+const THREE = new Set(['AVG', 'OBP', 'SLG', 'OPS', 'BABIP', 'BA/RISP', 'BAA', 'FPCT', 'K/BF', 'ISO', 'wOBA'])
 const TWO = new Set(['ERA', 'WHIP', 'FIP', 'K/BB', 'BB/K', 'BB/INN', 'GO/AO', 'PS/PA', 'P/BF'])
 /** Lower is better for these (for sorting and ranks) */
 export const LOWER_BETTER: Record<GcType, Set<string>> = {
-  batting: new Set(['SO']),
+  batting: new Set(['SO', 'K%', 'Whiff%']),
   pitching: new Set(['ERA', 'WHIP', 'FIP', 'BAA', 'BB', 'H', 'R', 'ER', 'BB/INN', 'P/IP', 'P/BF', 'HHB%', 'L']),
   fielding: new Set(['E', 'PB']),
 }
@@ -53,8 +53,10 @@ export function fmt(key: string, v: number | string | null | undefined): string 
   if (typeof v === 'string') return v
   if (key.endsWith('%')) return `${v % 1 === 0 ? v : v.toFixed(1)}%`
   if (THREE.has(key)) return v >= 1 ? v.toFixed(3) : v.toFixed(3).replace(/^0/, '')
+  if (key === 'wRC+') return String(Math.round(v))
+  if (key === 'wRAA') return v.toFixed(1)
   if (TWO.has(key)) return v.toFixed(2)
-  return String(v)
+  return String(Math.round(v * 10) / 10)
 }
 
 /** Innings like 44.1 (= 44⅓) to outs, for qualifying and sorting */
@@ -72,8 +74,10 @@ const COUNTING = new Set(['GP', 'PA', 'AB', 'H', '2B', '3B', 'HR', 'RBI', 'R', '
 export const isCounting = (key: string) => COUNTING.has(key)
 
 /** Rank (1 = best) and midpoint percentile of a player's value among qualified teammates */
+const PBP_KEYS = new Set(['Swing%', 'Whiff%', 'Contact%'])
+const qualifiesFor = (type: GcType, key: string, s: GcStats) => qualifies(type, s) && (!PBP_KEYS.has(key) || (num(s._pbpPitches) ?? 0) >= 50)
 export function rankIn(lines: GcLine[], type: GcType, key: string, playerName: string) {
-  const pool = lines.filter((l) => l.stat_type === type && (isCounting(key) || qualifies(type, l.stats)) && num(l.stats[key]) != null)
+  const pool = lines.filter((l) => l.stat_type === type && (isCounting(key) || qualifiesFor(type, key, l.stats)) && num(l.stats[key]) != null)
   const me = pool.find((l) => l.player_name === playerName)
   if (!me) return null
   const v = num(me.stats[key])!
@@ -85,7 +89,7 @@ export function rankIn(lines: GcLine[], type: GcType, key: string, playerName: s
 export function leaders(lines: GcLine[], type: GcType, key: string, top = 3) {
   const lower = LOWER_BETTER[type].has(key)
   return lines
-    .filter((l) => l.stat_type === type && (isCounting(key) || qualifies(type, l.stats)) && num(l.stats[key]) != null)
+    .filter((l) => l.stat_type === type && (isCounting(key) || qualifiesFor(type, key, l.stats)) && num(l.stats[key]) != null)
     .sort((a, b) => (lower ? num(a.stats[key])! - num(b.stats[key])! : num(b.stats[key])! - num(a.stats[key])!))
     .slice(0, top)
 }
@@ -141,6 +145,9 @@ export const HITTER_METRICS: { group: string; metrics: Metric[] }[] = [
       { key: 'SLG', label: 'Slugging', type: 'batting', format: 'avg', value: stat('SLG') },
       { key: 'OPS', label: 'OPS', type: 'batting', format: 'avg', value: stat('OPS') },
       { key: 'BA/RISP', label: 'Avg w/ RISP', type: 'batting', format: 'avg', value: stat('BA/RISP') },
+      { key: 'ISO', label: 'ISO', type: 'batting', format: 'avg', value: stat('ISO') },
+      { key: 'wOBA', label: 'wOBA', type: 'batting', format: 'avg', value: stat('wOBA') },
+      { key: 'wRC+', label: 'wRC+ (vs team avg)', type: 'batting', format: 'int', value: stat('wRC+') },
     ],
   },
   {
@@ -149,14 +156,19 @@ export const HITTER_METRICS: { group: string; metrics: Metric[] }[] = [
       { key: 'K%', label: 'K %', type: 'batting', lowerIsBetter: true, format: 'pct', value: (s) => ratio(num(s.SO), num(s.PA)) },
       { key: 'BB%', label: 'BB %', type: 'batting', format: 'pct', value: (s) => ratio(num(s.BB), num(s.PA)) },
       { key: 'QAB%', label: 'Quality AB %', type: 'batting', format: 'pct', value: stat('QAB%') },
-      { key: 'C%', label: 'Contact %', type: 'batting', format: 'pct', value: stat('C%') },
+      { key: 'BB-K%', label: 'BB−K %', type: 'batting', format: 'pct', value: stat('BB-K%') },
+      { key: 'Swing%', label: 'Swing %', type: 'batting', format: 'pct', value: stat('Swing%') },
+      { key: 'Whiff%', label: 'Whiff %', type: 'batting', lowerIsBetter: true, format: 'pct', value: stat('Whiff%') },
+      { key: 'Contact%', label: 'Contact %', type: 'batting', format: 'pct', value: stat('Contact%') },
       { key: 'PS/PA', label: 'Pitches Seen / PA', type: 'batting', format: 'dec2', value: stat('PS/PA') },
     ],
   },
   {
     group: 'Contact Quality',
     metrics: [
-      { key: 'HH%', label: 'Hard-hit %', type: 'batting', format: 'pct', value: (s) => ratio(num(s.HHB), (num(s.AB) ?? 0) - (num(s.SO) ?? 0)) },
+      { key: 'HH%', label: 'Hard Hit Rate', type: 'batting', format: 'pct', value: stat('HH%') },
+      { key: 'GB%', label: 'Ground Ball %', type: 'batting', format: 'pct', value: stat('GB%') },
+      { key: 'FB%', label: 'Fly Ball %', type: 'batting', format: 'pct', value: stat('FB%') },
       { key: 'LD%', label: 'Line Drive %', type: 'batting', format: 'pct', value: stat('LD%') },
       { key: 'XBH', label: 'Extra-Base Hits', type: 'batting', format: 'int', value: stat('XBH') },
     ],
@@ -232,7 +244,7 @@ export const findMetric = (kind: 'hitter' | 'pitcher', key: string) =>
 // Rates that can't be rebuilt from counts are averaged, weighted by PA / BF, over seasons that tracked them.
 // ---------------------------------------------------------------------------
 const SUMS: Record<GcType, string[]> = {
-  batting: ['GP', 'PA', 'AB', 'H', '1B', '2B', '3B', 'HR', 'RBI', 'R', 'BB', 'SO', 'K-L', 'HBP', 'SAC', 'SF', 'ROE', 'FC', 'SB', 'CS', 'PIK', 'QAB', 'HHB', 'LOB', '2OUTRBI', 'XBH', 'TB', 'PS', '2S+3', '6+', 'GIDP'],
+  batting: ['GP', 'PA', 'AB', 'H', '1B', '2B', '3B', 'HR', 'RBI', 'R', 'BB', 'IBB', 'SO', 'K-L', 'HBP', 'SAC', 'SF', 'ROE', 'FC', 'SB', 'CS', 'PIK', 'QAB', 'HHB', 'LOB', '2OUTRBI', 'XBH', 'TB', 'PS', '2S+3', '6+', 'GIDP'],
   pitching: ['GP', 'GS', 'BF', '#P', 'W', 'L', 'SV', 'SVO', 'BS', 'H', 'R', 'ER', 'BB', 'SO', 'K-L', 'HBP', 'WP', 'BK', 'HR', 'LOO', '123INN', '0BBINN', '<13', 'Early', 'Ahead'],
   fielding: ['TC', 'A', 'PO', 'E', 'DP', 'TP', 'PB', 'SB', 'CS', 'PIK', 'CI', 'INN', 'P', 'C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'SF', 'Total'],
 }
@@ -287,7 +299,6 @@ export function careerLines(lines: GcLine[]): GcLine[] {
       if (n('AB')) {
         s.AVG = r3(n('H') / n('AB'))
         s.SLG = r3(n('TB') / n('AB'))
-        s['C%'] = r2((100 * (n('AB') - n('SO'))) / n('AB'))
       }
       const obpDen = n('AB') + n('BB') + n('HBP') + n('SF')
       if (obpDen) s.OBP = r3((n('H') + n('BB') + n('HBP')) / obpDen)
@@ -323,15 +334,65 @@ export function careerLines(lines: GcLine[]): GcLine[] {
     const first = group.find((g) => g.player_id) ?? group[0]
     out.push({ id: id--, player_id: first.player_id, player_name: group[0].player_name, season_year: 0, season_type: group[0].season_type, stat_type: type, stats: s })
   }
-  return out
+  return withDerived(out)
+}
+
+/**
+ * Derived hitting stats, computed on read from raw counts (no Supabase columns).
+ * wRAA/wRC+ baseline is the Grant team in the same context (season_type + season_year;
+ * combined/career lines share year 0, so the baseline is that combined pool): 100 wRC+ = average Grant hitter.
+ * Hard Hit Rate = HHB / BBE. Box-score BBE = AB − SO + SF (batted balls producing a play result:
+ * hits, BIP outs, ROE/FC, sac flies; strikeouts and uncaught fouls excluded, sac bunts excluded).
+ * Pitch-by-pitch merge may override HH% with exact hard/BBE where coverage qualifies.
+ */
+export function withDerived(lines: GcLine[]): GcLine[] {
+  const groups = new Map<string, { num: number; den: number; r: number; pa: number }>()
+  const wobaParts = (s: GcStats) => {
+    const n = (k: string) => num(s[k]) ?? 0
+    const singles = num(s['1B']) ?? Math.max(0, n('H') - n('2B') - n('3B') - n('HR'))
+    const den = n('AB') + n('BB') - n('IBB') + n('SF') + n('HBP')
+    const numr = 0.69 * (n('BB') - n('IBB')) + 0.72 * n('HBP') + 0.89 * singles + 1.27 * n('2B') + 1.62 * n('3B') + 2.1 * n('HR')
+    return { numr, den }
+  }
+  for (const l of lines) {
+    if (l.stat_type !== 'batting') continue
+    const k = `${l.season_type}|${l.season_year}`
+    const g = groups.get(k) || groups.set(k, { num: 0, den: 0, r: 0, pa: 0 }).get(k)!
+    const { numr, den } = wobaParts(l.stats)
+    g.num += numr; g.den += den; g.r += num(l.stats.R) ?? 0; g.pa += num(l.stats.PA) ?? 0
+  }
+  return lines.map((l) => {
+    if (l.stat_type !== 'batting') return l
+    const s: GcStats = { ...l.stats }
+    delete s['C%'] // old (AB−SO)/AB contact rate: replaced by true Contact% (pitch-by-pitch)
+    const n = (k: string) => num(s[k]) ?? 0
+    if (s.TB == null && (s.H != null || s['1B'] != null)) s.TB = (num(s['1B']) ?? Math.max(0, n('H') - n('2B') - n('3B') - n('HR'))) + 2 * n('2B') + 3 * n('3B') + 4 * n('HR')
+    const pct = (a: number, b: number) => (b > 0 ? r2((100 * a) / b) : null)
+    if (n('PA')) { s['BB%'] = pct(n('BB'), n('PA')); s['K%'] = pct(n('SO'), n('PA')); s['BB-K%'] = r2((100 * (n('BB') - n('SO'))) / n('PA')) }
+    if (n('AB') && s.TB != null && s.H != null) s.ISO = r3((n('TB') - n('H')) / n('AB'))
+    const bbe = n('AB') - n('SO') + n('SF')
+    if (s.HHB != null && bbe > 0) s['HH%'] = pct(n('HHB'), bbe)
+    const { numr, den } = wobaParts(s)
+    const g = groups.get(`${l.season_type}|${l.season_year}`)
+    if (den > 0) {
+      s.wOBA = r3(numr / den)
+      if (g && g.den > 0 && g.pa > 0 && n('PA')) {
+        const lgWoba = g.num / g.den
+        const lgRpa = g.r / g.pa
+        s.wRAA = r2(((numr / den - lgWoba) / 1.2) * n('PA'))
+        if (lgRpa > 0) s['wRC+'] = Math.round(100 * (((numr / den - lgWoba) / 1.2 + lgRpa) / lgRpa))
+      }
+    }
+    return { ...l, stats: s }
+  })
 }
 
 /** The lines for a filter: one season, or all-time career lines for that season type. */
 /** One season, or several seasons combined from raw totals (careerLines recomputes rates). */
 export function linesFor(all: GcLine[], type: SeasonType, period: number | number[]) {
   const same = all.filter((l) => l.season_type === type)
-  if (Array.isArray(period)) return period.length === 1 ? same.filter((l) => l.season_year === period[0]) : careerLines(same.filter((l) => period.includes(l.season_year)))
-  return same.filter((l) => l.season_year === period)
+  if (Array.isArray(period)) return period.length === 1 ? withDerived(same.filter((l) => l.season_year === period[0])) : careerLines(same.filter((l) => period.includes(l.season_year)))
+  return withDerived(same.filter((l) => l.season_year === period))
 }
 
 /** Put coach-entered Early/Ahead counts into the pitching lines (they override the file's numbers). */
