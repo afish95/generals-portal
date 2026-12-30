@@ -30,7 +30,7 @@ export type EaRow = EarlyAhead & { season_year: number; season_type: SeasonType 
 export type MetricOption = { source: 'game' | 'training'; key: string; label: string; unit: string; lowerIsBetter: boolean; decimals: number; kind: 'pitcher' | 'hitter' }
 
 const GAME_P = ['E+A%', 'FPS%', 'TS%', 'BB%', 'K-BB%', 'K%', 'Score', 'ERA', 'WHIP']
-const GAME_H = ['K%', 'BB%', 'QAB%', 'OBP', 'OPS', 'AVG', 'C%', 'HH%']
+const GAME_H = ['K%', 'BB%', 'QAB%', 'OBP', 'OPS', 'AVG', 'Contact%', 'HH%', 'wRC+', 'ISO']
 const gameOpt = (kind: 'pitcher' | 'hitter', key: string): MetricOption => {
   const m = findMetric(kind, key)
   return {
