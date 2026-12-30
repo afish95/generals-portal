@@ -47,7 +47,7 @@ export default function MyPlayer() {
     return top ? { type: top.season_type as SeasonType, year: top.season_year } : null
   }, [mine])
   const sType: SeasonType = typePick ?? recent?.type ?? 'Spring'
-  const sPeriod: Period = periodPick ?? (typePick ? Math.max(0, ...mine.filter((l) => l.season_type === typePick).map((l) => l.season_year)) || 'all' : recent?.year ?? 'all')
+  const sPeriod: Period = periodPick ?? (typePick ? Math.max(0, ...mine.filter((l) => l.season_type === typePick).map((l) => l.season_year)) : recent?.year ?? 0)
   const [logs, setLogs] = useState<Log[]>([])
   const [focus, setFocus] = useState<Focus[]>([])
 
@@ -72,7 +72,7 @@ export default function MyPlayer() {
   const season = useMemo(() => {
     if (!all || !child) return null
     const name = mine[0]?.player_name
-    const rows = linesFor(all, sType, sPeriod).filter((l) => l.player_id === child.id || (sPeriod === 'all' && l.player_name === name))
+    const rows = linesFor(all, sType, sPeriod).filter((l) => l.player_id === child.id || (Array.isArray(sPeriod) && l.player_name === name))
     return { bat: rows.find((r) => r.stat_type === 'batting')?.stats, pit: rows.find((r) => r.stat_type === 'pitching')?.stats }
   }, [all, child, mine, sType, sPeriod])
   // All-time best per training stat (fastest for times)
