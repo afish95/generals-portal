@@ -162,6 +162,14 @@ export const DRILL_CARDS = {
 } satisfies Record<string, DrillCard>
 export type DrillKey = keyof typeof DRILL_CARDS
 
+/** How to move from leg lift to landing. Things to watch for: none of these is measured from video */
+export const MOVE_TIPS = {
+  do: ['Keep tension in the back hip', 'Chest stacked over the hips', 'Back foot stays connected', 'Hips closed as you move'],
+  dont: ['Push off the rubber', 'Snap the back leg straight', 'Reach with the front hip or leg'],
+}
+/** The fixes that are about that move */
+export const MOVE_FIXES = ['load', 'stride']
+
 /** One measurement or checkpoint that's off */
 type Miss = { label: string; mph: number | null }
 /** Why a fix is needed can change the drills. The coach checks these in order (Coach, Dec 23 2026). */
