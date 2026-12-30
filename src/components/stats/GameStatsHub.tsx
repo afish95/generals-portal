@@ -77,7 +77,7 @@ export default function GameStatsHub({ myId, isCoach }: { myId: string; isCoach:
       {Array.isArray(p) && <p className="text-[11px] font-semibold text-slate-500 -mt-2">Combined {Math.min(...p)}–{Math.max(...p)} totals. Rates need 50+ PA or 15+ IP combined.</p>}
       <div className={isCoach ? 'space-y-4' : 'space-y-4 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-6 lg:items-start'}>
         {!isCoach && (myName ? <MySeason lines={lines} mine={mine} name={myName} prev={prev} prevYear={prevYear} side={side} setSide={setSide} level={level} setLevel={setLevel} /> : <NotLinked />)}
-        <TeamLeaders lines={lines} wide={isCoach} isCoach={isCoach} side={side} setSide={setSide} level={level} setLevel={setLevel} />
+        <TeamLeaders lines={lines} wide={isCoach} isCoach={isCoach} />
       </div>
       {all && <ProfileCard key={`${type}-${Array.isArray(p) ? p.join('-') : p}`} athleteId={isCoach ? null : myId} coach={isCoach} data={{ lines: all, ea }} period={{ type, year: Array.isArray(p) ? 'all' : p }} />}
       <TeamTable lines={lines} myName={myName} career={Array.isArray(p)} side={side} setSide={setSide} level={level} setLevel={setLevel} />
@@ -214,9 +214,11 @@ function cleanPicks(raw: unknown): LeaderPicks {
   return out
 }
 
-function TeamLeaders({ lines, wide = false, isCoach = false, side, setSide, level, setLevel }: { lines: GcLine[]; wide?: boolean; isCoach?: boolean; side: LeaderSide; setSide: (v: LeaderSide) => void; level: LeaderLevel; setLevel: (v: LeaderLevel) => void }) {
+function TeamLeaders({ lines, wide = false, isCoach = false }: { lines: GcLine[]; wide?: boolean; isCoach?: boolean }) {
   const [picks, setPicks] = useState<LeaderPicks>(leadersCache || LEADER_DEFAULTS)
-  const [editing, setEditing] = useState(false)
+  // Independent Standard/Advanced per section: Hitting and Pitching both shown.
+  const [levels, setLevels] = useState<Record<LeaderSide, LeaderLevel>>({ batting: 'standard', pitching: 'standard' })
+  const [editing, setEditing] = useState<{ side: LeaderSide; level: LeaderLevel } | null>(null)
   const [draft, setDraft] = useState<string[]>([])
   const [err, setErr] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -238,12 +240,17 @@ function TeamLeaders({ lines, wide = false, isCoach = false, side, setSide, leve
       })
   }, [])
 
-  const shown = picks[side][level]
-  const openEdit = () => { setDraft([...shown]); setErr(null); setEditing(true) }
+  const openEdit = (side: LeaderSide) => {
+    const level = levels[side]
+    if (editing?.side === side && editing.level === level) return setEditing(null)
+    setDraft([...picks[side][level]]); setErr(null); setEditing({ side, level })
+  }
   const toggleDraft = (k: string) =>
     setDraft((d) => (d.includes(k) ? d.filter((x) => x !== k) : d.length >= 6 ? d : [...d, k]))
   const save = async () => {
+    if (!editing) return
     if (!draft.length) return setErr('Pick at least one stat.')
+    const { side, level } = editing
     const next: LeaderPicks = { ...picks, [side]: { ...picks[side], [level]: draft } }
     setSaving(true)
     const { error } = await createClient().from('app_text').upsert({ key: LEADERS_KEY, value: JSON.stringify(next), updated_at: new Date().toISOString() })
@@ -251,69 +258,78 @@ function TeamLeaders({ lines, wide = false, isCoach = false, side, setSide, leve
     if (error) return setErr(error.message)
     leadersCache = next
     setPicks(next)
-    setEditing(false)
+    setEditing(null)
   }
 
-
-  return (
-    <section className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs space-y-3">
-      <div className="flex flex-wrap items-start gap-2">
-        <div className="mr-auto">
-          <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Team Leaders</div>
-          <p className="text-[11px] font-semibold text-slate-500 mt-0.5">Rate stats need enough playing time to qualify.</p>
-        </div>
-        <div className="flex items-start gap-2">
-          <div className="flex flex-col items-end gap-1.5">
-            <Segmented label="Team Leaders side" options={[{ v: 'batting' as const, label: 'Hitting' }, { v: 'pitching' as const, label: 'Pitching' }]} value={side} onPick={(v) => { setSide(v); setEditing(false) }} />
-            <Segmented label="Team Leaders level" options={[{ v: 'standard' as const, label: 'Standard' }, { v: 'advanced' as const, label: 'Advanced' }]} value={level} onPick={(v) => { setLevel(v); setEditing(false) }} />
-          </div>
+  const section = (side: LeaderSide, title: string) => {
+    const level = levels[side]
+    const shown = picks[side][level]
+    const isEditing = editing?.side === side && editing.level === level
+    return (
+      <div key={side} className="space-y-2">
+        <div className="flex flex-nowrap items-center gap-1.5">
+          <div className="mr-auto min-w-0 truncate text-[11px] font-extrabold uppercase tracking-wider text-slate-500">{title}</div>
+          <Segmented compact label={`${title} level`} options={[{ v: 'standard' as const, label: 'Standard' }, { v: 'advanced' as const, label: 'Advanced' }]} value={level} onPick={(v) => { setLevels((l) => ({ ...l, [side]: v })); setEditing(null) }} />
           {isCoach && (
-            <button type="button" aria-label="Customize Team Leaders stats" aria-pressed={editing} title="Customize stats" onClick={() => (editing ? setEditing(false) : openEdit())} className={`p-2.5 rounded-full border cursor-pointer ${editing ? 'bg-[#1746b8] border-[#1746b8] text-white' : 'border-slate-200 text-[#1746b8]'}`}>
-              <Settings className="w-4 h-4" />
+            <button type="button" aria-label={`Customize ${title} stats`} aria-pressed={isEditing} title="Customize stats" onClick={() => openEdit(side)} className={`shrink-0 p-1.5 rounded-full border cursor-pointer ${isEditing ? 'bg-[#1746b8] border-[#1746b8] text-white' : 'border-slate-200 text-[#1746b8]'}`}>
+              <Settings className="w-3.5 h-3.5" />
             </button>
           )}
         </div>
-      </div>
-      {isCoach && editing && (
-        <div className="rounded-2xl bg-slate-50 p-3 space-y-2">
-          <p className="text-[11px] font-semibold text-slate-500">
-            Choose up to 6 stats for {side === 'batting' ? 'Hitting' : 'Pitching'} · {level === 'standard' ? 'Standard' : 'Advanced'}. Order is tap order. Everyone sees these picks. ({draft.length}/6)
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {leaderPool(side).map((k) => {
-              const i = draft.indexOf(k)
-              return (
-                <button key={k} type="button" title={LABELS[k]} onClick={() => toggleDraft(k)} className={`px-2.5 py-1.5 rounded-full text-xs font-extrabold cursor-pointer ${i >= 0 ? 'bg-[#1746b8] text-white' : 'bg-white border border-slate-200 text-slate-600'}`}>
-                  {i >= 0 ? `${i + 1}. ` : ''}{k}
-                </button>
-              )
-            })}
-          </div>
-          {err && <p className="text-xs font-bold text-red-600">{err}</p>}
-          <div className="flex gap-2">
-            <button type="button" disabled={saving} onClick={save} className="px-3 py-2 rounded-xl bg-[#1746b8] text-white text-xs font-extrabold cursor-pointer disabled:opacity-50">{saving ? 'Saving…' : 'Save picks'}</button>
-            <button type="button" onClick={() => setDraft([...LEADER_DEFAULTS[side][level]])} className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-extrabold text-slate-600 cursor-pointer">Reset this view</button>
-          </div>
-        </div>
-      )}
-      <div className={`grid grid-cols-2 gap-2 ${wide ? 'min-[700px]:grid-cols-3' : ''}`}>
-        {shown.map((key) => {
-          const top = leaders(lines, side, key)
-          return (
-            <div key={`${side}-${key}`} className="rounded-2xl border border-slate-200 p-3" title={LABELS[key]}>
-              <div className="text-[11px] font-extrabold text-[#1746b8]">{key} <span className="font-semibold text-slate-400">· {side === 'batting' ? 'Hitting' : 'Pitching'}</span></div>
-              <ol className="mt-1 space-y-0.5">
-                {top.map((l, i) => (
-                  <li key={l.id} className="flex justify-between gap-2 text-xs">
-                    <span className={`truncate ${i === 0 ? 'font-extrabold text-slate-900' : 'font-semibold text-slate-600'}`}>{i + 1}. {l.player_name}</span>
-                    <span className="font-bold text-slate-900">{fmt(key, l.stats[key])}</span>
-                  </li>
-                ))}
-              </ol>
+        {isCoach && isEditing && (
+          <div className="rounded-2xl bg-slate-50 p-3 space-y-2">
+            <p className="text-[11px] font-semibold text-slate-500">
+              Choose up to 6 stats for {title} · {level === 'standard' ? 'Standard' : 'Advanced'}. Order is tap order. Everyone sees these picks. ({draft.length}/6)
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {leaderPool(side).map((k) => {
+                const i = draft.indexOf(k)
+                return (
+                  <button key={k} type="button" title={LABELS[k]} onClick={() => toggleDraft(k)} className={`px-2.5 py-1.5 rounded-full text-xs font-extrabold cursor-pointer ${i >= 0 ? 'bg-[#1746b8] text-white' : 'bg-white border border-slate-200 text-slate-600'}`}>
+                    {i >= 0 ? `${i + 1}. ` : ''}{k}
+                  </button>
+                )
+              })}
             </div>
-          )
-        })}
+            {err && <p className="text-xs font-bold text-red-600">{err}</p>}
+            <div className="flex gap-2">
+              <button type="button" disabled={saving} onClick={save} className="px-3 py-2 rounded-xl bg-[#1746b8] text-white text-xs font-extrabold cursor-pointer disabled:opacity-50">{saving ? 'Saving…' : 'Save picks'}</button>
+              <button type="button" onClick={() => setDraft([...LEADER_DEFAULTS[side][level]])} className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-extrabold text-slate-600 cursor-pointer">Reset this view</button>
+            </div>
+          </div>
+        )}
+        <div className={`grid grid-cols-2 gap-2 ${wide ? 'min-[700px]:grid-cols-3' : ''}`}>
+          {shown.map((key) => {
+            const top = leaders(lines, side, key)
+            return (
+              <div key={`${side}-${key}`} className="rounded-2xl border border-slate-200 p-3" title={LABELS[key]}>
+                <div className="text-[11px] font-extrabold text-[#1746b8]">{key} <span className="font-semibold text-slate-400">· {side === 'batting' ? 'Hitting' : 'Pitching'}</span></div>
+                <ol className="mt-1 space-y-0.5">
+                  {top.map((l, i) => (
+                    <li key={l.id} className="flex justify-between gap-2 text-xs">
+                      <span className={`truncate ${i === 0 ? 'font-extrabold text-slate-900' : 'font-semibold text-slate-600'}`}>{i + 1}. {l.player_name}</span>
+                      <span className="font-bold text-slate-900">{fmt(key, l.stats[key])}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )
+          })}
+        </div>
       </div>
+    )
+  }
+
+  return (
+    <section className="bg-white rounded-3xl border border-slate-200/90 p-4 shadow-xs space-y-4">
+      <div className="flex flex-nowrap items-start gap-2">
+        <div className="min-w-0">
+          <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Team Leaders</div>
+          <p className="text-[11px] font-semibold text-slate-500 mt-0.5">Rate stats need enough playing time to qualify.</p>
+        </div>
+      </div>
+      {section('batting', 'Hitting Leaders')}
+      {section('pitching', 'Pitching Leaders')}
     </section>
   )
 }
