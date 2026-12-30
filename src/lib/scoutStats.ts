@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'
-import type { GcLine, SeasonType } from '@/lib/gcStats'
+import type { GcLine, GcStats, SeasonType } from '@/lib/gcStats'
 
 export type SGame = { id: string; game_date: string; opponent_id: number | null; home_away: string | null; our_runs: number | null; opp_runs: number | null; grant_game?: boolean | null; our_side_team?: string | null }
 /** Which games feed a report: all, only games vs Grant, or only the opponent's other games. */
@@ -602,7 +602,7 @@ export function useGrantPbpHitting(lines: GcLine[] | null, type: SeasonType, per
       if (l.stat_type !== 'batting') return l
       const a = byName.get(l.player_name.toLowerCase())
       if (!a) return l
-      const stats = { ...l.stats, _pbpPitches: a.pitches }
+      const stats: GcStats = { ...l.stats, _pbpPitches: a.pitches }
       if (a.pitches >= 50) {
         stats['Swing%'] = pct(a.swings, a.pitches)
         stats['Whiff%'] = pct(a.whiffs, a.swings)
