@@ -692,8 +692,8 @@ function MoveTips() {
     <div>
       <div className="text-sm font-bold text-slate-900 mb-1.5">Moving Down the Mound</div>
       <div className="grid grid-cols-2 gap-3">
-        {list('Do', MOVE_TIPS.do, true)}
-        {list('Don’t', MOVE_TIPS.dont, false)}
+        {list('Hard Throwers Do', MOVE_TIPS.do, true)}
+        {list('Hard Throwers Don’t', MOVE_TIPS.dont, false)}
       </div>
     </div>
   )

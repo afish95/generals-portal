@@ -164,8 +164,8 @@ export type DrillKey = keyof typeof DRILL_CARDS
 
 /** How to move from leg lift to landing. Things to watch for: none of these is measured from video */
 export const MOVE_TIPS = {
-  do: ['Keep tension in the back hip', 'Chest stacked over the hips', 'Back foot stays connected', 'Hips closed as you move'],
-  dont: ['Push off the rubber', 'Extend the back leg and hip', 'Reach with the front hip or leg'],
+  do: ['Hold tension into the back hip', 'Keep a stacked torso + pelvis', 'Maintain back foot connection', 'Hold pelvis closed during linear move'],
+  dont: ['Push off the rubber', 'Triple extend the back leg and hip', 'Reach with the front hip/leg'],
 }
 /** The fixes that are about that move */
 export const MOVE_FIXES = ['load', 'stride']
