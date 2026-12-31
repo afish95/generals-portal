@@ -32,11 +32,11 @@ const BONES: [number, number, string][] = [
  */
 const NORMAL: Record<string, number> = { trunk: 0.288, thigh: 0.245, shank: 0.246, uarm: 0.186, farm: 0.146 }
 
-export function buildScene({ side, ev, front, throws, heightIn }: { side: Clip; ev: Events; front: { clip: Clip; ev: Events } | null; throws: 'R' | 'L'; heightIn: number }): Scene {
+export function buildScene({ side, ev, front, throws, heightIn, sizePx, flat }: { side: Clip; ev: Events; front: { clip: Clip; ev: Events } | null; throws: 'R' | 'L'; heightIn: number; /** his height in px when it's already known (a hitter never stands tall) */ sizePx?: number; /** level ground, no mound */ flat?: boolean }): Scene {
   const F = side.frames
   const s = sides(throws)
   const dirX: 1 | -1 = F[ev.fp].p[s.lead.an].x >= F[ev.fp].p[s.back.an].x ? 1 : -1
-  const m1 = (heightIn * 0.0254) / clipHeightPx(side, ev.pkh)
+  const m1 = (heightIn * 0.0254) / (sizePx ?? clipHeightPx(side, ev.pkh))
   const x0 = rubberPoint(F, ev, s).x * dirX
   // the sole of the back foot at leg lift is height 0
   const sole = throws === 'R' ? [RA, RHE, RT] : [LA, LHE, LT]
@@ -149,6 +149,6 @@ export function buildScene({ side, ev, front, throws, heightIn }: { side: Clip; 
   const land = frames[ev.fp]
   const drop = Math.max(-0.18, Math.min(0, Math.min(...lead.map((k) => land[k].y))))
   const reach = Math.max(0.6, land[lead[0]].x)
-  const groundY = (x: number) => (x <= 0 ? 0 : Math.max(drop * 1.25, (drop * x) / reach))
+  const groundY = (x: number) => (flat || x <= 0 ? 0 : Math.max(drop * 1.25, (drop * x) / reach))
   return { frames, heads, headR: 0.058 * H, groundY }
 }

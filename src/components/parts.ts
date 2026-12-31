@@ -10,6 +10,7 @@ export const EventSheet = part(() => import('./office/ScheduleTab').then((m) => 
 export const BullpenReportSheet = part(() => import('./bullpen/BullpenReportSheet').then((m) => m.default))
 export const BullpenScriptRunner = part(() => import('./BullpenScriptRunner').then((m) => m.default), { inline: true })
 export const MechanicsCheck = part(() => import('./mechanics/MechanicsCheck').then((m) => m.default))
+export const SwingDesign = part(() => import('./swing/SwingDesign').then((m) => m.default))
 export const JumpTest = part(() => import('./jump/JumpTest').then((m) => m.default))
 export const MovementScreen = part(() => import('./movement/MovementScreen').then((m) => m.default))
 export const MovementViewer = part(() => import('./movement/MovementViewer').then((m) => m.default))

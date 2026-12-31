@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 /** The blue Mechanics Check card at the top of Training Tools, for players and coaches */
-export default function MechCard({ line, reports, onStart, onReports }: { line: ReactNode; reports: string; onStart: () => void; onReports?: () => void }) {
+export default function MechCard({ line, reports, onStart, onHitter, onReports }: { line: ReactNode; reports: string; onStart: () => void; /** coaches only, for now: Swing Design */ onHitter?: () => void; onReports?: () => void }) {
   return (
     <div className="flex flex-col justify-between rounded-3xl overflow-hidden bg-gradient-to-br from-[#1746b8] to-[#0b1c4d] text-white">
       <div className="flex items-center gap-3.5 p-4">
@@ -23,6 +23,21 @@ export default function MechCard({ line, reports, onStart, onReports }: { line: 
           <div className="text-[11px] font-extrabold text-blue-200 mt-0.5">{line}</div>
         </div>
       </div>
+      {onHitter ? (
+        <div className="px-4 pb-4 space-y-2">
+          <div className="flex gap-2">
+            <button type="button" onClick={onStart} className="flex-1 h-11 rounded-2xl bg-white text-[#1746b8] text-sm font-black cursor-pointer">
+              Pitchers
+            </button>
+            <button type="button" onClick={onHitter} className="flex-1 h-11 rounded-2xl bg-white text-[#1746b8] text-sm font-black cursor-pointer">
+              Hitters
+            </button>
+          </div>
+          <button type="button" disabled={!onReports} onClick={onReports} className="w-full h-11 rounded-2xl border-[1.5px] border-white/50 text-white text-sm font-extrabold cursor-pointer disabled:opacity-40">
+            Pitching {reports}
+          </button>
+        </div>
+      ) : (
       <div className="flex gap-2 px-4 pb-4">
         <button type="button" onClick={onStart} className="flex-1 h-11 rounded-2xl bg-white text-[#1746b8] text-sm font-black cursor-pointer">
           Start
@@ -31,6 +46,7 @@ export default function MechCard({ line, reports, onStart, onReports }: { line: 
           {reports}
         </button>
       </div>
+      )}
     </div>
   )
 }
