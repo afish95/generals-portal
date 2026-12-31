@@ -18,7 +18,7 @@ export const DRILL_CARDS = {
   slide_step: {
     name: 'Step-Back Slide Step',
     lib: ['Step-Back Slide Step'],
-    goal: 'Feel the back leg push you down the mound, with no leg lift to time up.',
+    goal: 'Ride the back hip down the mound, with no leg lift to time up.',
     how: ['Take a medium step back.', 'Reverse direction off the back leg.', 'Slide step toward home and throw.'],
     cues: ['Let the throw unfold from the back leg', 'Keep it simple'],
     good: 'Your hips lead and the arm goes along for the ride.',
@@ -165,7 +165,7 @@ export type DrillKey = keyof typeof DRILL_CARDS
 /** How to move from leg lift to landing. Things to watch for: none of these is measured from video */
 export const MOVE_TIPS = {
   do: ['Keep tension in the back hip', 'Chest stacked over the hips', 'Back foot stays connected', 'Hips closed as you move'],
-  dont: ['Push off the rubber', 'Snap the back leg straight', 'Reach with the front hip or leg'],
+  dont: ['Push off the rubber', 'Extend the back leg and hip', 'Reach with the front hip or leg'],
 }
 /** The fixes that are about that move */
 export const MOVE_FIXES = ['load', 'stride']
