@@ -3,7 +3,7 @@
 const Num = ({ n }: { n: number }) => <span className="w-[22px] h-[22px] shrink-0 rounded-full bg-[#1c1c1e] text-white text-xs font-bold flex items-center justify-center">{n}</span>
 
 /** One numbered marker on a photo (SVG units) */
-const Mark = ({ x, y, n, r }: { x: number; y: number; n: number; r: number }) => (
+export const Mark = ({ x, y, n, r }: { x: number; y: number; n: number; r: number }) => (
   <g>
     <circle cx={x} cy={y} r={r} fill="#fff" />
     <text x={x} y={y + r * 0.36} textAnchor="middle" fontSize={r} fontWeight={700} fill="#000">

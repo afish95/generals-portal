@@ -4,7 +4,7 @@ import { useBackClose } from '@/lib/backNav'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { BellRing, CalendarPlus, Check, ChevronDown, ChevronRight, Play, Trash2, Users, X } from 'lucide-react'
-import { BullpenReportSheet, JumpTest, MechanicsCheck, MechViewer, MovementScreen, MovementViewer } from '@/components/parts'
+import { BullpenReportSheet, JumpTest, MechanicsCheck, MechViewer, MovementScreen, MovementViewer, SwingDesign } from '@/components/parts'
 import LogOpener from '@/components/training/LogOpener'
 import MechCard from '@/components/training/MechCard'
 import JumpCard from '@/components/jump/JumpCard'
@@ -36,7 +36,7 @@ const addDays = (d: string, n: number) => {
 }
 
 /** What was tapped, waiting on who it's for */
-type Ask = { do: 'run' | 'schedule' | 'check' | 'reports' | 'screen' | 'screens' | 'jump'; script?: Script }
+type Ask = { do: 'run' | 'schedule' | 'check' | 'reports' | 'screen' | 'screens' | 'jump' | 'swing'; script?: Script }
 
 /** Stats → Training → Training Tools (coaches): every tool first, then who it's for. What's scheduled and the full log sit below. */
 export default function CoachTools({ initialPlayer = '' }: { initialPlayer?: string }) {
@@ -117,7 +117,7 @@ export default function CoachTools({ initialPlayer = '' }: { initialPlayer?: str
         </div>
       )}
       <div className="space-y-3 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-3">
-      <MechCard line={used('mech')} reports="Reports" onStart={() => start({ do: 'check' })} onReports={() => start({ do: 'reports' })} />
+      <MechCard line={used('mech')} reports="Reports" onStart={() => start({ do: 'check' })} onHitter={() => start({ do: 'swing' })} onReports={() => start({ do: 'reports' })} />
       <div className="grid grid-cols-2 gap-3">
       <MovementCard
         tile
@@ -148,17 +148,19 @@ export default function CoachTools({ initialPlayer = '' }: { initialPlayer?: str
       )}
       {ask && (
         <PickPlayer
-          title={ask.script?.title ?? (ask.do === 'jump' ? 'Jump Test' : ask.do === 'screen' || ask.do === 'screens' ? 'Movement Screen' : 'Mechanics Check')}
+          title={ask.script?.title ?? (ask.do === 'jump' ? 'Jump Test' : ask.do === 'swing' ? 'Swing Design' : ask.do === 'screen' || ask.do === 'screens' ? 'Movement Screen' : 'Mechanics Check')}
           players={players}
-          last={(id) => ask.do === 'jump' ? undefined : ask.do === 'screen' || ask.do === 'screens' ? screens?.get(id) : (logs || []).find((r) => r.athlete === id && r.tool === (ask.script ? String(ask.script.id) : 'mech'))?.at}
+          last={(id) => ask.do === 'jump' || ask.do === 'swing' ? undefined : ask.do === 'screen' || ask.do === 'screens' ? screens?.get(id) : (logs || []).find((r) => r.athlete === id && r.tool === (ask.script ? String(ask.script.id) : 'mech'))?.at}
+          hitters={ask.do === 'swing'}
           onlyUsed={ask.do === 'reports' || ask.do === 'screens'}
-          guest={ask.do === 'run' || ask.do === 'check' || ask.do === 'screen' || ask.do === 'jump'}
+          guest={ask.do === 'run' || ask.do === 'check' || ask.do === 'screen' || ask.do === 'jump' || ask.do === 'swing'}
           onGroup={ask.do === 'schedule' ? () => (setGo({ ask }), setAsk(null)) : undefined}
           onPick={(player) => (setGo({ ask, player }), setAsk(null))}
           onClose={() => setAsk(null)}
         />
       )}
       {go?.player && go.ask.do === 'check' && <MechanicsCheck athleteId={go.player.id} athleteName={go.player.full_name} onClose={done} onSaved={refresh} />}
+      {go?.player && go.ask.do === 'swing' && <SwingDesign athleteId={go.player.id} athleteName={go.player.full_name} onClose={done} />}
       {go?.player && go.ask.do === 'jump' && <JumpTest athleteId={go.player.id} athleteName={go.player.full_name} onClose={done} />}
       {go?.player && go.ask.do === 'reports' && <MechViewer athleteId={go.player.id} athleteName={go.player.full_name} onClose={done} />}
       {go?.player && go.ask.do === 'screen' && <MovementScreen athleteId={go.player.id} athleteName={go.player.full_name} onClose={done} onSaved={refresh} />}
@@ -222,7 +224,7 @@ function ToolActions({ tool, onRun, onSchedule, onClose }: { tool: Script; onRun
 }
 
 /** After a tool is tapped: who it's for. Pitchers first. */
-function PickPlayer({ title, players, last, onlyUsed, guest, onGroup, onPick, onClose }: { /** somebody off the roster: runs, saves nothing */ guest?: boolean; title: string; players: CPlayer[]; last: (id: string) => string | undefined; /** Reports: only players who have one */ onlyUsed?: boolean; onGroup?: () => void; onPick: (p: CPlayer) => void; onClose: () => void }) {
+function PickPlayer({ title, players, last, hitters, onlyUsed, guest, onGroup, onPick, onClose }: { /** somebody off the roster: runs, saves nothing */ guest?: boolean; title: string; players: CPlayer[]; /** pitchers go last, not first */ hitters?: boolean; last: (id: string) => string | undefined; /** Reports: only players who have one */ onlyUsed?: boolean; onGroup?: () => void; onPick: (p: CPlayer) => void; onClose: () => void }) {
   const page = useRef<HTMLDivElement>(null)
   usePageLock(page, { hideApp: false })
   useBackClose(onClose)
@@ -232,7 +234,7 @@ function PickPlayer({ title, players, last, onlyUsed, guest, onGroup, onPick, on
   const find = q.trim().toLowerCase()
   const list = rest
     .filter((p) => p.full_name.toLowerCase().includes(find) && (!onlyUsed || last(p.id)))
-    .sort((a, b) => Number(!pitches(a)) - Number(!pitches(b)) || a.full_name.localeCompare(b.full_name))
+    .sort((a, b) => (hitters ? Number(a.position_group === 'pitcher') - Number(b.position_group === 'pitcher') : Number(!pitches(a)) - Number(!pitches(b))) || a.full_name.localeCompare(b.full_name))
   return createPortal(
     <div ref={page} className="gen-page gen-dim-in fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label={`Pick a player for ${title}`} onClick={(e) => e.stopPropagation()} className="gen-wipe-up w-full max-w-md h-[85dvh] bg-white text-slate-900 rounded-t-3xl sm:rounded-3xl flex flex-col">

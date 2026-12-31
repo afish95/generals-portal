@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { DrillCards, MechanicsCheck, MechViewer } from '@/components/parts'
+import { DrillCards, MechanicsCheck, MechViewer, SwingDesign } from '@/components/parts'
 import { ChevronRight, Pencil } from 'lucide-react'
 import MechBuckets from '@/components/mechanics/MechBuckets'
 import MechEngine from '@/components/mechanics/MechEngine'
@@ -13,7 +13,7 @@ import { useCohorts } from './useCohorts'
 export default function CoachMech() {
   const { players } = useCohorts()
   const [pid, setPid] = useState('')
-  const [open, setOpen] = useState<'new' | 'view' | 'cards' | null>(null)
+  const [open, setOpen] = useState<'new' | 'swing' | 'view' | 'cards' | null>(null)
   const [key, setKey] = useState(0)
   const { isCoach, profile, viewAs } = useProfile()
   const sorted = useMemo(
@@ -40,15 +40,18 @@ export default function CoachMech() {
         </select>
         <div className="flex gap-2 mt-3 lg:max-w-md">
           <button type="button" disabled={!pid} onClick={() => setOpen('new')} className="flex-1 h-11 rounded-2xl bg-[#1746b8] text-white text-sm font-black cursor-pointer disabled:opacity-40">
-            Start
+            Pitchers
           </button>
-          <button type="button" disabled={!pid || isGuest(pid)} onClick={() => setOpen('view')} className="flex-1 h-11 rounded-2xl bg-white border border-slate-300 text-slate-700 text-sm font-extrabold cursor-pointer disabled:opacity-40">
-            Reports
+          <button type="button" disabled={!pid} onClick={() => setOpen('swing')} className="flex-1 h-11 rounded-2xl bg-[#1746b8] text-white text-sm font-black cursor-pointer disabled:opacity-40">
+            Hitters
           </button>
         </div>
+        <button type="button" disabled={!pid || isGuest(pid)} onClick={() => setOpen('view')} className="mt-2 w-full lg:max-w-md h-11 rounded-2xl bg-white border border-slate-300 text-slate-700 text-sm font-extrabold cursor-pointer disabled:opacity-40">
+          Pitching Reports
+        </button>
         {test && (
           <button type="button" onClick={() => (setPid(test.id), setOpen('new'))} className="mt-2 w-full h-10 rounded-2xl bg-slate-100 text-slate-700 text-[13px] font-extrabold cursor-pointer">
-            Test Run on Test Player
+            Pitching Test Run on Test Player
           </button>
         )}
       </section>
@@ -74,6 +77,7 @@ export default function CoachMech() {
         </button>
       )}
       {open === 'cards' && <DrillCards onClose={() => setOpen(null)} />}
+      {open === 'swing' && player && <SwingDesign athleteId={player.id} athleteName={player.full_name} onClose={() => setOpen(null)} />}
       {open === 'new' && player && <MechanicsCheck athleteId={player.id} athleteName={player.full_name} onClose={() => setOpen(null)} onSaved={() => setKey((k) => k + 1)} />}
       {open === 'view' && player && <MechViewer key={`${pid}-${key}`} athleteId={player.id} athleteName={player.full_name} onClose={() => setOpen(null)} />}
     </div>

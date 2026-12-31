@@ -7,7 +7,7 @@ export type Box = { x: number; y: number; w: number; h: number }
  * picture, so it stays sharp and can go out past the first close-up. Leaving the step forgets it.
  * dragging: a dot is being dragged. dropDot: put that dot back, a second finger landed so it's a pinch.
  */
-export function usePicView(base: Box, W: number, H: number, dragging: () => boolean, dropDot: () => void) {
+export function usePicView(base: Box, W: number, H: number, dragging: () => boolean, dropDot: () => void, /** height ÷ width of the window */ tall = 0.75) {
   const [view, setView] = useState<Box | null>(null)
   const box = view ?? base
   const pts = useRef(new Map<number, { x: number; y: number }>())
@@ -38,8 +38,8 @@ export function usePicView(base: Box, W: number, H: number, dragging: () => bool
       const now = middle([...pts.current.values()].slice(0, 2))
       const r = e.currentTarget.getBoundingClientRect()
       if (!f.two && Math.hypot(now.x - f.x, now.y - f.y) < 4 && !view) return
-      const w = Math.max(W * 0.05, Math.min(W, H / 0.75, f.two ? (f.box.w * f.d) / Math.max(1, now.d) : f.box.w))
-      const h = w * 0.75
+      const w = Math.max(W * 0.05, Math.min(W, H / tall, f.two ? (f.box.w * f.d) / Math.max(1, now.d) : f.box.w))
+      const h = w * tall
       // the spot under the fingers stays under them
       const px = f.box.x + ((f.x - r.left) / r.width) * f.box.w
       const py = f.box.y + ((f.y - r.top) / r.height) * f.box.h

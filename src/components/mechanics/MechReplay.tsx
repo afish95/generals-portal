@@ -679,9 +679,9 @@ export default function MechReplay({
 
 type P2 = { x: number; y: number }
 /** A projected point: z = how near to the viewer, s = perspective size */
-type P3 = P2 & { z: number; s: number }
+export type P3 = P2 & { z: number; s: number }
 /** Only resize a canvas when it really changed: resizing throws away and rebuilds its memory */
-function sizeTo(c: HTMLCanvasElement, w: number, h: number) {
+export function sizeTo(c: HTMLCanvasElement, w: number, h: number) {
   if (c.width !== w) c.width = w
   if (c.height !== h) c.height = h
 }
@@ -714,7 +714,7 @@ const midOf = (P: P3[], k: number[]): P3 => {
   return sum
 }
 /** The 3D figure: farthest parts first, each with a dark edge, so crossing limbs read clearly from any angle */
-function drawBody3(g: CanvasRenderingContext2D, P: P3[], s: ReturnType<typeof sides>, w: number, head: P3, headR: number) {
+export function drawBody3(g: CanvasRenderingContext2D, P: P3[], s: ReturnType<typeof sides>, w: number, head: P3, headR: number) {
   const items: { z: number; draw: () => void }[] = bodySegs(s, w).map((q) => {
     const a = midOf(P, q.a)
     const b = midOf(P, q.b)
@@ -751,20 +751,20 @@ function drawBody3(g: CanvasRenderingContext2D, P: P3[], s: ReturnType<typeof si
   g.lineJoin = 'round'
   items.sort((a, b) => a.z - b.z).forEach((q) => q.draw())
 }
-function line(g: CanvasRenderingContext2D, a: P2, b: P2) {
+export function line(g: CanvasRenderingContext2D, a: P2, b: P2) {
   g.beginPath()
   g.moveTo(a.x, a.y)
   g.lineTo(b.x, b.y)
   g.stroke()
 }
-function dot(g: CanvasRenderingContext2D, p: P2, r: number, c: string) {
+export function dot(g: CanvasRenderingContext2D, p: P2, r: number, c: string) {
   g.fillStyle = c
   g.beginPath()
   g.arc(p.x, p.y, r, 0, Math.PI * 2)
   g.fill()
 }
 /** left = put the label on the left side of x */
-function label(g: CanvasRenderingContext2D, x: number, y: number, t: string, bg: string, fg: string, left = false) {
+export function label(g: CanvasRenderingContext2D, x: number, y: number, t: string, bg: string, fg: string, left = false) {
   g.font = '900 11px Inter, system-ui, sans-serif'
   const w = g.measureText(t).width + 12
   if (left) x -= w
