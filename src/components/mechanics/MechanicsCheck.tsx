@@ -726,6 +726,8 @@ export default function MechanicsCheck({ athleteId, athleteName, onClose, onSave
               <Row title="Spot" value="3 ft toward home from the rubber" />
               <Row title="Hold" value="Sideways, hip high (about 3.5 ft)" />
               <Row title="Zoom" value="1× · 0.5× from 8 ft or more if space is tight" />
+              <Row title="Light" value="The brighter the better" />
+              <Row title="Clothes" value="Fitted shirt, tucked in" />
             </Group>
             <Foot>Keep teammates out of the shot. Use a tripod or lean the phone on something so it doesn't move. Example: set faded over foot plant{throws === 'L' ? ', righty shown' : ''}.</Foot>
           </>

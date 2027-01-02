@@ -379,6 +379,7 @@ export default function SwingDesign({ athleteId, athleteName, onClose }: { athle
           <Row title="Hold" value="Sideways, on a tripod" />
           <Row title="Video" value="Slo-Mo, 240 fps" />
           <Row title="Light" value="The brighter the better" />
+          <Row title="Clothes" value="Fitted shirt, tucked in" />
         </Group>
         <Foot>Don’t move this phone between swings. Start filming before his load and stop after his finish.</Foot>
         <div className="mt-auto p-4" style={foot}><button type="button" onClick={() => setStep('behind')} className={main}>Next</button></div>
