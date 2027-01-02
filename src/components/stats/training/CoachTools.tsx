@@ -54,6 +54,8 @@ export default function CoachTools({ initialPlayer = '' }: { initialPlayer?: str
   const [go, setGo] = useState<{ ask: Ask; player?: CPlayer } | null>(null)
   /** Everybody's latest Movement Screen */
   const [screens, setScreens] = useState<Map<string, string> | null>(null)
+  /** Mechanics Check for the player this page is set to: pitching or hitting? */
+  const [side, setSide] = useState(false)
   const refresh = () => setKey((k) => k + 1)
 
   useEffect(() => {
@@ -117,7 +119,7 @@ export default function CoachTools({ initialPlayer = '' }: { initialPlayer?: str
         </div>
       )}
       <div className="space-y-3 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-3">
-      <MechCard line={used('mech')} reports="Reports" onStart={() => start({ do: 'check' })} onHitter={() => start({ do: 'swing' })} onReports={() => start({ do: 'reports' })} />
+      <MechCard line={used('mech')} reports="Reports" onStart={() => (him ? setSide(true) : setAsk({ do: 'check' }))} onReports={() => start({ do: 'reports' })} />
       <div className="grid grid-cols-2 gap-3">
       <MovementCard
         tile
@@ -151,12 +153,21 @@ export default function CoachTools({ initialPlayer = '' }: { initialPlayer?: str
           title={ask.script?.title ?? (ask.do === 'jump' ? 'Jump Test' : ask.do === 'swing' ? 'Swing Design' : ask.do === 'screen' || ask.do === 'screens' ? 'Movement Screen' : 'Mechanics Check')}
           players={players}
           last={(id) => ask.do === 'jump' || ask.do === 'swing' ? undefined : ask.do === 'screen' || ask.do === 'screens' ? screens?.get(id) : (logs || []).find((r) => r.athlete === id && r.tool === (ask.script ? String(ask.script.id) : 'mech'))?.at}
+          key={ask.do === 'swing' ? 'check' : ask.do}
           hitters={ask.do === 'swing'}
+          onSide={ask.do === 'check' || ask.do === 'swing' ? (hit) => setAsk({ do: hit ? 'swing' : 'check' }) : undefined}
           onlyUsed={ask.do === 'reports' || ask.do === 'screens'}
           guest={ask.do === 'run' || ask.do === 'check' || ask.do === 'screen' || ask.do === 'jump' || ask.do === 'swing'}
           onGroup={ask.do === 'schedule' ? () => (setGo({ ask }), setAsk(null)) : undefined}
           onPick={(player) => (setGo({ ask, player }), setAsk(null))}
           onClose={() => setAsk(null)}
+        />
+      )}
+      {side && him && (
+        <PickSide
+          name={him.full_name}
+          onPick={(hit) => (setSide(false), setGo({ ask: { do: hit ? 'swing' : 'check' }, player: him }))}
+          onClose={() => setSide(false)}
         />
       )}
       {go?.player && go.ask.do === 'check' && <MechanicsCheck athleteId={go.player.id} athleteName={go.player.full_name} onClose={done} onSaved={refresh} />}
@@ -223,8 +234,34 @@ function ToolActions({ tool, onRun, onSchedule, onClose }: { tool: Script; onRun
   )
 }
 
+/** Mechanics Check when the player is already picked: pitching or hitting */
+function PickSide({ name, onPick, onClose }: { name: string; onPick: (hitting: boolean) => void; onClose: () => void }) {
+  const page = useRef<HTMLDivElement>(null)
+  usePageLock(page, { hideApp: false })
+  useBackClose(onClose)
+  const btn = 'h-12 rounded-2xl bg-[#1746b8] text-white text-sm font-extrabold cursor-pointer'
+  return createPortal(
+    <div ref={page} className="gen-page gen-dim-in fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label={`Mechanics Check for ${name}`} onClick={(e) => e.stopPropagation()} className="gen-wipe-up w-full max-w-md bg-white text-slate-900 rounded-t-3xl sm:rounded-3xl p-5 pb-[calc(env(safe-area-inset-bottom)+20px)] space-y-4">
+        <div className="flex items-start gap-3">
+          <div className="flex-1 min-w-0">
+            <h2 className="text-lg font-black leading-tight">Mechanics Check</h2>
+            <p className="text-xs font-semibold text-slate-600 mt-0.5">{name}</p>
+          </div>
+          <CloseX onClick={onClose} />
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" onClick={() => onPick(false)} className={btn}>Pitching</button>
+          <button type="button" onClick={() => onPick(true)} className={btn}>Hitting</button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
 /** After a tool is tapped: who it's for. Pitchers first. */
-function PickPlayer({ title, players, last, hitters, onlyUsed, guest, onGroup, onPick, onClose }: { /** somebody off the roster: runs, saves nothing */ guest?: boolean; title: string; players: CPlayer[]; /** pitchers go last, not first */ hitters?: boolean; last: (id: string) => string | undefined; /** Reports: only players who have one */ onlyUsed?: boolean; onGroup?: () => void; onPick: (p: CPlayer) => void; onClose: () => void }) {
+function PickPlayer({ title, players, last, hitters, onSide, onlyUsed, guest, onGroup, onPick, onClose }: { /** somebody off the roster: runs, saves nothing */ guest?: boolean; title: string; players: CPlayer[]; /** pitchers go last, not first */ hitters?: boolean; /** Mechanics Check: the Pitchers / Hitters switch */ onSide?: (hitters: boolean) => void; last: (id: string) => string | undefined; /** Reports: only players who have one */ onlyUsed?: boolean; onGroup?: () => void; onPick: (p: CPlayer) => void; onClose: () => void }) {
   const page = useRef<HTMLDivElement>(null)
   usePageLock(page, { hideApp: false })
   useBackClose(onClose)
@@ -246,6 +283,15 @@ function PickPlayer({ title, players, last, hitters, onlyUsed, guest, onGroup, o
             </div>
             <CloseX onClick={onClose} />
           </div>
+          {onSide && (
+            <div role="radiogroup" aria-label="Pitchers or hitters" className="flex p-1 rounded-2xl bg-slate-100">
+              {([['Pitchers', false], ['Hitters', true]] as const).map(([label, hit]) => (
+                <button key={label} type="button" role="radio" aria-checked={!!hitters === hit} onClick={() => onSide(hit)} className={`flex-1 h-11 rounded-xl text-sm font-extrabold cursor-pointer ${!!hitters === hit ? 'bg-[#1746b8] text-white' : 'text-slate-600'}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
           {onGroup && (
             <button type="button" onClick={onGroup} className="w-full h-11 rounded-2xl bg-blue-50 border border-blue-100 text-[#1746b8] text-sm font-extrabold flex items-center justify-center gap-1.5 cursor-pointer">
               <Users className="w-4 h-4" /> Schedule for a Group
